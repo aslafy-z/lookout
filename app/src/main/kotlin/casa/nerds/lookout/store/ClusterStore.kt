@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.KubeconfigException
 import casa.nerds.lookout.kube.ResolvedContext
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +28,16 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   private val _selected = MutableStateFlow<StoredCluster?>(null)
   val selected: StateFlow<StoredCluster?> = _selected.asStateFlow()
 
-  suspend fun load() = withContext(Dispatchers.IO) { refresh() }
+  private val loaded = CompletableDeferred<Unit>()
+
+  suspend fun load() =
+    withContext(Dispatchers.IO) {
+      refresh()
+      loaded.complete(Unit)
+    }
+
+  /** Waits for the stored configs to be read at start-up, so screens never see a false "none". */
+  suspend fun awaitLoaded() = loaded.await()
 
   /** Validates and stores [text]; returns the contexts found. Selects one if none is in use. */
   suspend fun import(text: String): List<String> =

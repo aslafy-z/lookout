@@ -8,6 +8,7 @@ import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
+import casa.nerds.lookout.talos.TalosClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -49,7 +50,16 @@ class LookoutApplication : Application() {
   }
 
   /** The selected cluster's client, or null when none is selected. */
-  suspend fun currentKube(): Pair<StoredCluster, KubeClient>? = clusters.selected.value?.let { it to kubeClient(it) }
+  suspend fun currentKube(): Pair<StoredCluster, KubeClient>? {
+    clusters.awaitLoaded()
+    return clusters.selected.value?.let { it to kubeClient(it) }
+  }
+
+  /** The Talos API client of the imported talosconfig; fails when none is imported. */
+  suspend fun currentTalos(): TalosClient {
+    talos.awaitLoaded()
+    return TalosClient(talos.context.value ?: throw IllegalStateException("No talosconfig imported"))
+  }
 
   suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     val context = clusters.resolve(cluster)

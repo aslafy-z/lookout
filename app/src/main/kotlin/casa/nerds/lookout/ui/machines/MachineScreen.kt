@@ -37,7 +37,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
-import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.integrations.Prom
@@ -55,10 +54,9 @@ private data class MachineView(val info: TalosNodeInfo, val disks: List<DiskSpec
 @Composable
 fun MachineScreen(key: MachineKey, onBack: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val talos = { TalosClient(app.talos.context.value ?: error("No talosconfig imported")) }
   val vm =
     rememberLoad("machine-$key") {
-      val client = talos()
+      val client = app.currentTalos()
       val info = client.node(key.node)
       val disks = runCatching { client.list(CosiType.DISKS, key.node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } }
       MachineView(info, disks.getOrDefault(emptyList()), disks.exceptionOrNull()?.message)
@@ -118,7 +116,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit) {
 @Composable
 private fun Dmesg(key: MachineKey, onClose: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm = rememberLoad("dmesg-$key") { TalosClient(app.talos.context.value ?: error("No talosconfig imported")).dmesg(key.node) }
+  val vm = rememberLoad("dmesg-$key") { app.currentTalos().dmesg(key.node) }
   Column {
     TextButton(onClick = onClose) { Text(stringResource(R.string.machine_back_to_machine)) }
     LoadContent(vm) { lines ->

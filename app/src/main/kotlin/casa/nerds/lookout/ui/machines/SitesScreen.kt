@@ -31,7 +31,6 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
 import casa.nerds.lookout.talos.MemberSpec
-import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
@@ -55,7 +54,7 @@ fun SitesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val vm =
     rememberLoad("sites") {
-      val talos = TalosClient(app.talos.context.value ?: error("No talosconfig imported"))
+      val talos = app.currentTalos()
       val members = talos.list(CosiType.MEMBERS, null).map { it.spec(MemberSpec.serializer()) }
       val peers = runCatching { talos.list(CosiType.KUBESPAN_PEERS, null).map { it.spec(KubeSpanPeerSpec.serializer()) } }.getOrDefault(emptyList())
       val nodes = runCatching { app.currentKube()?.second?.listNodes()?.items.orEmpty().filter { it.runsTalos } }.getOrDefault(emptyList())

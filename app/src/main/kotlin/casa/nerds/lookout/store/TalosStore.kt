@@ -5,6 +5,7 @@ import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.Talosconfig
 import casa.nerds.lookout.talos.TalosconfigException
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,10 +22,15 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
   /** The talosconfig's current context, or null when none is imported. */
   val context: StateFlow<ResolvedTalosContext?> = _context.asStateFlow()
 
+  private val loaded = CompletableDeferred<Unit>()
+
   suspend fun load() =
     withContext(Dispatchers.IO) {
       if (file.exists()) _context.value = runCatching { current(box.open(file.readBytes()).decodeToString()) }.getOrNull()
+      loaded.complete(Unit)
     }
+
+  suspend fun awaitLoaded() = loaded.await()
 
   /** Validates and stores [text]; returns the context now in use. */
   suspend fun import(text: String): ResolvedTalosContext =
