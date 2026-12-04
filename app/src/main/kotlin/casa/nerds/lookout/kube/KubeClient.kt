@@ -49,7 +49,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
     return EventList(ListMeta(resourceVersion = page.metadata.resourceVersion), items)
   }
 
-  suspend fun listNodes(): NodeList = get("/api/v1/nodes", NodeList.serializer())
+  /** From the API server's cache (resourceVersion=0): no etcd round trip, fine for a view. */
+  suspend fun listNodes(): NodeList = get("/api/v1/nodes?resourceVersion=0", NodeList.serializer())
 
   suspend fun listPods(namespace: String? = null, labelSelector: String? = null): PodList {
     val base = if (namespace == null) "/api/v1/pods" else "/api/v1/namespaces/${enc(namespace)}/pods"
@@ -68,7 +69,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
   /** Every pod as one `kubectl get pods` line, far lighter than [listPods] for a whole cluster. */
   suspend fun podSummaries(): List<PodSummary> =
     withContext(Dispatchers.IO) {
-      val req = Request.Builder().url("$server/api/v1/pods?includeObject=Metadata").header("Accept", PodTable.ACCEPT).get().build()
+      val req = Request.Builder().url("$server/api/v1/pods?includeObject=Metadata&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         PodTable.parse(response.body.string())

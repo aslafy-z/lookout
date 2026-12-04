@@ -31,4 +31,21 @@ class PodTableTest {
     assertEquals(true, pods[2].unscheduled)
     assertEquals("jupiter", pods[0].node)
   }
+
+  @Test
+  fun aLineStandsInForThePodInAttention() {
+    val withOwner =
+      table.replace(
+        """"metadata":{"name":"ml-2","namespace":"media"}""",
+        """"metadata":{"name":"ml-2","namespace":"media","labels":{"pod-template-hash":"7f9"},"ownerReferences":[{"kind":"ReplicaSet","name":"ml-7f9","controller":true}]}""",
+      )
+    val pods = PodTable.parse(withOwner).map { it.asPod() }
+    val ml = pods[1]
+    assertEquals("CrashLoopBackOff", ml.problem)
+    assertEquals(16, ml.restarts)
+    assertEquals(WorkloadRef("Deployment", "media", "ml"), ml.workload)
+    assertEquals(true, pods[2].isUnschedulable)
+    assertEquals("Succeeded", pods[4].status.phase)
+    assertEquals(null, pods[3].problem)
+  }
 }

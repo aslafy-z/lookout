@@ -83,8 +83,8 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         val (_, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
         val failures = mutableListOf<String>()
         index.value = coroutineScope {
-          // Pods come whole so they carry their machine and problem; the rest as metadata only.
-          val pods = async { runCatching { client.listPods().items }.getOrElse { failures += "Pod"; emptyList() } }
+          // Pods as table lines, which carry their machine and problem; the rest as metadata only.
+          val pods = async { runCatching { client.podSummaries().map { it.asPod() } }.getOrElse { failures += "Pod"; emptyList() } }
           val others =
             ResourceTypes.searchable
               .filter { it.kind != "Pod" }

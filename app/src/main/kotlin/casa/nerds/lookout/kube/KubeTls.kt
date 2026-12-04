@@ -55,7 +55,8 @@ object KubeTls {
         }
       }
       .connectTimeout(10, TimeUnit.SECONDS)
-      .readTimeout(30, TimeUnit.SECONDS)
+      // A whole-cluster list on a phone link can stall for long stretches before it completes.
+      .readTimeout(60, TimeUnit.SECONDS)
       .build()
   }
 

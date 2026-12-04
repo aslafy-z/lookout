@@ -9,10 +9,13 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.KubePod
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,7 +104,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             var wait = cached?.let { (POLL - it.second).coerceAtLeast(0) } ?: 0
             while (true) {
               withTimeoutOrNull(wait) { refreshRequests.receive() }
-              poll(::update)
+              poll({ current }, ::update)
               _pulling.value = false
               wait = POLL
             }
@@ -110,41 +113,40 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
   /** One round: every call starts at once and its part of the screen updates when it answers. */
-  private suspend fun poll(update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+  private suspend fun poll(current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     val client = app.currentKube()?.second ?: return
     coroutineScope {
-      val pods = async { runCatching { client.listPods().items } }
-      val nodes = async { runCatching { client.listNodes().items } }
+      // Pods as table lines (a third of the whole objects) and nodes each show as they land;
+      // what needs a person is worked out once both are in.
+      var pods: List<KubePod>? = null
+      var nodes: List<KubeNode>? = null
+      fun reassess() {
+        val p = pods ?: return
+        val n = nodes ?: return
+        update { it.copy(core = Attention.items(p, n, Instant.now()), problem = null) }
+      }
+      fun failed(e: Throwable) = update { it.copy(problem = e.message ?: e::class.simpleName) }
       launch {
-        val p = pods.await()
-        val n = nodes.await()
-        val problem = (p.exceptionOrNull() ?: n.exceptionOrNull())?.let { it.message ?: it::class.simpleName }
-        if (problem != null) {
-          update { it.copy(problem = problem) }
-          return@launch
-        }
-        val allPods = p.getOrThrow()
-        val allNodes = n.getOrThrow()
-        val core = Attention.items(allPods, allNodes, Instant.now())
-        update {
-          it.copy(
-            core = core,
-            problem = null,
-            summary =
-              it.summary.copy(
-                nodesReady = allNodes.count { node -> node.isReady },
-                nodes = allNodes.size,
-                podsRunning = allPods.count { pod -> pod.status.phase == "Running" || pod.status.phase == "Succeeded" },
-                pods = allPods.size,
-              ),
-          )
-        }
-        val firstFailing = core.filterIsInstance<AttentionItem.FailingWorkload>().firstOrNull()?.pods?.firstOrNull()
-        val log =
-          firstFailing?.let { pod ->
-            val container = pod.status.containerStatuses.maxByOrNull { it.restartCount }?.name
-            runCatching { lastLogLine(client, pod.metadata.namespace.orEmpty(), pod.metadata.name, container, previous = pod.restarts > 0) }.getOrNull()
-          }
+        val n = runCatching { client.listNodes().items }.getOrElse { return@launch failed(it) }
+        nodes = n
+        update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }, nodes = n.size)) }
+        reassess()
+      }
+      launch {
+        val lines = runCatching { client.podSummaries() }.getOrElse { return@launch failed(it) }
+        val light = lines.map { it.asPod() }
+        pods = light
+        update { it.copy(summary = it.summary.copy(podsRunning = light.count { pod -> pod.status.phase == "Running" || pod.status.phase == "Succeeded" }, pods = light.size)) }
+        reassess()
+        // The few pods that need a person are read whole: container names, the scheduler's message.
+        val troubled = light.filter { it.problem != null || it.isUnschedulable }.take(DETAILED)
+        if (troubled.isEmpty()) return@launch
+        val whole = troubled.map { t -> async { runCatching { client.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) }.getOrNull() } }.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
+        pods = light.map { whole[it.metadata.name to it.metadata.namespace] ?: it }
+        reassess()
+        val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@launch
+        val container = firstFailing.status.containerStatuses.maxByOrNull { it.restartCount }?.name?.takeIf { it.isNotEmpty() }
+        val log = runCatching { lastLogLine(client, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, container, previous = firstFailing.restarts > 0) }.getOrNull()
         update { it.copy(firstFailureLog = log) }
       }
       launch {
@@ -199,5 +201,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private companion object {
     const val POLL = 30_000L
+
+    /** At most this many troubled pods are read whole each poll. */
+    const val DETAILED = 20
   }
 }

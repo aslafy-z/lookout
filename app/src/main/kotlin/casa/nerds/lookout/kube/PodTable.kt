@@ -24,7 +24,17 @@ enum class PodState {
  * One pod as the API's Table view prints it, the line `kubectl get pods` shows: a fraction of
  * the full object, so a whole cluster's pods load fast on a slow link.
  */
-data class PodSummary(val namespace: String, val name: String, val node: String?, val status: String, val ready: Int, val containers: Int, val restarts: Int) {
+data class PodSummary(
+  val namespace: String,
+  val name: String,
+  val node: String?,
+  val status: String,
+  val ready: Int,
+  val containers: Int,
+  val restarts: Int,
+  /** Labels, owners and creation time, which the Table sends along each row. */
+  val meta: PodMeta = PodMeta(),
+) {
   val state: PodState
     get() {
       val reason = status.removePrefix("Init:")
@@ -41,6 +51,31 @@ data class PodSummary(val namespace: String, val name: String, val node: String?
   /** Pending with no machine: the scheduler could not place it yet. */
   val unscheduled: Boolean
     get() = node == null
+
+  /**
+   * A [KubePod] carrying what the line tells (phase, readiness, restarts, the failing reason,
+   * unscheduled), so the logic written for whole pods runs on it. Container names and the
+   * scheduler's message are not in the line: read the whole pod where they matter.
+   */
+  fun asPod(): KubePod {
+    val reason = status.removePrefix("Init:")
+    val phase =
+      when {
+        status == "Completed" -> "Succeeded"
+        status == "Error" || status == "Evicted" -> "Failed"
+        state == PodState.PENDING && status != "Terminating" -> "Pending"
+        else -> "Running"
+      }
+    val first =
+      when {
+        reason in KubePod.FAILING_WAIT_REASONS -> ContainerState(waiting = StateWaiting(reason))
+        reason == "Error" || reason == "OOMKilled" -> ContainerState(terminated = StateTerminated(reason = reason, exitCode = 1))
+        else -> ContainerState(running = StateRunning())
+      }
+    val statuses = List(containers.coerceAtLeast(1)) { i -> ContainerStatus(ready = i < ready, restartCount = if (i == 0) restarts else 0, state = if (i == 0) first else ContainerState(running = StateRunning())) }
+    val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", "Unschedulable")) else emptyList()
+    return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, containerStatuses = statuses, conditions = scheduling))
+  }
 
   private companion object {
     val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing", "Terminating")
@@ -71,6 +106,7 @@ object PodTable {
         containers = ready.getOrNull(1)?.toIntOrNull() ?: 0,
         // Recent servers print "3 (2m ago)" where older ones print 3.
         restarts = cell(cells, "Restarts")?.let { it.intOrNull ?: it.contentOrNull?.substringBefore(' ')?.toIntOrNull() } ?: 0,
+        meta = meta?.let { runCatching { json.decodeFromJsonElement(PodMeta.serializer(), it) }.getOrNull() } ?: PodMeta(),
       )
     }
   }
