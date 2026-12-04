@@ -50,4 +50,10 @@ class ObjectFactsTest {
     assertEquals(false, ready.healthy)
     assertEquals(true, disk.healthy)
   }
+
+  @Test
+  fun problemConditionsAreGoodWhenFalse() {
+    val node = json("""{"status":{"conditions":[{"type":"KernelDeadlock","status":"False"},{"type":"TalosKubeletProblem","status":"False"},{"type":"Ready","status":"True"},{"type":"ReadonlyFilesystem","status":"True"}]}}""")
+    assertEquals(listOf(true, true, true, false), ObjectFacts.conditions(node).map { it.healthy })
+  }
 }

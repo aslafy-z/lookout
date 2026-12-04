@@ -24,9 +24,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
   `kubectl` line). `ns:` and `on:` complete from the cluster. Recent and
   pinned objects per cluster; pins also show on Now.
-- **Objects**: pods and workloads with their connected objects (owner, pods,
-  services, volumes, machine, Argo CD app), events and YAML. Secret values are
-  never shown.
+- **Objects**: a page per kind, with its numbers as tiles and its own list:
+  workloads (rollout, strategy, containers with images and resources), Pods,
+  Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
+  kubelet, taints), PVCs (who mounts them), ConfigMaps (keys unfold to their
+  values), Secrets (keys and sizes, values never shown), Ingresses and
+  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  Every kind also shows age, owner, conditions, labels and annotations; tabs
+  for metrics, events and YAML, swiped between.
 - **Metrics**: CPU and memory over the last hour for pods, workloads and
   machines, from VictoriaMetrics or Prometheus (cAdvisor series).
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a

@@ -10,13 +10,13 @@ import kotlinx.serialization.json.contentOrNull
 
 /** A status condition as most kinds report them. */
 data class Condition(val type: String, val status: String, val reason: String?, val message: String?) {
-  /** True for the conditions that read as good when True (Ready, Available...), false when they read as trouble. */
+  /** Good when True for most (Ready, Available), good when False for those named after a problem. */
   val healthy: Boolean
-    get() = if (type in TROUBLE) status != "True" else status == "True"
+    get() = if (TROUBLE.containsMatchIn(type)) status != "True" else status == "True"
 
   private companion object {
-    // Conditions named after a problem: True is bad.
-    val TROUBLE = setOf("MemoryPressure", "DiskPressure", "PIDPressure", "NetworkUnavailable", "Stalled", "Degraded", "ReplicaFailure", "Failed")
+    // Node problem detector, Talos and kubelet name problems this way: MemoryPressure, KernelDeadlock...
+    val TROUBLE = Regex("Problem|Unhealthy|Pressure|Deadlock|Unavailable|Fail|Readonly|Degraded|Stalled|Error")
   }
 }
 

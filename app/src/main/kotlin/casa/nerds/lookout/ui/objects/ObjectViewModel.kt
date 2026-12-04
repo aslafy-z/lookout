@@ -7,10 +7,13 @@ import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ObjectKey
@@ -49,6 +52,8 @@ data class ObjectDetail(
   val annotations: Map<String, String> = emptyMap(),
   /** A Service's addresses, with the pods behind them. */
   val endpoints: List<Endpoint>? = null,
+  /** The designed top of the overview for kinds Lookout knows. */
+  val page: KindPage? = null,
 )
 
 sealed interface ObjectUiState {
@@ -110,6 +115,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var replicas: Int? = null
     var facts: List<Pair<String, String>> = emptyList()
     var endpoints: List<Endpoint>? = null
+    var page: KindPage? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -141,6 +147,33 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
         headline = "$ready of $want ready"
         problem = pods.firstNotNullOfOrNull { it.problem }
+        page = if (key.kind == "Job") KindPages.job(raw) else KindPages.workload(raw, key.kind)
+      }
+      "Node" -> {
+        val onIt = runCatching { client.podSummaries("spec.nodeName=${key.name}") }.getOrNull()?.filter { it.state != PodState.DONE }
+        page = KindPages.node(raw, onIt?.size, onIt?.count { it.state == PodState.FAIL })
+        headline = page.stats.first().value
+      }
+      "PersistentVolumeClaim" -> {
+        val users = if (ns == null) emptyList() else runCatching { client.listPods(ns).items }.getOrDefault(emptyList()).filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
+        users.forEach { links += Link("pod", it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+        page = KindPages.pvc(raw, users.map { it.metadata.name })
+        headline = page.stats.first().value
+        if (headline != "Bound") problem = "Not bound: no volume holds this claim yet."
+      }
+      "ConfigMap" -> page = KindPages.configMap(raw)
+      "Secret" -> page = KindPages.secret(raw)
+      "Ingress" -> page = KindPages.ingress(raw)
+      "HTTPRoute" -> page = KindPages.httpRoute(raw)
+      "CronJob" -> {
+        val jobs =
+          if (ns == null) emptyList()
+          else
+            runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty()
+              .mapNotNull { it as? JsonObject }
+              .filter { j -> (j.path("metadata", "ownerReferences") as? kotlinx.serialization.json.JsonArray).orEmpty().any { (it as? JsonObject)?.path("name")?.str() == key.name } }
+              .sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
+        page = KindPages.cronJob(raw, jobs)
       }
       "Service" -> {
         facts = ObjectFacts.service(raw)
@@ -173,6 +206,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
+      page = page,
     )
   }
 

@@ -20,8 +20,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,8 +57,10 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Prom
+import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -66,7 +73,9 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.SpaceGrotesk
 import java.time.Instant
+import kotlinx.coroutines.launch
 
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
@@ -156,17 +165,23 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
         val metrics = hasMetrics() && key.namespace != null && podNames.isNotEmpty()
         val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
-        PrimaryTabRow(selectedTabIndex = tab.coerceAtMost(tabs.lastIndex)) {
-          tabs.forEachIndexed { i, label -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label, maxLines = 1) }) }
+        // Tabs follow a swipe, and a tap on a tab slides to it.
+        val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
+        val tabScope = rememberCoroutineScope()
+        LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
+        PrimaryTabRow(selectedTabIndex = pager.currentPage) {
+          tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1) }) }
         }
-        when (tabs.getOrNull(tab)) {
-          stringResource(R.string.object_metrics) -> {
-            val matcher = Prom.podMatcher(podNames)
-            MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher))
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+          when (tabs[page]) {
+            stringResource(R.string.object_metrics) -> {
+              val matcher = Prom.podMatcher(podNames)
+              Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher)) }
+            }
+            stringResource(R.string.object_yaml) -> Yaml(d.yaml)
+            stringResource(R.string.object_overview) -> Overview(d, navigate)
+            else -> Events(d)
           }
-          stringResource(R.string.object_yaml) -> Yaml(d.yaml)
-          stringResource(R.string.object_overview) -> Overview(d, navigate)
-          else -> Events(d)
         }
       }
     }
@@ -193,6 +208,14 @@ private fun LinkChip(link: Link, onClick: () -> Unit) {
 @Composable
 private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    d.page?.let { page ->
+      if (page.stats.isNotEmpty()) item(key = "stats") { Stats(page.stats) }
+      if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows) }
+      if (page.entries.isNotEmpty()) {
+        page.listTitle?.let { item(key = "list") { Section(it) } }
+        itemsIndexed(page.entries, key = { i, _ -> "entry-$i" }) { _, e -> EntryRow(e, navigate) }
+      }
+    }
     d.pod?.let { pod ->
       items(pod.status.containerStatuses, key = { "c-" + it.name }) { c ->
         val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: if (c.state.running != null) "Running" else "Waiting"
@@ -257,6 +280,48 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
     if (d.annotations.isNotEmpty()) {
       item { Section(stringResource(R.string.object_annotations)) }
       item { Facts(d.annotations.toList()) }
+    }
+  }
+}
+
+/** The big numbers of a kind, as tiles. */
+@Composable
+private fun Stats(stats: List<Stat>) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = 4) {
+    stats.forEach { s ->
+      Surface(shape = RoundedCornerShape(16.dp), color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+          Text(s.value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGrotesk), color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+          Text(s.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+      }
+    }
+  }
+}
+
+/** A line of a kind's own list: opens the object it names, or unfolds its value (a ConfigMap key). */
+@Composable
+private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
+  var open by rememberSaveable(e.title) { mutableStateOf(false) }
+  val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name) }
+  Surface(
+    onClick = { if (target != null) navigate(target) else if (e.full != null) open = !open },
+    enabled = target != null || e.full != null,
+    shape = RoundedCornerShape(16.dp),
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
+        Text(e.title, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+      }
+      e.detail?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (open && e.full != null) {
+        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+          Text(e.full, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp).horizontalScroll(rememberScrollState()))
+        }
+      }
     }
   }
 }

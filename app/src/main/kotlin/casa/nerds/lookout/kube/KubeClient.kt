@@ -67,9 +67,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
   }
 
   /** Every pod as one `kubectl get pods` line, far lighter than [listPods] for a whole cluster. */
-  suspend fun podSummaries(): List<PodSummary> =
+  suspend fun podSummaries(fieldSelector: String? = null): List<PodSummary> =
     withContext(Dispatchers.IO) {
-      val req = Request.Builder().url("$server/api/v1/pods?includeObject=Metadata&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      val select = fieldSelector?.let { "&fieldSelector=" + enc(it) }.orEmpty()
+      val req = Request.Builder().url("$server/api/v1/pods?includeObject=Metadata&resourceVersion=0$select").header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         PodTable.parse(response.body.string())

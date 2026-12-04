@@ -1,0 +1,78 @@
+package casa.nerds.lookout.kube
+
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KindPagesTest {
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  @Test
+  fun aDeploymentMidRollout() {
+    val page =
+      KindPages.workload(
+        json(
+          """{"metadata":{"generation":4,"annotations":{"deployment.kubernetes.io/revision":"7"}},
+          "spec":{"replicas":3,"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":"25%","maxUnavailable":0}},
+          "template":{"spec":{"containers":[{"name":"web","image":"nginx:1.27","resources":{"requests":{"cpu":"100m"},"limits":{"cpu":"1"}}}]}}},
+          "status":{"observedGeneration":3,"readyReplicas":2,"updatedReplicas":1,"availableReplicas":2}}"""
+        ),
+        "Deployment",
+      )
+    assertEquals(Stat("2/3", "ready", true), page.stats[0])
+    assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
+    assertEquals("7", page.rows.first { it.first == "Revision" }.second)
+    assertTrue(page.rows.any { it.first == "Rollout" })
+    assertEquals("nginx:1.27\ncpu 100m ≤ 1", page.entries.single().detail)
+  }
+
+  @Test
+  fun aSecretShowsKeysNotValues() {
+    val page = KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"aGVsbG8=","tls.key":"d29ybGQh"}}"""))
+    assertEquals(listOf("tls.crt", "tls.key"), page.entries.map { it.title })
+    assertEquals("5 B · value hidden", page.entries[0].detail)
+    assertEquals(null, page.entries[0].full)
+    assertEquals("tls", page.stats[1].value)
+  }
+
+  @Test
+  fun anIngressListsHostsToServices() {
+    val page =
+      KindPages.ingress(
+        json(
+          """{"metadata":{"namespace":"media"},"spec":{"ingressClassName":"nginx","tls":[{"hosts":["tv.lab"]}],
+          "rules":[{"host":"tv.lab","http":{"paths":[{"path":"/","backend":{"service":{"name":"jellyfin","port":{"number":8096}}}}]}}]}}"""
+        )
+      )
+    assertEquals(Entry("tv.lab/", "→ jellyfin:8096", target = Ref("Service", "media", "jellyfin")), page.entries.single())
+    assertEquals("nginx", page.rows.first { it.first == "Class" }.second)
+  }
+
+  @Test
+  fun aCronJobWhoseLastRunFailed() {
+    val page =
+      KindPages.cronJob(
+        json(
+          """{"metadata":{"namespace":"mb"},"spec":{"schedule":"0 * * * *"},
+          "status":{"lastScheduleTime":"2026-12-04T10:00:00Z","lastSuccessfulTime":"2026-12-04T08:00:00Z"}}"""
+        ),
+        listOf(json("""{"metadata":{"name":"mb-1"},"status":{"failed":1}}""")),
+        Instant.parse("2026-12-04T10:30:00Z"),
+      )
+    assertEquals(Stat("30 min ago", "last run", true), page.stats[2])
+    assertEquals(Entry("mb-1", "failed", ok = false, target = Ref("Job", "mb", "mb-1")), page.entries.single())
+  }
+
+  @Test
+  fun quantitiesReadAsBytes() {
+    assertEquals("15.6 GiB", KindPages.bytes("16323848Ki"))
+    assertEquals("2 KiB", KindPages.bytes("2048"))
+    assertEquals("500m", KindPages.bytes("500m"))
+    assertEquals("12.0 cores", KindPages.cores("11950m"))
+    assertEquals("4 cores", KindPages.cores("4"))
+  }
+}
