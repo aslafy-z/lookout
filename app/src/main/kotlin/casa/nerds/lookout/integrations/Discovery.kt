@@ -14,6 +14,7 @@ enum class IntegrationKind(val title: String, val section: String) {
   CERT_MANAGER("cert-manager", "Operators"),
   CLOUDNATIVE_PG("CloudNativePG", "Operators"),
   GATEWAY_API("Gateway API", "Operators"),
+  TALOS("Talos Linux", "Machines"),
 }
 
 /**
@@ -46,6 +47,14 @@ object Discovery {
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
     )
+
+  /** Talos, when the kubelets report it as their OS image (`Talos (v1.14.7)`). */
+  fun fromNodes(osImages: List<String>): List<Integration> {
+    val talos = osImages.filter { it.startsWith("Talos") }
+    if (talos.isEmpty()) return emptyList()
+    val versions = talos.map { it.removePrefix("Talos").trim().trim('(', ')') }.distinct().sorted()
+    return listOf(Integration(IntegrationKind.TALOS, "${talos.size} of ${osImages.size} machines run Talos ${versions.joinToString()}"))
+  }
 
   fun fromGroups(served: Set<String>): List<Integration> =
     groups.filter { it.first in served }.map { (group, kind) -> Integration(kind, group) }

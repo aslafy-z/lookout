@@ -5,7 +5,9 @@ import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,13 +32,13 @@ class LookoutAppTest {
   }
 
   @Test
-  fun fleetOffersAnImport() {
-    rule.onNodeWithText("Fleet").performClick()
-    rule.onNodeWithText("Import kubeconfig").assertExists()
+  fun searchIsATab() {
+    rule.onNodeWithText("Search").performClick()
+    rule.onNodeWithText("Narrow as you type").assertExists()
   }
 
   @Test
-  fun fleetImportsAKubeconfigFromTheClipboard() {
+  fun settingsImportAKubeconfigFromTheClipboard() {
     val kubeconfig =
       """
       apiVersion: v1
@@ -53,8 +55,10 @@ class LookoutAppTest {
       current-context: pasted-test
       """.trimIndent()
     rule.runOnUiThread { rule.activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("kubeconfig", kubeconfig)) }
-    rule.onNodeWithText("Fleet").performClick()
-    rule.onNodeWithText("Paste").performClick()
+    rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithContentDescription("Settings").performClick()
+    rule.onNodeWithText("Add a cluster").performClick()
+    rule.onNodeWithText("Paste from the clipboard").performClick()
     rule.waitUntil(5_000) { rule.onAllNodesWithText("pasted-test").fetchSemanticsNodes().isNotEmpty() }
   }
 

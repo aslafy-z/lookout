@@ -49,7 +49,7 @@ import casa.nerds.lookout.ui.theme.Mono
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MachinesScreen(onOpenFleet: () -> Unit, navigate: (NavKey) -> Unit, onBack: () -> Unit) {
+fun MachinesScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit, onBack: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: MachinesViewModel = viewModel { MachinesViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -71,7 +71,7 @@ fun MachinesScreen(onOpenFleet: () -> Unit, navigate: (NavKey) -> Unit, onBack: 
       MachinesUiState.NoTalosconfig ->
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(stringResource(R.string.machines_no_talosconfig), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          TextButton(onClick = onOpenFleet) { Text(stringResource(R.string.events_open_fleet)) }
+          TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.talos_set_up)) }
         }
       MachinesUiState.Loading ->
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }

@@ -18,7 +18,6 @@ import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.Events
-import casa.nerds.lookout.navigation.Fleet
 import casa.nerds.lookout.navigation.IntegrationsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
@@ -26,11 +25,15 @@ import casa.nerds.lookout.navigation.MachinesKey
 import casa.nerds.lookout.navigation.Now
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Orbit
+import casa.nerds.lookout.navigation.Search
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SitesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.events.EventsScreen
-import casa.nerds.lookout.ui.fleet.FleetScreen
+import casa.nerds.lookout.ui.settings.SettingsScreen
+import casa.nerds.lookout.ui.settings.TalosScreen
+import casa.nerds.lookout.navigation.SettingsKey
+import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
@@ -83,8 +86,10 @@ fun LookoutApp() {
         entryProvider {
           entry<Now> { NowScreen(openTab = open, navigate = navigate) }
           entry<Orbit> { OrbitScreen(navigate = navigate) }
-          entry<Events> { EventsScreen(onOpenFleet = { open(TopLevel.FLEET) }) }
-          entry<Fleet> { FleetScreen(navigate = navigate) }
+          entry<Events> { EventsScreen(onOpenSettings = { navigate(SettingsKey) }) }
+          entry<Search> { SearchScreen("", onBack = null, navigate = navigate) }
+          entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
+          entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
           entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
           entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
           entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
@@ -96,7 +101,7 @@ fun LookoutApp() {
           entry<MachineKey> { key -> MachineScreen(key, onBack = back) }
           entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
           entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
-          entry<MachinesKey> { MachinesScreen(onOpenFleet = { open(TopLevel.FLEET) }, navigate = navigate, onBack = back) }
+          entry<MachinesKey> { MachinesScreen(onOpenSettings = { navigate(TalosKey) }, navigate = navigate, onBack = back) }
         },
     )
   }

@@ -38,6 +38,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -72,6 +73,7 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               IntegrationKind.ALERTMANAGER, IntegrationKind.VMALERT -> navigate(AlertsKey)
               IntegrationKind.ARGO_CD -> navigate(ArgoAppsKey)
               IntegrationKind.ROOK_CEPH -> navigate(CephKey)
+              IntegrationKind.TALOS -> navigate(TalosKey)
               else -> Unit
             }
           }

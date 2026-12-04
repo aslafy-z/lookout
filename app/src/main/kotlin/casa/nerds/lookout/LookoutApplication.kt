@@ -69,7 +69,7 @@ class LookoutApplication : Application() {
 
   /** The Talos API client of the selected cluster; fails when it has no talosconfig paired. */
   suspend fun currentTalos(): TalosClient =
-    TalosClient(currentTalosContext() ?: throw IllegalStateException("Pair a talosconfig with this cluster in Fleet"))
+    TalosClient(currentTalosContext() ?: throw IllegalStateException("Add a talosconfig for this cluster in Settings, Talos"))
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {

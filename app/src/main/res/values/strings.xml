@@ -4,10 +4,9 @@
     <string name="tab_now">Now</string>
     <string name="tab_orbit">Orbit</string>
     <string name="tab_events">Events</string>
-    <string name="tab_fleet">Fleet</string>
 
     <string name="now_welcome">Lookout</string>
-    <string name="now_no_cluster">Import a kubeconfig in Fleet. Lookout then opens on what needs you in that cluster.</string>
+    <string name="now_no_cluster">Add a cluster from a kubeconfig. Lookout then opens on what needs you in it.</string>
     <string name="now_checking">Checking…</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">
@@ -32,32 +31,45 @@
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
-    <string name="events_no_cluster">Pick or import a cluster in Fleet to see its events.</string>
-    <string name="events_open_fleet">Open Fleet</string>
+    <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
+    <string name="events_open_fleet">Open Settings</string>
     <string name="events_failed">Cannot reach the cluster: %1$s</string>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
 
-    <string name="fleet_import">Import kubeconfig</string>
-    <string name="fleet_import_talos">Import talosconfig</string>
-    <string name="fleet_talos_none">No talosconfig yet. Import one to see machines, services and etcd; it is paired with the cluster in use.</string>
-    <string name="fleet_talosconfigs">Talosconfigs</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_clusters">Clusters</string>
+    <string name="settings_add_cluster">Add a cluster</string>
+    <string name="settings_add_text">Lookout reads a kubeconfig and stores it encrypted on this phone. Nothing is installed in the cluster.</string>
+    <string name="settings_add_file">Choose a kubeconfig file</string>
+    <string name="settings_add_file_text">From Downloads, Drive or any file provider</string>
+    <string name="settings_add_paste">Paste from the clipboard</string>
+    <string name="settings_add_paste_text">A kubeconfig, or a talosconfig for the cluster in use</string>
+    <string name="settings_integrations_looking">Looking for integrations…</string>
+    <string name="settings_integrations_none">None found</string>
+    <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_text">Lookout %1$s. Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
+    <string name="now_switch">Switch cluster</string>
+    <string name="now_manage">Manage clusters</string>
+    <string name="tab_search">Search</string>
+    <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
+    <string name="talos_api">Talos API</string>
+    <string name="talos_unpaired">No talosconfig for this cluster yet. Add one to see machines, services, etcd and disks.</string>
+    <string name="talos_add_file">Choose a talosconfig</string>
+    <string name="talos_open_machines">Open machines</string>
+    <string name="talos_on_phone">Talosconfigs on this phone</string>
+    <string name="talos_pick">Pick the context this cluster uses.</string>
+    <string name="talos_set_up">Set up Talos</string>
     <string name="fleet_talos_paired">Talos API: %1$s</string>
-    <string name="fleet_talos_unpaired">No Talos API paired</string>
     <string name="fleet_talos_no_endpoint">no endpoint: reached on the paired cluster\'s API server</string>
-    <string name="fleet_talos_used_by">used by %1$s</string>
     <plurals name="fleet_talos_imported">
         <item quantity="one">Imported %1$d Talos context.</item>
         <item quantity="other">Imported %1$d Talos contexts.</item>
     </plurals>
     <string name="fleet_paste">Paste</string>
-    <string name="fleet_paste_hint">Or paste a kubeconfig or talosconfig you copied.</string>
     <string name="fleet_paste_unknown">The clipboard holds no kubeconfig or talosconfig.</string>
-    <string name="fleet_pair">Pair</string>
-    <string name="fleet_change">Change</string>
     <string name="fleet_unpair">Unpair</string>
-    <string name="fleet_pair_title">Talos API for %1$s</string>
-    <string name="fleet_pair_text">Machines, services, etcd and disks of this cluster come through the talosconfig context you pick.</string>
     <string name="fleet_remove">Remove</string>
     <string name="fleet_remove_title">Remove %1$s?</string>
     <plurals name="fleet_remove_text">
@@ -66,7 +78,7 @@
     </plurals>
     <string name="machines_title">Machines</string>
     <string name="machines_refresh">Refresh</string>
-    <string name="machines_no_talosconfig">Pair a talosconfig with this cluster in Fleet to see its machines through the Talos API.</string>
+    <string name="machines_no_talosconfig">Add a talosconfig for this cluster to see its machines through the Talos API.</string>
     <string name="etcd_subtitle">As each member reports it</string>
     <string name="etcd_tolerates">%1$d members · quorum %2$d · survives %3$d down</string>
     <string name="etcd_tolerates_none">Quorum %2$d of %1$d · survives no failure</string>
@@ -83,7 +95,7 @@
     <string name="machines_etcd_checking">etcd · checking members…</string>
     <string name="machines_etcd_single">A single member: if it stops, the Kubernetes API stops with it.</string>
     <string name="machines_etcd_quorum">Quorum needs %1$d of %2$d members.</string>
-    <string name="fleet_empty">No cluster yet. Import a kubeconfig file; it is stored encrypted on this phone.</string>
+    <string name="fleet_empty">No cluster yet.</string>
     <string name="fleet_import_failed">Import failed: %1$s</string>
     <plurals name="fleet_imported">
         <item quantity="one">Imported %1$d context.</item>
@@ -195,5 +207,6 @@
     <string name="orbit_subtitle">%1$s · %2$d pods on %3$d machines</string>
     <string name="orbit_hint">Tap a machine for its pods. Pods with no machine drift outside the orbit.</string>
     <string name="orbit_selection">%1$d pods · %2$d not running cleanly</string>
+    <string name="orbit_node">Node</string>
     <string name="orbit_machine">Machine</string>
 </resources>

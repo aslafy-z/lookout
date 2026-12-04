@@ -12,15 +12,21 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Events : NavKey
 
-@Serializable data object Fleet : NavKey
+@Serializable data object Search : NavKey
 
 /** A tab of the navigation bar (phone) or rail (tablet, foldable). */
 enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon: Int) {
   NOW(Now, R.string.tab_now, R.drawable.ic_now),
   ORBIT(Orbit, R.string.tab_orbit, R.drawable.ic_orbit),
   EVENTS(Events, R.string.tab_events, R.drawable.ic_events),
-  FLEET(Fleet, R.string.tab_fleet, R.drawable.ic_fleet),
+  SEARCH(Search, R.string.tab_search, R.drawable.ic_search),
 }
+
+/** Clusters and, for the one in use, its integrations. */
+@Serializable data object SettingsKey : NavKey
+
+/** The Talos integration of the cluster in use: detection, talosconfig pairing. */
+@Serializable data object TalosKey : NavKey
 
 /** Any object the API can name; pods get their containers and logs on top. */
 @Serializable data class ObjectKey(val kind: String, val namespace: String?, val name: String) : NavKey

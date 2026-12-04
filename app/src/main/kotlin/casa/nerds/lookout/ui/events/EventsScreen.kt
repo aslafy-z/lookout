@@ -47,7 +47,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.time.Instant
 
 @Composable
-fun EventsScreen(onOpenFleet: () -> Unit) {
+fun EventsScreen(onOpenSettings: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: EventsViewModel = viewModel { EventsViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -63,7 +63,7 @@ fun EventsScreen(onOpenFleet: () -> Unit) {
       Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold)
     }
     when (val s = state) {
-      EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenFleet)
+      EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
       is EventsUiState.Failed -> Message(stringResource(R.string.events_failed, s.message), null, null)
       is EventsUiState.Live ->

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.now
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -25,14 +27,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,10 +61,12 @@ import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -67,34 +77,90 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: NowViewModel = viewModel { NowViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
+  var switching by remember { mutableStateOf(false) }
+  var notice by remember { mutableStateOf<String?>(null) }
+  val imports = rememberConfigImports { notice = it }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Box(Modifier.weight(1f)) {
       when (val s = state) {
         NowUiState.NoCluster ->
           Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.now_welcome), style = MaterialTheme.typography.headlineLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(stringResource(R.string.now_welcome), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+              IconButton(onClick = { navigate(SettingsKey) }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title)) }
+            }
             Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = { openTab(TopLevel.FLEET) }) { Text(stringResource(R.string.events_open_fleet)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Button(onClick = imports.pickKubeconfig) { Text(stringResource(R.string.settings_add_file)) }
+              OutlinedButton(onClick = { imports.paste(null) }) { Text(stringResource(R.string.fleet_paste)) }
+            }
+            notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
         NowUiState.Starting -> Unit
         is NowUiState.Ready -> {
           val pulling by viewModel.pulling.collectAsStateWithLifecycle()
-          PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) { NowContent(s, openTab, navigate) }
+          PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+            NowContent(s, openTab, navigate, onSwitch = { switching = true })
+          }
         }
       }
     }
     SearchBar { navigate(SearchKey()) }
   }
+  if (switching) ClusterSheet(onDismiss = { switching = false }, onSettings = {
+    switching = false
+    navigate(SettingsKey)
+  })
+}
+
+/** Switch cluster without leaving Now; Settings is one tap further. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClusterSheet(onDismiss: () -> Unit, onSettings: () -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  ModalBottomSheet(onDismissRequest = onDismiss) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(stringResource(R.string.now_switch), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+      clusters.filter { it.problem == null }.forEach { c ->
+        Row(
+          Modifier.fillMaxWidth().clickable {
+            app.clusters.select(c)
+            onDismiss()
+          }.padding(vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          RadioButton(selected = c == selected, onClick = {
+            app.clusters.select(c)
+            onDismiss()
+          })
+          Column {
+            Text(c.context, style = MaterialTheme.typography.titleMedium)
+            Text(c.server.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+      }
+      TextButton(onClick = onSettings) { Text(stringResource(R.string.now_manage)) }
+    }
+  }
 }
 
 @Composable
-private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
+private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, onSwitch: () -> Unit) {
   val now = Instant.now()
   val app = LocalContext.current.applicationContext as LookoutApplication
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    item { ClusterPill(s.cluster, s.server) { openTab(TopLevel.FLEET) } }
+    item {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { ClusterPill(s.cluster, s.server, onSwitch) }
+        IconButton(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp)) {
+          Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title))
+        }
+      }
+    }
     item {
       val items = s.items
       Text(

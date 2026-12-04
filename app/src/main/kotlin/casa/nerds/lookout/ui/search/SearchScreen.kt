@@ -63,8 +63,9 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.theme.Mono
 
+/** [onBack] is null when Search is a tab, with nothing behind it. */
 @Composable
-fun SearchScreen(initial: String, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: SearchViewModel = viewModel { SearchViewModel(app).apply { query.value = initial } }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -79,7 +80,8 @@ fun SearchScreen(initial: String, onBack: () -> Unit, navigate: (NavKey) -> Unit
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+        if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+        else Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
         TextField(
           value = field,
           onValueChange = {

@@ -47,9 +47,11 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.navigation.MachineKey
@@ -83,7 +85,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val vm =
     rememberLoad("orbit") {
-      val (cluster, client) = app.currentKube() ?: error("Import a kubeconfig in Fleet to see the cluster map.")
+      val (cluster, client) = app.currentKube() ?: error("Add a cluster in Settings to see its map.")
       // Pods as table lines: the whole objects of a cluster are megabytes on a slow link.
       val (nodes, pods) = coroutineScope {
         val n = async { client.listNodes().items }
@@ -108,12 +110,20 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     }
   }
   var selected by rememberSaveable { mutableStateOf<String?>(null) }
+  // Machines and Sites speak the Talos API: shown when Talos is found (and on) or a talosconfig is paired.
+  val found by app.integrations.found.collectAsStateWithLifecycle()
+  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
+  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
+  val cluster by app.clusters.selected.collectAsStateWithLifecycle()
+  val talosOn = found.orEmpty().any { it.kind == IntegrationKind.TALOS && it.id !in disabled } || pairs[cluster?.key] != null
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.tab_orbit), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-      TextButton(onClick = { navigate(SitesKey) }) { Text(stringResource(R.string.sites_title)) }
-      TextButton(onClick = { navigate(MachinesKey) }) { Text(stringResource(R.string.machines_title)) }
+      if (talosOn) {
+        TextButton(onClick = { navigate(SitesKey) }) { Text(stringResource(R.string.sites_title)) }
+        TextButton(onClick = { navigate(MachinesKey) }) { Text(stringResource(R.string.machines_title)) }
+      }
     }
     LoadContent(vm) { d ->
       Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -126,7 +136,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
         OrbitMap(d, selected) { selected = if (selected == it) null else it }
         Text(stringResource(R.string.orbit_hint), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 20.dp))
         val node = d.nodes.firstOrNull { it.name == selected }
-        if (node != null) Selection(node, d, navigate)
+        if (node != null) Selection(node, d, talosOn, navigate)
       }
     }
   }
@@ -180,7 +190,7 @@ private fun DrawScope.drawDot(colors: LookoutColors, state: DotState, x: Float, 
 }
 
 @Composable
-private fun Selection(node: OrbitNode, d: OrbitData, navigate: (NavKey) -> Unit) {
+private fun Selection(node: OrbitNode, d: OrbitData, talosOn: Boolean, navigate: (NavKey) -> Unit) {
   val pods = d.podsByNode[node.name].orEmpty()
   val troubled = pods.filter { stateOf(it) != DotState.OK }
   Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -194,7 +204,10 @@ private fun Selection(node: OrbitNode, d: OrbitData, navigate: (NavKey) -> Unit)
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        TextButton(onClick = { navigate(MachineKey(d.ips[node.name], node.name)) }) { Text(stringResource(R.string.orbit_machine)) }
+        // Without Talos the machine is its Kubernetes Node object.
+        TextButton(onClick = { navigate(if (talosOn) MachineKey(d.ips[node.name], node.name) else ObjectKey("Node", null, node.name)) }) {
+          Text(stringResource(if (talosOn) R.string.orbit_machine else R.string.orbit_node))
+        }
       }
       troubled.take(8).forEach { p ->
         Surface(onClick = { navigate(ObjectKey("Pod", p.namespace, p.name)) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {

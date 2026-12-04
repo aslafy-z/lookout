@@ -8,6 +8,11 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 
 ## State
 
+Tabs: Now, Orbit, Events, Search. Settings sits behind the gear on Now, and
+the cluster pill on Now switches cluster. Every screen keeps its last data per
+cluster in memory: opened again it shows at once and refreshes behind, after
+30 s or when pulled down. Now and Machines fill in part by part as calls answer.
+
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line), NotReady nodes, pods the
   scheduler cannot place, degraded Argo CD apps and Ceph health. Tiles for
@@ -26,18 +31,23 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
   A workload's pods merged by time, each tagged and filterable.
 - **Events**: list then watch, paged, warnings and fold filters.
 - **Orbit**: the cluster as a map, control planes at the center and machines
-  on an orbit with their pods as dots; tap one for its troubled pods. Machines
-  and Sites through the Talos API. etcd per member: quorum and failures it
-  survives, leader, database in use, raft progress, alarms, and what to look at.
-- **Integrations**: found from API groups and services and reached through the
-  API server proxy: VictoriaMetrics or Prometheus, Alertmanager (alerts screen),
-  Argo CD (apps, resources, history), Rook Ceph (health, capacity, OSDs, pools),
-  plus cert-manager, CloudNativePG and Gateway API detection. Each can be
-  turned off.
-- **Fleet**: kubeconfig and talosconfig import (file or clipboard), encrypted with an Android
-  Keystore key. Each cluster is paired with a talosconfig context (on import,
-  by hand, or by name: `admin@lab` and `lab`). Importing a file with the same
-  contexts replaces it; removing a cluster drops what was kept for it.
+  on an orbit with their pods as dots (pods read as table lines, light on a
+  slow link); tap one for its troubled pods and its Node.
+- **Integrations**: found from nodes, API groups and services, reached through
+  the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
+  Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
+  (health, capacity, OSDs, pools), plus cert-manager, CloudNativePG and
+  Gateway API detection. Each can be turned off. The last discovery is kept
+  per cluster, so a failed read never shows as "nothing found".
+- **Talos** (an integration): with a talosconfig paired to the cluster,
+  Machines and Sites through the Talos API, and etcd per member: quorum and
+  failures it survives, leader, database in use, raft progress, alarms, and
+  what to look at. A context with no endpoint is reached on the cluster's API
+  server host. Without Talos, Orbit shows Kubernetes nodes only.
+- **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
+  with an Android Keystore key. Importing a file with the same contexts
+  replaces it; removing a cluster drops what was kept for it. A talosconfig is
+  paired on import, by hand, or by name (`admin@lab` and `lab`).
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet) and
 deleting a pod its controller recreates. Each one names its target, is checked
@@ -77,7 +87,7 @@ ports (see `docker ps`). On this machine the Talos nodes could not pull images
 up; the Talos API still answers, and a `kind` cluster
 (`kind create cluster --name lookout --kubeconfig <file>`) covers Kubernetes. Forward each one into the emulator with
 `adb reverse tcp:<port> tcp:<port>`, push both files to
-`/sdcard/Download/` with `adb push`, and import them from Fleet.
+`/sdcard/Download/` with `adb push`, and add them from Settings.
 
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 minimal Argo CD and Rook CRDs, sample objects, an Alertmanager with two test

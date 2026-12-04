@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
 
 /** What discovery read, kept per cluster so the integrations are known at once next time. */
 @Serializable
-private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null)
+private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null, val nodeOs: List<String>? = null)
 
 /** Integrations found in the selected cluster, and which ones the user turned off. */
 class Integrations(context: Context) {
@@ -41,7 +41,7 @@ class Integrations(context: Context) {
     this.cluster = cluster
     _problem.value = null
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
-    _found.value = if (seen.groups != null || seen.services != null) integrationsOf(seen) else null
+    _found.value = if (seen.groups != null || seen.services != null || seen.nodeOs != null) integrationsOf(seen) else null
     _disabled.value = cluster?.let { prefs.getStringSet(it, null) }?.toSet() ?: emptySet()
   }
 
@@ -69,12 +69,14 @@ class Integrations(context: Context) {
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups.map { it.name }.toSet() } }
     val services =
       async { runCatching { client.get("/api/v1/services", ServiceList.serializer()).items.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }) } } }
+    val nodes = async { runCatching { client.listNodes().items.map { it.status.nodeInfo.osImage } } }
     val g = groups.await()
     val s = services.await()
-    val failure = g.exceptionOrNull() ?: s.exceptionOrNull()
+    val n = nodes.await()
+    val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull()
     _problem.value = failure?.let { it.message ?: it::class.simpleName }
-    seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services)
-    if (seen.groups == null && seen.services == null) throw failure!!
+    seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs)
+    if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
     val all = integrationsOf(seen)
     // VictoriaMetrics answers the Prometheus API, so a Prometheus found next to it starts off.
@@ -85,7 +87,8 @@ class Integrations(context: Context) {
     all
   }
 
-  private fun integrationsOf(seen: Seen) = Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty())
+  private fun integrationsOf(seen: Seen) =
+    Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty())
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
