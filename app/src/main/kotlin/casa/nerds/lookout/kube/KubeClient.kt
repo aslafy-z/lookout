@@ -85,7 +85,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
       val prefix = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
       val req =
         Request.Builder()
-          .url(server + "$prefix/${type.plural}")
+          .url(server + "$prefix/${type.plural}?resourceVersion=0")
           .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
           .get()
           .build()

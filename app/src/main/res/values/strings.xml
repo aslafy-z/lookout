@@ -150,6 +150,7 @@
     <string name="logs_stop">Stop following</string>
 
     <string name="search_placeholder">Name, ns:, on:, kind/name, is:failing, or paste</string>
+    <string name="search_indexing">Indexing the objects of %1$s…</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
     <string name="search_recent">Recent</string>
     <string name="search_pinned">Pinned</string>

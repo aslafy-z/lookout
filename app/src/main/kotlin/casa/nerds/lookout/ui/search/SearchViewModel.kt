@@ -80,9 +80,12 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   init {
     viewModelScope.launch {
       try {
-        val (_, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
+        val (cluster, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
+        // The index of this cluster from an earlier visit answers at once; a fresh one replaces it.
+        val cacheKey = "${cluster.key}|search-index"
+        app.screens.get<List<IndexedObject>>(cacheKey)?.let { index.value = it.first }
         val failures = mutableListOf<String>()
-        index.value = coroutineScope {
+        val fresh = coroutineScope {
           // Pods as table lines, which carry their machine and problem; the rest as metadata only.
           val pods = async { runCatching { client.podSummaries().map { it.asPod() } }.getOrElse { failures += "Pod"; emptyList() } }
           val others =
@@ -92,9 +95,15 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
           withProblems(pods.await(), others.awaitAll().flatten())
         }
         // Kinds the cluster does not serve (no Gateway API, say) fail quietly; only report all-failed.
-        if (failures.size == ResourceTypes.searchable.size) problem.value = "The cluster refused every list"
+        if (failures.size == ResourceTypes.searchable.size) {
+          problem.value = "The cluster refused every list"
+          if (index.value == null) index.value = emptyList()
+        } else {
+          index.value = fresh
+          app.screens.put(cacheKey, fresh)
+        }
       } catch (e: Exception) {
-        index.value = emptyList()
+        if (index.value == null) index.value = emptyList()
         problem.value = e.message
       }
     }

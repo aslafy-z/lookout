@@ -108,7 +108,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
           Text(
-            stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
+            if (state.indexing) stringResource(R.string.search_indexing, state.cluster.orEmpty())
+            else stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
