@@ -1,8 +1,10 @@
 package casa.nerds.lookout.ui.logs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
@@ -59,6 +62,12 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
         Text(listOfNotNull(what, key.namespace, state.container).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
+    // Containers get their own line: which one is read matters more than the other filters.
+    if (state.containers.size > 1) {
+      LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+        items(state.containers, key = { "c-$it" }) { c -> FilterChip(selected = c == state.container, onClick = { viewModel.pickContainer(c) }, label = { Text(c, fontFamily = Mono) }) }
+      }
+    }
     LogPane(
       lines = state.fromPod,
       filter = state.filter,
@@ -81,9 +90,6 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
               label = { Text(shortPod(pod), fontFamily = Mono) },
             )
           }
-        }
-        if (state.containers.size > 1) {
-          items(state.containers, key = { "c-$it" }) { c -> FilterChip(selected = c == state.container, onClick = { viewModel.pickContainer(c) }, label = { Text(c, fontFamily = Mono) }) }
         }
       },
     )
