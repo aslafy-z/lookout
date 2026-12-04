@@ -2,33 +2,45 @@ package casa.nerds.lookout.kube
 
 import java.time.Duration
 import java.time.Instant
+import kotlinx.serialization.Serializable
 
 /** Something on the cluster that needs a person, most urgent first. */
+@Serializable
 sealed interface AttentionItem {
   val severity: Severity
 
   /** Pods of one workload whose containers fail to start or keep crashing. */
+  @Serializable
   data class FailingWorkload(val workload: WorkloadRef, val reason: String, val restarts: Int, val pods: List<KubePod>) : AttentionItem {
-    override val severity = Severity.FAIL
+    override val severity: Severity
+      get() = Severity.FAIL
   }
 
   /** Pods of one workload that the scheduler cannot place. */
+  @Serializable
   data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>) : AttentionItem {
-    override val severity = Severity.WARN
+    override val severity: Severity
+      get() = Severity.WARN
   }
 
+  @Serializable
   data class NodeNotReady(val node: KubeNode) : AttentionItem {
-    override val severity = Severity.WARN
+    override val severity: Severity
+      get() = Severity.WARN
   }
 
   /** An Argo CD application that is degraded, missing or out of sync. */
+  @Serializable
   data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
-    override val severity = if (health == "Degraded" || health == "Missing") Severity.FAIL else Severity.WARN
+    override val severity: Severity
+      get() = if (health == "Degraded" || health == "Missing") Severity.FAIL else Severity.WARN
   }
 
   /** A Ceph cluster that does not report HEALTH_OK, with its first check. */
+  @Serializable
   data class Storage(val health: String, val message: String?) : AttentionItem {
-    override val severity = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
+    override val severity: Severity
+      get() = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
   }
 }
 

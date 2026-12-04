@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.store.ClusterStore
+import casa.nerds.lookout.store.NowSnapshots
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
@@ -31,6 +32,8 @@ class LookoutApplication : Application() {
     private set
 
   val screens = ScreenCache()
+
+  val nowSnapshots by lazy { NowSnapshots(this) }
 
   /** Shared connection pool and dispatcher; each cluster derives its own TLS settings from it. */
   private val baseHttp = OkHttpClient()
@@ -77,6 +80,7 @@ class LookoutApplication : Application() {
     recents.forget(gone)
     integrations.forget(gone)
     talos.forget(gone)
+    nowSnapshots.forget(gone)
   }
 
   suspend fun kubeClient(cluster: StoredCluster): KubeClient {

@@ -173,6 +173,10 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
         color = if (items == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
       )
+      s.savedAt?.let {
+        val at = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))
+        Text(stringResource(R.string.now_saved_at, at), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 20.dp))
+      }
       s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
     }
     item {

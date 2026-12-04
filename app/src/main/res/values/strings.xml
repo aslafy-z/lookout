@@ -7,6 +7,7 @@
 
     <string name="now_welcome">Lookout</string>
     <string name="now_no_cluster">Add a cluster from a kubeconfig. Lookout then opens on what needs you in it.</string>
+    <string name="now_saved_at">As of %1$s · refreshing…</string>
     <string name="now_checking">Checking…</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">

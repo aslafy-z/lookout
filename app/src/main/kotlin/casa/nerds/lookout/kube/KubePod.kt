@@ -45,7 +45,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   }
 }
 
-data class WorkloadRef(val kind: String, val namespace: String, val name: String)
+@Serializable data class WorkloadRef(val kind: String, val namespace: String, val name: String)
 
 @Serializable
 data class PodMeta(
