@@ -24,19 +24,46 @@ import kotlinx.coroutines.launch
  * One log line; [source] is the pod it came from when several are merged, [severe] a level the
  * line carries (kernel err, klog E) that the text alone would not show.
  */
-data class LogLine(val time: String?, val text: String, val instant: Instant? = null, val source: String? = null, val severe: Boolean = false) {
+data class LogLine(
+  val time: String?,
+  val text: String,
+  val instant: Instant? = null,
+  val source: String? = null,
+  val severe: Boolean = false,
+  /** Set on a structured line read apart: its level, and the fields besides the message in [text]. */
+  val level: String? = null,
+  val fields: List<Pair<String, String>> = emptyList(),
+) {
   val isError: Boolean
     get() = severe || ERROR.containsMatchIn(text)
 
+  /** The fields as one line, `key=value key=value`. */
+  val fieldText: String
+    get() = fields.joinToString(" ") { (k, v) -> "$k=$v" }
+
+  /** What a filter or a copy sees: the message and its fields. */
+  val fullText: String
+    get() = if (fields.isEmpty()) text else "$text $fieldText".trim()
+
   companion object {
     private val ERROR = Regex("""\b(error|fatal|panic|exception|traceback)\b""", RegexOption.IGNORE_CASE)
+
+    private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
+
+    /** [instant] on the phone's clock: logs carry UTC, the reader lives in their own time zone. */
+    fun clock(instant: Instant): String = CLOCK.format(instant.atZone(java.time.ZoneId.systemDefault()))
+
+    /** Talos runs on UTC: a wall-clock time from its logs, for today, on the phone's clock. */
+    private fun utcClock(hms: String): String =
+      runCatching { clock(java.time.LocalDate.now(java.time.ZoneOffset.UTC).atTime(java.time.LocalTime.parse(hms)).toInstant(java.time.ZoneOffset.UTC)) }.getOrDefault(hms)
 
     /** Splits the RFC 3339 timestamp the API adds with timestamps=true. */
     fun parse(raw: String, source: String? = null): LogLine {
       val space = raw.indexOf(' ')
       val head = if (space > 0) raw.substring(0, space) else ""
       if (head.length < 20 || head[4] != '-' || head[10] != 'T') return LogLine(null, raw, source = source)
-      return LogLine(head.substring(11, 19), raw.substring(space + 1), runCatching { Instant.parse(head) }.getOrNull(), source)
+      val instant = runCatching { Instant.parse(head) }.getOrNull()
+      return LogLine(instant?.let(::clock) ?: head.substring(11, 19), raw.substring(space + 1), instant, source)
     }
 
     /**
@@ -54,22 +81,26 @@ data class LogLine(val time: String?, val text: String, val instant: Instant? = 
     private val SEVERE_KERNEL = setOf("emerg", "alert", "crit", "err")
     private val GO_LOG = Regex("""^\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)(?:\.\d+)? (.*)$""")
     private val KLOG = Regex("""^([IWEF])\d{4} (\d\d:\d\d:\d\d)\.\d+\s+\d+ (.*)$""")
-    private val JSON_TS = Regex(""""ts":"\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)""")
+    private val JSON_TS = Regex(""""ts":"(\d{4}-\d\d-\d\dT[^"]+)"""")
     private val JSON_LEVEL = Regex(""""level":"(error|fatal|panic|dpanic)"""")
 
     /** A kernel message as Talos sends it: `kern:    err: [2026-12-04T10:00:05.1Z]: text`. */
     fun parseDmesg(raw: String): LogLine {
       val m = DMESG.find(raw) ?: return LogLine(null, raw)
-      val (facility, level, _, clock, text) = m.destructured
-      return LogLine(clock, "$facility.$level  $text", severe = level in SEVERE_KERNEL)
+      val (facility, level, stamp, hms, text) = m.destructured
+      val time = runCatching { clock(Instant.parse(stamp)) }.getOrDefault(hms)
+      return LogLine(time, "$facility.$level  $text", severe = level in SEVERE_KERNEL)
     }
 
     /** A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog or JSON. */
     fun parseService(raw: String): LogLine {
       parse(raw).takeIf { it.time != null }?.let { return it }
-      GO_LOG.find(raw)?.let { return LogLine(it.groupValues[1], it.groupValues[2]) }
-      KLOG.find(raw)?.let { return LogLine(it.groupValues[2], it.groupValues[3], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F") }
-      JSON_TS.find(raw)?.let { return LogLine(it.groupValues[1], raw, severe = JSON_LEVEL.containsMatchIn(raw)) }
+      GO_LOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[1]), it.groupValues[2]) }
+      KLOG.find(raw)?.let { return LogLine(utcClock(it.groupValues[2]), it.groupValues[3], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F") }
+      JSON_TS.find(raw)?.let { m ->
+        val time = runCatching { clock(Instant.parse(m.groupValues[1])) }.getOrDefault(m.groupValues[1].substring(11, 19))
+        return LogLine(time, raw, severe = JSON_LEVEL.containsMatchIn(raw))
+      }
       return LogLine(null, raw)
     }
 
@@ -77,7 +108,7 @@ data class LogLine(val time: String?, val text: String, val instant: Instant? = 
     fun filter(lines: List<LogLine>, filter: String): List<LogLine> {
       if (filter.isBlank()) return lines
       val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
-      return lines.filter { if (regex != null) regex.containsMatchIn(it.text) else it.text.contains(filter, ignoreCase = true) }
+      return lines.filter { if (regex != null) regex.containsMatchIn(it.fullText) else it.fullText.contains(filter, ignoreCase = true) }
     }
 
     /** Interleaves the lines of several pods by time; lines without a time keep their place after the one before. */

@@ -31,8 +31,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   machines, from VictoriaMetrics or Prometheus (cAdvisor series).
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
-  start, time column, regex filter, errors only, JSON and logfmt lines read
-  into level, message and fields (Structured), error lines highlighted. Pods: current or previous run, and a
+  start (Follow floats over the lines), times on the phone's clock, one chip row
+  (previous run, pods, containers, errors only, Structured) and a filter with
+  Copy. Structured reads JSON and logfmt lines into level and message, the
+  fields folded to two lines until tapped. Pods: current or previous run, and a
   workload's pods merged by time, each tagged and filterable.
 - **Events**: list then watch, paged, warnings and fold filters.
 - **Orbit**: the cluster as a map, control planes at the center and machines

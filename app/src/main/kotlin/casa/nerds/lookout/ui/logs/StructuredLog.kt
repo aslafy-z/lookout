@@ -33,10 +33,10 @@ object StructuredLog {
     return if (t.startsWith("{") && t.endsWith("}")) fromJson(t) else fromLogfmt(t)
   }
 
-  /** [line] with its text rendered from its fields when it is structured, else as it was. */
+  /** [line] read apart when it is structured: message as text, level and fields beside it. */
   fun apply(line: LogLine): LogLine {
     val s = parse(line.text) ?: return line
-    return line.copy(text = s.render(), severe = line.severe || s.severe)
+    return line.copy(text = s.message.orEmpty(), level = s.level, fields = s.fields, severe = line.severe || s.severe)
   }
 
   private fun fromJson(t: String): Structured? {

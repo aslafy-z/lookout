@@ -32,6 +32,7 @@ class StructuredLogTest {
   fun levelMakesALineAnError() {
     val line = StructuredLog.apply(LogLine("10:00:05", """level=error msg="sync failed""""))
     assertTrue(line.isError)
-    assertEquals("ERROR  sync failed", line.text)
+    assertEquals("sync failed", line.text)
+    assertEquals("error", line.level)
   }
 }

@@ -2,9 +2,14 @@ package casa.nerds.lookout.ui.logs
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import java.util.TimeZone
+import org.junit.Before
 import org.junit.Test
 
 class LogLineTest {
+
+  // The expected clocks below are UTC; the phone shows its own zone.
+  @Before fun utc() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
 
   @Test
   fun parsesTheTimestampTheApiAdds() {
@@ -55,5 +60,11 @@ class LogLineTest {
     assertEquals("10:00:05", json.time)
     assertTrue(json.isError)
     assertEquals(null, LogLine.parseService("plain text").time)
+  }
+
+  @Test
+  fun showsThePhonesTimeZone() {
+    TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"))
+    assertEquals("23:05:47", LogLine.parse("2026-12-04T22:05:47.159Z hello").time)
   }
 }

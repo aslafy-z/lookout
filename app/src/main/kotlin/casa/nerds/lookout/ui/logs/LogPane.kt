@@ -1,24 +1,30 @@
 package casa.nerds.lookout.ui.logs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,10 +33,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.CopyButton
@@ -41,10 +52,12 @@ import casa.nerds.lookout.ui.theme.Mono
 class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
 
 /**
- * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike:
- * a filter (regex allowed) that counts errors, lines with their time and source, error lines
- * highlighted, and Follow when the source can stream. It opens on the newest line, at the
- * bottom, and new lines keep it there; a reader scrolled up keeps the lines they read in place.
+ * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
+ * Its controls fit in two short rows (a chip row the screen can start with its own chips, and
+ * the filter with Copy) so the lines get the screen. It opens on the newest line, at the bottom,
+ * and new lines keep it there; a reader scrolled up keeps the lines they read in place. Follow
+ * floats over the lines. A structured line shows its level and message, its fields folded to
+ * two lines until tapped.
  */
 @Composable
 fun LogPane(
@@ -58,6 +71,7 @@ fun LogPane(
   modifier: Modifier = Modifier,
   sources: LogSources? = null,
   followEnabled: Boolean = true,
+  chips: LazyListScope.() -> Unit = {},
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
   // JSON and logfmt lines are read into level, message and fields unless the reader asks for raw.
@@ -83,53 +97,102 @@ fun LogPane(
   LaunchedEffect(follow) { if (follow && shown.isNotEmpty()) list.scrollToItem(0) }
 
   Column(modifier) {
-    OutlinedTextField(
-      value = filter,
-      onValueChange = onFilter,
-      label = { Text(stringResource(R.string.logs_filter)) },
-      singleLine = true,
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    )
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      FilterChip(
-        selected = errorsOnly,
-        onClick = { errorsOnly = !errorsOnly },
-        label = { Text(if (errors > 0) pluralStringResource(R.plurals.logs_errors_only, errors, errors) else stringResource(R.string.logs_errors_none)) },
-        enabled = errors > 0 || errorsOnly,
-      )
-      if (structured) FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) })
-      Spacer(Modifier.weight(1f))
-      // The lines as filtered on screen, oldest first, as a terminal would print them.
-      CopyButton(stringResource(R.string.logs_lines)) { shown.joinToString("\n") { l -> listOfNotNull(l.time, l.source, l.text).joinToString(" ") } }
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      chips()
+      item(key = "errors") {
+        FilterChip(
+          selected = errorsOnly,
+          onClick = { errorsOnly = !errorsOnly },
+          label = { Text(if (errors > 0) pluralStringResource(R.plurals.logs_errors_only, errors, errors) else stringResource(R.string.logs_errors_none)) },
+          enabled = errors > 0 || errorsOnly,
+        )
+      }
+      if (structured) item(key = "structured") { FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) }) }
     }
-    Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+          if (filter.isEmpty()) Text(stringResource(R.string.logs_filter), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          BasicTextField(
+            value = filter,
+            onValueChange = onFilter,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+      // The lines as filtered on screen, oldest first, as a terminal would print them.
+      CopyButton(stringResource(R.string.logs_lines)) { shown.joinToString("\n") { l -> listOfNotNull(l.time, l.source, l.level?.uppercase(), l.fullText).joinToString(" ") } }
+    }
+    Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when {
         error != null && shown.isEmpty() -> Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
         loading && shown.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
         shown.isEmpty() -> Text(stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         else ->
-          LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) {
-            itemsIndexed(newestFirst) { _, line ->
-              Row(
-                Modifier.fillMaxWidth().background(if (line.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.width(64.dp))
-                if (line.source != null && sources != null) {
-                  Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, modifier = Modifier.width(56.dp))
-                }
-                Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = if (line.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
-              }
-            }
+          LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
+            itemsIndexed(newestFirst) { _, line -> Line(line, sources) }
           }
       }
       // A failure after lines arrived (a dropped stream) stays readable above them.
       if (error != null && shown.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp))
-    }
-    if (onFollow != null) {
-      Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-        Button(onClick = onFollow, enabled = followEnabled) { Text(stringResource(if (follow) R.string.logs_stop else R.string.logs_follow)) }
+      if (onFollow != null && followEnabled) {
+        ExtendedFloatingActionButton(
+          onClick = onFollow,
+          icon = { Icon(painterResource(if (follow) R.drawable.ic_pause else R.drawable.ic_follow), contentDescription = null) },
+          text = { Text(stringResource(if (follow) R.string.logs_pause else R.string.logs_follow)) },
+          expanded = !follow,
+          modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
       }
     }
   }
 }
+
+@Composable
+private fun Line(line: LogLine, sources: LogSources?) {
+  var open by remember { mutableStateOf(false) }
+  val error = line.isError
+  Row(
+    Modifier.fillMaxWidth()
+      .background(if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+      .clickable(enabled = line.fields.isNotEmpty()) { open = !open }
+      .padding(horizontal = 16.dp, vertical = 3.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.width(64.dp))
+    if (line.source != null && sources != null) {
+      Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, modifier = Modifier.width(48.dp))
+    }
+    val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+    Column(Modifier.weight(1f)) {
+      if (line.level != null || line.text.isNotEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          line.level?.let { Text(it.uppercase().take(5), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = levelColor(it, ink)) }
+          if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink)
+        }
+      }
+      if (line.fields.isNotEmpty()) {
+        Text(
+          line.fieldText,
+          fontFamily = Mono,
+          style = MaterialTheme.typography.labelSmall,
+          color = if (error) ink else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = if (open) Int.MAX_VALUE else 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun levelColor(level: String, otherwise: Color): Color =
+  when (level.lowercase()) {
+    "warn", "warning" -> LookoutTheme.colors.healthWarn
+    "info" -> LookoutTheme.colors.healthOk
+    "debug", "trace" -> LookoutTheme.colors.textTertiary
+    else -> otherwise
+  }
