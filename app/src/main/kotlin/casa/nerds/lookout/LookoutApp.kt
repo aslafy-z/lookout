@@ -101,7 +101,7 @@ fun LookoutApp() {
             entryProvider {
               entry<Now> { NowScreen(openTab = open, navigate = navigate) }
               entry<Orbit> { OrbitScreen(navigate = navigate) }
-              entry<Events> { EventsScreen(onOpenSettings = { navigate(SettingsKey) }) }
+              entry<Events> { EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate) }
               entry<Search> { SearchScreen("", onBack = null, navigate = navigate) }
               entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
               entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }

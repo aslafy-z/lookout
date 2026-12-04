@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -15,12 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -30,28 +36,28 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import casa.nerds.lookout.ui.theme.Mono
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EventsScreen(onOpenSettings: () -> Unit) {
+fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: EventsViewModel = viewModel { EventsViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
+  val pulling by viewModel.pulling.collectAsStateWithLifecycle()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
@@ -67,8 +73,10 @@ fun EventsScreen(onOpenSettings: () -> Unit) {
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
       is EventsUiState.Failed -> Message(stringResource(R.string.events_failed, s.message), null, null)
       is EventsUiState.Live ->
-        if (s.rows.isEmpty()) Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
-        else EventList(s)
+        PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
+          if (s.rows.isEmpty()) Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
+          else EventList(s, navigate)
+        }
     }
   }
 }
@@ -86,7 +94,7 @@ private fun Toggle(selected: Boolean, onClick: () -> Unit, label: Int) {
 private fun subtitle(state: EventsUiState): String =
   when (state) {
     EventsUiState.NoCluster -> "No cluster selected"
-    is EventsUiState.Loading -> "${state.cluster} · connecting"
+    is EventsUiState.Loading -> "${state.cluster} · loading"
     is EventsUiState.Failed -> "${state.cluster} · not reachable"
     is EventsUiState.Live ->
       "${state.cluster} · ${state.total} events · " +
@@ -98,22 +106,31 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live) {
+private fun EventList(state: EventsUiState.Live, navigate: (NavKey) -> Unit) {
   val now = Instant.now()
   LazyColumn(
+    modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     if (state.problem != null) {
       item { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
     }
-    items(state.rows, key = { it.key }) { row -> EventCard(row, now) }
+    items(state.rows, key = { it.key }) { row -> EventCard(row, now, navigate) }
   }
 }
 
 @Composable
-private fun EventCard(row: EventRow, now: Instant) {
+private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
+  // The object the event is about opens on tap; Nodes and Namespaces have no namespace.
+  val target =
+    row.objectName?.let { name ->
+      val kind = row.objectKind ?: return@let null
+      ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+    }
   Surface(
+    onClick = { target?.let(navigate) },
+    enabled = target != null,
     color = if (row.isWarning) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
     shape = RoundedCornerShape(20.dp),
     modifier = Modifier.fillMaxWidth(),
@@ -149,6 +166,8 @@ private fun EventCard(row: EventRow, now: Instant) {
     }
   }
 }
+
+private val CLUSTER_SCOPED = setOf("Node", "Namespace", "PersistentVolume", "StorageClass", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition")
 
 @Composable
 private fun Message(text: String, action: String?, onAction: (() -> Unit)?) {

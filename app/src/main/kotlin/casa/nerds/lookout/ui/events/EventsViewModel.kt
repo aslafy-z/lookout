@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -47,8 +48,20 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
 
   val filters = MutableStateFlow(EventFilters())
 
+  // A pull restarts the stream: the cached events stay on screen while the list is read again.
+  private val refreshes = MutableStateFlow(0)
+  private val _pulling = MutableStateFlow(false)
+
+  /** A refresh the user pulled for is running. */
+  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
+
+  fun refresh() {
+    _pulling.value = true
+    refreshes.update { it + 1 }
+  }
+
   private val stream =
-    app.clusters.selected.flatMapLatest { cluster ->
+    combine(app.clusters.selected, refreshes) { cluster, _ -> cluster }.flatMapLatest { cluster ->
       if (cluster == null) flowOf(Snapshot.None) else liveEvents(cluster.context, "${cluster.key}|events") { app.kubeClient(cluster) }
     }
 
@@ -112,6 +125,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
       val list = events.values.toList()
       app.screens.put(cacheKey, list)
       send(Snapshot.Events(cluster, list, connected = true, problem = null))
+      _pulling.value = false
     }
     var resourceVersion: String? = null
     var backoffMs = 1_000L
@@ -149,6 +163,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
         throw e
       } catch (e: Exception) {
         val message = e.message ?: e::class.simpleName.orEmpty()
+        _pulling.value = false
         if (first) send(Snapshot.Failed(cluster, message))
         else send(Snapshot.Events(cluster, events.values.toList(), connected = false, problem = message, stale = resourceVersion == null))
         if (e is KubeApiException && e.code == 410) resourceVersion = null
