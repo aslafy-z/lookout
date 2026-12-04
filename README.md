@@ -8,7 +8,8 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 
 ## State
 
-Tabs: Now, Orbit, Events, Search. Settings sits behind the gear on Now, and
+Tabs: Now, Orbit, Events, Search, swiped between like every tabbed view (an
+object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now, and
 the cluster pill on Now switches cluster. Every screen keeps its last data per
 cluster in memory: opened again it shows at once and refreshes behind, after
 30 s or when pulled down. Now and Machines fill in part by part as calls answer.

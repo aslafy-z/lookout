@@ -6,20 +6,15 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import kotlinx.serialization.Serializable
 
-@Serializable data object Now : NavKey
+/** The root of the back stack: the main tabs, side by side, swiped between. */
+@Serializable data object Tabs : NavKey
 
-@Serializable data object Orbit : NavKey
-
-@Serializable data object Events : NavKey
-
-@Serializable data object Search : NavKey
-
-/** A tab of the navigation bar (phone) or rail (tablet, foldable). */
-enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon: Int) {
-  NOW(Now, R.string.tab_now, R.drawable.ic_now),
-  ORBIT(Orbit, R.string.tab_orbit, R.drawable.ic_orbit),
-  EVENTS(Events, R.string.tab_events, R.drawable.ic_events),
-  SEARCH(Search, R.string.tab_search, R.drawable.ic_search),
+/** A tab of the navigation bar (phone) or rail (tablet, foldable), in swipe order. */
+enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
+  NOW(R.string.tab_now, R.drawable.ic_now),
+  ORBIT(R.string.tab_orbit, R.drawable.ic_orbit),
+  EVENTS(R.string.tab_events, R.drawable.ic_events),
+  SEARCH(R.string.tab_search, R.drawable.ic_search),
 }
 
 /** Clusters and, for the one in use, its integrations. */

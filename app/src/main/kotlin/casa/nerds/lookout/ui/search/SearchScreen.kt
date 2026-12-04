@@ -42,13 +42,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -65,7 +66,7 @@ import casa.nerds.lookout.ui.theme.Mono
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
 @Composable
-fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> Unit) {
+fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> Unit, active: Boolean = true) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: SearchViewModel = viewModel { SearchViewModel(app).apply { query.value = initial } }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -75,7 +76,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   // Text set by a chip or handed over by another screen puts the cursor at its end.
   var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
   LaunchedEffect(state.query) { if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length)) }
-  LaunchedEffect(Unit) { focus.requestFocus() }
+  // As a tab, the field takes the keyboard only once the swipe has settled on Search.
+  val focusManager = LocalFocusManager.current
+  LaunchedEffect(active) { if (active) focus.requestFocus() else focusManager.clearFocus() }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {

@@ -14,18 +14,17 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +46,7 @@ import casa.nerds.lookout.ui.components.rememberLoad
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
+import kotlinx.coroutines.launch
 
 @Composable
 fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
@@ -58,7 +58,6 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       val am = app.integrations.active(IntegrationKind.ALERTMANAGER) ?: error("No Alertmanager found, or it is turned off")
       am to Integrations.alerts(client, am)
     }
-  var silenced by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.alerts_title), stringResource(R.string.alerts_subtitle), onBack)
@@ -67,16 +66,22 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       val muted = alerts.filter { it.silenced }
       Column {
         Text(am.service.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp)) {
-          SegmentedButton(selected = !silenced, onClick = { silenced = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text(stringResource(R.string.alerts_firing, firing.size)) }
-          SegmentedButton(selected = silenced, onClick = { silenced = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text(stringResource(R.string.alerts_silenced, muted.size)) }
+        // Firing and Silenced are tabs, swiped between like every tabbed view.
+        val pager = rememberPagerState { 2 }
+        val scope = rememberCoroutineScope()
+        PrimaryTabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.padding(top = 8.dp)) {
+          listOf(stringResource(R.string.alerts_firing, firing.size), stringResource(R.string.alerts_silenced, muted.size)).forEachIndexed { i, label ->
+            Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(label) })
+          }
         }
-        val shown = (if (silenced) muted else firing).sortedWith(compareBy<AmAlert> { severityRank(it.severity) }.thenBy { it.name })
         val now = Instant.now()
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (shown.isEmpty()) item { Text(stringResource(R.string.alerts_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          items(shown, key = { it.fingerprint + it.name }) { a -> AlertCard(a, now, navigate) }
-          item { Text(stringResource(R.string.alerts_never_pages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+          val shown = (if (page == 1) muted else firing).sortedWith(compareBy<AmAlert> { severityRank(it.severity) }.thenBy { it.name })
+          LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (shown.isEmpty()) item { Text(stringResource(R.string.alerts_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(shown, key = { it.fingerprint + it.name }) { a -> AlertCard(a, now, navigate) }
+            item { Text(stringResource(R.string.alerts_never_pages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+          }
         }
       }
     }
