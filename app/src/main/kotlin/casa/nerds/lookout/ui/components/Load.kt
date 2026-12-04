@@ -96,7 +96,8 @@ fun <T> rememberLoad(key: String, block: suspend () -> T): LoadViewModel<T> {
 
 /**
  * Shows a spinner, the error, or [content] for a loaded value, under pull to refresh. A failed
- * refresh leaves the value on screen with a note at the bottom.
+ * refresh leaves the value on screen with a note at the bottom. It fills the screen: inside a
+ * scrolling list, use [LoadInline].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,6 +119,24 @@ fun <T> LoadContent(vm: LoadViewModel<T>, content: @Composable (T) -> Unit) {
           s.problem?.let { RefreshProblem(it, Modifier.align(Alignment.BottomCenter)) }
         }
     }
+  }
+}
+
+/**
+ * [LoadContent] for a part of a screen that sits inside a scrolling list (a metrics panel): no
+ * pull to refresh and no full-height box, which a scrolling parent cannot measure.
+ */
+@Composable
+fun <T> LoadInline(vm: LoadViewModel<T>, content: @Composable (T) -> Unit) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  when (val s = state) {
+    Load.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
+    is Load.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
+    is Load.Ready ->
+      Column {
+        content(s.value)
+        s.problem?.let { RefreshProblem(it) }
+      }
   }
 }
 

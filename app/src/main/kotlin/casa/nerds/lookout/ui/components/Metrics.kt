@@ -26,7 +26,7 @@ fun MetricsPanel(key: String, cpuQuery: String, memoryQuery: String) {
       val prom = Prom(client, source)
       Triple(source.service.toString(), prom.range(cpuQuery).firstOrNull()?.points.orEmpty(), prom.range(memoryQuery).firstOrNull()?.points.orEmpty())
     }
-  LoadContent(vm) { (source, cpu, memory) ->
+  LoadInline(vm) { (source, cpu, memory) ->
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       MetricChart("CPU", cpu, ::cores)
       MetricChart("Memory", memory, ::bytes)
