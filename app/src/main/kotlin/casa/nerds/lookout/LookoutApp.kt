@@ -38,6 +38,8 @@ import casa.nerds.lookout.navigation.Fleet
 import casa.nerds.lookout.navigation.Now
 import casa.nerds.lookout.navigation.Orbit
 import casa.nerds.lookout.navigation.TopLevel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.fleet.FleetScreen
 import casa.nerds.lookout.ui.machines.MachinesScreen
@@ -72,6 +74,9 @@ fun LookoutApp() {
     NavDisplay(
       backStack = backStack,
       onBack = { backStack.removeLastOrNull() },
+      // View models live as long as their screen is on the stack, so a screen opened again
+      // (Search after a cluster switch, say) starts fresh.
+      entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
       entryProvider =
         entryProvider {
           entry<Now> { NowScreen(openTab = open, navigate = navigate) }
