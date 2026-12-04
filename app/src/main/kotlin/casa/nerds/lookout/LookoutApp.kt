@@ -1,9 +1,11 @@
 package casa.nerds.lookout
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
@@ -14,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -96,7 +99,7 @@ fun LookoutApp() {
           onBack = { backStack.removeLastOrNull() },
           // View models live as long as their screen is on the stack, so a screen opened again
           // (Search after a cluster switch, say) starts fresh.
-          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
           entryProvider =
             entryProvider {
               entry<Now> { NowScreen(openTab = open, navigate = navigate) }
@@ -125,3 +128,10 @@ fun LookoutApp() {
     if (locked) LockScreen()
   }
 }
+
+/**
+ * Every screen paints its own background, so while the back gesture previews the screen behind,
+ * the two never show through each other.
+ */
+private val OpaqueScreen =
+  NavEntryDecorator<NavKey>(decorate = { entry -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { entry.Content() } })
