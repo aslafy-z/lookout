@@ -119,6 +119,8 @@
         <item quantity="one">Errors only · %1$d</item>
         <item quantity="other">Errors only · %1$d</item>
     </plurals>
+    <string name="logs_lines">log lines</string>
+    <string name="copy_what">Copy %1$s</string>
     <string name="logs_structured">Structured</string>
     <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>

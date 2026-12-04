@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,18 +51,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
-import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.MetricsPanel
-import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -243,6 +245,7 @@ private fun Events(d: ObjectDetail) {
 @Composable
 private fun Yaml(yaml: String) {
   LazyColumn(contentPadding = PaddingValues(16.dp)) {
+    item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
     item {
       Text(yaml, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.horizontalScroll(rememberScrollState()))
     }

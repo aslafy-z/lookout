@@ -1,5 +1,6 @@
 package casa.nerds.lookout
 
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -78,34 +79,37 @@ fun LookoutApp() {
       }
     }
   ) {
-    NavDisplay(
-      backStack = backStack,
-      onBack = { backStack.removeLastOrNull() },
-      // View models live as long as their screen is on the stack, so a screen opened again
-      // (Search after a cluster switch, say) starts fresh.
-      entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
-      entryProvider =
-        entryProvider {
-          entry<Now> { NowScreen(openTab = open, navigate = navigate) }
-          entry<Orbit> { OrbitScreen(navigate = navigate) }
-          entry<Events> { EventsScreen(onOpenSettings = { navigate(SettingsKey) }) }
-          entry<Search> { SearchScreen("", onBack = null, navigate = navigate) }
-          entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
-          entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
-          entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
-          entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
-          entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
-          entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
-          entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
-          entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
-          entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
-          entry<CephKey> { CephScreen(onBack = back) }
-          entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
-          entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
-          entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
-          entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
-          entry<MachinesKey> { MachinesScreen(onOpenSettings = { navigate(TalosKey) }, navigate = navigate, onBack = back) }
-        },
-    )
+    // Every text can be long-pressed, selected and copied: names, messages, log lines, YAML.
+    SelectionContainer {
+      NavDisplay(
+        backStack = backStack,
+        onBack = { backStack.removeLastOrNull() },
+        // View models live as long as their screen is on the stack, so a screen opened again
+        // (Search after a cluster switch, say) starts fresh.
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+        entryProvider =
+          entryProvider {
+            entry<Now> { NowScreen(openTab = open, navigate = navigate) }
+            entry<Orbit> { OrbitScreen(navigate = navigate) }
+            entry<Events> { EventsScreen(onOpenSettings = { navigate(SettingsKey) }) }
+            entry<Search> { SearchScreen("", onBack = null, navigate = navigate) }
+            entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
+            entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
+            entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
+            entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
+            entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
+            entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
+            entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
+            entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
+            entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
+            entry<CephKey> { CephScreen(onBack = back) }
+            entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
+            entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
+            entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
+            entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
+            entry<MachinesKey> { MachinesScreen(onOpenSettings = { navigate(TalosKey) }, navigate = navigate, onBack = back) }
+          },
+      )
+    }
   }
 }
