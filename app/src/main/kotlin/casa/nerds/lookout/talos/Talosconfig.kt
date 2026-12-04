@@ -11,7 +11,6 @@ data class Talosconfig(val context: String? = null, val contexts: Map<String, Ta
 
   fun resolve(name: String): ResolvedTalosContext {
     val c = contexts[name] ?: throw TalosconfigException("No context named \"$name\"")
-    if (c.endpoints.isEmpty()) throw TalosconfigException("Context \"$name\" lists no endpoint")
     if (c.ca == null || c.crt == null || c.key == null) {
       throw TalosconfigException("Context \"$name\" has no client certificate; Lookout needs ca, crt and key")
     }
@@ -61,6 +60,16 @@ data class ResolvedTalosContext(
   val certificatePem: String,
   val keyPem: String,
 ) {
+  /**
+   * With no endpoint listed (talosctl then wants `-e`), the host of the paired cluster's
+   * Kubernetes API [server]: on Talos it is a control plane, whose apid answers on 50000.
+   */
+  fun withEndpointFrom(server: String?): ResolvedTalosContext {
+    if (endpoints.isNotEmpty()) return this
+    val host = server?.let { runCatching { java.net.URI(it).host?.trim('[', ']') }.getOrNull() } ?: return this
+    return copy(endpoints = listOf(host))
+  }
+
   override fun toString() = "ResolvedTalosContext(name=$name, endpoints=$endpoints, nodes=$nodes, <keys redacted>)"
 }
 

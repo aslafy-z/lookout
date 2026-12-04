@@ -19,8 +19,11 @@ class TalosconfigTest {
         ca: ${b64("CA")}
         crt: ${b64("CRT")}
         key: ${b64("KEY")}
-      empty:
+      bare:
         endpoints: []
+        ca: ${b64("CA")}
+        crt: ${b64("CRT")}
+        key: ${b64("KEY")}
     """
       .trimIndent()
 
@@ -34,9 +37,12 @@ class TalosconfigTest {
   }
 
   @Test
-  fun refusesAContextWithoutEndpoints() {
-    val error = runCatching { Talosconfig.parse(text).resolve("empty") }.exceptionOrNull()
-    assertTrue(error is TalosconfigException)
+  fun aContextWithoutEndpointsReachesTheClusterApiServerHost() {
+    val bare = Talosconfig.parse(text).resolve("bare")
+    assertEquals(emptyList<String>(), bare.endpoints)
+    assertEquals(listOf("51.158.206.88"), bare.withEndpointFrom("https://51.158.206.88:6443").endpoints)
+    assertEquals(listOf("fd00::1"), bare.withEndpointFrom("https://[fd00::1]:6443").endpoints)
+    assertEquals(listOf("51.158.206.88"), Talosconfig.parse(text).resolve("lab").withEndpointFrom("https://10.0.0.1:6443").endpoints)
   }
 
   @Test

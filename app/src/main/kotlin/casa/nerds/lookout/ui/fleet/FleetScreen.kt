@@ -243,7 +243,7 @@ private fun TalosFile(contexts: List<StoredTalos>, usersOf: (StoredTalos) -> Lis
           Column {
             Text(t.context, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
             Text(
-              t.problem ?: listOfNotNull(t.endpoints.joinToString().ifEmpty { null }, users.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.fleet_talos_used_by, it.joinToString()) }).joinToString(" · "),
+              t.problem ?: listOfNotNull(t.endpoints.joinToString().ifEmpty { stringResource(R.string.fleet_talos_no_endpoint) }, users.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.fleet_talos_used_by, it.joinToString()) }).joinToString(" · "),
               style = MaterialTheme.typography.bodySmall,
               color = if (t.problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -268,7 +268,7 @@ private fun PairDialog(cluster: StoredCluster, configs: List<StoredTalos>, curre
             RadioButton(selected = t.key == current, onClick = { onPick(t.key) })
             Column {
               Text(t.context, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-              Text(t.endpoints.joinToString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(t.endpoints.joinToString().ifEmpty { stringResource(R.string.fleet_talos_no_endpoint) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }

@@ -45,7 +45,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   private val grpc: Grpc
 
   init {
-    val (host, port) = splitEndpoint(context.endpoints.first())
+    val (host, port) = splitEndpoint(context.endpoints.firstOrNull() ?: throw TalosconfigException("Talos context \"${context.name}\" lists no endpoint"))
     val (ssl, trust) = tls(context)
     val http =
       base

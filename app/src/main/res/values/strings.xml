@@ -43,6 +43,7 @@
     <string name="fleet_talosconfigs">Talosconfigs</string>
     <string name="fleet_talos_paired">Talos API: %1$s</string>
     <string name="fleet_talos_unpaired">No Talos API paired</string>
+    <string name="fleet_talos_no_endpoint">no endpoint: reached on the paired cluster\'s API server</string>
     <string name="fleet_talos_used_by">used by %1$s</string>
     <plurals name="fleet_talos_imported">
         <item quantity="one">Imported %1$d Talos context.</item>

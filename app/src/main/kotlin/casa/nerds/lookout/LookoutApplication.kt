@@ -61,7 +61,7 @@ class LookoutApplication : Application() {
     clusters.awaitLoaded()
     talos.awaitLoaded()
     val cluster = clusters.selected.value ?: return null
-    return talos.resolveFor(cluster.key, cluster.context)
+    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
   }
 
   /** The Talos API client of the selected cluster; fails when it has no talosconfig paired. */
