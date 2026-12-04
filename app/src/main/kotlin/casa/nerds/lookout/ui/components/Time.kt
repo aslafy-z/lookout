@@ -14,3 +14,6 @@ fun ago(then: Instant?, now: Instant): String {
     else -> "${d.toDays()} d"
   }
 }
+
+/** The same age as a phrase: "just now" or "4 min ago". */
+fun agoPhrase(then: Instant?, now: Instant): String = ago(then, now).let { if (it == "now") "just now" else if (it.isEmpty()) "" else "$it ago" }

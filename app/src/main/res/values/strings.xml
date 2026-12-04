@@ -142,5 +142,5 @@
     <string name="sites_no_zone">no zone label</string>
     <string name="sites_this_machine">This machine answers the Talos API</string>
     <string name="sites_no_link">No KubeSpan peer</string>
-    <string name="sites_link">WireGuard %1$s · handshake %2$s ago · %3$s in</string>
+    <string name="sites_link">WireGuard %1$s · last handshake %2$s · %3$s in</string>
 </resources>

@@ -36,7 +36,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
-import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.rememberLoad
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -107,7 +107,7 @@ fun SitesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
                           when {
                             m.name == v.seenFrom -> stringResource(R.string.sites_this_machine)
                             m.peer == null -> stringResource(R.string.sites_no_link)
-                            else -> stringResource(R.string.sites_link, m.peer.state, ago(m.peer.lastHandshakeTime?.let { runCatching { Instant.parse(it) }.getOrNull() }, now), gb(m.peer.receiveBytes))
+                            else -> stringResource(R.string.sites_link, m.peer.state, agoPhrase(m.peer.lastHandshakeTime?.let { runCatching { Instant.parse(it) }.getOrNull() }, now), gb(m.peer.receiveBytes))
                           }
                         Text(link, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                       }
