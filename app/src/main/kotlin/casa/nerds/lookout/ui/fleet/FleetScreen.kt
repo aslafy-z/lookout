@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.fleet
 
+import android.content.ClipboardManager
 import android.net.Uri
+import casa.nerds.lookout.store.PastedConfig
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
@@ -62,6 +64,7 @@ fun FleetScreen(navigate: (NavKey) -> Unit) {
   val talosConfigs by app.talos.configs.collectAsStateWithLifecycle()
   val pairs by app.talos.pairs.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
+  val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
   var notice by remember { mutableStateOf<String?>(null) }
   var pairing by remember { mutableStateOf<StoredCluster?>(null) }
   var removing by remember { mutableStateOf<StoredCluster?>(null) }
@@ -100,11 +103,32 @@ fun FleetScreen(navigate: (NavKey) -> Unit) {
       }
     }
 
+  // Read only on a tap, never on its own: the clipboard may hold anything.
+  fun paste() {
+    val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+    scope.launch {
+      notice =
+        try {
+          when (PastedConfig.of(text)) {
+            PastedConfig.KUBECONFIG -> app.clusters.import(text).let { context.resources.getQuantityString(R.plurals.fleet_imported, it.size, it.size) }
+            PastedConfig.TALOSCONFIG -> app.talos.import(text, selected?.key).let { context.resources.getQuantityString(R.plurals.fleet_talos_imported, it.size, it.size) }
+            PastedConfig.UNKNOWN -> context.getString(R.string.fleet_paste_unknown)
+          }
+        } catch (e: Exception) {
+          context.getString(R.string.fleet_import_failed, e.message ?: e::class.simpleName)
+        }
+    }
+  }
+
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.tab_fleet), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
       if (selected != null) TextButton(onClick = { navigate(IntegrationsKey) }) { Text(stringResource(R.string.fleet_integrations)) }
       Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.fleet_import)) }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(stringResource(R.string.fleet_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+      OutlinedButton(onClick = ::paste) { Text(stringResource(R.string.fleet_paste)) }
     }
     notice?.let {
       Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))

@@ -1,5 +1,7 @@
 package casa.nerds.lookout
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsSelected
@@ -31,6 +33,29 @@ class LookoutAppTest {
   fun fleetOffersAnImport() {
     rule.onNodeWithText("Fleet").performClick()
     rule.onNodeWithText("Import kubeconfig").assertExists()
+  }
+
+  @Test
+  fun fleetImportsAKubeconfigFromTheClipboard() {
+    val kubeconfig =
+      """
+      apiVersion: v1
+      kind: Config
+      clusters:
+      - name: t
+        cluster: {server: "https://127.0.0.1:1"}
+      users:
+      - name: u
+        user: {token: x}
+      contexts:
+      - name: pasted-test
+        context: {cluster: t, user: u}
+      current-context: pasted-test
+      """.trimIndent()
+    rule.runOnUiThread { rule.activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("kubeconfig", kubeconfig)) }
+    rule.onNodeWithText("Fleet").performClick()
+    rule.onNodeWithText("Paste").performClick()
+    rule.waitUntil(5_000) { rule.onAllNodesWithText("pasted-test").fetchSemanticsNodes().isNotEmpty() }
   }
 
   @Test

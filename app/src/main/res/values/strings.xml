@@ -48,6 +48,9 @@
         <item quantity="one">Imported %1$d Talos context.</item>
         <item quantity="other">Imported %1$d Talos contexts.</item>
     </plurals>
+    <string name="fleet_paste">Paste</string>
+    <string name="fleet_paste_hint">Or paste a kubeconfig or talosconfig you copied.</string>
+    <string name="fleet_paste_unknown">The clipboard holds no kubeconfig or talosconfig.</string>
     <string name="fleet_pair">Pair</string>
     <string name="fleet_change">Change</string>
     <string name="fleet_unpair">Unpair</string>
