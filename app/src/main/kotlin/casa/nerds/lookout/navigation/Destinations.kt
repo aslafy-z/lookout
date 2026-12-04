@@ -1,0 +1,23 @@
+package casa.nerds.lookout.navigation
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.R
+import kotlinx.serialization.Serializable
+
+@Serializable data object Now : NavKey
+
+@Serializable data object Orbit : NavKey
+
+@Serializable data object Events : NavKey
+
+@Serializable data object Fleet : NavKey
+
+/** A tab of the navigation bar (phone) or rail (tablet, foldable). */
+enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon: Int) {
+  NOW(Now, R.string.tab_now, R.drawable.ic_now),
+  ORBIT(Orbit, R.string.tab_orbit, R.drawable.ic_orbit),
+  EVENTS(Events, R.string.tab_events, R.drawable.ic_events),
+  FLEET(Fleet, R.string.tab_fleet, R.drawable.ic_fleet),
+}

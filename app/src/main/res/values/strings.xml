@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Lookout</string>
+
+    <string name="tab_now">Now</string>
+    <string name="tab_orbit">Orbit</string>
+    <string name="tab_events">Events</string>
+    <string name="tab_fleet">Fleet</string>
+
+    <string name="placeholder_now">What needs you across the current cluster.</string>
+    <string name="placeholder_orbit">Machines, sites and their pods.</string>
+    <string name="placeholder_events">Kubernetes, Talos, GitOps and alert events in one stream.</string>
+    <string name="placeholder_fleet">Clusters and the sources they come from.</string>
+</resources>
