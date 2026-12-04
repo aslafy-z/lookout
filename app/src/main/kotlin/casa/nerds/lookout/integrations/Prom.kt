@@ -1,9 +1,12 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import java.net.URLEncoder
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,10 +31,23 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
       integration.service!!.proxyPath(
         integration.pathPrefix + "/api/v1/query_range?query=" + URLEncoder.encode(query, "UTF-8") + "&start=${start.epochSecond}&end=${end.epochSecond}&step=$step"
       )
-    return parse(kube.get(path, RangeResponse.serializer()))
+    val response =
+      try {
+        // A metrics backend missing storage nodes holds queries open; giving up frees its queue.
+        withTimeout(TIMEOUT_MS) { kube.get(path, RangeResponse.serializer()) }
+      } catch (e: TimeoutCancellationException) {
+        throw IllegalStateException("${integration.kind.title} did not answer within ${TIMEOUT_MS / 1000} s: its storage nodes may be down or slow.")
+      } catch (e: KubeApiException) {
+        // 429 and 503 are VictoriaMetrics and Prometheus saying they are overloaded.
+        if (e.code == 429 || e.code == 503) throw IllegalStateException("${integration.kind.title} is overloaded and refused the query (${e.message}).")
+        throw e
+      }
+    return parse(response)
   }
 
   companion object {
+    const val TIMEOUT_MS = 20_000L
+
     fun parse(response: RangeResponse): List<Series> {
       if (response.status != "success") throw IllegalStateException(response.error ?: "query failed")
       return response.data.result.map { r ->

@@ -58,6 +58,14 @@ class KubeClientTest {
   }
 
   @Test
+  fun keepsWhatAProxiedServiceSaid() = runTest {
+    server.enqueue(MockResponse(code = 429, body = "cannot handle more than 8 concurrent search requests during 10s\n"))
+    val error = runCatching { client().get("/api/v1/namespaces/m/services/vmselect:8481/proxy/x", ListMeta.serializer()) }.exceptionOrNull() as KubeApiException
+    assertEquals(429, error.code)
+    assertEquals("HTTP 429: cannot handle more than 8 concurrent search requests during 10s", error.message)
+  }
+
+  @Test
   fun streamsWatchLines() = runTest {
     val body =
       """{"type":"ADDED","object":$eventJson}""" + "\n" +

@@ -218,9 +218,12 @@ class KubeApiException(val code: Int, message: String) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
-      val message =
-        runCatching { KubeClient.json.decodeFromString(Status.serializer(), body).message }.getOrNull()
-          ?: "HTTP ${response.code}"
+      // The API server answers a Status; a service behind its proxy answers what it likes.
+      val status = runCatching { KubeClient.json.decodeFromString(Status.serializer(), body).message }.getOrNull()
+      val said =
+        runCatching { KubeClient.json.decodeFromString(ServiceError.serializer(), body).error }.getOrNull()
+          ?: body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(300)
+      val message = status ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
       return KubeApiException(response.code, message)
     }
   }
@@ -235,6 +238,9 @@ class KubeApiException(val code: Int, message: String) : IOException(message) {
 @Serializable private data class Bookmark(val metadata: ListMeta = ListMeta())
 
 @Serializable private data class Status(val code: Int? = null, val message: String? = null)
+
+/** The error shape of the Prometheus HTTP API, which VictoriaMetrics answers too. */
+@Serializable private data class ServiceError(val error: String? = null)
 
 private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
   cont.invokeOnCancellation { cancel() }
