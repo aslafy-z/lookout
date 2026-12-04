@@ -43,3 +43,5 @@ enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val
 @Serializable data class MachineKey(val node: String?, val name: String) : NavKey
 
 @Serializable data object SitesKey : NavKey
+
+@Serializable data object MachinesKey : NavKey

@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,13 +45,14 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
 @Composable
-fun MachinesScreen(onOpenFleet: () -> Unit, navigate: (NavKey) -> Unit) {
+fun MachinesScreen(onOpenFleet: () -> Unit, navigate: (NavKey) -> Unit, onBack: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: MachinesViewModel = viewModel { MachinesViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
       Column(Modifier.weight(1f)) {
         Text(stringResource(R.string.machines_title), style = MaterialTheme.typography.headlineMedium)
         val subtitle = (state as? MachinesUiState.Loaded)?.let { "${it.context} · ${it.machines.size} machines" }
