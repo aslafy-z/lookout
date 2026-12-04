@@ -27,7 +27,8 @@ enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val
 
 @Serializable data class LogsKey(val namespace: String, val pod: String, val container: String? = null, val previous: Boolean = false) : NavKey
 
-@Serializable data object SearchKey : NavKey
+/** Search, opened with [query] already typed when a screen hands one over. */
+@Serializable data class SearchKey(val query: String = "") : NavKey
 
 @Serializable data object IntegrationsKey : NavKey
 

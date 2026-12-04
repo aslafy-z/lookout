@@ -75,6 +75,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(key) { app.recents.opened(key) }
+  val pins by app.recents.pins.collectAsStateWithLifecycle()
+  val pinned = key in pins
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -82,6 +84,13 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       Column(Modifier.weight(1f)) {
         Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1)
         Text(listOfNotNull(key.kind, key.namespace).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      IconButton(onClick = { app.recents.togglePin(key) }) {
+        Icon(
+          painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),
+          contentDescription = stringResource(if (pinned) R.string.object_unpin else R.string.object_pin),
+          tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
     }
     when (val s = state) {

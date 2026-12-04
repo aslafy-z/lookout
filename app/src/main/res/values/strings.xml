@@ -74,9 +74,12 @@
     <string name="logs_follow">Follow</string>
     <string name="logs_stop">Stop following</string>
 
-    <string name="search_placeholder">Name, ns:, kind/name, label=, or paste</string>
+    <string name="search_placeholder">Name, ns:, on:, kind/name, is:failing, or paste</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
     <string name="search_recent">Recent</string>
+    <string name="search_pinned">Pinned</string>
+    <string name="object_pin">Pin</string>
+    <string name="object_unpin">Unpin</string>
     <string name="search_narrow">Narrow as you type</string>
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>

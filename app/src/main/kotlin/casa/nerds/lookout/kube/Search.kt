@@ -1,11 +1,28 @@
 package casa.nerds.lookout.kube
 
-/** One searchable object: just enough to name it and open it. */
-data class IndexedObject(val kind: String, val namespace: String?, val name: String, val labels: Map<String, String> = emptyMap())
+/**
+ * One searchable object: just enough to name it and open it. Pods also carry their machine, and
+ * pods and workloads carry why they are failing, when they are.
+ */
+data class IndexedObject(
+  val kind: String,
+  val namespace: String?,
+  val name: String,
+  val labels: Map<String, String> = emptyMap(),
+  val node: String? = null,
+  val problem: String? = null,
+)
 
-data class SearchQuery(val text: String, val namespace: String?, val kind: String?, val labels: Map<String, String>) {
+data class SearchQuery(
+  val text: String,
+  val namespace: String?,
+  val kind: String?,
+  val labels: Map<String, String>,
+  val node: String? = null,
+  val failing: Boolean = false,
+) {
   val isEmpty: Boolean
-    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty()
+    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing
 }
 
 data class SearchHit(val obj: IndexedObject, val score: Int, val matched: IntRange?)
@@ -33,12 +50,28 @@ object Search {
   fun kindFor(alias: String): String? = aliases[alias.lowercase()]
 
   /**
+   * When the last word is an unfinished `ns:` or `on:`, the prefix and what was typed after it,
+   * so the screen can offer the namespaces or machines that complete it.
+   */
+  fun completing(input: String): Pair<String, String>? {
+    if (input.endsWith(" ")) return null
+    val last = input.substringAfterLast(' ')
+    return COMPLETABLE.firstOrNull { last.startsWith(it) }?.let { it to last.removePrefix(it) }
+  }
+
+  /** [input] with its last word replaced by [token] and a space to keep typing. */
+  fun complete(input: String, token: String): String = input.substringBeforeLast(' ', "").let { if (it.isEmpty()) "$token " else "$it $token " }
+
+  /**
    * Reads `ns:media`, `kind:deploy` or `deploy/name`, `app=x` and free text. A pasted kubectl
    * line works too: `-n media` and `pod/x` are understood, other words are ignored.
+   * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing.
    */
   fun parse(input: String): SearchQuery {
     var namespace: String? = null
     var kind: String? = null
+    var node: String? = null
+    var failing = false
     val labels = mutableMapOf<String, String>()
     val words = mutableListOf<String>()
     val tokens = input.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -49,6 +82,8 @@ object Search {
         t == "-n" || t == "--namespace" -> namespace = tokens.getOrNull(++i)
         t.startsWith("--namespace=") -> namespace = t.substringAfter('=')
         t.startsWith("ns:") -> namespace = t.removePrefix("ns:").ifEmpty { null }
+        t.startsWith("on:") -> node = t.removePrefix("on:").ifEmpty { null }
+        t == "is:failing" || t == "is:broken" -> failing = true
         t.startsWith("kind:") -> kind = kindFor(t.removePrefix("kind:")) ?: t.removePrefix("kind:")
         '/' in t && kindFor(t.substringBefore('/')) != null -> {
           kind = kindFor(t.substringBefore('/'))
@@ -61,7 +96,7 @@ object Search {
       }
       i++
     }
-    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels)
+    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing)
   }
 
   fun search(index: List<IndexedObject>, query: SearchQuery, limit: Int = 50): List<SearchHit> {
@@ -71,6 +106,8 @@ object Search {
         .filter { query.namespace == null || it.namespace == query.namespace }
         .filter { query.kind == null || it.kind == query.kind }
         .filter { o -> query.labels.all { (k, v) -> o.labels[k] == v } }
+        .filter { query.node == null || it.node == query.node }
+        .filter { !query.failing || it.problem != null }
         .mapNotNull { o -> score(o, query.text)?.let { (s, r) -> SearchHit(o, s, r) } }
         .toList()
     // Letters-in-order matches only help when nothing contains the text itself.
@@ -96,6 +133,8 @@ object Search {
   private val KIND_WEIGHT = mapOf("Deployment" to 30, "StatefulSet" to 30, "DaemonSet" to 30, "Service" to 10, "Pod" to 5, "Node" to 25, "Namespace" to 20)
 
   private const val SUBSTRING = 300
+
+  private val COMPLETABLE = listOf("ns:", "on:")
 
   private val KUBECTL_VERBS = setOf("get", "describe", "logs", "edit", "delete", "exec", "rollout", "restart", "top", "port-forward")
 }

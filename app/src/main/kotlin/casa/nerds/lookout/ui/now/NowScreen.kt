@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -86,13 +88,15 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
         is NowUiState.Ready -> NowContent(s, openTab, navigate)
       }
     }
-    SearchBar { navigate(SearchKey) }
+    SearchBar { navigate(SearchKey()) }
   }
 }
 
 @Composable
 private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
   val now = Instant.now()
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val pins by app.recents.pins.collectAsStateWithLifecycle()
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     item { ClusterPill(s.cluster, s.server) { openTab(TopLevel.FLEET) } }
     item {
@@ -105,13 +109,28 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
     item {
       Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Tile("${s.summary.nodesReady}/${s.summary.nodes}", stringResource(R.string.now_tile_machines), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
-        Tile("${s.summary.podsRunning}/${s.summary.pods}", stringResource(R.string.now_tile_pods), Modifier.weight(1f)) { navigate(SearchKey) }
+        Tile("${s.summary.podsRunning}/${s.summary.pods}", stringResource(R.string.now_tile_pods), Modifier.weight(1f)) {
+          navigate(SearchKey(if (s.summary.podsRunning < s.summary.pods) "is:failing " else "pod/"))
+        }
         val alerts = s.summary.firingAlerts
         if (alerts != null) {
           Tile("$alerts", stringResource(R.string.now_tile_alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
         } else {
           Tile("${s.summary.warningsLastHour}", stringResource(R.string.now_tile_warnings), Modifier.weight(1f), warn = s.summary.warningsLastHour > 0) {
             openTab(TopLevel.EVENTS)
+          }
+        }
+      }
+    }
+    if (pins.isNotEmpty()) {
+      item {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(pins, key = { "pin-$it" }) { pin ->
+            AssistChip(
+              onClick = { navigate(pin) },
+              leadingIcon = { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = null, modifier = Modifier.size(16.dp)) },
+              label = { Text(pin.name, fontFamily = Mono, maxLines = 1) },
+            )
           }
         }
       }

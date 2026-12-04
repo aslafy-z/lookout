@@ -33,7 +33,9 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -43,6 +45,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -53,18 +57,23 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.theme.Mono
 
 @Composable
-fun SearchScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+fun SearchScreen(initial: String, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val viewModel: SearchViewModel = viewModel { SearchViewModel(app) }
+  val viewModel: SearchViewModel = viewModel { SearchViewModel(app).apply { query.value = initial } }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val recents by app.recents.recents.collectAsStateWithLifecycle()
+  val pins by app.recents.pins.collectAsStateWithLifecycle()
   val focus = remember { FocusRequester() }
+  // Text set by a chip or handed over by another screen puts the cursor at its end.
+  var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
+  LaunchedEffect(state.query) { if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length)) }
   LaunchedEffect(Unit) { focus.requestFocus() }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
@@ -72,8 +81,11 @@ fun SearchScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
         TextField(
-          value = state.query,
-          onValueChange = { viewModel.query.value = it },
+          value = field,
+          onValueChange = {
+            field = it
+            viewModel.query.value = it.text
+          },
           placeholder = { Text(stringResource(R.string.search_placeholder)) },
           singleLine = true,
           colors =
@@ -99,12 +111,14 @@ fun SearchScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+        if (pins.isNotEmpty()) item { Text(stringResource(R.string.search_pinned), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
         if (recents.isNotEmpty()) item { Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-        items(recents, key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        items(recents.filter { it !in pins }, key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
         item { Text(stringResource(R.string.search_narrow), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp)) }
         item {
           FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("ns:", "deploy/", "pod/", "svc/", "app=", "kind:").forEach { token ->
+            listOf("is:failing", "on:", "ns:", "deploy/", "pod/", "svc/", "app=", "kind:").forEach { token ->
               AssistChip(onClick = { viewModel.query.value = token }, label = { Text(token, fontFamily = Mono) })
             }
           }
@@ -112,6 +126,13 @@ fun SearchScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
+      if (state.completions.isNotEmpty()) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(state.completions, key = { "c-$it" }) { token ->
+            AssistChip(onClick = { viewModel.query.value = Search.complete(state.query, token) }, label = { Text(token, fontFamily = Mono) })
+          }
+        }
+      }
       if (state.kindCounts.size > 1) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           item { FilterChip(selected = state.kindFilter == null, onClick = { viewModel.kindFilter.value = null }, label = { Text(stringResource(R.string.search_all, state.kindCounts.sumOf { it.second })) }) }
@@ -152,7 +173,7 @@ private fun BestHit(hit: SearchHit, navigate: (NavKey) -> Unit) {
       Surface(onClick = { navigate(key) }, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column {
           Text(highlighted(o.name, hit), fontFamily = Mono, style = MaterialTheme.typography.titleLarge)
-          Text(listOfNotNull(o.kind, o.namespace).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(listOfNotNull(o.kind, o.namespace, o.node?.let { "on $it" }, o.problem).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -170,8 +191,10 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
       Text(SHORT[kind] ?: kind.lowercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(52.dp))
       Column(Modifier.weight(1f)) {
         Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        if (namespace != null) Text(namespace, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val where = listOfNotNull(namespace, hit?.obj?.node?.let { "on $it" }).joinToString(" · ")
+        if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+      hit?.obj?.problem?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1) }
     }
   }
 }

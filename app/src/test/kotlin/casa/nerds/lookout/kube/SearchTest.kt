@@ -57,4 +57,33 @@ class SearchTest {
     val hit = Search.search(index, Search.parse("seerr")).single()
     assertEquals(5 until 10, hit.matched)
   }
+
+  private val pods =
+    listOf(
+      IndexedObject("Pod", "media", "jellyfin-1", node = "jupiter"),
+      IndexedObject("Pod", "media", "immich-ml-2", node = "saturn", problem = "CrashLoopBackOff"),
+      IndexedObject("Pod", "db", "pg-0", node = "jupiter", problem = "Unschedulable"),
+      IndexedObject("Deployment", "media", "immich-ml", problem = "1 pod CrashLoopBackOff"),
+    )
+
+  @Test
+  fun onKeepsPodsOfThatMachine() {
+    assertEquals(listOf("pg-0", "jellyfin-1"), Search.search(pods, Search.parse("on:jupiter")).map { it.obj.name }.sortedDescending())
+  }
+
+  @Test
+  fun isFailingListsEverythingFailingAndCombines() {
+    assertEquals(3, Search.search(pods, Search.parse("is:failing")).size)
+    assertEquals(listOf("pg-0"), Search.search(pods, Search.parse("is:failing on:jupiter")).map { it.obj.name })
+    assertEquals(listOf("immich-ml"), Search.search(pods, Search.parse("is:failing deploy/")).map { it.obj.name })
+  }
+
+  @Test
+  fun completesTheLastNamespaceOrMachineWord() {
+    assertEquals("on:" to "jup", Search.completing("is:failing on:jup"))
+    assertEquals("ns:" to "", Search.completing("ns:"))
+    assertEquals(null, Search.completing("ns:media "))
+    assertEquals("is:failing on:jupiter ", Search.complete("is:failing on:jup", "on:jupiter"))
+    assertEquals("ns:media ", Search.complete("ns:me", "ns:media"))
+  }
 }

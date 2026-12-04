@@ -13,8 +13,10 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
   scheduler cannot place, degraded Argo CD apps and Ceph health. Tiles for
   nodes, pods and firing alerts (or warnings when no Alertmanager is found).
 - **Search**: indexes object names of the common kinds with metadata-only
-  lists, then matches as you type (`ns:`, `deploy/name`, `app=x`, a pasted
-  `kubectl` line). Recent objects per cluster.
+  lists (pods whole, for their machine and problem), then matches as you type
+  (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
+  `kubectl` line). `ns:` and `on:` complete from the cluster. Recent and
+  pinned objects per cluster; pins also show on Now.
 - **Objects**: pods and workloads with their connected objects (owner, pods,
   services, volumes, machine, Argo CD app), events and YAML. Secret values are
   never shown.

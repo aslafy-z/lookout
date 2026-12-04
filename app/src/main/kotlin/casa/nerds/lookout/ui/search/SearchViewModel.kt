@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
@@ -25,6 +27,7 @@ data class SearchUiState(
   val kindFilter: String? = null,
   val kindCounts: List<Pair<String, Int>> = emptyList(),
   val hits: List<SearchHit> = emptyList(),
+  val completions: List<String> = emptyList(),
   val problem: String? = null,
 )
 
@@ -39,6 +42,11 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   val state: StateFlow<SearchUiState> =
     combine(index, query, kindFilter, problem) { idx, q, kind, p ->
         val parsed = Search.parse(q)
+        val completions =
+          Search.completing(q)?.let { (prefix, typed) ->
+            val kind = if (prefix == "on:") "Node" else "Namespace"
+            idx.orEmpty().filter { it.kind == kind && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
+          }.orEmpty()
         val all = if (idx == null || parsed.isEmpty) emptyList() else Search.search(idx, parsed, limit = 200)
         SearchUiState(
           cluster = app.clusters.selected.value?.context,
@@ -48,10 +56,26 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
           kindFilter = kind,
           kindCounts = all.groupingBy { it.obj.kind }.eachCount().toList().sortedByDescending { it.second },
           hits = all.filter { kind == null || it.obj.kind == kind }.take(50),
+          completions = completions,
           problem = p,
         )
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+
+  /** Pods with their machine and problem, and workloads marked failing through their pods. */
+  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>): List<IndexedObject> {
+    val troubles = pods.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
+    val byWorkload = troubles.groupBy({ it.first.workload }, { it.second })
+    val workloads =
+      others.map { o ->
+        val reasons = o.namespace?.let { byWorkload[WorkloadRef(o.kind, it, o.name)] }
+        if (reasons == null) o else o.copy(problem = "${reasons.size} pod${if (reasons.size > 1) "s" else ""} ${reasons.first()}")
+      }
+    val problems = troubles.associate { it.first.metadata.uid to it.second }
+    return pods.map { p ->
+      IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid])
+    } + workloads
+  }
 
   init {
     viewModelScope.launch {
@@ -59,10 +83,13 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         val (_, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
         val failures = mutableListOf<String>()
         index.value = coroutineScope {
-          ResourceTypes.searchable
-            .map { type -> async { runCatching { client.listMetadata(type) }.getOrElse { failures += type.kind; emptyList() } } }
-            .awaitAll()
-            .flatten()
+          // Pods come whole so they carry their machine and problem; the rest as metadata only.
+          val pods = async { runCatching { client.listPods().items }.getOrElse { failures += "Pod"; emptyList() } }
+          val others =
+            ResourceTypes.searchable
+              .filter { it.kind != "Pod" }
+              .map { type -> async { runCatching { client.listMetadata(type) }.getOrElse { failures += type.kind; emptyList() } } }
+          withProblems(pods.await(), others.awaitAll().flatten())
         }
         // Kinds the cluster does not serve (no Gateway API, say) fail quietly; only report all-failed.
         if (failures.size == ResourceTypes.searchable.size) problem.value = "The cluster refused every list"

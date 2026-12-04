@@ -80,7 +80,7 @@ fun LookoutApp() {
           entry<Fleet> { FleetScreen(navigate = navigate) }
           entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
           entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
-          entry<SearchKey> { SearchScreen(onBack = back, navigate = navigate) }
+          entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
           entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
           entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
           entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
