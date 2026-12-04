@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import kotlinx.serialization.Serializable
+
 /** What an integration adds to the app. */
 enum class IntegrationKind(val title: String, val section: String) {
   VICTORIA_METRICS("VictoriaMetrics", "Metrics"),
@@ -30,7 +32,7 @@ data class ServiceRef(val namespace: String, val name: String, val port: Int) {
   fun proxyPath(path: String = "") = "/api/v1/namespaces/$namespace/services/$name:$port/proxy$path"
 }
 
-data class ServiceInfo(val namespace: String, val name: String, val ports: List<Int>)
+@Serializable data class ServiceInfo(val namespace: String, val name: String, val ports: List<Int>)
 
 object Discovery {
 

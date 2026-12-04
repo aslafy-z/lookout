@@ -13,6 +13,8 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
@@ -59,13 +61,17 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     grpc = Grpc("https://$authority:$port", http)
   }
 
-  suspend fun node(node: String?): TalosNodeInfo {
+  suspend fun node(node: String?): TalosNodeInfo = coroutineScope {
     val headers = headersFor(node)
     val empty = Empty.getDefaultInstance().toByteArray()
-    val version = Machine.VersionResponse.parseFrom(grpc.unary("machine.MachineService/Version", empty, headers)).messagesList.firstOrNull()
-    val services = Machine.ServiceListResponse.parseFrom(grpc.unary("machine.MachineService/ServiceList", empty, headers)).messagesList.firstOrNull()
-    val hostname = Machine.HostnameResponse.parseFrom(grpc.unary("machine.MachineService/Hostname", empty, headers)).messagesList.firstOrNull()
-    return TalosNodeInfo(
+    // Three calls at once over the one HTTP/2 connection: a far machine costs one round trip.
+    val versionCall = async { Machine.VersionResponse.parseFrom(grpc.unary("machine.MachineService/Version", empty, headers)).messagesList.firstOrNull() }
+    val servicesCall = async { Machine.ServiceListResponse.parseFrom(grpc.unary("machine.MachineService/ServiceList", empty, headers)).messagesList.firstOrNull() }
+    val hostnameCall = async { Machine.HostnameResponse.parseFrom(grpc.unary("machine.MachineService/Hostname", empty, headers)).messagesList.firstOrNull() }
+    val version = versionCall.await()
+    val services = servicesCall.await()
+    val hostname = hostnameCall.await()
+    TalosNodeInfo(
       hostname = hostname?.hostname?.takeIf { it.isNotEmpty() },
       version = version?.version?.tag,
       arch = version?.version?.arch,

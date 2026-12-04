@@ -1,20 +1,33 @@
 package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,42 +38,93 @@ sealed interface Load<out T> {
 
   data class Failed(val message: String) : Load<Nothing>
 
-  data class Ready<T>(val value: T) : Load<T>
+  /** [problem] is why the last refresh failed while [value] stays on screen. */
+  data class Ready<T>(val value: T, val problem: String? = null) : Load<T>
 }
 
-/** Runs one suspending read, keeps its result across recompositions, and can run it again. */
-class LoadViewModel<T>(private val block: suspend () -> T) : ViewModel() {
+/**
+ * Runs one suspending read and keeps its result in [cache] under [cacheKey]: a screen opened
+ * again shows the cached value at once and reads again behind it only when that value is stale.
+ */
+class LoadViewModel<T>(private val cache: ScreenCache, private val cacheKey: String, private val block: suspend () -> T) : ViewModel() {
   private val _state = MutableStateFlow<Load<T>>(Load.Loading)
   val state: StateFlow<Load<T>> = _state.asStateFlow()
+  private val _pulling = MutableStateFlow(false)
+
+  /** A refresh the user asked for (pull or button) is running. */
+  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
+  private var job: Job? = null
 
   init {
-    refresh()
+    val cached = cache.get<T>(cacheKey)
+    if (cached != null) _state.value = Load.Ready(cached.first)
+    if (cached == null || cached.second > ScreenCache.FRESH_MS) refresh(byUser = false)
   }
 
-  fun refresh() {
-    viewModelScope.launch {
-      _state.value =
+  /** Reads again; [byUser] shows the pull indicator until it answers. */
+  fun refresh(byUser: Boolean = true) {
+    if (job?.isActive == true) {
+      if (byUser) _pulling.value = true
+      return
+    }
+    if (byUser) _pulling.value = true
+    job =
+      viewModelScope.launch {
         try {
-          Load.Ready(block())
+          val value = block()
+          cache.put(cacheKey, value)
+          _state.value = Load.Ready(value)
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
-          Load.Failed(e.message ?: e::class.simpleName.orEmpty())
+          val message = e.message ?: e::class.simpleName.orEmpty()
+          _state.value = (_state.value as? Load.Ready)?.copy(problem = message) ?: Load.Failed(message)
+        } finally {
+          _pulling.value = false
+        }
+      }
+  }
+}
+
+/** A [LoadViewModel] whose cached value belongs to the selected cluster. */
+@Composable
+fun <T> rememberLoad(key: String, block: suspend () -> T): LoadViewModel<T> {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cacheKey = "${app.clusters.selected.value?.key}|$key"
+  return viewModel(key = cacheKey) { LoadViewModel(app.screens, cacheKey, block) }
+}
+
+/**
+ * Shows a spinner, the error, or [content] for a loaded value, under pull to refresh. A failed
+ * refresh leaves the value on screen with a note at the bottom.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> LoadContent(vm: LoadViewModel<T>, content: @Composable (T) -> Unit) {
+  val state by vm.state.collectAsStateWithLifecycle()
+  val pulling by vm.pulling.collectAsStateWithLifecycle()
+  PullToRefreshBox(isRefreshing = pulling, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
+    when (val s = state) {
+      Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+      // Scrollable so the pull gesture can retry.
+      is Load.Failed ->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+          Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+          Text(stringResource(R.string.load_pull_retry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
+        }
+      is Load.Ready ->
+        Box(Modifier.fillMaxSize()) {
+          content(s.value)
+          s.problem?.let { RefreshProblem(it, Modifier.align(Alignment.BottomCenter)) }
         }
     }
   }
 }
 
+/** A note that the data on screen is older because the last refresh failed. */
 @Composable
-fun <T> rememberLoad(key: String, block: suspend () -> T): LoadViewModel<T> = viewModel(key = key) { LoadViewModel(block) }
-
-/** Shows a spinner, the error, or [content] for a loaded value. */
-@Composable
-fun <T> LoadContent(vm: LoadViewModel<T>, content: @Composable (T) -> Unit) {
-  val state by vm.state.collectAsStateWithLifecycle()
-  when (val s = state) {
-    Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-    is Load.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
-    is Load.Ready -> content(s.value)
+fun RefreshProblem(message: String, modifier: Modifier = Modifier) {
+  Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = modifier.fillMaxWidth().padding(12.dp)) {
+    Text(stringResource(R.string.load_stale, message), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
   }
 }

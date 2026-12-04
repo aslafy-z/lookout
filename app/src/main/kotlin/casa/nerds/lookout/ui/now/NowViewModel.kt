@@ -3,138 +3,185 @@ package casa.nerds.lookout.ui.now
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
-import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.Integrations
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
+/** Each count is null until its call answers. */
 data class NowSummary(
-  val nodesReady: Int,
-  val nodes: Int,
-  val podsRunning: Int,
-  val pods: Int,
-  val warningsLastHour: Int,
-  /** Null when no Alertmanager is found or it is turned off. */
-  val firingAlerts: Int?,
+  val nodesReady: Int? = null,
+  val nodes: Int? = null,
+  val podsRunning: Int? = null,
+  val pods: Int? = null,
+  val warningsLastHour: Int? = null,
+  /** Null when no Alertmanager is found or it is turned off, or until it answers. */
+  val firingAlerts: Int? = null,
 )
 
 sealed interface NowUiState {
+  /** The stored clusters are still being read. */
+  data object Starting : NowUiState
+
   data object NoCluster : NowUiState
 
-  data class Loading(val cluster: String) : NowUiState
-
-  data class Failed(val cluster: String, val server: String?, val message: String) : NowUiState
-
+  /**
+   * What is known so far: each part fills in as its call answers, and a poll keeps showing the
+   * previous values until the new ones land.
+   */
   data class Ready(
     val cluster: String,
     val server: String?,
-    val items: List<AttentionItem>,
-    /** Last log lines of the first failing pod, so the card shows the error at once. */
-    val firstFailureLog: String?,
-    val summary: NowSummary,
-    val recent: List<EventRow>,
-    val checkedAt: Instant,
-  ) : NowUiState
+    /** From pods and nodes; null until both answered once. */
+    val core: List<AttentionItem>? = null,
+    val gitOps: List<AttentionItem> = emptyList(),
+    val storage: List<AttentionItem> = emptyList(),
+    /** Last log line of the first failing pod, so the card shows the error at once. */
+    val firstFailureLog: String? = null,
+    val summary: NowSummary = NowSummary(),
+    val recent: List<EventRow> = emptyList(),
+    /** Why pods or nodes could not be read on the last poll. */
+    val problem: String? = null,
+  ) : NowUiState {
+    val items: List<AttentionItem>?
+      get() = core?.let { (it + storage + gitOps).sortedBy { i -> i.severity.ordinal } }
+  }
 }
 
 /** Polls the selected cluster and turns pods, nodes and events into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
+  private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+  private val _pulling = MutableStateFlow(false)
+
+  /** A refresh the user pulled for is running. */
+  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
+
+  fun refresh() {
+    _pulling.value = true
+    refreshRequests.trySend(Unit)
+  }
+
   val state: StateFlow<NowUiState> =
     app.clusters.selected
       .flatMapLatest { cluster ->
-        if (cluster == null) flowOf<NowUiState>(NowUiState.NoCluster)
+        if (cluster == null) flow { app.clusters.awaitLoaded(); emit(NowUiState.NoCluster) }
         else
-          flow<NowUiState> {
-            emit(NowUiState.Loading(cluster.context))
+          channelFlow {
+            // The last state of this cluster shows at once; a fresh one waits for the next poll.
+            val cacheKey = "${cluster.key}|now"
+            val cached = app.screens.get<NowUiState.Ready>(cacheKey)
+            var current = cached?.first ?: NowUiState.Ready(cluster.context, cluster.server)
+            // Every part runs on the main thread between its suspensions, so updates never race.
+            fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
+              current = change(current)
+              app.screens.put(cacheKey, current)
+              trySend(current)
+            }
+            send(current)
+            var wait = cached?.let { (POLL - it.second).coerceAtLeast(0) } ?: 0
             while (true) {
-              emit(load(cluster.context, cluster.server))
-              delay(POLL)
+              withTimeoutOrNull(wait) { refreshRequests.receive() }
+              poll(::update)
+              _pulling.value = false
+              wait = POLL
             }
           }
       }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.NoCluster)
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
-  private suspend fun load(name: String, server: String?): NowUiState =
-    try {
-      val (_, client) = app.currentKube() ?: return NowUiState.NoCluster
-      kotlinx.coroutines.coroutineScope {
-        val pods = async { client.listPods().items }
-        val nodes = async { client.listNodes().items }
-        val events = async { client.listEvents().items }
-        val now = Instant.now()
-        app.integrations.ready(client)
-        val am = app.integrations.active(IntegrationKind.ALERTMANAGER)
-        val alerts = async { am?.let { runCatching { Integrations.alerts(client, it).count { a -> !a.silenced } }.getOrNull() } }
-        val argo =
-          async {
-            if (app.integrations.active(IntegrationKind.ARGO_CD) == null) emptyList()
-            else
-              runCatching { Integrations.argoApps(client) }.getOrDefault(emptyList())
-                .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
-                .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) }
-          }
-        val ceph =
-          async {
-            if (app.integrations.active(IntegrationKind.ROOK_CEPH) == null) emptyList()
-            else
-              runCatching { Integrations.cephClusters(client) }.getOrDefault(emptyList())
-                .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
-                .map { c -> AttentionItem.Storage(c.status.ceph.health!!, c.status.ceph.details.values.firstOrNull()?.message) }
-          }
-        val base = Attention.items(pods.await(), nodes.await(), now)
-        val items = (base + ceph.await() + argo.await()).sortedBy { it.severity.ordinal }
-        val firstFailing = items.filterIsInstance<AttentionItem.FailingWorkload>().firstOrNull()?.pods?.firstOrNull()
+  /** One round: every call starts at once and its part of the screen updates when it answers. */
+  private suspend fun poll(update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    val client = app.currentKube()?.second ?: return
+    coroutineScope {
+      val pods = async { runCatching { client.listPods().items } }
+      val nodes = async { runCatching { client.listNodes().items } }
+      launch {
+        val p = pods.await()
+        val n = nodes.await()
+        val problem = (p.exceptionOrNull() ?: n.exceptionOrNull())?.let { it.message ?: it::class.simpleName }
+        if (problem != null) {
+          update { it.copy(problem = problem) }
+          return@launch
+        }
+        val allPods = p.getOrThrow()
+        val allNodes = n.getOrThrow()
+        val core = Attention.items(allPods, allNodes, Instant.now())
+        update {
+          it.copy(
+            core = core,
+            problem = null,
+            summary =
+              it.summary.copy(
+                nodesReady = allNodes.count { node -> node.isReady },
+                nodes = allNodes.size,
+                podsRunning = allPods.count { pod -> pod.status.phase == "Running" || pod.status.phase == "Succeeded" },
+                pods = allPods.size,
+              ),
+          )
+        }
+        val firstFailing = core.filterIsInstance<AttentionItem.FailingWorkload>().firstOrNull()?.pods?.firstOrNull()
         val log =
-          firstFailing?.let { p ->
-            runCatching {
-                val ns = p.metadata.namespace.orEmpty()
-                val container = p.status.containerStatuses.maxByOrNull { it.restartCount }?.name
-                lastLogLine(client, ns, p.metadata.name, container, previous = p.restarts > 0)
-              }
-              .getOrNull()
+          firstFailing?.let { pod ->
+            val container = pod.status.containerStatuses.maxByOrNull { it.restartCount }?.name
+            runCatching { lastLogLine(client, pod.metadata.namespace.orEmpty(), pod.metadata.name, container, previous = pod.restarts > 0) }.getOrNull()
           }
-        val hourAgo = now.minus(Duration.ofHours(1))
-        val warnings = events.await().filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(hourAgo) }
-        val allPods = pods.await()
-        val allNodes = nodes.await()
-        NowUiState.Ready(
-          cluster = name,
-          server = server,
-          items = items,
-          firstFailureLog = log,
-          summary =
-            NowSummary(
-              nodesReady = allNodes.count { it.isReady },
-              nodes = allNodes.size,
-              podsRunning = allPods.count { it.status.phase == "Running" || it.status.phase == "Succeeded" },
-              pods = allPods.size,
-              warningsLastHour = warnings.size,
-              firingAlerts = alerts.await(),
-            ),
-          recent = EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3),
-          checkedAt = now,
-        )
+        update { it.copy(firstFailureLog = log) }
       }
-    } catch (e: kotlinx.coroutines.CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      NowUiState.Failed(name, server, e.message ?: e::class.simpleName.orEmpty())
+      launch {
+        val events = runCatching { client.listEvents().items }.getOrNull() ?: return@launch
+        val hourAgo = Instant.now().minus(Duration.ofHours(1))
+        val warnings = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(hourAgo) }
+        update { it.copy(summary = it.summary.copy(warningsLastHour = warnings.size), recent = EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)) }
+      }
+      launch {
+        // Without integrations the rest of Now still shows.
+        if (runCatching { app.integrations.ready(client) }.isFailure) return@launch
+        launch {
+          val am = app.integrations.active(IntegrationKind.ALERTMANAGER)
+          val firing = am?.let { runCatching { Integrations.alerts(client, it).count { a -> !a.silenced } }.getOrNull() }
+          update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
+        }
+        launch {
+          if (app.integrations.active(IntegrationKind.ARGO_CD) == null) return@launch
+          val apps = runCatching { Integrations.argoApps(client) }.getOrNull() ?: return@launch
+          val items =
+            apps
+              .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
+              .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) }
+          update { it.copy(gitOps = items) }
+        }
+        launch {
+          if (app.integrations.active(IntegrationKind.ROOK_CEPH) == null) return@launch
+          val clusters = runCatching { Integrations.cephClusters(client) }.getOrNull() ?: return@launch
+          val items =
+            clusters
+              .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
+              .map { c -> AttentionItem.Storage(c.status.ceph.health!!, c.status.ceph.details.values.firstOrNull()?.message) }
+          update { it.copy(storage = items) }
+        }
+      }
     }
+  }
 
   /**
    * The kubelet answers 200 with "unable to retrieve container logs ..." once a previous run's

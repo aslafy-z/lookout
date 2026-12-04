@@ -47,6 +47,7 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
+  val problem by app.integrations.problem.collectAsStateWithLifecycle()
   val cluster by app.clusters.selected.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
 
@@ -54,8 +55,10 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     ScreenHeader(stringResource(R.string.integrations_title), cluster?.let { stringResource(R.string.integrations_subtitle, it.context) }, onBack) {
       TextButton(onClick = { scope.launch { app.currentKube()?.let { (_, c) -> runCatching { app.integrations.discover(c) } } } }) { Text(stringResource(R.string.integrations_rescan)) }
     }
+    problem?.let { Text(stringResource(R.string.integrations_problem, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
     val list = found
     if (list == null) {
+      if (problem != null) return@Column
       CircularProgressIndicator(Modifier.padding(24.dp))
       return@Column
     }

@@ -1,15 +1,16 @@
 package casa.nerds.lookout
 
 import android.app.Application
+import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
-import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.ui.components.ScreenCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -28,6 +29,8 @@ class LookoutApplication : Application() {
 
   lateinit var integrations: Integrations
     private set
+
+  val screens = ScreenCache()
 
   /** Shared connection pool and dispatcher; each cluster derives its own TLS settings from it. */
   private val baseHttp = OkHttpClient()

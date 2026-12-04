@@ -20,16 +20,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -75,17 +77,11 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
             Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = { openTab(TopLevel.FLEET) }) { Text(stringResource(R.string.events_open_fleet)) }
           }
-        is NowUiState.Loading ->
-          Column(Modifier.fillMaxSize()) {
-            ClusterPill(s.cluster, null) { openTab(TopLevel.FLEET) }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-          }
-        is NowUiState.Failed ->
-          Column(Modifier.fillMaxSize()) {
-            ClusterPill(s.cluster, s.server) { openTab(TopLevel.FLEET) }
-            Text(stringResource(R.string.events_failed, s.message), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
-          }
-        is NowUiState.Ready -> NowContent(s, openTab, navigate)
+        NowUiState.Starting -> Unit
+        is NowUiState.Ready -> {
+          val pulling by viewModel.pulling.collectAsStateWithLifecycle()
+          PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) { NowContent(s, openTab, navigate) }
+        }
       }
     }
     SearchBar { navigate(SearchKey()) }
@@ -100,23 +96,31 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     item { ClusterPill(s.cluster, s.server) { openTab(TopLevel.FLEET) } }
     item {
+      val items = s.items
       Text(
-        if (s.items.isEmpty()) stringResource(R.string.now_quiet) else pluralStringResource(R.plurals.now_need_you, s.items.size, s.items.size),
+        when {
+          items == null -> stringResource(R.string.now_checking)
+          items.isEmpty() -> stringResource(R.string.now_quiet)
+          else -> pluralStringResource(R.plurals.now_need_you, items.size, items.size)
+        },
         style = MaterialTheme.typography.displaySmall,
+        color = if (items == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
       )
+      s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
     }
     item {
       Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Tile("${s.summary.nodesReady}/${s.summary.nodes}", stringResource(R.string.now_tile_machines), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
-        Tile("${s.summary.podsRunning}/${s.summary.pods}", stringResource(R.string.now_tile_pods), Modifier.weight(1f)) {
-          navigate(SearchKey(if (s.summary.podsRunning < s.summary.pods) "is:failing " else "pod/"))
+        val m = s.summary
+        Tile(fraction(m.nodesReady, m.nodes), stringResource(R.string.now_tile_machines), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
+        Tile(fraction(m.podsRunning, m.pods), stringResource(R.string.now_tile_pods), Modifier.weight(1f)) {
+          navigate(SearchKey(if ((m.podsRunning ?: 0) < (m.pods ?: 0)) "is:failing " else "pod/"))
         }
         val alerts = s.summary.firingAlerts
         if (alerts != null) {
           Tile("$alerts", stringResource(R.string.now_tile_alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
         } else {
-          Tile("${s.summary.warningsLastHour}", stringResource(R.string.now_tile_warnings), Modifier.weight(1f), warn = s.summary.warningsLastHour > 0) {
+          Tile(s.summary.warningsLastHour?.toString() ?: PENDING, stringResource(R.string.now_tile_warnings), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0) {
             openTab(TopLevel.EVENTS)
           }
         }
@@ -135,10 +139,10 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
         }
       }
     }
-    items(s.items, key = { key(it) }) { item ->
+    items(s.items.orEmpty(), key = { key(it) }) { item ->
       Box(Modifier.padding(horizontal = 16.dp)) {
         when (item) {
-          is AttentionItem.FailingWorkload -> FailingCard(item, if (item == s.items.first()) s.firstFailureLog else null, navigate)
+          is AttentionItem.FailingWorkload -> FailingCard(item, if (item == s.items?.first()) s.firstFailureLog else null, navigate)
           is AttentionItem.NodeNotReady ->
             SimpleCard(Health.WARN, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true) { openTab(TopLevel.ORBIT) }
           is AttentionItem.GitOpsApp ->
@@ -175,6 +179,11 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
     }
   }
 }
+
+/** Shown in a tile until its call answers. */
+private const val PENDING = "–"
+
+private fun fraction(part: Int?, whole: Int?) = if (part == null || whole == null) PENDING else "$part/$whole"
 
 private fun key(item: AttentionItem): String =
   when (item) {

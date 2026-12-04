@@ -50,7 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.MachinesKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -62,16 +63,18 @@ import casa.nerds.lookout.ui.components.rememberLoad
 import casa.nerds.lookout.ui.theme.LookoutColors
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
-private data class OrbitData(val cluster: String, val nodes: List<OrbitNode>, val ips: Map<String, String?>, val podsByNode: Map<String, List<KubePod>>, val unscheduled: List<KubePod>)
+private data class OrbitData(val cluster: String, val nodes: List<OrbitNode>, val ips: Map<String, String?>, val podsByNode: Map<String, List<PodSummary>>, val unscheduled: List<PodSummary>)
 
-private fun stateOf(p: KubePod): DotState =
-  when {
-    p.problem != null -> DotState.FAIL
-    p.status.phase == "Pending" -> DotState.PENDING
-    p.status.phase == "Running" && p.status.containerStatuses.any { !it.ready } -> DotState.WARN
-    else -> DotState.OK
+private fun stateOf(p: PodSummary): DotState =
+  when (p.state) {
+    PodState.FAIL -> DotState.FAIL
+    PodState.PENDING -> DotState.PENDING
+    PodState.WARN -> DotState.WARN
+    PodState.OK, PodState.DONE -> DotState.OK
   }
 
 /** The cluster drawn as an orrery: control planes at the center, machines on an orbit. */
@@ -81,9 +84,13 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val vm =
     rememberLoad("orbit") {
       val (cluster, client) = app.currentKube() ?: error("Import a kubeconfig in Fleet to see the cluster map.")
-      val nodes = client.listNodes().items
-      val pods = client.listPods().items.filter { it.status.phase != "Succeeded" }
-      val byNode = pods.filter { it.spec.nodeName != null }.groupBy { it.spec.nodeName!! }
+      // Pods as table lines: the whole objects of a cluster are megabytes on a slow link.
+      val (nodes, pods) = coroutineScope {
+        val n = async { client.listNodes().items }
+        val p = async { client.podSummaries().filter { it.state != PodState.DONE } }
+        n.await() to p.await()
+      }
+      val byNode = pods.filter { it.node != null }.groupBy { it.node!! }
       OrbitData(
         cluster.context,
         nodes.map { n ->
@@ -91,13 +98,13 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
         },
         nodes.associate { it.metadata.name to it.internalIp },
         byNode,
-        pods.filter { it.spec.nodeName == null },
+        pods.filter { it.unscheduled },
       )
     }
   LaunchedEffect(Unit) {
     while (true) {
       delay(30_000)
-      vm.refresh()
+      vm.refresh(byUser = false)
     }
   }
   var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -132,7 +139,7 @@ private fun OrbitMap(d: OrbitData, selected: String?, onSelect: (String) -> Unit
   val measurer = rememberTextMeasurer()
   val dot = with(LocalDensity.current) { 7.dp.toPx() }
   val label = TextStyle(fontFamily = Mono, fontSize = 11.sp, color = scheme.onSurface)
-  val failing = d.podsByNode.values.flatten().count { it.problem != null }
+  val failing = d.podsByNode.values.flatten().count { it.state == PodState.FAIL }
   BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp)) {
     val w = with(LocalDensity.current) { maxWidth.toPx() }
     val layout = remember(d, w) { OrbitLayout.layout(d.nodes, d.unscheduled.size, w, w, dot) }
@@ -190,11 +197,17 @@ private fun Selection(node: OrbitNode, d: OrbitData, navigate: (NavKey) -> Unit)
         TextButton(onClick = { navigate(MachineKey(d.ips[node.name], node.name)) }) { Text(stringResource(R.string.orbit_machine)) }
       }
       troubled.take(8).forEach { p ->
-        Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(onClick = { navigate(ObjectKey("Pod", p.namespace, p.name)) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.phase == "Pending") Health.PENDING else Health.WARN)
-            Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1)
-            Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HealthGlyph(
+              when (p.state) {
+                PodState.FAIL -> Health.FAIL
+                PodState.PENDING -> Health.PENDING
+                else -> Health.WARN
+              }
+            )
+            Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(if (p.state == PodState.WARN && p.status == "Running") "${p.ready}/${p.containers} ready" else p.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
       }

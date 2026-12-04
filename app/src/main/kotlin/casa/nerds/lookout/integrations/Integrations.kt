@@ -7,24 +7,41 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+/** What discovery read, kept per cluster so the integrations are known at once next time. */
+@Serializable
+private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null)
 
 /** Integrations found in the selected cluster, and which ones the user turned off. */
 class Integrations(context: Context) {
 
   private val prefs = context.getSharedPreferences("integrations", Context.MODE_PRIVATE)
+  private val seenPrefs = context.getSharedPreferences("discovery", Context.MODE_PRIVATE)
   private val _found = MutableStateFlow<List<Integration>?>(null)
   val found: StateFlow<List<Integration>?> = _found.asStateFlow()
+  private val _problem = MutableStateFlow<String?>(null)
+
+  /** Why the last discovery could not read the API groups or the services. */
+  val problem: StateFlow<String?> = _problem.asStateFlow()
+  private var seen = Seen()
   private val _disabled = MutableStateFlow<Set<String>>(emptySet())
   val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
   private var cluster: String? = null
 
   /** Drops the choices kept for clusters that are gone. */
-  fun forget(clusters: Collection<String>) = prefs.edit().apply { clusters.forEach(::remove) }.apply()
+  fun forget(clusters: Collection<String>) {
+    prefs.edit().apply { clusters.forEach(::remove) }.apply()
+    seenPrefs.edit().apply { clusters.forEach(::remove) }.apply()
+  }
 
   fun use(cluster: String?) {
     this.cluster = cluster
-    _found.value = null
+    _problem.value = null
+    seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
+    _found.value = if (seen.groups != null || seen.services != null) integrationsOf(seen) else null
     _disabled.value = cluster?.let { prefs.getStringSet(it, null) }?.toSet() ?: emptySet()
   }
 
@@ -44,14 +61,22 @@ class Integrations(context: Context) {
   /** The integrations found so far, discovering them first if that has not finished. */
   suspend fun ready(client: KubeClient): List<Integration> = _found.value ?: discover(client)
 
+  /**
+   * Reads the API groups and services. A read that fails keeps what the last good one found, so
+   * a flaky link never turns into "nothing found"; it fails only when neither read ever worked.
+   */
   suspend fun discover(client: KubeClient): List<Integration> = coroutineScope {
-    val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups.map { it.name }.toSet() }.getOrDefault(emptySet()) }
+    val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups.map { it.name }.toSet() } }
     val services =
-      async {
-        runCatching { client.get("/api/v1/services", ServiceList.serializer()).items.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }) } }
-          .getOrDefault(emptyList())
-      }
-    val all = Discovery.fromServices(services.await()) + Discovery.fromGroups(groups.await())
+      async { runCatching { client.get("/api/v1/services", ServiceList.serializer()).items.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }) } } }
+    val g = groups.await()
+    val s = services.await()
+    val failure = g.exceptionOrNull() ?: s.exceptionOrNull()
+    _problem.value = failure?.let { it.message ?: it::class.simpleName }
+    seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services)
+    if (seen.groups == null && seen.services == null) throw failure!!
+    cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
+    val all = integrationsOf(seen)
     // VictoriaMetrics answers the Prometheus API, so a Prometheus found next to it starts off.
     if (_disabled.value.isEmpty() && cluster != null && all.any { it.kind == IntegrationKind.VICTORIA_METRICS }) {
       all.filter { it.kind == IntegrationKind.PROMETHEUS }.forEach { setEnabled(it, false) }
@@ -59,6 +84,8 @@ class Integrations(context: Context) {
     _found.value = all
     all
   }
+
+  private fun integrationsOf(seen: Seen) = Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty())
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =

@@ -8,6 +8,7 @@
 
     <string name="now_welcome">Lookout</string>
     <string name="now_no_cluster">Import a kubeconfig in Fleet. Lookout then opens on what needs you in that cluster.</string>
+    <string name="now_checking">Checking…</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -78,6 +79,7 @@
     <string name="etcd_raft">term %1$d · index %2$d · %3$d to apply</string>
     <string name="etcd_alarm">Alarm: %1$s</string>
     <string name="machines_etcd_silent">etcd does not answer on this control plane</string>
+    <string name="machines_asking">Asking the Talos API…</string>
     <string name="machines_etcd_checking">etcd · checking members…</string>
     <string name="machines_etcd_single">A single member: if it stops, the Kubernetes API stops with it.</string>
     <string name="machines_etcd_quorum">Quorum needs %1$d of %2$d members.</string>
@@ -126,7 +128,10 @@
 
     <string name="integrations_title">Integrations</string>
     <string name="integrations_subtitle">%1$s · found from API groups and services</string>
+    <string name="load_pull_retry">Pull down to try again.</string>
+    <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan</string>
+    <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integrations_generic">Each one only adds screens and panels; turning it off removes them. Reached through the API server proxy, nothing is installed in the cluster.</string>
     <string name="fleet_integrations">Integrations</string>

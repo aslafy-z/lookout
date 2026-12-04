@@ -65,6 +65,16 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
     return get("$base?fieldSelector=" + enc("involvedObject.uid=$uid"), EventList.serializer())
   }
 
+  /** Every pod as one `kubectl get pods` line, far lighter than [listPods] for a whole cluster. */
+  suspend fun podSummaries(): List<PodSummary> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url("$server/api/v1/pods?includeObject=Metadata").header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        PodTable.parse(response.body.string())
+      }
+    }
+
   /**
    * Names and labels of every object of [type], without their spec or status: the API
    * answers with PartialObjectMetadata, which keeps the search index small.
