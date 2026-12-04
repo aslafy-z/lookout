@@ -129,6 +129,8 @@ data class LogsUiState(
   val pods: List<String> = emptyList(),
   val onlyPod: String? = null,
   val containers: List<String> = emptyList(),
+  /** Containers that restarted at least once, in any of the pods: only they have a previous run. */
+  val restarted: Set<String> = emptySet(),
   val container: String? = null,
   val previous: Boolean = false,
   val follow: Boolean = false,
@@ -165,7 +167,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         if (pods.isEmpty()) throw IllegalStateException(NO_PODS)
         val names = pods.first().spec.containers.map { it.name }
         val pick = key.container ?: pods.flatMap { it.status.containerStatuses }.maxByOrNull { it.restartCount }?.name ?: names.firstOrNull()
-        _state.update { it.copy(pods = pods.map { p -> p.metadata.name }.sorted(), containers = names, container = pick) }
+        val restarted = pods.flatMap { it.status.containerStatuses }.filter { it.restartCount > 0 || it.lastState.terminated != null }.map { it.name }.toSet()
+        _state.update { it.copy(pods = pods.map { p -> p.metadata.name }.sorted(), containers = names, container = pick, restarted = restarted) }
         reload()
       } catch (e: Exception) {
         _state.update { it.copy(loading = false, error = e.message) }
@@ -174,7 +177,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   }
 
   fun pickContainer(name: String) {
-    _state.update { it.copy(container = name) }
+    // A container that never restarted has no previous run: back to the current one.
+    _state.update { it.copy(container = name, previous = it.previous && name in it.restarted, follow = if (it.previous && name !in it.restarted) true else it.follow) }
     reload()
   }
 

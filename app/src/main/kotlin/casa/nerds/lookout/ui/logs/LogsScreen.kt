@@ -80,7 +80,11 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       sources = if (state.pods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(state.pods.indexOf(it)) } else null,
       modifier = Modifier.weight(1f).padding(top = 8.dp),
       chips = {
-        item(key = "previous") { FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, label = { Text(stringResource(R.string.logs_previous)) }) }
+        // Only a container that restarted has a previous run to read.
+        val hasPrevious = state.container in state.restarted
+        item(key = "previous") {
+          FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, enabled = hasPrevious || state.previous, label = { Text(stringResource(R.string.logs_previous)) })
+        }
         if (state.pods.size > 1) {
           items(state.pods, key = { "pod-$it" }) { pod ->
             FilterChip(
