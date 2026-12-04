@@ -1,0 +1,256 @@
+package casa.nerds.lookout.ui.now
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
+
+@Composable
+fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val viewModel: NowViewModel = viewModel { NowViewModel(app) }
+  val state by viewModel.state.collectAsStateWithLifecycle()
+
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    Box(Modifier.weight(1f)) {
+      when (val s = state) {
+        NowUiState.NoCluster ->
+          Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.now_welcome), style = MaterialTheme.typography.headlineLarge)
+            Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { openTab(TopLevel.FLEET) }) { Text(stringResource(R.string.events_open_fleet)) }
+          }
+        is NowUiState.Loading ->
+          Column(Modifier.fillMaxSize()) {
+            ClusterPill(s.cluster, null) { openTab(TopLevel.FLEET) }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+          }
+        is NowUiState.Failed ->
+          Column(Modifier.fillMaxSize()) {
+            ClusterPill(s.cluster, s.server) { openTab(TopLevel.FLEET) }
+            Text(stringResource(R.string.events_failed, s.message), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+          }
+        is NowUiState.Ready -> NowContent(s, openTab, navigate)
+      }
+    }
+    SearchBar { navigate(SearchKey) }
+  }
+}
+
+@Composable
+private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
+  val now = Instant.now()
+  LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    item { ClusterPill(s.cluster, s.server) { openTab(TopLevel.FLEET) } }
+    item {
+      Text(
+        if (s.items.isEmpty()) stringResource(R.string.now_quiet) else pluralStringResource(R.plurals.now_need_you, s.items.size, s.items.size),
+        style = MaterialTheme.typography.displaySmall,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+      )
+    }
+    item {
+      Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Tile("${s.summary.nodesReady}/${s.summary.nodes}", stringResource(R.string.now_tile_machines), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
+        Tile("${s.summary.podsRunning}/${s.summary.pods}", stringResource(R.string.now_tile_pods), Modifier.weight(1f)) { navigate(SearchKey) }
+        Tile("${s.summary.warningsLastHour}", stringResource(R.string.now_tile_warnings), Modifier.weight(1f), warn = s.summary.warningsLastHour > 0) {
+          openTab(TopLevel.EVENTS)
+        }
+      }
+    }
+    items(s.items, key = { key(it) }) { item ->
+      Box(Modifier.padding(horizontal = 16.dp)) {
+        when (item) {
+          is AttentionItem.FailingWorkload -> FailingCard(item, if (item == s.items.first()) s.firstFailureLog else null, navigate)
+          is AttentionItem.NodeNotReady ->
+            SimpleCard(Health.WARN, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true) { openTab(TopLevel.ORBIT) }
+          is AttentionItem.Unschedulable ->
+            SimpleCard(Health.WARN, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}") {
+              navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
+            }
+        }
+      }
+    }
+    if (s.recent.isNotEmpty()) {
+      item {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text(stringResource(R.string.now_last_hour), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+          TextButton(onClick = { openTab(TopLevel.EVENTS) }) { Text(stringResource(R.string.now_all_events)) }
+        }
+      }
+      items(s.recent, key = { "recent-" + it.key }) { row ->
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelMedium, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(top = 2.dp))
+          Text(
+            "${row.reason} · ${row.objectName.orEmpty()}",
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+  }
+}
+
+private fun key(item: AttentionItem): String =
+  when (item) {
+    is AttentionItem.FailingWorkload -> "fail/${item.workload}"
+    is AttentionItem.NodeNotReady -> "node/${item.node.metadata.name}"
+    is AttentionItem.Unschedulable -> "pending/${item.workload}"
+  }
+
+@Composable
+private fun ClusterPill(name: String, server: String?, onClick: () -> Unit) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(50),
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+  ) {
+    Row(Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Surface(shape = RoundedCornerShape(50), color = LookoutTheme.colors.machineContainer, modifier = Modifier.size(36.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = LookoutTheme.colors.onMachineContainer, modifier = Modifier.size(18.dp))
+        }
+      }
+      Column {
+        Text(name, style = MaterialTheme.typography.titleSmall)
+        if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+  }
+}
+
+@Composable
+private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, onClick: () -> Unit) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(16.dp),
+    color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+    modifier = modifier.heightIn(min = 64.dp),
+  ) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+      Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = casa.nerds.lookout.ui.theme.SpaceGrotesk), color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
+      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+@Composable
+private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navigate: (NavKey) -> Unit) {
+  val pod = item.pods.first()
+  Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Surface(onClick = { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }, color = MaterialTheme.colorScheme.errorContainer) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          HealthGlyph(Health.FAIL, Modifier.padding(top = 4.dp), size = 14.dp)
+          Column {
+            Text(item.workload.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(
+              pluralStringResource(R.plurals.now_failing_detail, item.restarts, item.reason, item.restarts, item.workload.kind, item.workload.namespace),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+          }
+        }
+      }
+      if (log != null) {
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+          Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(10.dp))
+        }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+          onClick = { navigate(LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.restarts > 0)) },
+          colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+        ) {
+          Text(stringResource(R.string.now_logs))
+        }
+        OutlinedButton(onClick = { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }) {
+          Text(stringResource(R.string.now_open), color = MaterialTheme.colorScheme.onErrorContainer)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SimpleCard(health: Health, title: String, detail: String, machine: Boolean = false, onClick: () -> Unit) {
+  Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
+      Column {
+        Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+      }
+    }
+  }
+}
+
+@Composable
+private fun SearchBar(onClick: () -> Unit) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(50),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp),
+  ) {
+    Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(stringResource(R.string.now_search), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}

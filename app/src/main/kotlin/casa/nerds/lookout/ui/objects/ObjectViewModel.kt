@@ -1,0 +1,164 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.YamlView
+import casa.nerds.lookout.navigation.ObjectKey
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+
+/** A link from one object to another, shown as a chip. [target] null means "Machines". */
+data class Link(val label: String, val name: String, val target: ObjectKey?, val machine: Boolean = false)
+
+data class ObjectDetail(
+  val key: ObjectKey,
+  val headline: String,
+  val problem: String?,
+  val gitOpsOwner: String?,
+  val links: List<Link>,
+  val pod: KubePod?,
+  val pods: List<KubePod>,
+  val events: List<EventRow>,
+  val yaml: String,
+)
+
+sealed interface ObjectUiState {
+  data object Loading : ObjectUiState
+
+  data class Failed(val message: String) : ObjectUiState
+
+  data class Ready(val detail: ObjectDetail) : ObjectUiState
+}
+
+/** Reads one object, its events, and the objects it connects to. Read-only. */
+class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey) : ViewModel() {
+
+  private val _state = MutableStateFlow<ObjectUiState>(ObjectUiState.Loading)
+  val state: StateFlow<ObjectUiState> = _state.asStateFlow()
+
+  init {
+    refresh()
+  }
+
+  fun refresh() {
+    viewModelScope.launch {
+      _state.value =
+        try {
+          val (_, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
+          ObjectUiState.Ready(load(client))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          ObjectUiState.Failed(e.message ?: e::class.simpleName.orEmpty())
+        }
+    }
+  }
+
+  private suspend fun load(client: KubeClient): ObjectDetail = coroutineScope {
+    val type = ResourceTypes.forKind(key.kind) ?: throw IllegalArgumentException("Lookout cannot open ${key.kind} objects yet")
+    val raw = client.raw(type.path(key.namespace, key.name))
+    val uid = raw.path("metadata", "uid")?.str().orEmpty()
+    val events = async { runCatching { client.eventsFor(key.namespace, uid).items }.getOrDefault(emptyList()) }
+    val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+    val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+    val gitOps = argoApp(labels, annotations)
+    val ns = key.namespace
+
+    var pod: KubePod? = null
+    var pods: List<KubePod> = emptyList()
+    val links = mutableListOf<Link>()
+    var headline = key.kind
+    var problem: String? = null
+
+    when (key.kind) {
+      "Pod" -> {
+        val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
+        pod = p
+        problem = p.problem ?: p.status.reason
+        val ready = p.status.containerStatuses.count { it.ready }
+        headline = "$ready of ${p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size)} containers ready"
+        val w = p.workload
+        if (w.kind != "Pod") links += Link(w.kind.lowercase(), w.name, ObjectKey(w.kind, w.namespace, w.name))
+        p.spec.nodeName?.let { links += Link("on", it, null, machine = true) }
+        p.spec.volumes.forEach { v ->
+          v.persistentVolumeClaim?.let { links += Link("pvc", it.claimName, ObjectKey("PersistentVolumeClaim", ns, it.claimName)) }
+          v.configMap?.let { if (!it.name.startsWith("kube-root-ca")) links += Link("cm", it.name, ObjectKey("ConfigMap", ns, it.name)) }
+          v.secret?.let { links += Link("secret", it.secretName, ObjectKey("Secret", ns, it.secretName)) }
+        }
+        links += services(client, ns, p.metadata.labels)
+      }
+      "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
+        val selector = raw.path("spec", "selector", "matchLabels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+        if (selector.isNotEmpty() && ns != null) {
+          pods = client.listPods(ns, selector.entries.joinToString(",") { "${it.key}=${it.value}" }).items.sortedBy { it.metadata.name }
+          pods.forEach { links += Link("pod", it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+          val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+          links += services(client, ns, templateLabels)
+        }
+        val want = raw.path("spec", "replicas")?.int() ?: raw.path("status", "desiredNumberScheduled")?.int() ?: pods.size
+        val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
+        headline = "$ready of $want ready"
+        problem = pods.firstNotNullOfOrNull { it.problem }
+      }
+      else -> headline = key.kind
+    }
+    gitOps?.let { links += Link("app", it, null) }
+
+    ObjectDetail(
+      key = key,
+      headline = headline,
+      problem = problem,
+      gitOpsOwner = gitOps,
+      links = links,
+      pod = pod,
+      pods = pods,
+      events = EventFold.rows(events.await(), warningsOnly = false, foldRepeats = true),
+      yaml = YamlView.render(raw),
+    )
+  }
+
+  private suspend fun services(client: KubeClient, namespace: String?, podLabels: Map<String, String>): List<Link> {
+    if (namespace == null || podLabels.isEmpty()) return emptyList()
+    val list = runCatching { client.raw("/api/v1/namespaces/$namespace/services") }.getOrNull() ?: return emptyList()
+    val items = (list["items"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+    return items.mapNotNull { item ->
+      val obj = item as? JsonObject ?: return@mapNotNull null
+      val selector = obj.path("spec", "selector")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+      val name = obj.path("metadata", "name")?.str() ?: return@mapNotNull null
+      if (selector.isNotEmpty() && selector.all { podLabels[it.key] == it.value }) Link("svc", name, ObjectKey("Service", namespace, name)) else null
+    }
+  }
+
+  companion object {
+    /** Argo CD marks what it manages with a tracking annotation or the instance label. */
+    fun argoApp(labels: Map<String, String>, annotations: Map<String, String>): String? =
+      annotations["argocd.argoproj.io/tracking-id"]?.substringBefore(':')?.takeIf { it.isNotEmpty() }
+        ?: labels["argocd.argoproj.io/instance"]
+  }
+}
+
+private fun JsonObject.path(vararg keys: String): JsonElement? {
+  var current: JsonElement = this
+  for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+  return current
+}
+
+private fun JsonElement.str(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+private fun JsonElement.int(): Int? = (this as? JsonPrimitive)?.intOrNull

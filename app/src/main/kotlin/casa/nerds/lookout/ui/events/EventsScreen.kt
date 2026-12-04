@@ -42,8 +42,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.theme.LookoutTheme
-import java.time.Duration
 import java.time.Instant
 
 @Composable
@@ -150,16 +150,5 @@ private fun Message(text: String, action: String?, onAction: (() -> Unit)?) {
   Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
-  }
-}
-
-private fun ago(then: Instant?, now: Instant): String {
-  if (then == null) return ""
-  val d = Duration.between(then, now).coerceAtLeast(Duration.ZERO)
-  return when {
-    d.toMinutes() < 1 -> "now"
-    d.toHours() < 1 -> "${d.toMinutes()} min"
-    d.toDays() < 1 -> "${d.toHours()} h"
-    else -> "${d.toDays()} d"
   }
 }

@@ -21,3 +21,10 @@ enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val
   EVENTS(Events, R.string.tab_events, R.drawable.ic_events),
   FLEET(Fleet, R.string.tab_fleet, R.drawable.ic_fleet),
 }
+
+/** Any object the API can name; pods get their containers and logs on top. */
+@Serializable data class ObjectKey(val kind: String, val namespace: String?, val name: String) : NavKey
+
+@Serializable data class LogsKey(val namespace: String, val pod: String, val container: String? = null, val previous: Boolean = false) : NavKey
+
+@Serializable data object SearchKey : NavKey

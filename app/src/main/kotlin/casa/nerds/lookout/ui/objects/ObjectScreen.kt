@@ -1,0 +1,193 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
+
+@Composable
+fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  var tab by rememberSaveable { mutableIntStateOf(0) }
+  LaunchedEffect(key) { app.recents.opened(key) }
+
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+      Column(Modifier.weight(1f)) {
+        Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(listOfNotNull(key.kind, key.namespace).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+    when (val s = state) {
+      ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+      is ObjectUiState.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+      is ObjectUiState.Ready -> {
+        val d = s.detail
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          if (d.gitOpsOwner != null) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+              Text(stringResource(R.string.object_gitops_owner, d.gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+            }
+          }
+          Text(d.headline, style = MaterialTheme.typography.headlineSmall)
+          if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+          if (d.links.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              d.links.forEach { link -> LinkChip(link) { if (link.target != null) navigate(link.target) else openTab(TopLevel.ORBIT) } }
+            }
+          }
+          val logPod = d.pod ?: d.pods.firstOrNull()
+          if (logPod != null) {
+            Button(onClick = { navigate(LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)) }) {
+              Text(stringResource(R.string.now_logs))
+            }
+          }
+        }
+        PrimaryTabRow(selectedTabIndex = tab) {
+          listOf(stringResource(R.string.object_overview), stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml)).forEachIndexed { i, label ->
+            Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+          }
+        }
+        when (tab) {
+          0 -> Overview(d, navigate)
+          1 -> Events(d)
+          else -> Yaml(d.yaml)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun LinkChip(link: Link, onClick: () -> Unit) {
+  val colors = LookoutTheme.colors
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(1.dp, if (link.machine) colors.machineContainer else MaterialTheme.colorScheme.outlineVariant),
+    color = MaterialTheme.colorScheme.surface,
+    modifier = Modifier.heightIn(min = 40.dp),
+  ) {
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text(link.label, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+    }
+  }
+}
+
+@Composable
+private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
+  LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    d.pod?.let { pod ->
+      items(pod.status.containerStatuses, key = { "c-" + it.name }) { c ->
+        val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: if (c.state.running != null) "Running" else "Waiting"
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
+              Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+              Text("$reason · ${c.restartCount} restarts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(c.image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            c.lastState.terminated?.let { t ->
+              Text(stringResource(R.string.object_last_exit, t.reason ?: "Error", t.exitCode), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+          }
+        }
+      }
+    }
+    items(d.pods, key = { "p-" + it.metadata.name }) { p ->
+      Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready }) Health.OK else Health.PENDING)
+          Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+          Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    }
+    if (d.pod == null && d.pods.isEmpty()) item { Text(stringResource(R.string.object_see_yaml), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  }
+}
+
+@Composable
+private fun Events(d: ObjectDetail) {
+  val now = Instant.now()
+  LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (d.events.isEmpty()) item { Text(stringResource(R.string.events_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    items(d.events, key = { it.key }) { e ->
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(6.dp))
+        Column(Modifier.weight(1f)) {
+          Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)
+          Text(e.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(ago(e.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+      }
+    }
+  }
+}
+
+@Composable
+private fun Yaml(yaml: String) {
+  LazyColumn(contentPadding = PaddingValues(16.dp)) {
+    item {
+      Text(yaml, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.horizontalScroll(rememberScrollState()))
+    }
+  }
+}

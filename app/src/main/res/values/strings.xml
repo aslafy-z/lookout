@@ -6,7 +6,26 @@
     <string name="tab_events">Events</string>
     <string name="tab_fleet">Fleet</string>
 
-    <string name="placeholder_now">What needs you across the current cluster.</string>
+    <string name="now_welcome">Lookout</string>
+    <string name="now_no_cluster">Import a kubeconfig in Fleet. Lookout then opens on what needs you in that cluster.</string>
+    <string name="now_quiet">Nothing needs you</string>
+    <plurals name="now_need_you">
+        <item quantity="one">%1$d thing needs you</item>
+        <item quantity="other">%1$d things need you</item>
+    </plurals>
+    <string name="now_tile_machines">nodes ready</string>
+    <string name="now_tile_pods">pods running</string>
+    <string name="now_tile_warnings">warnings, 1 h</string>
+    <string name="now_node_not_ready">Node NotReady</string>
+    <plurals name="now_failing_detail">
+        <item quantity="one">%1$s · %2$d restart · %3$s in %4$s</item>
+        <item quantity="other">%1$s · %2$d restarts · %3$s in %4$s</item>
+    </plurals>
+    <string name="now_logs">Logs</string>
+    <string name="now_open">Open</string>
+    <string name="now_last_hour">Last hour</string>
+    <string name="now_all_events">All events</string>
+    <string name="now_search">Find any object</string>
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
@@ -32,4 +51,31 @@
         <item quantity="one">Imported %1$d context.</item>
         <item quantity="other">Imported %1$d contexts.</item>
     </plurals>
+
+    <string name="back">Back</string>
+    <string name="object_gitops_owner">Owned by Argo CD app %1$s. Live edits get reverted.</string>
+    <string name="object_overview">Overview</string>
+    <string name="object_events">Events %1$d</string>
+    <string name="object_yaml">YAML</string>
+    <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
+    <string name="object_see_yaml">Lookout shows this kind through its events and YAML for now.</string>
+
+    <string name="logs_current">Current run</string>
+    <string name="logs_previous">Previous run</string>
+    <string name="logs_filter">Filter lines, regex allowed</string>
+    <plurals name="logs_errors">
+        <item quantity="one">%1$d error</item>
+        <item quantity="other">%1$d errors</item>
+    </plurals>
+    <string name="logs_empty">No log lines.</string>
+    <string name="logs_follow">Follow</string>
+    <string name="logs_stop">Stop following</string>
+
+    <string name="search_placeholder">Name, ns:, kind/name, label=, or paste</string>
+    <string name="search_indexed">%1$d objects indexed in %2$s</string>
+    <string name="search_recent">Recent</string>
+    <string name="search_narrow">Narrow as you type</string>
+    <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
+    <string name="search_all">All %1$d</string>
+    <string name="search_none">No object matches.</string>
 </resources>

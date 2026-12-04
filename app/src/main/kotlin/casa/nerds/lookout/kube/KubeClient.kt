@@ -38,7 +38,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
     var token: String? = null
     var page: EventList
     do {
-      val query = "/api/v1/events?limit=500" + (token?.let { "&continue=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+      val query = "/api/v1/events?limit=500" + (token?.let { "&continue=" + enc(it) } ?: "")
       page = get(query, EventList.serializer())
       items += page.items
       token = page.metadata.`continue`?.takeIf { it.isNotEmpty() }
@@ -47,6 +47,80 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
   }
 
   suspend fun listNodes(): NodeList = get("/api/v1/nodes", NodeList.serializer())
+
+  suspend fun listPods(namespace: String? = null, labelSelector: String? = null): PodList {
+    val base = if (namespace == null) "/api/v1/pods" else "/api/v1/namespaces/${enc(namespace)}/pods"
+    return get(base + (labelSelector?.let { "?labelSelector=" + enc(it) } ?: ""), PodList.serializer())
+  }
+
+  suspend fun getPod(namespace: String, name: String): KubePod =
+    get("/api/v1/namespaces/${enc(namespace)}/pods/${enc(name)}", KubePod.serializer())
+
+  /** Events about one object, newest last as the API returns them. */
+  suspend fun eventsFor(namespace: String?, uid: String): EventList {
+    val base = if (namespace == null) "/api/v1/events" else "/api/v1/namespaces/${enc(namespace)}/events"
+    return get("$base?fieldSelector=" + enc("involvedObject.uid=$uid"), EventList.serializer())
+  }
+
+  /**
+   * Names and labels of every object of [type], without their spec or status: the API
+   * answers with PartialObjectMetadata, which keeps the search index small.
+   */
+  suspend fun listMetadata(type: ResourceType): List<IndexedObject> =
+    withContext(Dispatchers.IO) {
+      val prefix = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
+      val req =
+        Request.Builder()
+          .url(server + "$prefix/${type.plural}")
+          .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
+          .get()
+          .build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        json.decodeFromString(MetadataList.serializer(), response.body.string()).items.map {
+          IndexedObject(type.kind, it.metadata.namespace, it.metadata.name, it.metadata.labels)
+        }
+      }
+    }
+
+  /** Any object as raw JSON, for the YAML view. [path] is its API path. */
+  suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
+
+  suspend fun logs(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int): String =
+    withContext(Dispatchers.IO) {
+      http.newCall(request(logPath(namespace, pod, container, previous, tailLines, follow = false))).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        response.body.string()
+      }
+    }
+
+  /** Log lines as they are written, after the last [tailLines] ones. */
+  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int): Flow<String> = callbackFlow {
+    val call = watchHttp.newCall(request(logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true)))
+    launch(Dispatchers.IO) {
+      try {
+        call.execute().use { response ->
+          if (!response.isSuccessful) throw KubeApiException.from(response)
+          val source = response.body.source()
+          while (true) send(source.readUtf8Line() ?: break)
+        }
+        close()
+      } catch (e: Exception) {
+        close(e)
+      }
+    }
+    awaitClose { call.cancel() }
+  }
+
+  private fun logPath(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int, follow: Boolean) =
+    buildString {
+      append("/api/v1/namespaces/${enc(namespace)}/pods/${enc(pod)}/log?timestamps=true&tailLines=$tailLines")
+      if (container != null) append("&container=").append(enc(container))
+      if (previous) append("&previous=true")
+      if (follow) append("&follow=true")
+    }
+
+  private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 
   /**
    * Streams watch events from [path] (a collection URL) starting after [resourceVersion].
@@ -132,6 +206,10 @@ class KubeApiException(val code: Int, message: String) : IOException(message) {
     }
   }
 }
+
+@Serializable private data class MetadataList(val items: List<MetadataItem> = emptyList())
+
+@Serializable private data class MetadataItem(val metadata: PodMeta = PodMeta())
 
 @Serializable private data class RawWatchEvent(val type: String, val `object`: JsonObject)
 

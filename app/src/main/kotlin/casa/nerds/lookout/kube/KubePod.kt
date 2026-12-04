@@ -1,0 +1,110 @@
+package casa.nerds.lookout.kube
+
+import java.time.Instant
+import kotlinx.serialization.Serializable
+
+/** The fields of a core/v1 Pod that Lookout shows. */
+@Serializable
+data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpec(), val status: PodStatus = PodStatus()) {
+  val restarts: Int
+    get() = status.containerStatuses.sumOf { it.restartCount }
+
+  /** The most telling reason a container of this pod is not running, if any. */
+  val problem: String?
+    get() {
+      status.containerStatuses.firstNotNullOfOrNull { it.state.waiting?.reason?.takeIf { r -> r in FAILING_WAIT_REASONS } }?.let { return it }
+      status.containerStatuses.firstNotNullOfOrNull { c -> c.state.terminated?.takeIf { it.exitCode != 0 }?.let { it.reason ?: "Error" } }?.let { return it }
+      return null
+    }
+
+  val isUnschedulable: Boolean
+    get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason == "Unschedulable" }
+
+  val unschedulableMessage: String?
+    get() = status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.message
+
+  /** The workload that owns this pod: a Deployment through its ReplicaSet, or the direct owner. */
+  val workload: WorkloadRef
+    get() {
+      val owner = metadata.ownerReferences.firstOrNull { it.controller == true } ?: metadata.ownerReferences.firstOrNull()
+      val ns = metadata.namespace.orEmpty()
+      if (owner == null) return WorkloadRef("Pod", ns, metadata.name)
+      val hash = metadata.labels["pod-template-hash"]
+      if (owner.kind == "ReplicaSet" && hash != null && owner.name.endsWith("-$hash")) {
+        return WorkloadRef("Deployment", ns, owner.name.removeSuffix("-$hash"))
+      }
+      return WorkloadRef(owner.kind, ns, owner.name)
+    }
+
+  val startedAt: Instant?
+    get() = (status.startTime ?: metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+  companion object {
+    val FAILING_WAIT_REASONS =
+      setOf("CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError", "CreateContainerError", "RunContainerError", "InvalidImageName")
+  }
+}
+
+data class WorkloadRef(val kind: String, val namespace: String, val name: String)
+
+@Serializable
+data class PodMeta(
+  val name: String = "",
+  val namespace: String? = null,
+  val uid: String = "",
+  val labels: Map<String, String> = emptyMap(),
+  val ownerReferences: List<OwnerReference> = emptyList(),
+  val creationTimestamp: String? = null,
+)
+
+@Serializable
+data class OwnerReference(val kind: String = "", val name: String = "", val uid: String = "", val controller: Boolean? = null)
+
+@Serializable
+data class PodSpec(val nodeName: String? = null, val containers: List<ContainerSpec> = emptyList(), val volumes: List<Volume> = emptyList())
+
+@Serializable data class ContainerSpec(val name: String = "", val image: String = "")
+
+@Serializable data class Volume(val name: String = "", val persistentVolumeClaim: ClaimRef? = null, val configMap: NamedRef? = null, val secret: SecretRef? = null)
+
+@Serializable data class ClaimRef(val claimName: String = "")
+
+@Serializable data class NamedRef(val name: String = "")
+
+@Serializable data class SecretRef(val secretName: String = "")
+
+@Serializable
+data class PodStatus(
+  val phase: String? = null,
+  val reason: String? = null,
+  val message: String? = null,
+  val podIP: String? = null,
+  val startTime: String? = null,
+  val conditions: List<PodCondition> = emptyList(),
+  val containerStatuses: List<ContainerStatus> = emptyList(),
+)
+
+@Serializable
+data class PodCondition(val type: String = "", val status: String = "", val reason: String? = null, val message: String? = null)
+
+@Serializable
+data class ContainerStatus(
+  val name: String = "",
+  val ready: Boolean = false,
+  val restartCount: Int = 0,
+  val image: String = "",
+  val state: ContainerState = ContainerState(),
+  val lastState: ContainerState = ContainerState(),
+)
+
+@Serializable
+data class ContainerState(val waiting: StateWaiting? = null, val running: StateRunning? = null, val terminated: StateTerminated? = null)
+
+@Serializable data class StateWaiting(val reason: String? = null, val message: String? = null)
+
+@Serializable data class StateRunning(val startedAt: String? = null)
+
+@Serializable
+data class StateTerminated(val reason: String? = null, val exitCode: Int = 0, val message: String? = null, val finishedAt: String? = null)
+
+@Serializable data class PodList(val metadata: ListMeta = ListMeta(), val items: List<KubePod> = emptyList())
