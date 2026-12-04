@@ -2,13 +2,14 @@ package casa.nerds.lookout
 
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
-class MainActivity : ComponentActivity() {
+/** A FragmentActivity because the fingerprint and screen-lock prompt needs one. */
+class MainActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     // The app is dark whatever the system theme, so system bar icons stay light.

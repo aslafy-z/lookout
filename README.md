@@ -29,7 +29,11 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 - **Fleet**: kubeconfig and talosconfig import, encrypted with an Android
   Keystore key.
 
-Everything is read-only: no call writes to a cluster.
+Writes are few and guarded: restart, scale (Deployment, StatefulSet) and
+deleting a pod its controller recreates. Each one names its target, is checked
+with a server-side dry run, needs the phone's screen lock or a fingerprint,
+and carries the field manager `lookout`. A phone without a screen lock cannot
+write. Everything else is read-only.
 
 ## Requirements
 

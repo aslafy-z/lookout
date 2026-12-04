@@ -26,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -34,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +51,8 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
@@ -64,6 +69,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   var tab by rememberSaveable { mutableIntStateOf(0) }
+  var pending by remember { mutableStateOf<WriteAction?>(null) }
+  var notice by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(key) { app.recents.opened(key) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -93,9 +100,35 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           val logPod = d.pod ?: d.pods.firstOrNull()
-          if (logPod != null) {
-            Button(onClick = { navigate(LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)) }) {
-              Text(stringResource(R.string.now_logs))
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (logPod != null) {
+              Button(onClick = { navigate(LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)) }) {
+                Text(stringResource(R.string.now_logs))
+              }
+            }
+            val ns = key.namespace
+            if (ns != null && key.kind in KubeWrites.RESTARTABLE) {
+              OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }) { Text(stringResource(R.string.write_restart)) }
+            }
+            val replicas = d.replicas
+            if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) {
+              OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }) { Text(stringResource(R.string.write_scale)) }
+            }
+            val pod = d.pod
+            if (ns != null && pod != null && pod.metadata.ownerReferences.isNotEmpty()) {
+              OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }) { Text(stringResource(R.string.write_delete_pod)) }
+            }
+          }
+          notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+          val action = pending
+          val writes = viewModel.writes
+          if (action != null && writes != null) {
+            ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, writes) { message ->
+              pending = null
+              if (message != null) {
+                notice = message
+                viewModel.refresh()
+              }
             }
           }
         }

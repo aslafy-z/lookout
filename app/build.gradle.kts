@@ -83,6 +83,9 @@ dependencies {
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
 
+  // Writes ask for the screen lock or a fingerprint first
+  implementation(libs.androidx.biometric)
+
   // Cluster access
   implementation(libs.okhttp)
   implementation(libs.kaml)

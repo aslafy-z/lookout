@@ -21,8 +21,11 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Read access to one API server. Every call is a GET. */
+/** Read access to one API server: every call here is a GET. Changes go through [writes]. */
 class KubeClient(private val server: String, private val http: OkHttpClient) {
+
+  val writes = KubeWrites(server, http)
+
 
   suspend fun <T> get(path: String, deserializer: DeserializationStrategy<T>): T =
     withContext(Dispatchers.IO) {

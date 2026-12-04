@@ -2,6 +2,9 @@ package casa.nerds.lookout
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -18,9 +21,10 @@ class LookoutAppTest {
     rule.setContent { LookoutTheme { LookoutApp() } }
   }
 
+  // The installed app may already hold an imported cluster, so this only checks the tab.
   @Test
   fun opensOnNow() {
-    rule.onNodeWithText("Import a kubeconfig in Fleet. Lookout then opens on what needs you in that cluster.").assertExists()
+    rule.onAllNodesWithText("Now").onFirst().assertIsSelected()
   }
 
   @Test

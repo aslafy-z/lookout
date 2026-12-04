@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ObjectKey
@@ -34,6 +35,8 @@ data class ObjectDetail(
   val links: List<Link>,
   val pod: KubePod?,
   val pods: List<KubePod>,
+  /** spec.replicas of a workload, the starting point of a scale. */
+  val replicas: Int?,
   val events: List<EventRow>,
   val yaml: String,
 )
@@ -52,6 +55,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private val _state = MutableStateFlow<ObjectUiState>(ObjectUiState.Loading)
   val state: StateFlow<ObjectUiState> = _state.asStateFlow()
 
+  /** The cluster this object was read from, and how to change it there. */
+  var cluster: String? = null
+    private set
+
+  var writes: KubeWrites? = null
+    private set
+
   init {
     refresh()
   }
@@ -60,7 +70,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     viewModelScope.launch {
       _state.value =
         try {
-          val (_, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
+          val (selected, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
+          cluster = selected.context
+          writes = client.writes
           ObjectUiState.Ready(load(client))
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
@@ -85,6 +97,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val links = mutableListOf<Link>()
     var headline = key.kind
     var problem: String? = null
+    var replicas: Int? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -111,7 +124,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
           links += services(client, ns, templateLabels)
         }
-        val want = raw.path("spec", "replicas")?.int() ?: raw.path("status", "desiredNumberScheduled")?.int() ?: pods.size
+        replicas = raw.path("spec", "replicas")?.int()
+        val want = replicas ?: raw.path("status", "desiredNumberScheduled")?.int() ?: pods.size
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
         headline = "$ready of $want ready"
         problem = pods.firstNotNullOfOrNull { it.problem }
@@ -128,6 +142,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       links = links,
       pod = pod,
       pods = pods,
+      replicas = replicas,
       events = EventFold.rows(events.await(), warningsOnly = false, foldRepeats = true),
       yaml = YamlView.render(raw),
     )

@@ -106,4 +106,22 @@
     <string name="ceph_osds">OSDs by machine</string>
     <string name="ceph_osd_count">%1$d of %2$d up</string>
     <string name="ceph_pools">Block pools</string>
+
+    <string name="write_restart">Restart</string>
+    <string name="write_scale">Scale</string>
+    <string name="write_delete_pod">Delete pod</string>
+    <string name="write_restart_title">Restart this workload?</string>
+    <string name="write_scale_title">Scale this workload?</string>
+    <string name="write_delete_pod_title">Delete this pod?</string>
+    <string name="write_restart_effect">Replaces its pods one at a time, as kubectl rollout restart does. The image and settings stay the same.</string>
+    <string name="write_scale_effect">Changes how many pods run.</string>
+    <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
+    <string name="write_target">%1$s · cluster %2$s</string>
+    <string name="write_replicas">%1$d → %2$d replicas</string>
+    <string name="write_gitops">Argo CD app %1$s manages this object; it may undo a change Git does not hold.</string>
+    <string name="write_checking">Checking with a server-side dry run…</string>
+    <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
+    <string name="write_confirm">Confirm with screen lock</string>
+    <string name="write_cancel">Cancel</string>
+    <string name="write_done">Done: %1$s</string>
 </resources>
