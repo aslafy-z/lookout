@@ -27,8 +27,10 @@ cluster in memory: opened again it shows at once and refreshes behind, after
   never shown.
 - **Metrics**: CPU and memory over the last hour for pods, workloads and
   machines, from VictoriaMetrics or Prometheus (cAdvisor series).
-- **Logs**: current or previous run, regex filter, error highlighting, follow.
-  A workload's pods merged by time, each tagged and filterable.
+- **Logs**: one view for pod logs, Talos service logs (tap a service on a
+  machine) and kernel messages: time column, regex filter with an error count,
+  error lines highlighted, follow. Pods: current or previous run, and a
+  workload's pods merged by time, each tagged and filterable.
 - **Events**: list then watch, paged, warnings and fold filters.
 - **Orbit**: the cluster as a map, control planes at the center and machines
   on an orbit with their pods as dots (pods read as table lines, light on a

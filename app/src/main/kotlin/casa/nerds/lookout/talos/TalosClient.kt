@@ -15,6 +15,8 @@ import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
@@ -119,6 +121,43 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     val request = Machine.DmesgRequest.newBuilder().setFollow(false).setTail(false).build().toByteArray()
     val text = grpc.serverStream("machine.MachineService/Dmesg", request, headersFor(node)).joinToString("") { dev.talos.api.common.Common.Data.parseFrom(it).bytes.toStringUtf8() }
     return text.lines().filter { it.isNotBlank() }.takeLast(tail)
+  }
+
+  /**
+   * Kernel messages as they are written. Talos replays the whole buffer first; callers drop the
+   * lines they already show.
+   */
+  fun followDmesg(node: String?): Flow<String> =
+    lines(grpc.follow("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(true).build().toByteArray(), headersFor(node)))
+
+  /** The last [tail] lines of the Talos service [id] (etcd, kubelet, apid...) on [node]. */
+  suspend fun serviceLogs(node: String?, id: String, tail: Int = 500): List<String> {
+    val text = grpc.serverStream("machine.MachineService/Logs", logsRequest(id, follow = false, tail), headersFor(node)).joinToString("") { dev.talos.api.common.Common.Data.parseFrom(it).bytes.toStringUtf8() }
+    return text.lines().filter { it.isNotBlank() }
+  }
+
+  /** The service's log as it is written, after replaying its last [tail] lines. */
+  fun followServiceLogs(node: String?, id: String, tail: Int = 50): Flow<String> =
+    lines(grpc.follow("machine.MachineService/Logs", logsRequest(id, follow = true, tail), headersFor(node)))
+
+  // System services log in the "system" namespace, as talosctl logs reads them.
+  private fun logsRequest(id: String, follow: Boolean, tail: Int) =
+    Machine.LogsRequest.newBuilder().setNamespace("system").setId(id).setDriver(dev.talos.api.common.Common.ContainerDriver.CONTAINERD).setFollow(follow).setTailLines(tail).build().toByteArray()
+
+  /** Data messages split into whole lines; a line cut across two messages is joined. */
+  private fun lines(messages: Flow<ByteArray>): Flow<String> = flow {
+    val carry = StringBuilder()
+    messages.collect { m ->
+      carry.append(dev.talos.api.common.Common.Data.parseFrom(m).bytes.toStringUtf8())
+      while (true) {
+        val nl = carry.indexOf("\n")
+        if (nl < 0) break
+        val line = carry.substring(0, nl)
+        carry.delete(0, nl + 1)
+        if (line.isNotBlank()) emit(line)
+      }
+    }
+    if (carry.isNotBlank()) emit(carry.toString())
   }
 
   private fun headersFor(node: String?) = if (node != null) mapOf("node" to node) else emptyMap()

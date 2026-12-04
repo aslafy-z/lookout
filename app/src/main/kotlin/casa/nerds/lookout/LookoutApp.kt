@@ -27,13 +27,12 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Orbit
 import casa.nerds.lookout.navigation.Search
 import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.SitesKey
+import casa.nerds.lookout.navigation.TalosKey
+import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.events.EventsScreen
-import casa.nerds.lookout.ui.settings.SettingsScreen
-import casa.nerds.lookout.ui.settings.TalosScreen
-import casa.nerds.lookout.navigation.SettingsKey
-import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
@@ -44,10 +43,13 @@ import casa.nerds.lookout.ui.machines.EtcdScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
 import casa.nerds.lookout.ui.machines.MachinesScreen
 import casa.nerds.lookout.ui.machines.SitesScreen
+import casa.nerds.lookout.ui.machines.TalosLogScreen
 import casa.nerds.lookout.ui.now.NowScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.orbit.OrbitScreen
 import casa.nerds.lookout.ui.search.SearchScreen
+import casa.nerds.lookout.ui.settings.SettingsScreen
+import casa.nerds.lookout.ui.settings.TalosScreen
 
 @Composable
 fun LookoutApp() {
@@ -98,7 +100,8 @@ fun LookoutApp() {
           entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
           entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
           entry<CephKey> { CephScreen(onBack = back) }
-          entry<MachineKey> { key -> MachineScreen(key, onBack = back) }
+          entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
+          entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
           entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
           entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
           entry<MachinesKey> { MachinesScreen(onOpenSettings = { navigate(TalosKey) }, navigate = navigate, onBack = back) }

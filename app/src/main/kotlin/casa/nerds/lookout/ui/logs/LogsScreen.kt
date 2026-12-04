@@ -63,10 +63,6 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val list = rememberLazyListState()
-  val shown = state.shown
-
-  LaunchedEffect(shown.size, state.follow) { if (shown.isNotEmpty()) list.scrollToItem(shown.lastIndex) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -104,43 +100,18 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
           state.containers.forEach { c -> TextButton(onClick = { viewModel.pickContainer(c) }) { Text(c, fontFamily = Mono, color = if (c == state.container) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
         }
       }
-      OutlinedTextField(
-        value = state.filter,
-        onValueChange = viewModel::setFilter,
-        label = { Text(stringResource(R.string.logs_filter)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        trailingIcon = {
-          val errors = shown.count { it.isError }
-          if (errors > 0) Text(pluralStringResource(R.plurals.logs_errors, errors, errors), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(end = 12.dp))
-        },
-      )
     }
-    Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-      when {
-        state.error != null -> Text(state.error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
-        !state.loading && shown.isEmpty() -> Text(stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-        else ->
-          LazyColumn(state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
-            itemsIndexed(shown) { _, line ->
-              Row(
-                Modifier.fillMaxWidth().background(if (line.isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.width(64.dp))
-                if (line.source != null && state.onlyPod == null) {
-                  Text(shortPod(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = podColor(state.pods.indexOf(line.source)), maxLines = 1, modifier = Modifier.width(56.dp))
-                }
-                Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = if (line.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
-              }
-            }
-          }
-      }
-    }
-    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End) {
-      Button(onClick = viewModel::toggleFollow, enabled = !state.previous) {
-        Text(stringResource(if (state.follow) R.string.logs_stop else R.string.logs_follow))
-      }
-    }
+    LogPane(
+      lines = state.fromPod,
+      filter = state.filter,
+      onFilter = viewModel::setFilter,
+      loading = state.loading,
+      error = state.error,
+      follow = state.follow,
+      onFollow = viewModel::toggleFollow,
+      followEnabled = !state.previous,
+      sources = if (state.pods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(state.pods.indexOf(it)) } else null,
+      modifier = Modifier.weight(1f),
+    )
   }
 }

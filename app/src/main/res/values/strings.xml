@@ -189,8 +189,8 @@
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
     <string name="machine_worker">worker</string>
+    <string name="machine_dmesg_title">Kernel messages</string>
     <string name="machine_dmesg">Kernel messages (dmesg)</string>
-    <string name="machine_back_to_machine">Back to the machine</string>
     <string name="machine_services">Services</string>
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>

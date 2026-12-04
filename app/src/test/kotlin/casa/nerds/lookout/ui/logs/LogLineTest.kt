@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogLineTest {
@@ -33,5 +34,26 @@ class LogLineTest {
     val after = LogLine.insert(lines, LogLine.parse("2026-12-04T10:00:06Z b1", "b"))
     assertEquals(listOf("a1", "b1", "a2"), after.map { it.text })
     assertEquals(listOf("a1", "a2", "b2"), LogLine.insert(lines, LogLine.parse("2026-12-04T10:00:09Z b2", "b")).map { it.text })
+  }
+
+  @Test
+  fun readsKernelMessagesWithTheirLevel() {
+    val l = LogLine.parseDmesg("kern:     err: [2026-12-04T10:00:05.123456Z]: ata1: COMRESET failed")
+    assertEquals("10:00:05", l.time)
+    assertEquals("kern.err  ata1: COMRESET failed", l.text)
+    assertTrue(l.isError)
+    assertEquals(false, LogLine.parseDmesg("kern:    info: [2026-12-04T10:00:05Z]: eth0 up").isError)
+  }
+
+  @Test
+  fun readsTheFormatsTalosServicesWrite() {
+    assertEquals("10:00:05" to "apid ready", LogLine.parseService("2026/12/04 10:00:05 apid ready").let { it.time to it.text })
+    val klog = LogLine.parseService("E1204 10:00:05.123456    1234 kubelet.go:12] sync failed")
+    assertEquals("10:00:05", klog.time)
+    assertTrue(klog.isError)
+    val json = LogLine.parseService("""{"level":"error","ts":"2026-12-04T10:00:05.1Z","msg":"lost leader"}""")
+    assertEquals("10:00:05", json.time)
+    assertTrue(json.isError)
+    assertEquals(null, LogLine.parseService("plain text").time)
   }
 }

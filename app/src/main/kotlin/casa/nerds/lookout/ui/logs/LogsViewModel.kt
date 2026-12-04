@@ -20,10 +20,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** One log line; [source] is the pod it came from when several are merged. */
-data class LogLine(val time: String?, val text: String, val instant: Instant? = null, val source: String? = null) {
+/**
+ * One log line; [source] is the pod it came from when several are merged, [severe] a level the
+ * line carries (kernel err, klog E) that the text alone would not show.
+ */
+data class LogLine(val time: String?, val text: String, val instant: Instant? = null, val source: String? = null, val severe: Boolean = false) {
   val isError: Boolean
-    get() = ERROR.containsMatchIn(text)
+    get() = severe || ERROR.containsMatchIn(text)
 
   companion object {
     private val ERROR = Regex("""\b(error|fatal|panic|exception|traceback)\b""", RegexOption.IGNORE_CASE)
@@ -45,6 +48,36 @@ data class LogLine(val time: String?, val text: String, val instant: Instant? = 
       var i = lines.size
       while (i > 0 && (lines[i - 1].instant ?: Instant.MIN) > at) i--
       return if (i == lines.size) lines + line else lines.subList(0, i) + line + lines.subList(i, lines.size)
+    }
+
+    private val DMESG = Regex("""^(\w+):\s+(\w+): \[(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)[^\]]*)\]: (.*)$""")
+    private val SEVERE_KERNEL = setOf("emerg", "alert", "crit", "err")
+    private val GO_LOG = Regex("""^\d{4}/\d\d/\d\d (\d\d:\d\d:\d\d)(?:\.\d+)? (.*)$""")
+    private val KLOG = Regex("""^([IWEF])\d{4} (\d\d:\d\d:\d\d)\.\d+\s+\d+ (.*)$""")
+    private val JSON_TS = Regex(""""ts":"\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)""")
+    private val JSON_LEVEL = Regex(""""level":"(error|fatal|panic|dpanic)"""")
+
+    /** A kernel message as Talos sends it: `kern:    err: [2026-12-04T10:00:05.1Z]: text`. */
+    fun parseDmesg(raw: String): LogLine {
+      val m = DMESG.find(raw) ?: return LogLine(null, raw)
+      val (facility, level, _, clock, text) = m.destructured
+      return LogLine(clock, "$facility.$level  $text", severe = level in SEVERE_KERNEL)
+    }
+
+    /** A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog or JSON. */
+    fun parseService(raw: String): LogLine {
+      parse(raw).takeIf { it.time != null }?.let { return it }
+      GO_LOG.find(raw)?.let { return LogLine(it.groupValues[1], it.groupValues[2]) }
+      KLOG.find(raw)?.let { return LogLine(it.groupValues[2], it.groupValues[3], severe = it.groupValues[1] == "E" || it.groupValues[1] == "F") }
+      JSON_TS.find(raw)?.let { return LogLine(it.groupValues[1], raw, severe = JSON_LEVEL.containsMatchIn(raw)) }
+      return LogLine(null, raw)
+    }
+
+    /** Lines matching [filter], as a regex when it is one, else as plain text. */
+    fun filter(lines: List<LogLine>, filter: String): List<LogLine> {
+      if (filter.isBlank()) return lines
+      val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
+      return lines.filter { if (regex != null) regex.containsMatchIn(it.text) else it.text.contains(filter, ignoreCase = true) }
     }
 
     /** Interleaves the lines of several pods by time; lines without a time keep their place after the one before. */
@@ -73,13 +106,9 @@ data class LogsUiState(
   val loading: Boolean = true,
   val error: String? = null,
 ) {
-  val shown: List<LogLine>
-    get() {
-      val fromPod = if (onlyPod == null) lines else lines.filter { it.source == onlyPod }
-      if (filter.isBlank()) return fromPod
-      val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
-      return fromPod.filter { if (regex != null) regex.containsMatchIn(it.text) else it.text.contains(filter, ignoreCase = true) }
-    }
+  /** The lines of the pod picked, before the text filter. */
+  val fromPod: List<LogLine>
+    get() = if (onlyPod == null) lines else lines.filter { it.source == onlyPod }
 }
 
 /**

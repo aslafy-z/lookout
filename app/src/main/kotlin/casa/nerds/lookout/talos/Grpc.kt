@@ -3,7 +3,12 @@ package casa.nerds.lookout.talos
 import java.io.IOException
 import java.net.URLDecoder
 import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
@@ -14,8 +19,8 @@ import okhttp3.Response
 
 /**
  * gRPC calls over OkHttp's HTTP/2: a POST of one length-prefixed protobuf message, answered
- * by messages and a grpc-status trailer. Streams are read to their end, which suits the
- * Talos list calls; nothing here keeps a stream open.
+ * by messages and a grpc-status trailer. [serverStream] reads a stream to its end, which suits
+ * the Talos list calls; [follow] hands messages over as they come, for logs that never end.
  */
 class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
@@ -26,16 +31,42 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   suspend fun serverStream(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): List<ByteArray> =
     call(method, request, headers)
 
+  /** A server-streaming call that stays open: each message as it arrives, until cancelled. */
+  fun follow(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): Flow<ByteArray> = callbackFlow {
+    val call = streamHttp.newCall(request(method, request, headers))
+    launch(Dispatchers.IO) {
+      try {
+        call.execute().use { response ->
+          if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
+          val source = response.body.source()
+          while (!source.exhausted()) {
+            if (source.readByte().toInt() != 0) throw GrpcException(-1, "Compressed gRPC messages are not supported")
+            send(source.readByteArray(source.readInt().toLong()))
+          }
+          checkStatus(method, response.headers, response)
+        }
+        close()
+      } catch (e: Exception) {
+        close(e)
+      }
+    }
+    awaitClose { call.cancel() }
+  }
+
+  /** No read timeout: a followed log can stay quiet for minutes. */
+  private val streamHttp by lazy { http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build() }
+
+  private fun request(method: String, request: ByteArray, headers: Map<String, String>) =
+    Request.Builder()
+      .url("$baseUrl/$method")
+      .header("te", "trailers")
+      .apply { headers.forEach { (k, v) -> header(k, v) } }
+      .post(frame(request).toRequestBody(GRPC))
+      .build()
+
   private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>): List<ByteArray> =
     withContext(Dispatchers.IO) {
-      val call =
-        Request.Builder()
-          .url("$baseUrl/$method")
-          .header("te", "trailers")
-          .apply { headers.forEach { (k, v) -> header(k, v) } }
-          .post(frame(request).toRequestBody(GRPC))
-          .build()
-      http.newCall(call).execute().use { response ->
+      http.newCall(request(method, request, headers)).execute().use { response ->
         if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
         val body = response.body.bytes()
         checkStatus(method, response.headers, response)
