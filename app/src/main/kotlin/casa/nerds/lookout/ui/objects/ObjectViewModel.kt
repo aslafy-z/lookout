@@ -3,11 +3,14 @@ package casa.nerds.lookout.ui.objects
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ObjectKey
@@ -39,6 +42,13 @@ data class ObjectDetail(
   val replicas: Int?,
   val events: List<EventRow>,
   val yaml: String,
+  /** Label and value rows of the overview: the kind's own first (a Service's ports), then age and owners. */
+  val facts: List<Pair<String, String>> = emptyList(),
+  val conditions: List<Condition> = emptyList(),
+  val labels: Map<String, String> = emptyMap(),
+  val annotations: Map<String, String> = emptyMap(),
+  /** A Service's addresses, with the pods behind them. */
+  val endpoints: List<Endpoint>? = null,
 )
 
 sealed interface ObjectUiState {
@@ -98,6 +108,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var headline = key.kind
     var problem: String? = null
     var replicas: Int? = null
+    var facts: List<Pair<String, String>> = emptyList()
+    var endpoints: List<Endpoint>? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -130,6 +142,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = "$ready of $want ready"
         problem = pods.firstNotNullOfOrNull { it.problem }
       }
+      "Service" -> {
+        facts = ObjectFacts.service(raw)
+        val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
+        if (ns != null) {
+          endpoints = runCatching { ObjectFacts.endpoints(client.raw("/apis/discovery.k8s.io/v1/namespaces/$ns/endpointslices?labelSelector=" + java.net.URLEncoder.encode("kubernetes.io/service-name=${key.name}", "UTF-8"))) }.getOrNull()
+        }
+        val eps = endpoints.orEmpty()
+        headline = if (eps.isEmpty()) "No endpoint" else "${eps.count { it.ready }} of ${eps.size} endpoints ready"
+        // A selector that matches no ready pod is a Service that drops its traffic.
+        if (selector.isNotEmpty() && endpoints != null && eps.none { it.ready }) problem = "No ready pod behind this Service: connections to it fail."
+      }
       else -> headline = key.kind
     }
     gitOps?.let { links += Link("app", it, null) }
@@ -145,6 +168,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       replicas = replicas,
       events = EventFold.rows(events.await(), warningsOnly = false, foldRepeats = true),
       yaml = YamlView.render(raw),
+      facts = facts + ObjectFacts.general(raw),
+      conditions = ObjectFacts.conditions(raw),
+      labels = ObjectFacts.labels(raw),
+      annotations = ObjectFacts.annotations(raw),
+      endpoints = endpoints,
     )
   }
 

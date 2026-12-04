@@ -55,6 +55,12 @@
     <string name="lock_suggest_text">Your kubeconfig opens the cluster to whoever holds this phone. Lookout can ask for your fingerprint or screen lock when it opens.</string>
     <string name="lock_turn_on">Turn on</string>
     <string name="lock_not_now">Not now</string>
+    <string name="object_endpoints">Endpoints</string>
+    <string name="object_no_endpoints">No endpoint: nothing receives this Service\'s traffic.</string>
+    <string name="object_details">Details</string>
+    <string name="object_conditions">Conditions</string>
+    <string name="object_labels">Labels</string>
+    <string name="object_annotations">Annotations</string>
     <string name="settings_title">Settings</string>
     <string name="settings_clusters">Clusters</string>
     <string name="settings_add_cluster">Add a cluster</string>
@@ -127,7 +133,6 @@
     <string name="object_yaml">YAML</string>
     <string name="object_metrics">Metrics</string>
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
-    <string name="object_see_yaml">Lookout shows this kind through its events and YAML for now.</string>
 
     <string name="logs_previous">Previous run</string>
     <string name="logs_filter">Filter, regex allowed</string>

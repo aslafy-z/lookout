@@ -1,0 +1,107 @@
+package casa.nerds.lookout.kube
+
+import java.time.Duration
+import java.time.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** A status condition as most kinds report them. */
+data class Condition(val type: String, val status: String, val reason: String?, val message: String?) {
+  /** True for the conditions that read as good when True (Ready, Available...), false when they read as trouble. */
+  val healthy: Boolean
+    get() = if (type in TROUBLE) status != "True" else status == "True"
+
+  private companion object {
+    // Conditions named after a problem: True is bad.
+    val TROUBLE = setOf("MemoryPressure", "DiskPressure", "PIDPressure", "NetworkUnavailable", "Stalled", "Degraded", "ReplicaFailure", "Failed")
+  }
+}
+
+/** One address of a Service's EndpointSlices, and the pod behind it when there is one. */
+data class Endpoint(val address: String, val ready: Boolean, val pod: String?)
+
+/**
+ * What the overview of any object shows, read from its JSON: when it was made, its owners, its
+ * status conditions, labels and annotations; and for a Service its type, addresses and ports.
+ */
+object ObjectFacts {
+
+  /** Rows shown for every kind: age and owners, plus `status.phase` when the kind has one. */
+  fun general(obj: JsonObject, now: Instant = Instant.now()): List<Pair<String, String>> = buildList {
+    obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { add("Created" to "${age(Duration.between(it, now))} ago · $it") }
+    obj.at("status", "phase")?.text()?.let { add("Phase" to it) }
+    (obj.at("metadata", "ownerReferences") as? JsonArray).orEmpty().forEach { o ->
+      val ref = o as? JsonObject ?: return@forEach
+      add("Owner" to "${ref.at("kind")?.text()}/${ref.at("name")?.text()}")
+    }
+  }
+
+  fun conditions(obj: JsonObject): List<Condition> =
+    (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { c ->
+      val o = c as? JsonObject ?: return@mapNotNull null
+      Condition(o.at("type")?.text() ?: return@mapNotNull null, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null })
+    }
+
+  fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
+
+  /** Annotations a person reads; the last-applied copy of the object and other blobs stay in the YAML. */
+  fun annotations(obj: JsonObject): Map<String, String> =
+    strings(obj.at("metadata", "annotations")).filterKeys { it != "kubectl.kubernetes.io/last-applied-configuration" }.filterValues { it.length <= 300 }
+
+  /** A Service: type, cluster IP, outside addresses, ports and selector. */
+  fun service(obj: JsonObject): List<Pair<String, String>> = buildList {
+    val spec = obj.at("spec") as? JsonObject ?: return@buildList
+    add("Type" to (spec.at("type")?.text() ?: "ClusterIP"))
+    spec.at("clusterIP")?.text()?.let { add("Cluster IP" to if (it == "None") "None (headless)" else it) }
+    val outside =
+      (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { i -> i.at("ip")?.text() ?: i.at("hostname")?.text() } } +
+        (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }
+    if (outside.isNotEmpty()) add("External" to outside.joinToString())
+    spec.at("externalName")?.text()?.let { add("External name" to it) }
+    (spec.at("ports") as? JsonArray).orEmpty().forEach { p ->
+      val o = p as? JsonObject ?: return@forEach
+      val port = o.at("port")?.text().orEmpty()
+      val target = o.at("targetPort")?.text()?.takeIf { it != port }?.let { " → $it" }.orEmpty()
+      val node = o.at("nodePort")?.text()?.let { " · node $it" }.orEmpty()
+      add("Port${o.at("name")?.text()?.let { " $it" }.orEmpty()}" to "$port$target/${o.at("protocol")?.text() ?: "TCP"}$node")
+    }
+    strings(spec.at("selector")).takeIf { it.isNotEmpty() }?.let { add("Selector" to it.entries.joinToString(", ") { (k, v) -> "$k=$v" }) }
+    spec.at("sessionAffinity")?.text()?.takeIf { it != "None" }?.let { add("Session affinity" to it) }
+  }
+
+  /** The addresses of a Service from its EndpointSlices list. */
+  fun endpoints(slices: JsonObject): List<Endpoint> =
+    (slices.at("items") as? JsonArray).orEmpty().flatMap { s ->
+      ((s as? JsonObject)?.at("endpoints") as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        val address = (o.at("addresses") as? JsonArray)?.firstOrNull()?.text() ?: return@mapNotNull null
+        // A missing ready condition means ready, as the API defines it.
+        val ready = o.at("conditions", "ready")?.text() != "false"
+        val pod = o.at("targetRef")?.takeIf { it.jsonAt("kind") == "Pod" }?.jsonAt("name")
+        Endpoint(address, ready, pod)
+      }
+    }.distinctBy { it.address }
+
+  fun age(d: Duration): String =
+    when {
+      d.toDays() >= 1 -> "${d.toDays()} d"
+      d.toHours() >= 1 -> "${d.toHours()} h"
+      d.toMinutes() >= 1 -> "${d.toMinutes()} min"
+      else -> "${d.seconds.coerceAtLeast(0)} s"
+    }
+
+  private fun strings(e: JsonElement?): Map<String, String> = (e as? JsonObject)?.mapValues { it.value.text().orEmpty() }.orEmpty()
+
+  private fun JsonElement.at(vararg keys: String): JsonElement? {
+    var current: JsonElement = this
+    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+    return current
+  }
+
+  private fun JsonElement.jsonAt(key: String): String? = (this as? JsonObject)?.get(key)?.text()
+
+  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
+}

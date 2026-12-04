@@ -220,7 +220,64 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
         }
       }
     }
-    if (d.pod == null && d.pods.isEmpty()) item { Text(stringResource(R.string.object_see_yaml), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    d.endpoints?.let { eps ->
+      item { Section(stringResource(R.string.object_endpoints)) }
+      if (eps.isEmpty()) item { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      items(eps, key = { "e-" + it.address }) { e ->
+        val target = e.pod?.let { ObjectKey("Pod", d.key.namespace, it) }
+        Surface(onClick = { target?.let(navigate) }, enabled = target != null, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HealthGlyph(if (e.ready) Health.OK else Health.WARN)
+            Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+      }
+    }
+    if (d.facts.isNotEmpty()) {
+      item { Section(stringResource(R.string.object_details)) }
+      item { Facts(d.facts) }
+    }
+    if (d.conditions.isNotEmpty()) {
+      item { Section(stringResource(R.string.object_conditions)) }
+      items(d.conditions, key = { "k-" + it.type }) { c ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 2.dp)) {
+          HealthGlyph(if (c.healthy) Health.OK else Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp)
+          Column(Modifier.weight(1f)) {
+            Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+            c.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          }
+        }
+      }
+    }
+    if (d.labels.isNotEmpty()) {
+      item { Section(stringResource(R.string.object_labels)) }
+      item { Facts(d.labels.toList()) }
+    }
+    if (d.annotations.isNotEmpty()) {
+      item { Section(stringResource(R.string.object_annotations)) }
+      item { Facts(d.annotations.toList()) }
+    }
+  }
+}
+
+@Composable
+private fun Section(title: String) {
+  Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+}
+
+/** Key and value rows, values in mono: the kind of text one copies. */
+@Composable
+private fun Facts(rows: List<Pair<String, String>>) {
+  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      rows.forEach { (k, v) ->
+        Column {
+          Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(v, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+        }
+      }
+    }
   }
 }
 
