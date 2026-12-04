@@ -39,11 +39,29 @@
 
     <string name="fleet_import">Import kubeconfig</string>
     <string name="fleet_import_talos">Import talosconfig</string>
-    <string name="fleet_talos_none">No talosconfig yet. Import one to see machines, services and etcd.</string>
-    <string name="fleet_talos_current">Talos: %1$s · %2$s</string>
+    <string name="fleet_talos_none">No talosconfig yet. Import one to see machines, services and etcd; it is paired with the cluster in use.</string>
+    <string name="fleet_talosconfigs">Talosconfigs</string>
+    <string name="fleet_talos_paired">Talos API: %1$s</string>
+    <string name="fleet_talos_unpaired">No Talos API paired</string>
+    <string name="fleet_talos_used_by">used by %1$s</string>
+    <plurals name="fleet_talos_imported">
+        <item quantity="one">Imported %1$d Talos context.</item>
+        <item quantity="other">Imported %1$d Talos contexts.</item>
+    </plurals>
+    <string name="fleet_pair">Pair</string>
+    <string name="fleet_change">Change</string>
+    <string name="fleet_unpair">Unpair</string>
+    <string name="fleet_pair_title">Talos API for %1$s</string>
+    <string name="fleet_pair_text">Machines, services, etcd and disks of this cluster come through the talosconfig context you pick.</string>
+    <string name="fleet_remove">Remove</string>
+    <string name="fleet_remove_title">Remove %1$s?</string>
+    <plurals name="fleet_remove_text">
+        <item quantity="one">Deletes this kubeconfig from the phone (%2$s), with its pins, recents and Talos pairing.</item>
+        <item quantity="other">Deletes this kubeconfig file from the phone, all %1$d contexts in it (%2$s), with their pins, recents and Talos pairings.</item>
+    </plurals>
     <string name="machines_title">Machines</string>
     <string name="machines_refresh">Refresh</string>
-    <string name="machines_no_talosconfig">Import a talosconfig in Fleet to see the machines through the Talos API.</string>
+    <string name="machines_no_talosconfig">Pair a talosconfig with this cluster in Fleet to see its machines through the Talos API.</string>
     <string name="machines_etcd_checking">etcd · checking members…</string>
     <string name="machines_etcd_single">A single member: if it stops, the Kubernetes API stops with it.</string>
     <string name="machines_etcd_quorum">Quorum needs %1$d of %2$d members.</string>

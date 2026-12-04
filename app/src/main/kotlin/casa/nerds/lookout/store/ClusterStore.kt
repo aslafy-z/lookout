@@ -14,7 +14,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /** A kubeconfig context the user imported, addressed by the file it came from. */
-data class StoredCluster(val fileId: String, val context: String, val server: String?, val problem: String?)
+data class StoredCluster(val fileId: String, val context: String, val server: String?, val problem: String?) {
+  /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
+  val key: String
+    get() = "$fileId/$context"
+}
 
 /** Imported kubeconfigs, encrypted at rest, and which context is in use. */
 class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox()) {
@@ -39,12 +43,19 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   /** Waits for the stored configs to be read at start-up, so screens never see a false "none". */
   suspend fun awaitLoaded() = loaded.await()
 
-  /** Validates and stores [text]; returns the contexts found. Selects one if none is in use. */
+  /**
+   * Validates and stores [text]; returns the contexts found. Selects one if none is in use. A
+   * file with the same contexts on the same servers is replaced in place (new credentials), so
+   * what is kept per cluster stays.
+   */
   suspend fun import(text: String): List<String> =
     withContext(Dispatchers.IO) {
       val config = Kubeconfig.parse(text)
       if (config.contexts.isEmpty()) throw KubeconfigException("This kubeconfig has no context")
-      val id = UUID.randomUUID().toString()
+      val shape = config.contexts.map { it.name to runCatching { config.resolve(it.name).server }.getOrNull() }.toSet()
+      val id =
+        _clusters.value.groupBy { it.fileId }.entries.firstOrNull { (_, cs) -> cs.map { it.context to it.server }.toSet() == shape }?.key
+          ?: UUID.randomUUID().toString()
       File(dir, "$id.enc").writeBytes(box.seal(text.toByteArray()))
       refresh()
       if (_selected.value == null) {
@@ -55,15 +66,20 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
     }
 
   fun select(cluster: StoredCluster) {
-    prefs.edit().putString(KEY_SELECTED, "${cluster.fileId}/${cluster.context}").apply()
+    prefs.edit().putString(KEY_SELECTED, cluster.key).apply()
     _selected.value = cluster
   }
 
-  suspend fun remove(fileId: String) =
+  /** Deletes the kubeconfig file [fileId] (all its contexts); returns their keys. Another cluster takes over if the selected one went. */
+  suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
+      val gone = _clusters.value.filter { it.fileId == fileId }.map { it.key }
       File(dir, "$fileId.enc").delete()
-      if (_selected.value?.fileId == fileId) prefs.edit().remove(KEY_SELECTED).apply()
+      val wasSelected = _selected.value?.fileId == fileId
+      if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
       refresh()
+      if (wasSelected) _clusters.value.firstOrNull { it.problem == null }?.let(::select)
+      gone
     }
 
   suspend fun resolve(cluster: StoredCluster): ResolvedContext =
@@ -89,7 +105,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
       }
     _clusters.value = all
     val wanted = prefs.getString(KEY_SELECTED, null)
-    _selected.value = all.firstOrNull { "${it.fileId}/${it.context}" == wanted }
+    _selected.value = all.firstOrNull { it.key == wanted }
   }
 
   private companion object {

@@ -40,6 +40,12 @@ class RecentStore(context: Context) {
     pinPrefs.edit().putString(c, Json.encodeToString(serializer, next)).apply()
   }
 
+  /** Drops what was kept for clusters that are gone. */
+  fun forget(clusters: Collection<String>) {
+    prefs.edit().apply { clusters.forEach(::remove) }.apply()
+    pinPrefs.edit().apply { clusters.forEach(::remove) }.apply()
+  }
+
   private fun read(from: SharedPreferences, cluster: String?): List<ObjectKey> =
     cluster?.let { from.getString(it, null) }?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
 

@@ -19,6 +19,9 @@ class Integrations(context: Context) {
   val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
   private var cluster: String? = null
 
+  /** Drops the choices kept for clusters that are gone. */
+  fun forget(clusters: Collection<String>) = prefs.edit().apply { clusters.forEach(::remove) }.apply()
+
   fun use(cluster: String?) {
     this.cluster = cluster
     _found.value = null

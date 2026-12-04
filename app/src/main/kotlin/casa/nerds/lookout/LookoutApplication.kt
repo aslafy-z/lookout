@@ -8,6 +8,7 @@ import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
+import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -39,7 +40,7 @@ class LookoutApplication : Application() {
     integrations = Integrations(this)
     appScope.launch {
       clusters.selected.collect { selected ->
-        val id = selected?.let { c -> "${c.fileId}/${c.context}" }
+        val id = selected?.key
         recents.use(id)
         integrations.use(id)
         if (selected != null) runCatching { integrations.discover(kubeClient(selected)) }
@@ -55,10 +56,24 @@ class LookoutApplication : Application() {
     return clusters.selected.value?.let { it to kubeClient(it) }
   }
 
-  /** The Talos API client of the imported talosconfig; fails when none is imported. */
-  suspend fun currentTalos(): TalosClient {
+  /** The Talos context paired with the selected cluster, or null when there is none. */
+  suspend fun currentTalosContext(): ResolvedTalosContext? {
+    clusters.awaitLoaded()
     talos.awaitLoaded()
-    return TalosClient(talos.context.value ?: throw IllegalStateException("No talosconfig imported"))
+    val cluster = clusters.selected.value ?: return null
+    return talos.resolveFor(cluster.key, cluster.context)
+  }
+
+  /** The Talos API client of the selected cluster; fails when it has no talosconfig paired. */
+  suspend fun currentTalos(): TalosClient =
+    TalosClient(currentTalosContext() ?: throw IllegalStateException("Pair a talosconfig with this cluster in Fleet"))
+
+  /** Deletes a kubeconfig file and everything kept for its contexts. */
+  suspend fun removeKubeconfig(fileId: String) {
+    val gone = clusters.remove(fileId)
+    recents.forget(gone)
+    integrations.forget(gone)
+    talos.forget(gone)
   }
 
   suspend fun kubeClient(cluster: StoredCluster): KubeClient {

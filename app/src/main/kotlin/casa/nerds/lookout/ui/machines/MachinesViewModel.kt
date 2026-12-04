@@ -11,6 +11,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 data class MachineRow(
@@ -54,17 +55,17 @@ class MachinesViewModel(private val app: LookoutApplication) : ViewModel() {
   val state: StateFlow<MachinesUiState> = _state.asStateFlow()
 
   init {
-    viewModelScope.launch { app.talos.context.collect { refresh() } }
+    viewModelScope.launch { combine(app.talos.pairs, app.clusters.selected) { _, _ -> }.collect { refresh() } }
   }
 
   fun refresh() {
-    val talosContext = app.talos.context.value
-    if (talosContext == null) {
-      _state.value = MachinesUiState.NoTalosconfig
-      return
-    }
     _state.value = MachinesUiState.Loading
     viewModelScope.launch {
+      val talosContext = app.currentTalosContext()
+      if (talosContext == null) {
+        _state.value = MachinesUiState.NoTalosconfig
+        return@launch
+      }
       try {
         val (targets, note) = targets(talosContext.nodes)
         TalosClient(talosContext).let { talos ->

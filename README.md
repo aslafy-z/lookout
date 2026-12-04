@@ -23,15 +23,20 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 - **Metrics**: CPU and memory over the last hour for pods, workloads and
   machines, from VictoriaMetrics or Prometheus (cAdvisor series).
 - **Logs**: current or previous run, regex filter, error highlighting, follow.
+  A workload's pods merged by time, each tagged and filterable.
 - **Events**: list then watch, paged, warnings and fold filters.
-- **Orbit**: machines through the Talos API, etcd members.
+- **Orbit**: the cluster as a map, control planes at the center and machines
+  on an orbit with their pods as dots; tap one for its troubled pods. Machines
+  and Sites through the Talos API, etcd members.
 - **Integrations**: found from API groups and services and reached through the
   API server proxy: VictoriaMetrics or Prometheus, Alertmanager (alerts screen),
   Argo CD (apps, resources, history), Rook Ceph (health, capacity, OSDs, pools),
   plus cert-manager, CloudNativePG and Gateway API detection. Each can be
   turned off.
 - **Fleet**: kubeconfig and talosconfig import, encrypted with an Android
-  Keystore key.
+  Keystore key. Each cluster is paired with a talosconfig context (on import,
+  by hand, or by name: `admin@lab` and `lab`). Importing a file with the same
+  contexts replaces it; removing a cluster drops what was kept for it.
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet) and
 deleting a pod its controller recreates. Each one names its target, is checked

@@ -5,6 +5,7 @@ import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.Talosconfig
 import casa.nerds.lookout.talos.TalosconfigException
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,38 +13,109 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-/** One imported talosconfig, encrypted at rest; importing another replaces it. */
+/** A talosconfig context the user imported, addressed by the file it came from. */
+data class StoredTalos(val fileId: String, val context: String, val endpoints: List<String>, val problem: String?) {
+  val key: String
+    get() = "$fileId/$context"
+}
+
+/**
+ * Imported talosconfigs, encrypted at rest, and which context each Kubernetes cluster uses for
+ * the Talos API (its pairing, keyed by [StoredCluster.key]).
+ */
 class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox()) {
 
-  private val file = File(context.filesDir, "talosconfig.enc")
+  private val dir = File(context.filesDir, "talosconfigs").apply { mkdirs() }
+  private val single = File(context.filesDir, "talosconfig.enc")
+  private val prefs = context.getSharedPreferences("talos-pairs", Context.MODE_PRIVATE)
 
-  private val _context = MutableStateFlow<ResolvedTalosContext?>(null)
+  private val _configs = MutableStateFlow<List<StoredTalos>>(emptyList())
+  val configs: StateFlow<List<StoredTalos>> = _configs.asStateFlow()
 
-  /** The talosconfig's current context, or null when none is imported. */
-  val context: StateFlow<ResolvedTalosContext?> = _context.asStateFlow()
+  private val _pairs = MutableStateFlow<Map<String, String>>(emptyMap())
+
+  /** Cluster key to [StoredTalos.key]. */
+  val pairs: StateFlow<Map<String, String>> = _pairs.asStateFlow()
 
   private val loaded = CompletableDeferred<Unit>()
 
   suspend fun load() =
     withContext(Dispatchers.IO) {
-      if (file.exists()) _context.value = runCatching { current(box.open(file.readBytes()).decodeToString()) }.getOrNull()
+      // The one-file layout of earlier builds becomes the first imported file.
+      if (single.exists()) single.renameTo(File(dir, "${UUID.randomUUID()}.enc"))
+      refresh()
       loaded.complete(Unit)
     }
 
   suspend fun awaitLoaded() = loaded.await()
 
-  /** Validates and stores [text]; returns the context now in use. */
-  suspend fun import(text: String): ResolvedTalosContext =
+  /**
+   * Validates and stores [text]; pairs its current context with [cluster] when given. Returns
+   * the contexts found. A file with the same contexts and endpoints is replaced in place.
+   */
+  suspend fun import(text: String, cluster: String?): List<String> =
     withContext(Dispatchers.IO) {
-      val resolved = current(text)
-      file.writeBytes(box.seal(text.toByteArray()))
-      _context.value = resolved
-      resolved
+      val config = Talosconfig.parse(text)
+      val current = config.context ?: config.contexts.keys.firstOrNull() ?: throw TalosconfigException("This talosconfig has no context")
+      config.resolve(current)
+      val shape = config.contexts.map { (name, c) -> name to c.endpoints }.toSet()
+      val id =
+        _configs.value.groupBy { it.fileId }.entries.firstOrNull { (_, cs) -> cs.map { it.context to it.endpoints }.toSet() == shape }?.key
+          ?: UUID.randomUUID().toString()
+      File(dir, "$id.enc").writeBytes(box.seal(text.toByteArray()))
+      refresh()
+      if (cluster != null) pair(cluster, "$id/$current")
+      config.contexts.keys.toList()
     }
 
-  private fun current(text: String): ResolvedTalosContext {
-    val config = Talosconfig.parse(text)
-    val name = config.context ?: config.contexts.keys.firstOrNull() ?: throw TalosconfigException("This talosconfig has no context")
-    return config.resolve(name)
+  fun pair(cluster: String, talos: String?) {
+    prefs.edit().apply { if (talos == null) remove(cluster) else putString(cluster, talos) }.apply()
+    _pairs.value = if (talos == null) _pairs.value - cluster else _pairs.value + (cluster to talos)
+  }
+
+  /** Drops the pairings of clusters that are gone. */
+  fun forget(clusters: Collection<String>) {
+    prefs.edit().apply { clusters.forEach(::remove) }.apply()
+    _pairs.value = _pairs.value - clusters.toSet()
+  }
+
+  suspend fun remove(fileId: String) =
+    withContext(Dispatchers.IO) {
+      File(dir, "$fileId.enc").delete()
+      val gone = _pairs.value.filterValues { it.startsWith("$fileId/") }.keys
+      forget(gone)
+      refresh()
+    }
+
+  /**
+   * The Talos context paired with [cluster], whose kubeconfig context is [kubeContext]. Without
+   * a pairing, a talosconfig context named like the cluster (`admin@lab` and `lab`, as
+   * talosctl writes them) is paired on first use.
+   */
+  suspend fun resolveFor(cluster: String, kubeContext: String): ResolvedTalosContext? =
+    withContext(Dispatchers.IO) {
+      val key =
+        _pairs.value[cluster]
+          ?: kubeContext.substringAfter('@', "").takeIf { it.isNotEmpty() }?.let { name ->
+            _configs.value.singleOrNull { it.context == name && it.problem == null }?.key?.also { pair(cluster, it) }
+          }
+          ?: return@withContext null
+      val fileId = key.substringBefore('/')
+      runCatching { Talosconfig.parse(open(fileId)).resolve(key.substringAfter('/')) }.getOrNull()
+    }
+
+  private fun open(fileId: String): String = box.open(File(dir, "$fileId.enc").readBytes()).decodeToString()
+
+  private fun refresh() {
+    _configs.value =
+      dir.listFiles { f -> f.name.endsWith(".enc") }.orEmpty().sortedBy { it.lastModified() }.flatMap { file ->
+        val id = file.name.removeSuffix(".enc")
+        val config = runCatching { Talosconfig.parse(open(id)) }.getOrNull() ?: return@flatMap emptyList()
+        config.contexts.keys.map { name ->
+          val resolved = runCatching { config.resolve(name) }
+          StoredTalos(id, name, resolved.getOrNull()?.endpoints.orEmpty(), resolved.exceptionOrNull()?.message)
+        }
+      }
+    _pairs.value = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
   }
 }
