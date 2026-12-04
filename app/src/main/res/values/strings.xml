@@ -23,6 +23,7 @@
     <string name="machines_title">Machines</string>
     <string name="machines_refresh">Refresh</string>
     <string name="machines_no_talosconfig">Import a talosconfig in Fleet to see the machines through the Talos API.</string>
+    <string name="machines_etcd_checking">etcd · checking members…</string>
     <string name="machines_etcd_single">A single member: if it stops, the Kubernetes API stops with it.</string>
     <string name="machines_etcd_quorum">Quorum needs %1$d of %2$d members.</string>
     <string name="fleet_empty">No cluster yet. Import a kubeconfig file; it is stored encrypted on this phone.</string>

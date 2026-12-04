@@ -36,6 +36,17 @@ class KubeClientTest {
   }
 
   @Test
+  fun followsContinueTokensAcrossPages() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40","continue":"a+b"},"items":[$eventJson]}"""))
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40"},"items":[$eventJson]}"""))
+    val list = client().listEvents()
+    assertEquals(2, list.items.size)
+    assertEquals("40", list.metadata.resourceVersion)
+    server.takeRequest()
+    assertEquals("/api/v1/events?limit=500&continue=a%2Bb", server.takeRequest().target)
+  }
+
+  @Test
   fun streamsWatchLines() = runTest {
     val body =
       """{"type":"ADDED","object":$eventJson}""" + "\n" +

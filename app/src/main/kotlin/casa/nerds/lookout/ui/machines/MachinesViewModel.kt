@@ -32,8 +32,14 @@ sealed interface MachinesUiState {
 
   data object Loading : MachinesUiState
 
-  data class Loaded(val context: String, val machines: List<MachineRow>, val etcd: List<TalosEtcdMember>?, val note: String?) :
-    MachinesUiState
+  /** [etcdPending] keeps the etcd card's slot while its slower call runs. */
+  data class Loaded(
+    val context: String,
+    val machines: List<MachineRow>,
+    val etcd: List<TalosEtcdMember>?,
+    val etcdPending: Boolean,
+    val note: String?,
+  ) : MachinesUiState
 
   data class Failed(val message: String) : MachinesUiState
 }
@@ -69,17 +75,24 @@ class MachinesViewModel(private val app: LookoutApplication) : ViewModel() {
                   runCatching { talos.node(t.node) }
                     .fold(
                       onSuccess = { MachineRow(it.hostname ?: t.name, t.node ?: "endpoint", t.controlPlane || it.runsEtcd, t.ready, it.version, it.arch, it.services, null) },
-                      onFailure = { MachineRow(t.name, t.node ?: "endpoint", t.controlPlane, t.ready, null, null, emptyList(), it.message ?: "unreachable") },
+                      onFailure = { MachineRow(t.name, t.node ?: "endpoint", t.controlPlane, t.ready, null, null, emptyList(), "Talos API: ${it.message ?: "unreachable"}") },
                     )
                 }
               }
               .awaitAll()
-          val loaded = MachinesUiState.Loaded(talosContext.name, rows.sortedWith(compareByDescending<MachineRow> { it.controlPlane }.thenBy { it.name }), null, note)
+          val etcdNode = rows.firstOrNull { it.controlPlane }?.let { row -> targets.first { (it.node ?: "endpoint") == row.address } }
+          val loaded =
+            MachinesUiState.Loaded(
+              talosContext.name,
+              rows.sortedWith(compareByDescending<MachineRow> { it.controlPlane }.thenBy { it.name }),
+              etcd = null,
+              etcdPending = etcdNode != null,
+              note = note,
+            )
           _state.value = loaded
           // etcd can take a full timeout to answer on a sick control plane, so it fills in after.
-          val etcdNode = rows.firstOrNull { it.controlPlane }?.let { row -> targets.first { (it.node ?: "endpoint") == row.address } }
           val etcd = etcdNode?.let { runCatching { talos.etcdMembers(it.node) }.getOrNull() }
-          if (etcd != null && _state.value === loaded) _state.value = loaded.copy(etcd = etcd)
+          if (_state.value === loaded) _state.value = loaded.copy(etcd = etcd, etcdPending = false)
         }
       } catch (e: Exception) {
         _state.value = MachinesUiState.Failed(e.message ?: e::class.simpleName.orEmpty())

@@ -66,7 +66,7 @@ fun MachinesScreen(onOpenFleet: () -> Unit) {
       is MachinesUiState.Loaded ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (s.note != null) item { Text(s.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          if (s.etcd != null) item { EtcdCard(s.etcd) }
+          if (s.etcd != null || s.etcdPending) item(key = "etcd") { EtcdCard(s.etcd) }
           items(s.machines, key = { it.address }) { MachineCard(it) }
         }
     }
@@ -74,10 +74,14 @@ fun MachinesScreen(onOpenFleet: () -> Unit) {
 }
 
 @Composable
-private fun EtcdCard(members: List<TalosEtcdMember>) {
+private fun EtcdCard(members: List<TalosEtcdMember>?) {
   val colors = LookoutTheme.colors
   Surface(shape = RoundedCornerShape(24.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      if (members == null) {
+        Text(stringResource(R.string.machines_etcd_checking), style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer)
+        return@Column
+      }
       Text("etcd · ${members.size} member${if (members.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer)
       Text(
         if (members.size == 1) stringResource(R.string.machines_etcd_single) else stringResource(R.string.machines_etcd_quorum, members.size / 2 + 1, members.size),
@@ -93,8 +97,8 @@ private fun EtcdCard(members: List<TalosEtcdMember>) {
 private fun MachineCard(row: MachineRow) {
   val health =
     when {
-      row.error != null -> Health.PENDING
       row.kubeReady == false || row.unhealthyServices.isNotEmpty() -> Health.WARN
+      row.error != null -> Health.PENDING
       else -> Health.OK
     }
   Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {

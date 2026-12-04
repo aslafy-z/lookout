@@ -50,7 +50,7 @@ data class ObjectReference(
 
 @Serializable data class EventSeries(val count: Int? = null, val lastObservedTime: String? = null)
 
-@Serializable data class ListMeta(val resourceVersion: String? = null)
+@Serializable data class ListMeta(val resourceVersion: String? = null, val `continue`: String? = null)
 
 @Serializable data class EventList(val metadata: ListMeta = ListMeta(), val items: List<KubeEvent> = emptyList())
 

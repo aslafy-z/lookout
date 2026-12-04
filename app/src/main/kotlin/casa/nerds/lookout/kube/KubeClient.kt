@@ -32,7 +32,19 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
       }
     }
 
-  suspend fun listEvents(): EventList = get("/api/v1/events?limit=500", EventList.serializer())
+  /** Every event in every namespace, read in pages of 500 from one consistent snapshot. */
+  suspend fun listEvents(): EventList {
+    val items = mutableListOf<KubeEvent>()
+    var token: String? = null
+    var page: EventList
+    do {
+      val query = "/api/v1/events?limit=500" + (token?.let { "&continue=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+      page = get(query, EventList.serializer())
+      items += page.items
+      token = page.metadata.`continue`?.takeIf { it.isNotEmpty() }
+    } while (token != null)
+    return EventList(ListMeta(resourceVersion = page.metadata.resourceVersion), items)
+  }
 
   suspend fun listNodes(): NodeList = get("/api/v1/nodes", NodeList.serializer())
 
