@@ -23,7 +23,8 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 
 data class TalosService(val id: String, val state: String, val healthy: Boolean?, val lastMessage: String)
 
-data class TalosEtcdMember(val hostname: String, val id: Long, val isLearner: Boolean)
+/** [address] is the host of the member's first client URL, which the `node` header can reach. */
+data class TalosEtcdMember(val hostname: String, val id: Long, val isLearner: Boolean, val address: String? = null)
 
 data class TalosNodeInfo(
   val hostname: String?,
@@ -81,7 +82,21 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   suspend fun etcdMembers(node: String?): List<TalosEtcdMember> {
     val request = Machine.EtcdMemberListRequest.getDefaultInstance().toByteArray()
     val response = Machine.EtcdMemberListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdMemberList", request, headersFor(node)))
-    return response.messagesList.firstOrNull()?.membersList.orEmpty().map { TalosEtcdMember(it.hostname, it.id, it.isLearner) }
+    return response.messagesList.firstOrNull()?.membersList.orEmpty().map { m ->
+      TalosEtcdMember(m.hostname, m.id, m.isLearner, m.clientUrlsList.firstOrNull()?.let { runCatching { java.net.URI(it).host?.trim('[', ']') }.getOrNull() })
+    }
+  }
+
+  suspend fun etcdStatus(node: String?): EtcdMemberStatus {
+    val response = Machine.EtcdStatusResponse.parseFrom(grpc.unary("machine.MachineService/EtcdStatus", ByteArray(0), headersFor(node)))
+    val s = response.messagesList.first().memberStatus
+    return EtcdMemberStatus(s.memberId, s.dbSize, s.dbSizeInUse, s.leader, s.raftIndex, s.raftTerm, s.raftAppliedIndex, s.errorsList, s.isLearner, s.protocolVersion)
+  }
+
+  /** Alarms raised on [node]'s member, as etcd names them (NOSPACE, CORRUPT). */
+  suspend fun etcdAlarms(node: String?): List<String> {
+    val response = Machine.EtcdAlarmListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdAlarmList", ByteArray(0), headersFor(node)))
+    return response.messagesList.flatMap { it.memberAlarmsList }.filter { it.alarm != Machine.EtcdMemberAlarm.AlarmType.NONE }.map { it.alarm.name }.distinct()
   }
 
   /** Every resource of [type] on [node], through the COSI State API that talosctl get uses. */

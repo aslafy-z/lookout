@@ -40,6 +40,10 @@ sealed interface MachinesUiState {
     val etcd: List<TalosEtcdMember>?,
     val etcdPending: Boolean,
     val note: String?,
+    /** The control plane the etcd member list was asked of. */
+    val etcdNode: String? = null,
+    /** Why that control plane's etcd did not list its members. */
+    val etcdError: String? = null,
   ) : MachinesUiState
 
   data class Failed(val message: String) : MachinesUiState
@@ -88,12 +92,15 @@ class MachinesViewModel(private val app: LookoutApplication) : ViewModel() {
               rows.sortedWith(compareByDescending<MachineRow> { it.controlPlane }.thenBy { it.name }),
               etcd = null,
               etcdPending = etcdNode != null,
+              etcdNode = etcdNode?.node,
               note = note,
             )
           _state.value = loaded
           // etcd can take a full timeout to answer on a sick control plane, so it fills in after.
-          val etcd = etcdNode?.let { runCatching { talos.etcdMembers(it.node) }.getOrNull() }
-          if (_state.value === loaded) _state.value = loaded.copy(etcd = etcd, etcdPending = false)
+          val etcd = etcdNode?.let { runCatching { talos.etcdMembers(it.node) } }
+          if (_state.value === loaded) {
+            _state.value = loaded.copy(etcd = etcd?.getOrNull(), etcdPending = false, etcdError = etcd?.exceptionOrNull()?.let { it.message ?: it::class.simpleName })
+          }
         }
       } catch (e: Exception) {
         _state.value = MachinesUiState.Failed(e.message ?: e::class.simpleName.orEmpty())

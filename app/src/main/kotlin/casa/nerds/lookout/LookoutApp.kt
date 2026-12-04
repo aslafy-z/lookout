@@ -42,7 +42,9 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.fleet.FleetScreen
+import casa.nerds.lookout.ui.machines.EtcdScreen
 import casa.nerds.lookout.ui.machines.MachinesScreen
+import casa.nerds.lookout.navigation.EtcdKey
 
 @Composable
 fun LookoutApp() {
@@ -92,6 +94,7 @@ fun LookoutApp() {
           entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
           entry<CephKey> { CephScreen(onBack = back) }
           entry<MachineKey> { key -> MachineScreen(key, onBack = back) }
+          entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
           entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
           entry<MachinesKey> { MachinesScreen(onOpenFleet = { open(TopLevel.FLEET) }, navigate = navigate, onBack = back) }
         },

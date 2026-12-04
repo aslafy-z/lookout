@@ -40,6 +40,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.SitesKey
 import casa.nerds.lookout.talos.TalosEtcdMember
+import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -76,7 +77,7 @@ fun MachinesScreen(onOpenFleet: () -> Unit, navigate: (NavKey) -> Unit, onBack: 
       is MachinesUiState.Loaded ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (s.note != null) item { Text(s.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          if (s.etcd != null || s.etcdPending) item(key = "etcd") { EtcdCard(s.etcd) }
+          if (s.etcd != null || s.etcdPending || s.etcdError != null) item(key = "etcd") { EtcdCard(s.etcd, s.etcdError) { navigate(EtcdKey(s.etcdNode)) } }
           items(s.machines, key = { it.address }) { MachineCard(it) { navigate(MachineKey(it.address.takeIf { a -> a != "endpoint" }, it.name)) } }
         }
     }
@@ -84,10 +85,18 @@ fun MachinesScreen(onOpenFleet: () -> Unit, navigate: (NavKey) -> Unit, onBack: 
 }
 
 @Composable
-private fun EtcdCard(members: List<TalosEtcdMember>?) {
+private fun EtcdCard(members: List<TalosEtcdMember>?, error: String?, onOpen: () -> Unit) {
   val colors = LookoutTheme.colors
-  Surface(shape = RoundedCornerShape(24.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = onOpen, enabled = members != null, shape = RoundedCornerShape(24.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      if (error != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          HealthGlyph(Health.FAIL)
+          Text(stringResource(R.string.machines_etcd_silent), style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer)
+        }
+        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return@Column
+      }
       if (members == null) {
         Text(stringResource(R.string.machines_etcd_checking), style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer)
         return@Column

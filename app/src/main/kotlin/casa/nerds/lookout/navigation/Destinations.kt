@@ -48,6 +48,9 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 /** A Talos machine; [node] is the Talos `node` header, null for the endpoint itself. */
 @Serializable data class MachineKey(val node: String?, val name: String) : NavKey
 
+/** etcd, its member list asked of [node] (a control plane; null for the endpoint itself). */
+@Serializable data class EtcdKey(val node: String?) : NavKey
+
 @Serializable data object SitesKey : NavKey
 
 @Serializable data object MachinesKey : NavKey
