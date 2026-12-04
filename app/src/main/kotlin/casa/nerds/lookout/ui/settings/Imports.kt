@@ -57,9 +57,14 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
 
   return remember {
     ConfigImports(
-      pickKubeconfig = { kubePicker.launch(arrayOf("*/*")) },
+      // A picker is a screen of the app's own: coming back from it must not lock the app.
+      pickKubeconfig = {
+        app.lock.ownTrip()
+        kubePicker.launch(arrayOf("*/*"))
+      },
       pickTalosconfig = { cluster ->
         talosFor.value = cluster
+        app.lock.ownTrip()
         talosPicker.launch(arrayOf("*/*"))
       },
       paste = { cluster ->

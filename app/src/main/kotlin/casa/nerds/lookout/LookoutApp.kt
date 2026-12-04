@@ -1,12 +1,18 @@
 package casa.nerds.lookout
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -39,6 +45,7 @@ import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
 import casa.nerds.lookout.ui.integrations.CephScreen
 import casa.nerds.lookout.ui.integrations.IntegrationsScreen
+import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
@@ -54,6 +61,7 @@ import casa.nerds.lookout.ui.settings.TalosScreen
 
 @Composable
 fun LookoutApp() {
+  val app = LocalContext.current.applicationContext as LookoutApplication
   val backStack = rememberNavBackStack(Now)
   // The root of the stack is always a tab; detail screens are pushed on top of it.
   val current = TopLevel.entries.firstOrNull { it.key == backStack.firstOrNull() } ?: TopLevel.NOW
@@ -67,49 +75,53 @@ fun LookoutApp() {
     }
   }
 
-  NavigationSuiteScaffold(
-    navigationSuiteItems = {
-      TopLevel.entries.forEach { tab ->
-        item(
-          selected = tab == current,
-          onClick = { open(tab) },
-          icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-          label = { Text(stringResource(tab.label)) },
+  val locked by app.lock.locked.collectAsStateWithLifecycle()
+  Box(Modifier.fillMaxSize()) {
+    NavigationSuiteScaffold(
+      navigationSuiteItems = {
+        TopLevel.entries.forEach { tab ->
+          item(
+            selected = tab == current,
+            onClick = { open(tab) },
+            icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+            label = { Text(stringResource(tab.label)) },
+          )
+        }
+      }
+    ) {
+      // Every text can be long-pressed, selected and copied: names, messages, log lines, YAML.
+      SelectionContainer {
+        NavDisplay(
+          backStack = backStack,
+          onBack = { backStack.removeLastOrNull() },
+          // View models live as long as their screen is on the stack, so a screen opened again
+          // (Search after a cluster switch, say) starts fresh.
+          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+          entryProvider =
+            entryProvider {
+              entry<Now> { NowScreen(openTab = open, navigate = navigate) }
+              entry<Orbit> { OrbitScreen(navigate = navigate) }
+              entry<Events> { EventsScreen(onOpenSettings = { navigate(SettingsKey) }) }
+              entry<Search> { SearchScreen("", onBack = null, navigate = navigate) }
+              entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
+              entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
+              entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
+              entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
+              entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
+              entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
+              entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
+              entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
+              entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
+              entry<CephKey> { CephScreen(onBack = back) }
+              entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
+              entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
+              entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
+              entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
+              entry<MachinesKey> { MachinesScreen(onOpenSettings = { navigate(TalosKey) }, navigate = navigate, onBack = back) }
+            },
         )
       }
     }
-  ) {
-    // Every text can be long-pressed, selected and copied: names, messages, log lines, YAML.
-    SelectionContainer {
-      NavDisplay(
-        backStack = backStack,
-        onBack = { backStack.removeLastOrNull() },
-        // View models live as long as their screen is on the stack, so a screen opened again
-        // (Search after a cluster switch, say) starts fresh.
-        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
-        entryProvider =
-          entryProvider {
-            entry<Now> { NowScreen(openTab = open, navigate = navigate) }
-            entry<Orbit> { OrbitScreen(navigate = navigate) }
-            entry<Events> { EventsScreen(onOpenSettings = { navigate(SettingsKey) }) }
-            entry<Search> { SearchScreen("", onBack = null, navigate = navigate) }
-            entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
-            entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
-            entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
-            entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
-            entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
-            entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
-            entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
-            entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
-            entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
-            entry<CephKey> { CephScreen(onBack = back) }
-            entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
-            entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
-            entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
-            entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
-            entry<MachinesKey> { MachinesScreen(onOpenSettings = { navigate(TalosKey) }, navigate = navigate, onBack = back) }
-          },
-      )
-    }
+    if (locked) LockScreen()
   }
 }

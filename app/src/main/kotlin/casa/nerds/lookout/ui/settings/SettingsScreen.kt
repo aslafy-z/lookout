@@ -47,6 +47,7 @@ import casa.nerds.lookout.navigation.IntegrationsKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -97,6 +98,9 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
         }
       }
+
+      item { Section(stringResource(R.string.lock_section)) }
+      item { LockSettings() }
 
       item { Section(stringResource(R.string.settings_about)) }
       item {

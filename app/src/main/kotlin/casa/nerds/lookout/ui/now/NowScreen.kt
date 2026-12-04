@@ -66,6 +66,7 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.lock.LockSuggestion
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -161,6 +162,8 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
         }
       }
     }
+    // Recommended at onboarding: a kubeconfig opens the cluster to whoever holds the phone.
+    if (s.core != null) item(key = "lock-suggestion") { LockSuggestion(Modifier.padding(horizontal = 16.dp)) }
     item {
       val items = s.items
       Text(

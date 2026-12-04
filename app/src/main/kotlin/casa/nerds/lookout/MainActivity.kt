@@ -19,4 +19,14 @@ class MainActivity : FragmentActivity() {
     )
     setContent { LookoutTheme { LookoutApp() } }
   }
+
+  override fun onStart() {
+    super.onStart()
+    (application as LookoutApplication).lock.onReturn()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    (application as LookoutApplication).lock.onLeave()
+  }
 }

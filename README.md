@@ -50,7 +50,10 @@ cluster in memory: opened again it shows at once and refreshes behind, after
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
   replaces it; removing a cluster drops what was kept for it. A talosconfig is
-  paired on import, by hand, or by name (`admin@lab` and `lab`).
+  paired on import, by hand, or by name (`admin@lab` and `lab`). App lock:
+  fingerprint or screen lock when Lookout starts and when it comes back after a
+  chosen time away (right away to 15 min); turning it on or off asks too. Now
+  suggests it once a cluster is added.
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet) and
 deleting a pod its controller recreates. Each one names its target, is checked

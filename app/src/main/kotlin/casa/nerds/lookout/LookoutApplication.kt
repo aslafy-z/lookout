@@ -4,6 +4,7 @@ import android.app.Application
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.NowSnapshots
 import casa.nerds.lookout.store.RecentStore
@@ -35,6 +36,9 @@ class LookoutApplication : Application() {
 
   val nowSnapshots by lazy { NowSnapshots(this) }
 
+  lateinit var lock: AppLock
+    private set
+
   /** Shared connection pool and dispatcher; each cluster derives its own TLS settings from it. */
   private val baseHttp = OkHttpClient()
 
@@ -44,6 +48,7 @@ class LookoutApplication : Application() {
     talos = TalosStore(this)
     recents = RecentStore(this)
     integrations = Integrations(this)
+    lock = AppLock(this)
     appScope.launch {
       clusters.selected.collect { selected ->
         val id = selected?.key
