@@ -1,5 +1,6 @@
 # Builds an APK from each push to main and publishes it as the "edge"
-# prerelease, replacing the previous one. The APK is signed with the debug key
+# release (marked latest, so the repository page shows it), replacing the
+# previous one. The APK is signed with the debug key
 # kept in dev/debug.keystore, so no secret is needed and each edge build (or a
 # local debug build) installs over the one before it; the run number is the
 # versionCode.
@@ -51,7 +52,7 @@ jobs:
         run: |
           gh release delete edge --cleanup-tag --yes || true
           gh release create edge dist/* \
-            --prerelease \
+            --latest \
             --target "$GITHUB_SHA" \
             --title "Edge ($VERSION_NAME)" \
             --notes "Built from $GITHUB_SHA on main. Debug build signed with the repository's debug key: it installs over any earlier edge or local debug build (versionCode $GITHUB_RUN_NUMBER). \`lookout-edge.apk\` is always the latest."

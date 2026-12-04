@@ -98,7 +98,7 @@ mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not u
 ## Releases
 
 Each push to `main` runs `.github/workflows/edge.yml`: unit tests, then an
-APK published as the `edge` prerelease (replaced each time).
+APK published as the `edge` release, marked latest (replaced each time).
 `lookout-edge.apk` is the latest build; a copy named after the version and
 `SHA256SUMS` sit next to it. The versionCode is the run number, so an edge
 APK installs over the previous one.
