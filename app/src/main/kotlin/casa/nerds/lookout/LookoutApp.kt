@@ -1,5 +1,11 @@
 package casa.nerds.lookout
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,6 +106,9 @@ fun LookoutApp() {
           // View models live as long as their screen is on the stack, so a screen opened again
           // (Search after a cluster switch, say) starts fresh.
           entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
+          transitionSpec = { if (targetState.entries.size == 1) switchTab() else push() },
+          popTransitionSpec = { pop() },
+          predictivePopTransitionSpec = { pop() },
           entryProvider =
             entryProvider {
               entry<Now> { NowScreen(openTab = open, navigate = navigate) }
@@ -135,3 +144,16 @@ fun LookoutApp() {
  */
 private val OpaqueScreen =
   NavEntryDecorator<NavKey>(decorate = { entry -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { entry.Content() } })
+
+// A screen opened slides in from the right over the one it leaves, which drifts left and dims;
+// going back, by button or by following the back gesture, plays it in reverse. Tabs cross-fade.
+private fun push(): ContentTransform =
+  (slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 } + fadeOut(targetAlpha = DIMMED))
+
+private fun pop(): ContentTransform =
+  // The screen leaving stays on top while the one behind comes back from under it.
+  ContentTransform(slideInHorizontally { -it / 4 } + fadeIn(initialAlpha = DIMMED), slideOutHorizontally { it }, targetContentZIndex = -1f)
+
+private fun switchTab(): ContentTransform = fadeIn() togetherWith fadeOut()
+
+private const val DIMMED = 0.5f
