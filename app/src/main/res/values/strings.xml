@@ -55,6 +55,11 @@
     <string name="lock_suggest_text">Your kubeconfig opens the cluster to whoever holds this phone. Lookout can ask for your fingerprint or screen lock when it opens.</string>
     <string name="lock_turn_on">Turn on</string>
     <string name="lock_not_now">Not now</string>
+    <string name="object_show">Show</string>
+    <string name="object_hide">Hide</string>
+    <string name="object_value_of">value of %1$s</string>
+    <string name="object_show_all">Show all %1$d lines</string>
+    <string name="object_show_less">Show less</string>
     <string name="object_endpoints">Endpoints</string>
     <string name="object_no_endpoints">No endpoint: nothing receives this Service\'s traffic.</string>
     <string name="object_details">Details</string>

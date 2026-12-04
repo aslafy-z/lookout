@@ -15,8 +15,11 @@ data class Stat(val value: String, val label: String, val warn: Boolean = false)
 /** An object another one points at, to open it. */
 data class Ref(val kind: String, val namespace: String?, val name: String)
 
-/** One line of a kind's own list: a container, a key, a rule, a job. [full] unfolds on tap. */
-data class Entry(val title: String, val detail: String? = null, val ok: Boolean? = null, val target: Ref? = null, val full: String? = null)
+/**
+ * One line of a kind's own list: a container, a key, a rule, a job. [value] is shown under it
+ * (a ConfigMap value), or kept hidden until asked for when [hidden] (a Secret value).
+ */
+data class Entry(val title: String, val detail: String? = null, val ok: Boolean? = null, val target: Ref? = null, val value: String? = null, val hidden: Boolean = false)
 
 /** The designed top of an object's overview: what matters for its kind, read from its JSON. */
 data class KindPage(val stats: List<Stat> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val listTitle: String? = null, val entries: List<Entry> = emptyList())
@@ -123,19 +126,27 @@ object KindPages {
     val binary = (obj.at("binaryData") as? JsonObject).orEmpty().mapValues { decodedSize(it.value.text().orEmpty()) }
     val size = data.values.sumOf { it.toByteArray().size } + binary.values.sum()
     val entries =
-      data.map { (k, v) -> Entry(k, "${v.toByteArray().size} B · ${v.lines().size} lines", full = v) } + binary.map { (k, n) -> Entry(k, "binary · $n B") }
+      data.map { (k, v) -> Entry(k, "${v.toByteArray().size} B · ${v.lines().size} lines", value = v) } + binary.map { (k, n) -> Entry(k, "binary · $n B") }
     return KindPage(listOf(Stat("${entries.size}", "keys"), Stat(bytes(size.toString()), "size")), listTitle = "Keys", entries = entries)
   }
 
-  /** A Secret: type and keys with their sizes. The values never leave the cluster's answer. */
+  /** A Secret: type and keys with their sizes; each value hidden until asked for. */
   fun secret(obj: JsonObject): KindPage {
-    val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decodedSize(it.value.text().orEmpty()) }
+    val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decode(it.value.text().orEmpty()) }
     val type = obj.at("type")?.text() ?: "Opaque"
     return KindPage(
       listOf(Stat("${data.size}", "keys"), Stat(type.substringAfterLast('/'), "type")),
       listTitle = "Keys",
-      entries = data.map { (k, n) -> Entry(k, "$n B · value hidden") },
+      entries = data.map { (k, bytes) -> Entry(k, "${bytes.size} B", value = text(bytes), hidden = true) },
     )
+  }
+
+  private fun decode(base64: String): ByteArray = runCatching { Base64.getDecoder().decode(base64) }.getOrDefault(ByteArray(0))
+
+  /** Bytes as text when they are text; binary values (a keystore) are given back as base64. */
+  private fun text(bytes: ByteArray): String {
+    val s = bytes.decodeToString()
+    return if (s.any { it == '\uFFFD' || (it.isISOControl() && it !in "\n\r\t") }) Base64.getEncoder().encodeToString(bytes) else s
   }
 
   /** An Ingress: class, address, TLS hosts, and each host and path to its Service. */

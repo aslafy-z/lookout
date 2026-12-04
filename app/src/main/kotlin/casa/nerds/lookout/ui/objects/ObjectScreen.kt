@@ -36,6 +36,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -299,32 +300,51 @@ private fun Stats(stats: List<Stat>) {
   }
 }
 
-/** A line of a kind's own list: opens the object it names, or unfolds its value (a ConfigMap key). */
+/**
+ * A line of a kind's own list. One naming an object opens it; one with a value (a ConfigMap or
+ * Secret key) shows the value under it with Copy for key and value, a Secret's only once shown.
+ */
 @Composable
 private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
-  var open by rememberSaveable(e.title) { mutableStateOf(false) }
+  var shown by rememberSaveable(e.title) { mutableStateOf(!e.hidden) }
+  var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name) }
   Surface(
-    onClick = { if (target != null) navigate(target) else if (e.full != null) open = !open },
-    enabled = target != null || e.full != null,
+    onClick = { target?.let(navigate) },
+    enabled = target != null,
     shape = RoundedCornerShape(16.dp),
     color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (e.value != null) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
-        Text(e.title, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-      }
-      e.detail?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      if (open && e.full != null) {
-        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-          Text(e.full, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp).horizontalScroll(rememberScrollState()))
+        Column(Modifier.weight(1f)) {
+          Text(e.title, fontFamily = Mono, style = MaterialTheme.typography.titleSmall)
+          e.detail?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+        if (e.value != null) {
+          if (e.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+          CopyButton(stringResource(R.string.object_value_of, e.title), sensitive = e.hidden) { e.value }
+        }
+      }
+      if (e.value != null && shown) {
+        val lines = e.value.lines()
+        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 8.dp)) {
+          Text(
+            if (all || lines.size <= PREVIEW_LINES) e.value else lines.take(PREVIEW_LINES).joinToString("\n"),
+            fontFamily = Mono,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(10.dp).horizontalScroll(rememberScrollState()),
+          )
+        }
+        if (lines.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, lines.size)) }
       }
     }
   }
 }
+
+private const val PREVIEW_LINES = 12
 
 @Composable
 private fun Section(title: String) {

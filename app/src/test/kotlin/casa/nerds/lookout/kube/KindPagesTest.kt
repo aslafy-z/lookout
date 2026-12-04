@@ -31,12 +31,18 @@ class KindPagesTest {
   }
 
   @Test
-  fun aSecretShowsKeysNotValues() {
-    val page = KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"aGVsbG8=","tls.key":"d29ybGQh"}}"""))
-    assertEquals(listOf("tls.crt", "tls.key"), page.entries.map { it.title })
-    assertEquals("5 B · value hidden", page.entries[0].detail)
-    assertEquals(null, page.entries[0].full)
+  fun aSecretKeepsItsValuesHidden() {
+    val page = KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"aGVsbG8=","bin":"AAEC"}}"""))
+    assertEquals(listOf("tls.crt", "bin"), page.entries.map { it.title })
+    assertEquals(Entry("tls.crt", "5 B", value = "hello", hidden = true), page.entries[0])
+    assertEquals("AAEC", page.entries[1].value)
     assertEquals("tls", page.stats[1].value)
+  }
+
+  @Test
+  fun aConfigMapShowsItsValues() {
+    val page = KindPages.configMap(json("""{"data":{"app.conf":"a=1\nb=2"}}"""))
+    assertEquals(Entry("app.conf", "7 B · 2 lines", value = "a=1\nb=2"), page.entries.single())
   }
 
   @Test

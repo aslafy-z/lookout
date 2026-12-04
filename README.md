@@ -28,8 +28,9 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Objects**: a page per kind, with its numbers as tiles and its own list:
   workloads (rollout, strategy, containers with images and resources), Pods,
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
-  kubelet, taints), PVCs (who mounts them), ConfigMaps (keys unfold to their
-  values), Secrets (keys and sizes, values never shown), Ingresses and
+  kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each
+  copyable), Secrets (keys and sizes; a value shows on Show and copies as
+  sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
   Every kind also shows age, owner, conditions, labels and annotations; tabs
   for metrics, events and YAML, swiped between.
