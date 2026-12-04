@@ -20,7 +20,7 @@ class LookoutAppTest {
 
   @Test
   fun opensOnNow() {
-    rule.onNodeWithText("What needs you across the current cluster.").assertExists()
+    rule.onNodeWithText("Import a kubeconfig in Fleet. Lookout then opens on what needs you in that cluster.").assertExists()
   }
 
   @Test
