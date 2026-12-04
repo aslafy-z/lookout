@@ -13,6 +13,10 @@ import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.IntegrationsKey
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.SitesKey
+import casa.nerds.lookout.ui.machines.MachineScreen
+import casa.nerds.lookout.ui.machines.SitesScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
@@ -69,7 +73,7 @@ fun LookoutApp() {
       entryProvider =
         entryProvider {
           entry<Now> { NowScreen(openTab = open, navigate = navigate) }
-          entry<Orbit> { MachinesScreen(onOpenFleet = { open(TopLevel.FLEET) }) }
+          entry<Orbit> { MachinesScreen(onOpenFleet = { open(TopLevel.FLEET) }, navigate = navigate) }
           entry<Events> { EventsScreen(onOpenFleet = { open(TopLevel.FLEET) }) }
           entry<Fleet> { FleetScreen(navigate = navigate) }
           entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
@@ -80,6 +84,8 @@ fun LookoutApp() {
           entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
           entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
           entry<CephKey> { CephScreen(onBack = back) }
+          entry<MachineKey> { key -> MachineScreen(key, onBack = back) }
+          entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
         },
     )
   }

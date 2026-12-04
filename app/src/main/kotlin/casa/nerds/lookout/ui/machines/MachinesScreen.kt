@@ -32,14 +32,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.LookoutApplication
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.SitesKey
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
 @Composable
-fun MachinesScreen(onOpenFleet: () -> Unit) {
+fun MachinesScreen(onOpenFleet: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: MachinesViewModel = viewModel { MachinesViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -51,7 +54,10 @@ fun MachinesScreen(onOpenFleet: () -> Unit) {
         val subtitle = (state as? MachinesUiState.Loaded)?.let { "${it.context} · ${it.machines.size} machines" }
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      if (state !is MachinesUiState.NoTalosconfig) TextButton(onClick = viewModel::refresh) { Text(stringResource(R.string.machines_refresh)) }
+      if (state !is MachinesUiState.NoTalosconfig) {
+        TextButton(onClick = { navigate(SitesKey) }) { Text(stringResource(R.string.sites_title)) }
+        TextButton(onClick = viewModel::refresh) { Text(stringResource(R.string.machines_refresh)) }
+      }
     }
     when (val s = state) {
       MachinesUiState.NoTalosconfig ->
@@ -67,7 +73,7 @@ fun MachinesScreen(onOpenFleet: () -> Unit) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (s.note != null) item { Text(s.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           if (s.etcd != null || s.etcdPending) item(key = "etcd") { EtcdCard(s.etcd) }
-          items(s.machines, key = { it.address }) { MachineCard(it) }
+          items(s.machines, key = { it.address }) { MachineCard(it) { navigate(MachineKey(it.address.takeIf { a -> a != "endpoint" }, it.name)) } }
         }
     }
   }
@@ -94,14 +100,14 @@ private fun EtcdCard(members: List<TalosEtcdMember>?) {
 }
 
 @Composable
-private fun MachineCard(row: MachineRow) {
+private fun MachineCard(row: MachineRow, onOpen: () -> Unit) {
   val health =
     when {
       row.kubeReady == false || row.unhealthyServices.isNotEmpty() -> Health.WARN
       row.error != null -> Health.PENDING
       else -> Health.OK
     }
-  Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HealthGlyph(health)

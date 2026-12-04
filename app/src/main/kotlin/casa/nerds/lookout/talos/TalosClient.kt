@@ -84,6 +84,22 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     return response.messagesList.firstOrNull()?.membersList.orEmpty().map { TalosEtcdMember(it.hostname, it.id, it.isLearner) }
   }
 
+  /** Every resource of [type] on [node], through the COSI State API that talosctl get uses. */
+  suspend fun list(type: CosiType, node: String?): List<CosiResource> {
+    val request = cosi.resource.StateOuterClass.ListRequest.newBuilder().setNamespace(type.namespace).setType(type.type).build().toByteArray()
+    return grpc.serverStream("cosi.resource.State/List", request, headersFor(node)).map {
+      val r = cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource
+      CosiResource(r.metadata.id, r.spec.yamlSpec)
+    }
+  }
+
+  /** Kernel messages of [node], the last [tail] lines. */
+  suspend fun dmesg(node: String?, tail: Int = 300): List<String> {
+    val request = Machine.DmesgRequest.newBuilder().setFollow(false).setTail(false).build().toByteArray()
+    val text = grpc.serverStream("machine.MachineService/Dmesg", request, headersFor(node)).joinToString("") { dev.talos.api.common.Common.Data.parseFrom(it).bytes.toStringUtf8() }
+    return text.lines().filter { it.isNotBlank() }.takeLast(tail)
+  }
+
   private fun headersFor(node: String?) = if (node != null) mapOf("node" to node) else emptyMap()
 
   companion object {

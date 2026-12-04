@@ -38,3 +38,8 @@ enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val
 @Serializable data class ArgoAppKey(val namespace: String, val name: String) : NavKey
 
 @Serializable data object CephKey : NavKey
+
+/** A Talos machine; [node] is the Talos `node` header, null for the endpoint itself. */
+@Serializable data class MachineKey(val node: String?, val name: String) : NavKey
+
+@Serializable data object SitesKey : NavKey

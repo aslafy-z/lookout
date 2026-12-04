@@ -13,12 +13,20 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 /**
- * Unary gRPC calls over OkHttp's HTTP/2: a POST of one length-prefixed protobuf message,
- * answered by one message and a grpc-status trailer. Enough for the Talos read calls.
+ * gRPC calls over OkHttp's HTTP/2: a POST of one length-prefixed protobuf message, answered
+ * by messages and a grpc-status trailer. Streams are read to their end, which suits the
+ * Talos list calls; nothing here keeps a stream open.
  */
 class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
   suspend fun unary(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): ByteArray =
+    call(method, request, headers).firstOrNull() ?: throw GrpcException(-1, "$method returned no message")
+
+  /** A server-streaming call read to its end: every message the server sent. */
+  suspend fun serverStream(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): List<ByteArray> =
+    call(method, request, headers)
+
+  private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>): List<ByteArray> =
     withContext(Dispatchers.IO) {
       val call =
         Request.Builder()
@@ -31,7 +39,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
         if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
         val body = response.body.bytes()
         checkStatus(method, response.headers, response)
-        unframe(body).firstOrNull() ?: throw GrpcException(-1, "$method returned no message")
+        unframe(body)
       }
     }
 
