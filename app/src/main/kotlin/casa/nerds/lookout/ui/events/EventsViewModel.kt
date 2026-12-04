@@ -34,6 +34,8 @@ sealed interface EventsUiState {
     val total: Int,
     val connected: Boolean,
     val problem: String?,
+    /** Shown from the last visit while the list is read again. */
+    val stale: Boolean = false,
   ) : EventsUiState
 
   data class Failed(val cluster: String, val message: String) : EventsUiState
@@ -47,7 +49,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private val stream =
     app.clusters.selected.flatMapLatest { cluster ->
-      if (cluster == null) flowOf(Snapshot.None) else liveEvents(cluster.context) { app.kubeClient(cluster) }
+      if (cluster == null) flowOf(Snapshot.None) else liveEvents(cluster.context, "${cluster.key}|events") { app.kubeClient(cluster) }
     }
 
   val state: StateFlow<EventsUiState> =
@@ -63,6 +65,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
               total = snapshot.events.size,
               connected = snapshot.connected,
               problem = snapshot.problem,
+              stale = snapshot.stale,
             )
         }
       }
@@ -84,22 +87,35 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
       val events: Collection<KubeEvent>,
       val connected: Boolean,
       val problem: String?,
+      val stale: Boolean = false,
     ) : Snapshot
   }
 
-  private fun liveEvents(cluster: String, connect: suspend () -> KubeClient) = channelFlow {
-    send(Snapshot.Loading(cluster))
+  /**
+   * The events of [cluster]: those of the last visit at once (kept under [cacheKey]), then a
+   * fresh list, then the watch. A failure keeps the events on screen and retries.
+   */
+  private fun liveEvents(cluster: String, cacheKey: String, connect: suspend () -> KubeClient) = channelFlow {
+    val cached = app.screens.get<List<KubeEvent>>(cacheKey)?.first
+    send(if (cached != null) Snapshot.Events(cluster, cached, connected = false, problem = null, stale = true) else Snapshot.Loading(cluster))
     val client =
       try {
         connect()
       } catch (e: Exception) {
-        send(Snapshot.Failed(cluster, e.message ?: e::class.simpleName.orEmpty()))
+        val message = e.message ?: e::class.simpleName.orEmpty()
+        send(if (cached != null) Snapshot.Events(cluster, cached, connected = false, problem = message, stale = true) else Snapshot.Failed(cluster, message))
         return@channelFlow
       }
     val events = LinkedHashMap<String, KubeEvent>()
+    cached?.forEach { events[it.metadata.uid] = it }
+    suspend fun publish() {
+      val list = events.values.toList()
+      app.screens.put(cacheKey, list)
+      send(Snapshot.Events(cluster, list, connected = true, problem = null))
+    }
     var resourceVersion: String? = null
     var backoffMs = 1_000L
-    var first = true
+    var first = cached == null
     while (true) {
       try {
         if (resourceVersion == null) {
@@ -108,7 +124,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
           list.items.forEach { events[it.metadata.uid] = it }
           resourceVersion = list.metadata.resourceVersion
         }
-        send(Snapshot.Events(cluster, events.values.toList(), connected = true, problem = null))
+        publish()
         first = false
         backoffMs = 1_000L
         client.watchEvents(resourceVersion).collect { event ->
@@ -127,14 +143,14 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
               is WatchEvent.Bookmark -> event.resourceVersion
               is WatchEvent.Error -> null
             } ?: resourceVersion
-          send(Snapshot.Events(cluster, events.values.toList(), connected = true, problem = null))
+          publish()
         }
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
       } catch (e: Exception) {
         val message = e.message ?: e::class.simpleName.orEmpty()
         if (first) send(Snapshot.Failed(cluster, message))
-        else send(Snapshot.Events(cluster, events.values.toList(), connected = false, problem = message))
+        else send(Snapshot.Events(cluster, events.values.toList(), connected = false, problem = message, stale = resourceVersion == null))
         if (e is KubeApiException && e.code == 410) resourceVersion = null
         delay(backoffMs)
         backoffMs = (backoffMs * 2).coerceAtMost(30_000L)

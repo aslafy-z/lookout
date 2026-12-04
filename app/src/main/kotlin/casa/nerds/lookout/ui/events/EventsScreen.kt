@@ -89,7 +89,12 @@ private fun subtitle(state: EventsUiState): String =
     is EventsUiState.Loading -> "${state.cluster} · connecting"
     is EventsUiState.Failed -> "${state.cluster} · not reachable"
     is EventsUiState.Live ->
-      "${state.cluster} · ${state.total} events · " + if (state.connected) "live" else "reconnecting"
+      "${state.cluster} · ${state.total} events · " +
+        when {
+          state.stale -> "updating"
+          state.connected -> "live"
+          else -> "reconnecting"
+        }
   }
 
 @Composable
