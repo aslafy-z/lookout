@@ -14,12 +14,27 @@ android {
     applicationId = "casa.nerds.lookout"
     minSdk = 29
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    // CI sets these for each build; local builds stay at 1 / "dev".
+    versionCode = providers.environmentVariable("LOOKOUT_VERSION_CODE").orNull?.toInt() ?: 1
+    versionName = providers.environmentVariable("LOOKOUT_VERSION_NAME").orNull ?: "dev"
+  }
+
+  // Release signing comes from the environment (CI secrets); without it the release APK is unsigned.
+  val keystore = providers.environmentVariable("LOOKOUT_KEYSTORE").orNull
+  signingConfigs {
+    if (keystore != null) {
+      create("release") {
+        storeFile = file(keystore)
+        storePassword = providers.environmentVariable("LOOKOUT_KEYSTORE_PASSWORD").get()
+        keyAlias = providers.environmentVariable("LOOKOUT_KEY_ALIAS").get()
+        keyPassword = providers.environmentVariable("LOOKOUT_KEY_PASSWORD").get()
+      }
+    }
   }
 
   buildTypes {
     release {
+      if (keystore != null) signingConfig = signingConfigs.getByName("release")
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }

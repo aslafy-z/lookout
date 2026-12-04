@@ -92,7 +92,29 @@ mise run run           # build, install and launch
 mise run test          # JVM unit tests
 mise run test:device   # Compose UI tests on the running emulator
 mise run shot          # screenshot to build/shot.png
+mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set
 ```
+
+## Releases
+
+Each push to `main` runs `.github/workflows/edge.yml`: unit tests, then a
+signed release APK published as the `edge` prerelease (replaced each time).
+`lookout-edge.apk` is the latest build; a copy named after the version and
+`SHA256SUMS` sit next to it. The versionCode is the run number, so an edge
+APK installs over the previous one.
+
+Signing reads four repository secrets, and the workflow fails while any is
+missing:
+
+| Secret | Value |
+| --- | --- |
+| `LOOKOUT_KEYSTORE_BASE64` | the release keystore, `base64 -w0` |
+| `LOOKOUT_KEYSTORE_PASSWORD` | keystore password |
+| `LOOKOUT_KEY_ALIAS` | key alias |
+| `LOOKOUT_KEY_PASSWORD` | key password |
+
+Losing the keystore means users must uninstall before installing a build
+signed with a new one, so keep a copy outside GitHub.
 
 ## Layout
 

@@ -1,0 +1,72 @@
+# Builds a signed release APK from each push to main and publishes it as the
+# "edge" prerelease, replacing the previous one. Each build carries the run
+# number as versionCode, so an edge APK installs over the one before it.
+name: Edge
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: edge
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KEYSTORE_BASE64: ${{ secrets.LOOKOUT_KEYSTORE_BASE64 }}
+      LOOKOUT_KEYSTORE_PASSWORD: ${{ secrets.LOOKOUT_KEYSTORE_PASSWORD }}
+      LOOKOUT_KEY_ALIAS: ${{ secrets.LOOKOUT_KEY_ALIAS }}
+      LOOKOUT_KEY_PASSWORD: ${{ secrets.LOOKOUT_KEY_PASSWORD }}
+    steps:
+      - name: Check signing secrets
+        run: |
+          for s in KEYSTORE_BASE64 LOOKOUT_KEYSTORE_PASSWORD LOOKOUT_KEY_ALIAS LOOKOUT_KEY_PASSWORD; do
+            if [ -z "${!s}" ]; then
+              echo "::error::Repository secret ${s/KEYSTORE_BASE64/LOOKOUT_KEYSTORE_BASE64} is not set; see README, Releases."
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build signed release APK
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export LOOKOUT_KEYSTORE="$RUNNER_TEMP/release.jks"
+          export LOOKOUT_VERSION_CODE="$GITHUB_RUN_NUMBER"
+          export LOOKOUT_VERSION_NAME="edge-$GITHUB_RUN_NUMBER-${GITHUB_SHA::7}"
+          ./gradlew assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/lookout-edge.apk
+          cp dist/lookout-edge.apk "dist/lookout-$LOOKOUT_VERSION_NAME.apk"
+          (cd dist && sha256sum -- *.apk > SHA256SUMS)
+          echo "VERSION_NAME=$LOOKOUT_VERSION_NAME" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Publish the edge release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete edge --cleanup-tag --yes || true
+          gh release create edge dist/* \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Edge ($VERSION_NAME)" \
+            --notes "Built from $GITHUB_SHA on main. Installs over any earlier edge build (versionCode $GITHUB_RUN_NUMBER). \`lookout-edge.apk\` is always the latest."

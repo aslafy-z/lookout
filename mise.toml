@@ -6,6 +6,10 @@ _.path = ["/opt/android-sdk/cmdline-tools/latest/bin", "/opt/android-sdk/platfor
 description = "Build the debug APK"
 run = "./gradlew assembleDebug"
 
+[tasks.release]
+description = "Build the release APK (signed when LOOKOUT_KEYSTORE and its passwords are set)"
+run = "./gradlew assembleRelease"
+
 [tasks.test]
 description = "Run JVM unit tests"
 run = "./gradlew testDebugUnitTest"
