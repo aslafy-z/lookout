@@ -57,7 +57,10 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.MetricsPanel
+import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -132,15 +135,20 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
         }
-        PrimaryTabRow(selectedTabIndex = tab) {
-          listOf(stringResource(R.string.object_overview), stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml)).forEachIndexed { i, label ->
-            Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
-          }
+        val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
+        val metrics = hasMetrics() && key.namespace != null && podNames.isNotEmpty()
+        val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
+        PrimaryTabRow(selectedTabIndex = tab.coerceAtMost(tabs.lastIndex)) {
+          tabs.forEachIndexed { i, label -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label, maxLines = 1) }) }
         }
-        when (tab) {
-          0 -> Overview(d, navigate)
-          1 -> Events(d)
-          else -> Yaml(d.yaml)
+        when (tabs.getOrNull(tab)) {
+          stringResource(R.string.object_metrics) -> {
+            val matcher = Prom.podMatcher(podNames)
+            MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher))
+          }
+          stringResource(R.string.object_yaml) -> Yaml(d.yaml)
+          stringResource(R.string.object_overview) -> Overview(d, navigate)
+          else -> Events(d)
         }
       }
     }

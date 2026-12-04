@@ -40,7 +40,10 @@ import casa.nerds.lookout.talos.DiskSpec
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.MetricsPanel
+import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.rememberLoad
@@ -61,6 +64,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit) {
       MachineView(info, disks.getOrDefault(emptyList()), disks.exceptionOrNull()?.message)
     }
   var dmesg by rememberSaveable { mutableStateOf(false) }
+  // Node metrics are keyed by the Kubernetes node name, which Talos sets to the hostname.
+  val metrics = hasMetrics() && app.clusters.selected.value != null
   BackHandler(enabled = dmesg) { dmesg = false }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -80,6 +85,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit) {
           }
         }
         item { TextButton(onClick = { dmesg = true }) { Text(stringResource(R.string.machine_dmesg)) } }
+        if (metrics) item { MetricsPanel("node-${key.name}", Prom.nodeCpu(key.name), Prom.nodeMemory(key.name)) }
         item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
         items(v.info.services, key = { "svc-" + it.id }) { s ->
           val ok = s.healthy != false && s.state in setOf("Running", "Finished")

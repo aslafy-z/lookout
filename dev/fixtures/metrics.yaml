@@ -1,0 +1,60 @@
+# A single-node VictoriaMetrics scraping cAdvisor through each kubelet, labelled with
+# `node` the way victoria-metrics-k8s-stack does, so Lookout's metric panels have data.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: vmsingle, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: lookout-dev-vmsingle}
+rules:
+- apiGroups: [""]
+  resources: [nodes, nodes/metrics, nodes/proxy]
+  verbs: [get, list, watch]
+- nonResourceURLs: [/metrics, /metrics/cadvisor]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: lookout-dev-vmsingle}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: lookout-dev-vmsingle}
+subjects: [{kind: ServiceAccount, name: vmsingle, namespace: monitoring}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: vmsingle-scrape, namespace: monitoring}
+data:
+  scrape.yaml: |
+    scrape_configs:
+    - job_name: cadvisor
+      scheme: https
+      metrics_path: /metrics/cadvisor
+      tls_config: {insecure_skip_verify: true}
+      bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+      kubernetes_sd_configs: [{role: node}]
+      relabel_configs:
+      - {source_labels: [__meta_kubernetes_node_name], target_label: node}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vmsingle-lookout, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: vmsingle}}
+  template:
+    metadata: {labels: {app: vmsingle}}
+    spec:
+      serviceAccountName: vmsingle
+      containers:
+      - name: vmsingle
+        image: victoriametrics/victoria-metrics:v1.102.1
+        args: [-httpListenAddr=:8429, -promscrape.config=/etc/vm/scrape.yaml, -promscrape.config.strictParse=false, -retentionPeriod=1d]
+        ports: [{containerPort: 8429}]
+        volumeMounts: [{name: scrape, mountPath: /etc/vm}]
+      volumes: [{name: scrape, configMap: {name: vmsingle-scrape}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vmsingle-lookout, namespace: monitoring}
+spec:
+  selector: {app: vmsingle}
+  ports: [{port: 8429, targetPort: 8429}]

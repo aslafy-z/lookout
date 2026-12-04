@@ -18,6 +18,8 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 - **Objects**: pods and workloads with their connected objects (owner, pods,
   services, volumes, machine, Argo CD app), events and YAML. Secret values are
   never shown.
+- **Metrics**: CPU and memory over the last hour for pods, workloads and
+  machines, from VictoriaMetrics or Prometheus (cAdvisor series).
 - **Logs**: current or previous run, regex filter, error highlighting, follow.
 - **Events**: list then watch, paged, warnings and fold filters.
 - **Orbit**: machines through the Talos API, etcd members.
@@ -70,8 +72,9 @@ up; the Talos API still answers, and a `kind` cluster
 `/sdcard/Download/` with `adb push`, and import them from Fleet.
 
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
-minimal Argo CD and Rook CRDs, sample objects and an Alertmanager with two test
-alerts, so the integration screens have data.
+minimal Argo CD and Rook CRDs, sample objects, an Alertmanager with two test
+alerts and a single-node VictoriaMetrics scraping cAdvisor, so the integration
+screens have data.
 
 ## Tasks
 
