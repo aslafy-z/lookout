@@ -7,7 +7,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.IntegrationsKey
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.ui.integrations.AlertsScreen
+import casa.nerds.lookout.ui.integrations.ArgoAppScreen
+import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
+import casa.nerds.lookout.ui.integrations.CephScreen
+import casa.nerds.lookout.ui.integrations.IntegrationsScreen
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.ui.logs.LogsScreen
@@ -61,10 +71,15 @@ fun LookoutApp() {
           entry<Now> { NowScreen(openTab = open, navigate = navigate) }
           entry<Orbit> { MachinesScreen(onOpenFleet = { open(TopLevel.FLEET) }) }
           entry<Events> { EventsScreen(onOpenFleet = { open(TopLevel.FLEET) }) }
-          entry<Fleet> { FleetScreen() }
+          entry<Fleet> { FleetScreen(navigate = navigate) }
           entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
           entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
           entry<SearchKey> { SearchScreen(onBack = back, navigate = navigate) }
+          entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
+          entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
+          entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
+          entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
+          entry<CephKey> { CephScreen(onBack = back) }
         },
     )
   }

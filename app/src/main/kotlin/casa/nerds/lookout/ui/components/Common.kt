@@ -1,0 +1,62 @@
+package casa.nerds.lookout.ui.components
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.theme.LookoutTheme
+
+/** Back arrow, title and one line under it: the header of every pushed screen. */
+@Composable
+fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+  Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+    Column(Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+      if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+    trailing()
+  }
+}
+
+/** A rounded label with a health shape, such as "Synced" or "Degraded". */
+@Composable
+fun StatusPill(text: String, health: Health) {
+  val colors = LookoutTheme.colors
+  val (bg, fg) =
+    when (health) {
+      Health.OK -> Color(0xFF13303A) to Color(0xFFA8E3F0)
+      Health.WARN -> Color(0xFF3A2E14) to Color(0xFFFFE0A3)
+      Health.FAIL -> Color(0xFF3A2018) to Color(0xFFFFD6C5)
+      Health.PENDING -> MaterialTheme.colorScheme.surfaceContainerHigh to colors.textTertiary
+    }
+  Surface(shape = RoundedCornerShape(50), color = bg) {
+    Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      HealthGlyph(health, Modifier.padding(end = 6.dp), size = 10.dp, describe = false)
+      Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
+    }
+  }
+}
+
+/** Health of an Argo CD sync or health status, or of a Ceph health string. */
+fun healthOf(status: String?): Health =
+  when (status) {
+    "Healthy", "Synced", "HEALTH_OK", "Ready", "Succeeded" -> Health.OK
+    "Degraded", "Missing", "HEALTH_ERR", "Failure", "Failed", "Error" -> Health.FAIL
+    "OutOfSync", "Progressing", "Suspended", "HEALTH_WARN", "Running" -> Health.WARN
+    else -> Health.PENDING
+  }

@@ -17,6 +17,8 @@
     <string name="now_tile_pods">pods running</string>
     <string name="now_tile_warnings">warnings, 1 h</string>
     <string name="now_node_not_ready">Node NotReady</string>
+    <string name="now_tile_alerts">alerts firing</string>
+    <string name="now_argo_detail">Argo CD app · %1$s · %2$s</string>
     <plurals name="now_failing_detail">
         <item quantity="one">%1$s · %2$d restart · %3$s in %4$s</item>
         <item quantity="other">%1$s · %2$d restarts · %3$s in %4$s</item>
@@ -78,4 +80,30 @@
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
     <string name="search_none">No object matches.</string>
+
+    <string name="integrations_title">Integrations</string>
+    <string name="integrations_subtitle">%1$s · found from API groups and services</string>
+    <string name="integrations_rescan">Rescan</string>
+    <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
+    <string name="integrations_generic">Each one only adds screens and panels; turning it off removes them. Reached through the API server proxy, nothing is installed in the cluster.</string>
+    <string name="fleet_integrations">Integrations</string>
+    <string name="alerts_title">Alerts</string>
+    <string name="alerts_subtitle">Read-only · Lookout never pages</string>
+    <string name="alerts_firing">Firing %1$d</string>
+    <string name="alerts_silenced">Silenced %1$d</string>
+    <string name="alerts_none">Nothing here.</string>
+    <string name="alerts_never_pages">Alerts attach to the object they name. Your pager keeps paging.</string>
+    <string name="argo_title">Argo CD</string>
+    <string name="argo_summary">%1$d applications, %2$d need a look</string>
+    <string name="argo_app_subtitle">Argo CD application</string>
+    <string name="argo_auto_sync">auto-sync</string>
+    <string name="argo_last_op">Last operation: %1$s %2$s</string>
+    <string name="argo_resources">Resources %1$d</string>
+    <string name="argo_history">Last syncs</string>
+    <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
+    <string name="ceph_subtitle">Rook · CephCluster status</string>
+    <string name="ceph_capacity">%1$s of %2$s used</string>
+    <string name="ceph_osds">OSDs by machine</string>
+    <string name="ceph_osd_count">%1$d of %2$d up</string>
+    <string name="ceph_pools">Block pools</string>
 </resources>

@@ -8,18 +8,26 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 
 ## State
 
-- **Fleet**: import kubeconfig files and one talosconfig. Both are stored
-  encrypted with a key held in the Android Keystore. Contexts that need an exec
-  plugin, an auth provider or files on disk are listed with the reason they
-  cannot be used.
-- **Events**: lists the selected cluster's events, then follows them with a
-  watch (relists on `410 Gone`, reconnects with backoff). Filters: warnings
-  only, fold repeats of the same reason on the same object.
-- **Orbit**: for now a machine list. Machines come from the cluster's nodes, or
-  from the talosconfig when Kubernetes is not reachable; each shows its Talos
-  version, architecture and services, read through the Talos API (gRPC, mTLS).
-  The etcd members come from the first control plane.
-- **Now**: placeholder.
+- **Now**: what needs a person in the selected cluster, polled every 30 s:
+  failing workloads (with the last log line), NotReady nodes, pods the
+  scheduler cannot place, degraded Argo CD apps and Ceph health. Tiles for
+  nodes, pods and firing alerts (or warnings when no Alertmanager is found).
+- **Search**: indexes object names of the common kinds with metadata-only
+  lists, then matches as you type (`ns:`, `deploy/name`, `app=x`, a pasted
+  `kubectl` line). Recent objects per cluster.
+- **Objects**: pods and workloads with their connected objects (owner, pods,
+  services, volumes, machine, Argo CD app), events and YAML. Secret values are
+  never shown.
+- **Logs**: current or previous run, regex filter, error highlighting, follow.
+- **Events**: list then watch, paged, warnings and fold filters.
+- **Orbit**: machines through the Talos API, etcd members.
+- **Integrations**: found from API groups and services and reached through the
+  API server proxy: VictoriaMetrics or Prometheus, Alertmanager (alerts screen),
+  Argo CD (apps, resources, history), Rook Ceph (health, capacity, OSDs, pools),
+  plus cert-manager, CloudNativePG and Gateway API detection. Each can be
+  turned off.
+- **Fleet**: kubeconfig and talosconfig import, encrypted with an Android
+  Keystore key.
 
 Everything is read-only: no call writes to a cluster.
 
@@ -56,6 +64,10 @@ up; the Talos API still answers, and a `kind` cluster
 (`kind create cluster --name lookout --kubeconfig <file>`) covers Kubernetes. Forward each one into the emulator with
 `adb reverse tcp:<port> tcp:<port>`, push both files to
 `/sdcard/Download/` with `adb push`, and import them from Fleet.
+
+`mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
+minimal Argo CD and Rook CRDs, sample objects and an Alertmanager with two test
+alerts, so the integration screens have data.
 
 ## Tasks
 

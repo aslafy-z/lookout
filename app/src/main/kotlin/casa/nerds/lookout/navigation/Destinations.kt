@@ -28,3 +28,13 @@ enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val
 @Serializable data class LogsKey(val namespace: String, val pod: String, val container: String? = null, val previous: Boolean = false) : NavKey
 
 @Serializable data object SearchKey : NavKey
+
+@Serializable data object IntegrationsKey : NavKey
+
+@Serializable data object AlertsKey : NavKey
+
+@Serializable data object ArgoAppsKey : NavKey
+
+@Serializable data class ArgoAppKey(val namespace: String, val name: String) : NavKey
+
+@Serializable data object CephKey : NavKey

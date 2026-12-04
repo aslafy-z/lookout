@@ -7,6 +7,8 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Integrations
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +27,8 @@ data class NowSummary(
   val podsRunning: Int,
   val pods: Int,
   val warningsLastHour: Int,
+  /** Null when no Alertmanager is found or it is turned off. */
+  val firingAlerts: Int?,
 )
 
 sealed interface NowUiState {
@@ -73,7 +77,27 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val nodes = async { client.listNodes().items }
         val events = async { client.listEvents().items }
         val now = Instant.now()
-        val items = Attention.items(pods.await(), nodes.await(), now)
+        app.integrations.ready(client)
+        val am = app.integrations.active(IntegrationKind.ALERTMANAGER)
+        val alerts = async { am?.let { runCatching { Integrations.alerts(client, it).count { a -> !a.silenced } }.getOrNull() } }
+        val argo =
+          async {
+            if (app.integrations.active(IntegrationKind.ARGO_CD) == null) emptyList()
+            else
+              runCatching { Integrations.argoApps(client) }.getOrDefault(emptyList())
+                .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
+                .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) }
+          }
+        val ceph =
+          async {
+            if (app.integrations.active(IntegrationKind.ROOK_CEPH) == null) emptyList()
+            else
+              runCatching { Integrations.cephClusters(client) }.getOrDefault(emptyList())
+                .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
+                .map { c -> AttentionItem.Storage(c.status.ceph.health!!, c.status.ceph.details.values.firstOrNull()?.message) }
+          }
+        val base = Attention.items(pods.await(), nodes.await(), now)
+        val items = (base + ceph.await() + argo.await()).sortedBy { it.severity.ordinal }
         val firstFailing = items.filterIsInstance<AttentionItem.FailingWorkload>().firstOrNull()?.pods?.firstOrNull()
         val log =
           firstFailing?.let { p ->
@@ -100,6 +124,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               podsRunning = allPods.count { it.status.phase == "Running" || it.status.phase == "Succeeded" },
               pods = allPods.size,
               warningsLastHour = warnings.size,
+              firingAlerts = alerts.await(),
             ),
           recent = EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3),
           checkedAt = now,

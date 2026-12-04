@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.navigation.IntegrationsKey
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun FleetScreen() {
+fun FleetScreen(navigate: (NavKey) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
@@ -88,6 +91,7 @@ fun FleetScreen() {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.tab_fleet), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+      if (selected != null) TextButton(onClick = { navigate(IntegrationsKey) }) { Text(stringResource(R.string.fleet_integrations)) }
       Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.fleet_import)) }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -26,3 +26,7 @@ run = "android run --apks=app/build/outputs/apk/debug/app-debug.apk"
 [tasks.shot]
 description = "Save a screenshot of the device to build/shot.png"
 run = "mkdir -p build && android screen capture -o build/shot.png"
+
+[tasks."dev:fixtures"]
+description = "Load sample Argo CD, Rook Ceph and Alertmanager data into the kind test cluster ($KUBECONFIG)"
+run = "dev/fixtures/apply.sh"

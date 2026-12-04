@@ -3,6 +3,7 @@ package casa.nerds.lookout
 import android.app.Application
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
@@ -23,6 +24,9 @@ class LookoutApplication : Application() {
   lateinit var recents: RecentStore
     private set
 
+  lateinit var integrations: Integrations
+    private set
+
   /** Shared connection pool and dispatcher; each cluster derives its own TLS settings from it. */
   private val baseHttp = OkHttpClient()
 
@@ -31,7 +35,15 @@ class LookoutApplication : Application() {
     clusters = ClusterStore(this)
     talos = TalosStore(this)
     recents = RecentStore(this)
-    appScope.launch { clusters.selected.collect { recents.use(it?.let { c -> "${c.fileId}/${c.context}" }) } }
+    integrations = Integrations(this)
+    appScope.launch {
+      clusters.selected.collect { selected ->
+        val id = selected?.let { c -> "${c.fileId}/${c.context}" }
+        recents.use(id)
+        integrations.use(id)
+        if (selected != null) runCatching { integrations.discover(kubeClient(selected)) }
+      }
+    }
     appScope.launch { clusters.load() }
     appScope.launch { talos.load() }
   }

@@ -23,9 +23,9 @@ enum class Health(val label: String) {
 
 /** A state drawn as a shape first, color second, so it reads without color vision. */
 @Composable
-fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp) {
+fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp, describe: Boolean = true) {
   val colors = LookoutTheme.colors
-  Canvas(modifier.size(size).semantics { contentDescription = health.label }) {
+  Canvas(modifier.size(size).then(if (describe) Modifier.semantics { contentDescription = health.label } else Modifier)) {
     val s = this.size.minDimension
     when (health) {
       Health.OK -> drawCircle(colors.healthOk, radius = s * 0.36f)

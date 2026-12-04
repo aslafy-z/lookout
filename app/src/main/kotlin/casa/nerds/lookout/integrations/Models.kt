@@ -1,0 +1,127 @@
+package casa.nerds.lookout.integrations
+
+import kotlinx.serialization.Serializable
+
+// Alertmanager API v2 (also served by vmalertmanager).
+
+@Serializable
+data class AmAlert(
+  val labels: Map<String, String> = emptyMap(),
+  val annotations: Map<String, String> = emptyMap(),
+  val startsAt: String? = null,
+  val fingerprint: String = "",
+  val status: AmStatus = AmStatus(),
+) {
+  val name: String
+    get() = labels["alertname"] ?: "alert"
+
+  val severity: String?
+    get() = labels["severity"]
+
+  val silenced: Boolean
+    get() = status.silencedBy.isNotEmpty()
+
+  val summary: String?
+    get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]
+
+  /** The object the alert names, in the label order that alerting rules usually use. */
+  val target: String?
+    get() = listOf("pod", "deployment", "statefulset", "daemonset", "node", "instance", "service", "persistentvolumeclaim", "job_name").firstNotNullOfOrNull { labels[it] }
+}
+
+@Serializable
+data class AmStatus(val state: String = "", val silencedBy: List<String> = emptyList(), val inhibitedBy: List<String> = emptyList())
+
+// Argo CD Application (argoproj.io/v1alpha1).
+
+@Serializable data class ArgoAppList(val items: List<ArgoApp> = emptyList())
+
+@Serializable
+data class ArgoApp(val metadata: ArgoMeta = ArgoMeta(), val spec: ArgoSpec = ArgoSpec(), val status: ArgoStatus = ArgoStatus()) {
+  val sync: String
+    get() = status.sync.status ?: "Unknown"
+
+  val health: String
+    get() = status.health.status ?: "Unknown"
+
+  val autoSync: Boolean
+    get() = spec.syncPolicy?.automated != null
+}
+
+@Serializable data class ArgoMeta(val name: String = "", val namespace: String = "")
+
+@Serializable
+data class ArgoSpec(val project: String = "", val source: ArgoSource? = null, val sources: List<ArgoSource> = emptyList(), val syncPolicy: ArgoSyncPolicy? = null)
+
+@Serializable data class ArgoSource(val repoURL: String = "", val path: String? = null, val targetRevision: String? = null, val chart: String? = null)
+
+@Serializable data class ArgoSyncPolicy(val automated: kotlinx.serialization.json.JsonObject? = null)
+
+@Serializable
+data class ArgoStatus(
+  val sync: ArgoSync = ArgoSync(),
+  val health: ArgoHealth = ArgoHealth(),
+  val resources: List<ArgoResource> = emptyList(),
+  val history: List<ArgoHistory> = emptyList(),
+  val operationState: ArgoOperation? = null,
+)
+
+@Serializable data class ArgoSync(val status: String? = null, val revision: String? = null)
+
+@Serializable data class ArgoHealth(val status: String? = null, val message: String? = null)
+
+@Serializable
+data class ArgoResource(
+  val group: String = "",
+  val kind: String = "",
+  val namespace: String? = null,
+  val name: String = "",
+  val status: String? = null,
+  val health: ArgoHealth? = null,
+)
+
+@Serializable data class ArgoHistory(val revision: String? = null, val deployedAt: String? = null, val id: Long = 0)
+
+@Serializable data class ArgoOperation(val phase: String? = null, val message: String? = null, val finishedAt: String? = null)
+
+// Rook Ceph (ceph.rook.io/v1).
+
+@Serializable data class CephClusterList(val items: List<CephCluster> = emptyList())
+
+@Serializable data class CephCluster(val metadata: ArgoMeta = ArgoMeta(), val status: CephClusterStatus = CephClusterStatus())
+
+@Serializable
+data class CephClusterStatus(val phase: String? = null, val ceph: CephHealth = CephHealth(), val version: CephVersion? = null)
+
+@Serializable
+data class CephHealth(
+  val health: String? = null,
+  val details: Map<String, CephCheck> = emptyMap(),
+  val capacity: CephCapacity = CephCapacity(),
+)
+
+@Serializable data class CephCheck(val message: String = "", val severity: String = "")
+
+@Serializable data class CephCapacity(val bytesUsed: Long = 0, val bytesAvailable: Long = 0, val bytesTotal: Long = 0)
+
+@Serializable data class CephVersion(val version: String? = null)
+
+@Serializable data class CephPoolList(val items: List<CephPool> = emptyList())
+
+@Serializable data class CephPool(val metadata: ArgoMeta = ArgoMeta(), val status: CephPoolStatus? = null)
+
+@Serializable data class CephPoolStatus(val phase: String? = null)
+
+// Discovery.
+
+@Serializable data class ApiGroupList(val groups: List<ApiGroup> = emptyList())
+
+@Serializable data class ApiGroup(val name: String = "")
+
+@Serializable data class ServiceList(val items: List<ServiceItem> = emptyList())
+
+@Serializable data class ServiceItem(val metadata: ArgoMeta = ArgoMeta(), val spec: ServiceSpec = ServiceSpec())
+
+@Serializable data class ServiceSpec(val ports: List<ServicePort> = emptyList())
+
+@Serializable data class ServicePort(val port: Int = 0)

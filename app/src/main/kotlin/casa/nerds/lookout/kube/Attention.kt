@@ -20,6 +20,16 @@ sealed interface AttentionItem {
   data class NodeNotReady(val node: KubeNode) : AttentionItem {
     override val severity = Severity.WARN
   }
+
+  /** An Argo CD application that is degraded, missing or out of sync. */
+  data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
+    override val severity = if (health == "Degraded" || health == "Missing") Severity.FAIL else Severity.WARN
+  }
+
+  /** A Ceph cluster that does not report HEALTH_OK, with its first check. */
+  data class Storage(val health: String, val message: String?) : AttentionItem {
+    override val severity = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
+  }
 }
 
 enum class Severity {

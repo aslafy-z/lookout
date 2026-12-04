@@ -44,6 +44,9 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
@@ -103,8 +106,13 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
       Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Tile("${s.summary.nodesReady}/${s.summary.nodes}", stringResource(R.string.now_tile_machines), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
         Tile("${s.summary.podsRunning}/${s.summary.pods}", stringResource(R.string.now_tile_pods), Modifier.weight(1f)) { navigate(SearchKey) }
-        Tile("${s.summary.warningsLastHour}", stringResource(R.string.now_tile_warnings), Modifier.weight(1f), warn = s.summary.warningsLastHour > 0) {
-          openTab(TopLevel.EVENTS)
+        val alerts = s.summary.firingAlerts
+        if (alerts != null) {
+          Tile("$alerts", stringResource(R.string.now_tile_alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
+        } else {
+          Tile("${s.summary.warningsLastHour}", stringResource(R.string.now_tile_warnings), Modifier.weight(1f), warn = s.summary.warningsLastHour > 0) {
+            openTab(TopLevel.EVENTS)
+          }
         }
       }
     }
@@ -114,6 +122,12 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
           is AttentionItem.FailingWorkload -> FailingCard(item, if (item == s.items.first()) s.firstFailureLog else null, navigate)
           is AttentionItem.NodeNotReady ->
             SimpleCard(Health.WARN, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true) { openTab(TopLevel.ORBIT) }
+          is AttentionItem.GitOpsApp ->
+            SimpleCard(if (item.severity == casa.nerds.lookout.kube.Severity.FAIL) Health.FAIL else Health.WARN, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync)) {
+              navigate(ArgoAppKey(item.namespace, item.name))
+            }
+          is AttentionItem.Storage ->
+            SimpleCard(if (item.severity == casa.nerds.lookout.kube.Severity.FAIL) Health.FAIL else Health.WARN, "Ceph ${item.health}", item.message ?: "") { navigate(CephKey) }
           is AttentionItem.Unschedulable ->
             SimpleCard(Health.WARN, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}") {
               navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
@@ -148,6 +162,8 @@ private fun key(item: AttentionItem): String =
     is AttentionItem.FailingWorkload -> "fail/${item.workload}"
     is AttentionItem.NodeNotReady -> "node/${item.node.metadata.name}"
     is AttentionItem.Unschedulable -> "pending/${item.workload}"
+    is AttentionItem.GitOpsApp -> "argo/${item.namespace}/${item.name}"
+    is AttentionItem.Storage -> "ceph"
   }
 
 @Composable
