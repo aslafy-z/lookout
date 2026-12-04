@@ -117,7 +117,8 @@ data class LogsUiState(
  */
 class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey) : ViewModel() {
 
-  private val _state = MutableStateFlow(LogsUiState(container = key.container, previous = key.previous))
+  // The current run follows from the start; a previous run has nothing more to come.
+  private val _state = MutableStateFlow(LogsUiState(container = key.container, previous = key.previous, follow = !key.previous))
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
   private var followJob: Job? = null
   private var client: KubeClient? = null

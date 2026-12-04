@@ -116,27 +116,11 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     }
   }
 
-  /** Kernel messages of [node], the last [tail] lines. */
-  suspend fun dmesg(node: String?, tail: Int = 300): List<String> {
-    val request = Machine.DmesgRequest.newBuilder().setFollow(false).setTail(false).build().toByteArray()
-    val text = grpc.serverStream("machine.MachineService/Dmesg", request, headersFor(node)).joinToString("") { dev.talos.api.common.Common.Data.parseFrom(it).bytes.toStringUtf8() }
-    return text.lines().filter { it.isNotBlank() }.takeLast(tail)
-  }
+  /** Kernel messages as they are written, after the whole buffer when [replay]. */
+  fun followDmesg(node: String?, replay: Boolean = true): Flow<String> =
+    lines(grpc.follow("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(true).setTail(!replay).build().toByteArray(), headersFor(node)))
 
-  /**
-   * Kernel messages as they are written. Talos replays the whole buffer first; callers drop the
-   * lines they already show.
-   */
-  fun followDmesg(node: String?): Flow<String> =
-    lines(grpc.follow("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(true).build().toByteArray(), headersFor(node)))
-
-  /** The last [tail] lines of the Talos service [id] (etcd, kubelet, apid...) on [node]. */
-  suspend fun serviceLogs(node: String?, id: String, tail: Int = 500): List<String> {
-    val text = grpc.serverStream("machine.MachineService/Logs", logsRequest(id, follow = false, tail), headersFor(node)).joinToString("") { dev.talos.api.common.Common.Data.parseFrom(it).bytes.toStringUtf8() }
-    return text.lines().filter { it.isNotBlank() }
-  }
-
-  /** The service's log as it is written, after replaying its last [tail] lines. */
+  /** The service's log as it is written, after its last [tail] lines (0: new lines only). */
   fun followServiceLogs(node: String?, id: String, tail: Int = 50): Flow<String> =
     lines(grpc.follow("machine.MachineService/Logs", logsRequest(id, follow = true, tail), headersFor(node)))
 

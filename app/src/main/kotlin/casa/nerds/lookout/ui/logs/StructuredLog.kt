@@ -1,0 +1,62 @@
+package casa.nerds.lookout.ui.logs
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** A structured log line read apart: its level, its message and the other fields in order. */
+data class Structured(val level: String?, val message: String?, val fields: List<Pair<String, String>>) {
+  val severe: Boolean
+    get() = level?.lowercase() in SEVERE
+
+  /** One line to read: `ERROR message  key=value key=value`. */
+  fun render(): String =
+    listOfNotNull(level?.uppercase(), message, fields.joinToString(" ") { (k, v) -> "$k=$v" }.ifEmpty { null }).joinToString("  ")
+
+  companion object {
+    private val SEVERE = setOf("error", "err", "fatal", "panic", "dpanic", "crit", "critical", "alert", "emerg", "emergency")
+  }
+}
+
+/** Reads JSON and logfmt log lines, the two structured formats most services write. */
+object StructuredLog {
+  private val json = Json { isLenient = true }
+  private val LEVEL = listOf("level", "lvl", "severity", "levelname", "log.level", "loglevel")
+  private val MESSAGE = listOf("msg", "message", "MESSAGE", "log", "event")
+  // The time column already shows when the line was written.
+  private val TIME = setOf("ts", "time", "timestamp", "@timestamp", "t", "date")
+  private val PAIR = Regex("""([A-Za-z_@][\w.\-/@]*)=("(?:[^"\\]|\\.)*"|\S*)""")
+
+  fun parse(text: String): Structured? {
+    val t = text.trim()
+    return if (t.startsWith("{") && t.endsWith("}")) fromJson(t) else fromLogfmt(t)
+  }
+
+  /** [line] with its text rendered from its fields when it is structured, else as it was. */
+  fun apply(line: LogLine): LogLine {
+    val s = parse(line.text) ?: return line
+    return line.copy(text = s.render(), severe = line.severe || s.severe)
+  }
+
+  private fun fromJson(t: String): Structured? {
+    val obj = runCatching { json.parseToJsonElement(t) as? JsonObject }.getOrNull() ?: return null
+    fun text(v: kotlinx.serialization.json.JsonElement) = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
+    val level = LEVEL.firstNotNullOfOrNull { obj[it] }?.let(::text)
+    val message = MESSAGE.firstNotNullOfOrNull { obj[it] }?.let(::text)
+    val skip = LEVEL.toSet() + MESSAGE + TIME
+    return Structured(level, message, obj.filterKeys { it !in skip }.map { (k, v) -> k to text(v) })
+  }
+
+  /** logfmt only when the whole line is pairs and names a level or a message. */
+  private fun fromLogfmt(t: String): Structured? {
+    val pairs = PAIR.findAll(t).toList()
+    if (pairs.size < 2 || pairs.sumOf { it.value.length } + pairs.size - 1 < t.length) return null
+    val map = pairs.associate { it.groupValues[1] to it.groupValues[2].removeSurrounding("\"").replace("\\\"", "\"") }
+    val level = LEVEL.firstNotNullOfOrNull { map[it] }
+    val message = MESSAGE.firstNotNullOfOrNull { map[it] }
+    if (level == null && message == null) return null
+    val skip = LEVEL.toSet() + MESSAGE + TIME
+    return Structured(level, message, pairs.map { it.groupValues[1] to map.getValue(it.groupValues[1]) }.filter { it.first !in skip }.distinctBy { it.first })
+  }
+}

@@ -1,0 +1,37 @@
+package casa.nerds.lookout.ui.logs
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StructuredLogTest {
+
+  @Test
+  fun readsJson() {
+    val s = StructuredLog.parse("""{"level":"error","ts":"2026-12-04T10:00:05Z","msg":"lost leader","member":"polaris","term":23}""")!!
+    assertEquals("ERROR  lost leader  member=polaris term=23", s.render())
+    assertTrue(s.severe)
+  }
+
+  @Test
+  fun readsLogfmt() {
+    val s = StructuredLog.parse("""time=2026-12-04T10:00:05Z level=warn msg="disk \"sda\" slow" dev=sda ms=420""")!!
+    assertEquals("WARN  disk \"sda\" slow  dev=sda ms=420", s.render())
+    assertEquals(false, s.severe)
+  }
+
+  @Test
+  fun leavesPlainTextAlone() {
+    assertNull(StructuredLog.parse("CUDA error: no kernel image is available"))
+    assertNull(StructuredLog.parse("set a=1 and b=2 in the config"))
+    assertNull(StructuredLog.parse("{not json"))
+  }
+
+  @Test
+  fun levelMakesALineAnError() {
+    val line = StructuredLog.apply(LogLine("10:00:05", """level=error msg="sync failed""""))
+    assertTrue(line.isError)
+    assertEquals("ERROR  sync failed", line.text)
+  }
+}

@@ -19,7 +19,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.TalosLogKey
-import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.LogPane
@@ -33,26 +32,19 @@ import kotlinx.coroutines.launch
 
 data class TalosLogState(val lines: List<LogLine> = emptyList(), val loading: Boolean = true, val error: String? = null, val follow: Boolean = false, val filter: String = "")
 
-/** A Talos service's log, or the kernel's, read through the Talos API: the tail, then follow. */
+/**
+ * A Talos service's log, or the kernel's, read through the Talos API as one followed stream: it
+ * starts with the recent lines (the whole kernel buffer, the service's last [TAIL]) and goes on
+ * with new ones, so lines arrive once and in order. Paused, it resumes with new lines only.
+ */
 class TalosLogViewModel(private val app: LookoutApplication, private val key: TalosLogKey) : ViewModel() {
-  private val _state = MutableStateFlow(TalosLogState())
+  private val _state = MutableStateFlow(TalosLogState(follow = true))
   val state: StateFlow<TalosLogState> = _state.asStateFlow()
-  private var client: TalosClient? = null
   private var followJob: Job? = null
   private val parse: (String) -> LogLine = if (key.service == null) LogLine::parseDmesg else LogLine::parseService
 
   init {
-    viewModelScope.launch {
-      try {
-        val c = app.currentTalos().also { client = it }
-        val raw = if (key.service == null) c.dmesg(key.node, tail = MAX_LINES) else c.serviceLogs(key.node, key.service, tail = TAIL)
-        _state.update { it.copy(lines = raw.map(parse), loading = false) }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        _state.update { it.copy(loading = false, error = e.message ?: e::class.simpleName) }
-      }
-    }
+    stream(replay = true)
   }
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
@@ -60,26 +52,30 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   fun toggleFollow() {
     if (_state.value.follow) {
       followJob?.cancel()
-      _state.update { it.copy(follow = false) }
-      return
+      _state.update { it.copy(follow = false, loading = false) }
+    } else {
+      stream(replay = false)
     }
-    val c = client ?: return
+  }
+
+  private fun stream(replay: Boolean) {
     _state.update { it.copy(follow = true, error = null) }
-    // The stream replays lines already shown (Talos has no "since"); those are dropped.
-    val seen = _state.value.lines.takeLast(MAX_LINES).toHashSet()
-    val stream = if (key.service == null) c.followDmesg(key.node) else c.followServiceLogs(key.node, key.service)
     followJob =
       viewModelScope.launch {
         try {
-          stream.collect { raw ->
-            val line = parse(raw)
-            if (seen.remove(line)) return@collect
-            _state.update { it.copy(lines = (it.lines + line).takeLast(MAX_LINES)) }
+          val c = app.currentTalos()
+          val lines =
+            if (key.service == null) c.followDmesg(key.node, replay = replay)
+            else c.followServiceLogs(key.node, key.service, tail = if (replay) TAIL else 0)
+          // Lines come in bursts (the replay first); they are shown a batch at a time.
+          lines.chunkedByTime(BATCH_MS).collect { batch ->
+            _state.update { it.copy(lines = (it.lines + batch.map(parse)).takeLast(MAX_LINES), loading = false) }
           }
+          _state.update { it.copy(follow = false, loading = false) }
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
-          _state.update { it.copy(follow = false, error = e.message ?: e::class.simpleName) }
+          _state.update { it.copy(follow = false, loading = false, error = e.message ?: e::class.simpleName) }
         }
       }
   }
@@ -87,7 +83,27 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private companion object {
     const val TAIL = 500
     const val MAX_LINES = 2_000
+    const val BATCH_MS = 150L
   }
+}
+
+/** Items gathered for up to [ms] after the first of each batch, so a burst updates the screen once. */
+private fun <T> kotlinx.coroutines.flow.Flow<T>.chunkedByTime(ms: Long) = kotlinx.coroutines.flow.channelFlow {
+  val batch = mutableListOf<T>()
+  var flushing: Job? = null
+  collect { item ->
+    synchronized(batch) { batch += item }
+    if (flushing?.isActive != true) {
+      flushing = launch {
+        kotlinx.coroutines.delay(ms)
+        val out = synchronized(batch) { batch.toList().also { batch.clear() } }
+        send(out)
+      }
+    }
+  }
+  flushing?.join()
+  val rest = synchronized(batch) { batch.toList() }
+  if (rest.isNotEmpty()) send(rest)
 }
 
 @Composable
