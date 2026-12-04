@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -375,7 +374,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
             },
             fontFamily = Mono,
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(10.dp).horizontalScroll(rememberScrollState()),
+            modifier = Modifier.padding(10.dp),
           )
         }
         if (shown && lines.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, lines.size)) }
@@ -434,7 +433,8 @@ private fun Yaml(yaml: String) {
   LazyColumn(contentPadding = PaddingValues(16.dp)) {
     item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
     item {
-      Text(yaml, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.horizontalScroll(rememberScrollState()))
+      // Long lines wrap: a sideways drag in a tab always means the next tab.
+      Text(yaml, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
     }
   }
 }

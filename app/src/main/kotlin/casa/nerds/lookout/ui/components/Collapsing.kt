@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -46,7 +47,8 @@ class CollapsingHeader {
       }
     }
 
-  fun Modifier.header(): Modifier = layout { measurable, constraints ->
+  // Clipped to the space it keeps, so while it slides away it never draws over what is above it.
+  fun Modifier.header(): Modifier = clipToBounds().layout { measurable, constraints ->
     val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
     height = placeable.height
     val shown = (placeable.height + offset).roundToInt().coerceIn(0, placeable.height)
