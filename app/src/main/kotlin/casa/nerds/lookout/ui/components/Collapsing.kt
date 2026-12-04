@@ -1,0 +1,58 @@
+package casa.nerds.lookout.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
+
+/**
+ * A header that scrolls away as the content under it scrolls up, and comes back when the content
+ * is pulled down to its top. Give [connection] to the parent with `nestedScroll`, and [header]
+ * to the header's modifier.
+ */
+@Stable
+class CollapsingHeader {
+  private var height by mutableIntStateOf(0)
+  private var offset by mutableFloatStateOf(0f)
+
+  val connection =
+    object : NestedScrollConnection {
+      // Scrolling up first hides the header, then scrolls the content.
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y >= 0) return Offset.Zero
+        val next = (offset + available.y).coerceAtLeast(-height.toFloat())
+        val used = next - offset
+        offset = next
+        return Offset(0f, used)
+      }
+
+      // Scrolling down shows it again once the content is back at its top.
+      override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (available.y <= 0) return Offset.Zero
+        val next = (offset + available.y).coerceAtMost(0f)
+        val used = next - offset
+        offset = next
+        return Offset(0f, used)
+      }
+    }
+
+  fun Modifier.header(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+    height = placeable.height
+    val shown = (placeable.height + offset).roundToInt().coerceIn(0, placeable.height)
+    layout(placeable.width, shown) { placeable.place(0, offset.roundToInt()) }
+  }
+}
+
+@Composable
+fun rememberCollapsingHeader(): CollapsingHeader = remember { CollapsingHeader() }

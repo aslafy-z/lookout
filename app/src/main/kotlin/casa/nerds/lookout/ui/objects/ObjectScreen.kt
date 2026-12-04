@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -48,9 +50,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -72,6 +76,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.MetricsPanel
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
+import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.SpaceGrotesk
@@ -110,78 +115,83 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
       is ObjectUiState.Ready -> {
         val d = s.detail
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          if (d.gitOpsOwner != null) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-              Text(stringResource(R.string.object_gitops_owner, d.gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+        // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
+        val collapsing = rememberCollapsingHeader()
+        Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
+          Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (d.gitOpsOwner != null) {
+              Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.object_gitops_owner, d.gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+              }
             }
-          }
-          Text(d.headline, style = MaterialTheme.typography.headlineSmall)
-          if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-          if (d.links.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              d.links.forEach { link -> LinkChip(link) { if (link.target != null) navigate(link.target) else openTab(TopLevel.ORBIT) } }
+            Text(d.headline, style = MaterialTheme.typography.headlineSmall)
+            if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            // Links on one line that scrolls sideways: the tabs below need the height.
+            if (d.links.isNotEmpty()) {
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(d.links) { link -> LinkChip(link) { if (link.target != null) navigate(link.target) else openTab(TopLevel.ORBIT) } }
+              }
             }
-          }
-          val logPod = d.pod ?: d.pods.firstOrNull()
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (logPod != null) {
-              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
-              val logs =
-                when {
-                  d.pod != null -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)
-                  // One failing pod tells more than all of them merged.
-                  failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
-                  d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
-                  else -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name)
+            val logPod = d.pod ?: d.pods.firstOrNull()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              if (logPod != null) {
+                val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
+                val logs =
+                  when {
+                    d.pod != null -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)
+                    // One failing pod tells more than all of them merged.
+                    failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
+                    d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
+                    else -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name)
+                  }
+                Button(onClick = { navigate(logs) }) { Text(stringResource(R.string.now_logs)) }
+              }
+              val ns = key.namespace
+              if (ns != null && key.kind in KubeWrites.RESTARTABLE) {
+                OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }) { Text(stringResource(R.string.write_restart)) }
+              }
+              val replicas = d.replicas
+              if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) {
+                OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }) { Text(stringResource(R.string.write_scale)) }
+              }
+              val pod = d.pod
+              if (ns != null && pod != null && pod.metadata.ownerReferences.isNotEmpty()) {
+                OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }) { Text(stringResource(R.string.write_delete_pod)) }
+              }
+            }
+            notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            val action = pending
+            val writes = viewModel.writes
+            if (action != null && writes != null) {
+              ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, writes) { message ->
+                pending = null
+                if (message != null) {
+                  notice = message
+                  viewModel.refresh()
                 }
-              Button(onClick = { navigate(logs) }) { Text(stringResource(R.string.now_logs)) }
-            }
-            val ns = key.namespace
-            if (ns != null && key.kind in KubeWrites.RESTARTABLE) {
-              OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }) { Text(stringResource(R.string.write_restart)) }
-            }
-            val replicas = d.replicas
-            if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) {
-              OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }) { Text(stringResource(R.string.write_scale)) }
-            }
-            val pod = d.pod
-            if (ns != null && pod != null && pod.metadata.ownerReferences.isNotEmpty()) {
-              OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }) { Text(stringResource(R.string.write_delete_pod)) }
-            }
-          }
-          notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-          val action = pending
-          val writes = viewModel.writes
-          if (action != null && writes != null) {
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, writes) { message ->
-              pending = null
-              if (message != null) {
-                notice = message
-                viewModel.refresh()
               }
             }
           }
-        }
-        val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
-        val metrics = hasMetrics() && key.namespace != null && podNames.isNotEmpty()
-        val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
-        // Tabs follow a swipe, and a tap on a tab slides to it.
-        val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
-        val tabScope = rememberCoroutineScope()
-        LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
-        PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-          tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1) }) }
-        }
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-          when (tabs[page]) {
-            stringResource(R.string.object_metrics) -> {
-              val matcher = Prom.podMatcher(podNames)
-              Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher)) }
+          val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
+          val metrics = hasMetrics() && key.namespace != null && podNames.isNotEmpty()
+          val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
+          // Tabs follow a swipe, and a tap on a tab slides to it.
+          val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
+          val tabScope = rememberCoroutineScope()
+          LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
+          PrimaryTabRow(selectedTabIndex = pager.currentPage) {
+            tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1) }) }
+          }
+          HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+            when (tabs[page]) {
+              stringResource(R.string.object_metrics) -> {
+                val matcher = Prom.podMatcher(podNames)
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher)) }
+              }
+              stringResource(R.string.object_yaml) -> Yaml(d.yaml)
+              stringResource(R.string.object_overview) -> Overview(d, navigate)
+              else -> Events(d)
             }
-            stringResource(R.string.object_yaml) -> Yaml(d.yaml)
-            stringResource(R.string.object_overview) -> Overview(d, navigate)
-            else -> Events(d)
           }
         }
       }
@@ -201,7 +211,7 @@ private fun LinkChip(link: Link, onClick: () -> Unit) {
   ) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(link.label, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+      Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 240.dp))
     }
   }
 }

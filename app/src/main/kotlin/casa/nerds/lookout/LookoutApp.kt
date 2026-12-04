@@ -19,6 +19,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -113,7 +114,7 @@ fun LookoutApp() {
           entryProvider =
             entryProvider {
               entry<Tabs> {
-                HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }) { page ->
+                HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
                   when (TopLevel.entries[page]) {
                     TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate)
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)

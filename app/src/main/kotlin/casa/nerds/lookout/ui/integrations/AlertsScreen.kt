@@ -75,7 +75,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
         }
         val now = Instant.now()
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
           val shown = (if (page == 1) muted else firing).sortedWith(compareBy<AmAlert> { severityRank(it.severity) }.thenBy { it.name })
           LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shown.isEmpty()) item { Text(stringResource(R.string.alerts_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
