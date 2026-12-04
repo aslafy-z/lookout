@@ -71,6 +71,11 @@
         <item quantity="other">%1$d errors</item>
     </plurals>
     <string name="logs_empty">No log lines.</string>
+    <string name="logs_all_pods">All pods</string>
+    <plurals name="logs_pods">
+        <item quantity="one">%1$s, %2$d pod</item>
+        <item quantity="other">%1$s, %2$d pods</item>
+    </plurals>
     <string name="logs_follow">Follow</string>
     <string name="logs_stop">Stop following</string>
 

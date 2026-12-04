@@ -5,14 +5,23 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.kube.WorkloadRef
+import java.time.Instant
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class LogLine(val time: String?, val text: String) {
+/** One log line; [source] is the pod it came from when several are merged. */
+data class LogLine(val time: String?, val text: String, val instant: Instant? = null, val source: String? = null) {
   val isError: Boolean
     get() = ERROR.containsMatchIn(text)
 
@@ -20,15 +29,41 @@ data class LogLine(val time: String?, val text: String) {
     private val ERROR = Regex("""\b(error|fatal|panic|exception|traceback)\b""", RegexOption.IGNORE_CASE)
 
     /** Splits the RFC 3339 timestamp the API adds with timestamps=true. */
-    fun parse(raw: String): LogLine {
+    fun parse(raw: String, source: String? = null): LogLine {
       val space = raw.indexOf(' ')
       val head = if (space > 0) raw.substring(0, space) else ""
-      return if (head.length >= 20 && head[4] == '-' && head[10] == 'T') LogLine(head.substring(11, 19), raw.substring(space + 1)) else LogLine(null, raw)
+      if (head.length < 20 || head[4] != '-' || head[10] != 'T') return LogLine(null, raw, source = source)
+      return LogLine(head.substring(11, 19), raw.substring(space + 1), runCatching { Instant.parse(head) }.getOrNull(), source)
+    }
+
+    /**
+     * [lines] with [line] placed after the last line not later than it. Followed pods catch up
+     * at once, so a line can arrive after newer lines of another pod.
+     */
+    fun insert(lines: List<LogLine>, line: LogLine): List<LogLine> {
+      val at = line.instant ?: return lines + line
+      var i = lines.size
+      while (i > 0 && (lines[i - 1].instant ?: Instant.MIN) > at) i--
+      return if (i == lines.size) lines + line else lines.subList(0, i) + line + lines.subList(i, lines.size)
+    }
+
+    /** Interleaves the lines of several pods by time; lines without a time keep their place after the one before. */
+    fun merge(sources: List<List<LogLine>>): List<LogLine> {
+      if (sources.size == 1) return sources.single()
+      return sources
+        .flatMap { lines ->
+          var last = Instant.MIN
+          lines.map { l -> (l.instant ?: last).also { last = it } to l }
+        }
+        .sortedBy { it.first }
+        .map { it.second }
     }
   }
 }
 
 data class LogsUiState(
+  val pods: List<String> = emptyList(),
+  val onlyPod: String? = null,
   val containers: List<String> = emptyList(),
   val container: String? = null,
   val previous: Boolean = false,
@@ -40,13 +75,17 @@ data class LogsUiState(
 ) {
   val shown: List<LogLine>
     get() {
-      if (filter.isBlank()) return lines
+      val fromPod = if (onlyPod == null) lines else lines.filter { it.source == onlyPod }
+      if (filter.isBlank()) return fromPod
       val regex = runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
-      return lines.filter { if (regex != null) regex.containsMatchIn(it.text) else it.text.contains(filter, ignoreCase = true) }
+      return fromPod.filter { if (regex != null) regex.containsMatchIn(it.text) else it.text.contains(filter, ignoreCase = true) }
     }
 }
 
-/** Shows the last lines of one container, the current or the previous run, and can follow it. */
+/**
+ * Shows the last lines of one container, the current or the previous run, and can follow it.
+ * For a workload, the same container of each of its pods, merged by time.
+ */
 class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey) : ViewModel() {
 
   private val _state = MutableStateFlow(LogsUiState(container = key.container, previous = key.previous))
@@ -59,10 +98,13 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       try {
         val (_, c) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
         client = c
-        val pod = c.getPod(key.namespace, key.pod)
-        val names = pod.spec.containers.map { it.name }
-        val pick = key.container ?: pod.status.containerStatuses.maxByOrNull { it.restartCount }?.name ?: names.firstOrNull()
-        _state.update { it.copy(containers = names, container = pick) }
+        val pods =
+          if (key.kind == "Pod") listOf(c.getPod(key.namespace, key.name))
+          else c.listPods(key.namespace).items.filter { it.workload == WorkloadRef(key.kind, key.namespace, key.name) && it.status.phase != "Succeeded" }
+        if (pods.isEmpty()) throw IllegalStateException(NO_PODS)
+        val names = pods.first().spec.containers.map { it.name }
+        val pick = key.container ?: pods.flatMap { it.status.containerStatuses }.maxByOrNull { it.restartCount }?.name ?: names.firstOrNull()
+        _state.update { it.copy(pods = pods.map { p -> p.metadata.name }.sorted(), containers = names, container = pick) }
         reload()
       } catch (e: Exception) {
         _state.update { it.copy(loading = false, error = e.message) }
@@ -82,6 +124,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
 
+  fun onlyPod(pod: String?) = _state.update { it.copy(onlyPod = pod) }
+
   fun toggleFollow() {
     val follow = !_state.value.follow
     _state.update { it.copy(follow = follow, previous = if (follow) false else it.previous) }
@@ -95,9 +139,24 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     _state.update { it.copy(loading = true, error = null) }
     viewModelScope.launch {
       try {
-        val text = c.logs(key.namespace, key.pod, s.container, s.previous, TAIL)
-        if (text.startsWith("unable to retrieve container logs")) throw IllegalStateException(UNAVAILABLE)
-        _state.update { it.copy(lines = text.lineSequence().filter { l -> l.isNotEmpty() }.map(LogLine::parse).toList(), loading = false) }
+        val tail = if (s.pods.size > 1) (TAIL / s.pods.size).coerceAtLeast(100) else TAIL
+        val tagged = s.pods.size > 1
+        val results =
+          coroutineScope {
+            s.pods.map { pod ->
+              async {
+                runCatching {
+                  val text = c.logs(key.namespace, pod, s.container, s.previous, tail)
+                  if (text.startsWith("unable to retrieve container logs")) throw IllegalStateException(UNAVAILABLE)
+                  text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod.takeIf { tagged }) }.toList()
+                }
+              }
+            }.awaitAll()
+          }
+        // A pod without a previous run (or not started yet) is skipped while others have lines.
+        val ok = results.mapNotNull { it.getOrNull() }
+        if (ok.isEmpty()) throw results.first().exceptionOrNull() ?: IllegalStateException(UNAVAILABLE)
+        _state.update { it.copy(lines = LogLine.merge(ok).takeLast(MAX_LINES), loading = false) }
         if (_state.value.follow) startFollow()
       } catch (e: Exception) {
         _state.update { it.copy(lines = emptyList(), loading = false, error = e.message) }
@@ -112,9 +171,17 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     followJob =
       viewModelScope.launch {
         try {
-          c.followLogs(key.namespace, key.pod, s.container, tailLines = 0).collect { raw ->
-            _state.update { it.copy(lines = (it.lines + LogLine.parse(raw)).takeLast(MAX_LINES)) }
-          }
+          val tagged = s.pods.size > 1
+          // Resume each pod from its last line shown, so nothing written since the load is lost.
+          val shown = _state.value.lines
+          val seen = shown.takeLast(SEEN).toHashSet()
+          s.pods
+            .map { pod ->
+              val since = shown.lastOrNull { it.source == pod.takeIf { tagged } && it.instant != null }?.instant
+              c.followLogs(key.namespace, pod, s.container, tailLines = 0, since = since).map { raw -> LogLine.parse(raw, pod.takeIf { tagged }) }.filter { it !in seen }
+            }
+            .merge()
+            .collect { line -> _state.update { it.copy(lines = LogLine.insert(it.lines, line).takeLast(MAX_LINES)) } }
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -126,6 +193,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private companion object {
     const val TAIL = 500
     const val MAX_LINES = 2_000
+    const val SEEN = 500
     const val UNAVAILABLE = "This run's log is no longer kept by the kubelet."
+    const val NO_PODS = "No pod of this workload is running now."
   }
 }

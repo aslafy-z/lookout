@@ -19,6 +19,7 @@ data class LookoutColors(
   val machineContainer: Color,
   val onMachineContainer: Color,
   val textTertiary: Color,
+  val series: List<Color>,
 )
 
 private val Colors =
@@ -31,6 +32,7 @@ private val Colors =
     machineContainer = TalosVioletContainer,
     onMachineContainer = TalosVioletOnContainer,
     textTertiary = TextTertiary,
+    series = Series,
   )
 
 private val Scheme =

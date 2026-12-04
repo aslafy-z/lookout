@@ -16,7 +16,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -46,6 +52,12 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
+/** The last part of a pod name (`jclkh`, or the ordinal of a StatefulSet pod), which tells replicas apart. */
+private fun shortPod(pod: String) = pod.substringAfterLast('-')
+
+@Composable
+private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
+
 @Composable
 fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -60,8 +72,9 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
       Column(Modifier.weight(1f)) {
-        Text(key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-        Text("${key.namespace} · ${state.container.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        val what = if (state.pods.size > 1) pluralStringResource(R.plurals.logs_pods, state.pods.size, key.kind, state.pods.size) else null
+        Text(listOfNotNull(what, key.namespace, state.container).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -71,6 +84,19 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
         }
         SegmentedButton(selected = state.previous, onClick = { viewModel.setPrevious(true) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) {
           Text(stringResource(R.string.logs_previous))
+        }
+      }
+      if (state.pods.size > 1) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          item { FilterChip(selected = state.onlyPod == null, onClick = { viewModel.onlyPod(null) }, label = { Text(stringResource(R.string.logs_all_pods)) }) }
+          items(state.pods, key = { it }) { pod ->
+            FilterChip(
+              selected = state.onlyPod == pod,
+              onClick = { viewModel.onlyPod(if (state.onlyPod == pod) null else pod) },
+              leadingIcon = { Box(Modifier.size(8.dp).background(podColor(state.pods.indexOf(pod)), CircleShape)) },
+              label = { Text(shortPod(pod), fontFamily = Mono) },
+            )
+          }
         }
       }
       if (state.containers.size > 1) {
@@ -102,6 +128,9 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
                 if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.width(64.dp))
+                if (line.source != null && state.onlyPod == null) {
+                  Text(shortPod(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = podColor(state.pods.indexOf(line.source)), maxLines = 1, modifier = Modifier.width(56.dp))
+                }
                 Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = if (line.isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
               }
             }

@@ -114,9 +114,16 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           val logPod = d.pod ?: d.pods.firstOrNull()
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (logPod != null) {
-              Button(onClick = { navigate(LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)) }) {
-                Text(stringResource(R.string.now_logs))
-              }
+              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
+              val logs =
+                when {
+                  d.pod != null -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)
+                  // One failing pod tells more than all of them merged.
+                  failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
+                  d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
+                  else -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name)
+                }
+              Button(onClick = { navigate(logs) }) { Text(stringResource(R.string.now_logs)) }
             }
             val ns = key.namespace
             if (ns != null && key.kind in KubeWrites.RESTARTABLE) {

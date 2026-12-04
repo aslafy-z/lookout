@@ -25,7 +25,12 @@ enum class TopLevel(val key: NavKey, @StringRes val label: Int, @DrawableRes val
 /** Any object the API can name; pods get their containers and logs on top. */
 @Serializable data class ObjectKey(val kind: String, val namespace: String?, val name: String) : NavKey
 
-@Serializable data class LogsKey(val namespace: String, val pod: String, val container: String? = null, val previous: Boolean = false) : NavKey
+/**
+ * Logs of [name]: one pod when [kind] is Pod, otherwise every pod of that workload, merged in
+ * time order.
+ */
+@Serializable
+data class LogsKey(val namespace: String, val name: String, val container: String? = null, val previous: Boolean = false, val kind: String = "Pod") : NavKey
 
 /** Search, opened with [query] already typed when a screen hands one over. */
 @Serializable data class SearchKey(val query: String = "") : NavKey

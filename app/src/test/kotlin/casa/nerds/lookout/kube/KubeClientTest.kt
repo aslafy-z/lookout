@@ -47,6 +47,17 @@ class KubeClientTest {
   }
 
   @Test
+  fun followResumesFromTheSecondOfTheLastLine() = runTest {
+    server.enqueue(MockResponse(body = "2026-12-04T10:00:05.5Z again\n"))
+    val lines = client().followLogs("media", "web-1", "app", tailLines = 0, since = java.time.Instant.parse("2026-12-04T10:00:05.5Z")).toList()
+    assertEquals(listOf("2026-12-04T10:00:05.5Z again"), lines)
+    assertEquals(
+      "/api/v1/namespaces/media/pods/web-1/log?timestamps=true&sinceTime=2026-12-04T10%3A00%3A05Z&container=app&follow=true",
+      server.takeRequest().target,
+    )
+  }
+
+  @Test
   fun streamsWatchLines() = runTest {
     val body =
       """{"type":"ADDED","object":$eventJson}""" + "\n" +

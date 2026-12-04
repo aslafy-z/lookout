@@ -97,9 +97,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
       }
     }
 
-  /** Log lines as they are written, after the last [tailLines] ones. */
-  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int): Flow<String> = callbackFlow {
-    val call = watchHttp.newCall(request(logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true)))
+  /**
+   * Log lines as they are written, after the last [tailLines] ones, or from [since] on (to the
+   * second, so lines of that second come again).
+   */
+  fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null): Flow<String> = callbackFlow {
+    val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
+    val call = watchHttp.newCall(request(path))
     launch(Dispatchers.IO) {
       try {
         call.execute().use { response ->
@@ -115,9 +119,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
     awaitClose { call.cancel() }
   }
 
-  private fun logPath(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int, follow: Boolean) =
+  private fun logPath(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int, follow: Boolean, since: java.time.Instant? = null) =
     buildString {
-      append("/api/v1/namespaces/${enc(namespace)}/pods/${enc(pod)}/log?timestamps=true&tailLines=$tailLines")
+      append("/api/v1/namespaces/${enc(namespace)}/pods/${enc(pod)}/log?timestamps=true")
+      if (since != null) append("&sinceTime=").append(enc(since.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString())) else append("&tailLines=$tailLines")
       if (container != null) append("&container=").append(enc(container))
       if (previous) append("&previous=true")
       if (follow) append("&follow=true")
