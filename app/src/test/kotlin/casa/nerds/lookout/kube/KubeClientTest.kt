@@ -1,0 +1,59 @@
+package casa.nerds.lookout.kube
+
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class KubeClientTest {
+
+  private val server = MockWebServer()
+
+  @Before fun start() = server.start()
+
+  @After fun stop() = server.close()
+
+  private fun client() = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient())
+
+  private val eventJson =
+    """{"metadata":{"name":"e1","namespace":"media","uid":"u1","resourceVersion":"11"},""" +
+      """"involvedObject":{"kind":"Pod","name":"p"},"reason":"BackOff","type":"Warning","count":7,""" +
+      """"lastTimestamp":"2026-12-04T14:06:00Z","unknownField":true}"""
+
+  @Test
+  fun listsEventsAndKeepsTheResourceVersion() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"42"},"items":[$eventJson]}"""))
+    val list = client().listEvents()
+    assertEquals("42", list.metadata.resourceVersion)
+    assertEquals(7, list.items.single().occurrences)
+    assertEquals("/api/v1/events?limit=500", server.takeRequest().target)
+  }
+
+  @Test
+  fun streamsWatchLines() = runTest {
+    val body =
+      """{"type":"ADDED","object":$eventJson}""" + "\n" +
+        """{"type":"BOOKMARK","object":{"kind":"Event","metadata":{"resourceVersion":"50"}}}""" + "\n" +
+        """{"type":"ERROR","object":{"kind":"Status","code":410,"message":"too old resource version"}}""" + "\n"
+    server.enqueue(MockResponse(body = body))
+    val events = client().watchEvents("42").toList()
+    assertTrue(events[0] is WatchEvent.Added)
+    assertEquals(WatchEvent.Bookmark("50"), events[1])
+    assertEquals(WatchEvent.Error(410, "too old resource version"), events[2])
+    assertEquals("/api/v1/events?watch=1&allowWatchBookmarks=true&resourceVersion=42", server.takeRequest().target)
+  }
+
+  @Test
+  fun reportsApiErrorsWithTheServerMessage() = runTest {
+    server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"events is forbidden"}"""))
+    val error = runCatching { client().listEvents() }.exceptionOrNull() as KubeApiException
+    assertEquals(403, error.code)
+    assertEquals("events is forbidden", error.message)
+  }
+}

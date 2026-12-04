@@ -2,6 +2,7 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.protobuf)
 }
 
 android {
@@ -37,6 +38,8 @@ android {
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
+      // Bouncy Castle jars each ship the same license and version files.
+      excludes += "/META-INF/{LICENSE.md,NOTICE.md,versions/9/OSGI-INF/MANIFEST.MF}"
     }
   }
 }
@@ -80,8 +83,28 @@ dependencies {
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
 
+  // Cluster access
+  implementation(libs.okhttp)
+  implementation(libs.kaml)
+  implementation(libs.bouncycastle.pkix)
+  implementation(libs.kotlinx.serialization.json)
+  testImplementation(libs.okhttp.mockwebserver)
+
+  // Talos API: gRPC over OkHttp HTTP/2, TLS from Bouncy Castle for Ed25519 client keys
+  implementation(libs.bouncycastle.tls)
+  implementation(libs.protobuf.javalite)
+
   // Navigation
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+}
+
+protobuf {
+  protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" }
+  generateProtoTasks {
+    all().forEach { task ->
+      task.builtins { create("java") { option("lite") } }
+    }
+  }
 }

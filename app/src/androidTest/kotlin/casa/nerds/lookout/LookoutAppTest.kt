@@ -24,16 +24,15 @@ class LookoutAppTest {
   }
 
   @Test
-  fun tabSwitchShowsThatTab() {
-    rule.onNodeWithText("Events").performClick()
-    rule.onNodeWithText("Kubernetes, Talos, GitOps and alert events in one stream.").assertExists()
+  fun fleetOffersAnImport() {
+    rule.onNodeWithText("Fleet").performClick()
+    rule.onNodeWithText("Import kubeconfig").assertExists()
   }
 
   @Test
-  fun eachTabSwitchReplacesTheScreen() {
-    rule.onNodeWithText("Fleet").performClick()
-    rule.onNodeWithText("Clusters and the sources they come from.").assertExists()
-    rule.onNodeWithText("Orbit").performClick()
-    rule.onNodeWithText("Machines, sites and their pods.").assertExists()
+  fun eventsHaveTheirFilters() {
+    rule.onNodeWithText("Events").performClick()
+    rule.onNodeWithText("Warnings").assertExists()
+    rule.onNodeWithText("Fold repeats").assertExists()
   }
 }

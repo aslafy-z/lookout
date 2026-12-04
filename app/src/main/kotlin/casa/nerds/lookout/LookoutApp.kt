@@ -22,24 +22,28 @@ import casa.nerds.lookout.navigation.Fleet
 import casa.nerds.lookout.navigation.Now
 import casa.nerds.lookout.navigation.Orbit
 import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.ui.events.EventsScreen
+import casa.nerds.lookout.ui.fleet.FleetScreen
+import casa.nerds.lookout.ui.machines.MachinesScreen
 
 @Composable
 fun LookoutApp() {
   val backStack = rememberNavBackStack(Now)
   val current = TopLevel.entries.firstOrNull { it.key == backStack.firstOrNull() } ?: TopLevel.NOW
+  // A tab switch starts a fresh stack: Back from a tab root leaves the app.
+  val open: (TopLevel) -> Unit = { tab ->
+    if (tab != current) {
+      backStack.clear()
+      backStack.add(tab.key)
+    }
+  }
 
   NavigationSuiteScaffold(
     navigationSuiteItems = {
       TopLevel.entries.forEach { tab ->
         item(
           selected = tab == current,
-          onClick = {
-            // A tab switch starts a fresh stack: Back from a tab root leaves the app.
-            if (tab != current) {
-              backStack.clear()
-              backStack.add(tab.key)
-            }
-          },
+          onClick = { open(tab) },
           icon = { Icon(painterResource(tab.icon), contentDescription = null) },
           label = { Text(stringResource(tab.label)) },
         )
@@ -52,9 +56,9 @@ fun LookoutApp() {
       entryProvider =
         entryProvider {
           entry<Now> { Placeholder(R.string.tab_now, R.string.placeholder_now) }
-          entry<Orbit> { Placeholder(R.string.tab_orbit, R.string.placeholder_orbit) }
-          entry<Events> { Placeholder(R.string.tab_events, R.string.placeholder_events) }
-          entry<Fleet> { Placeholder(R.string.tab_fleet, R.string.placeholder_fleet) }
+          entry<Orbit> { MachinesScreen(onOpenFleet = { open(TopLevel.FLEET) }) }
+          entry<Events> { EventsScreen(onOpenFleet = { open(TopLevel.FLEET) }) }
+          entry<Fleet> { FleetScreen() }
         },
     )
   }

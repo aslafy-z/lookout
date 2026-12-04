@@ -1,0 +1,88 @@
+package casa.nerds.lookout.kube
+
+import java.time.Instant
+import kotlinx.serialization.Serializable
+
+/** The fields of a core/v1 Event that Lookout shows. */
+@Serializable
+data class KubeEvent(
+  val metadata: ObjectMeta,
+  val involvedObject: ObjectReference = ObjectReference(),
+  val reason: String? = null,
+  val message: String? = null,
+  val type: String? = null,
+  val count: Int? = null,
+  val firstTimestamp: String? = null,
+  val lastTimestamp: String? = null,
+  val eventTime: String? = null,
+  val series: EventSeries? = null,
+) {
+  val isWarning: Boolean
+    get() = type == "Warning"
+
+  /** How many times this event object says it happened. */
+  val occurrences: Int
+    get() = maxOf(series?.count ?: 0, count ?: 0, 1)
+
+  /** The newest time this event object reports, falling back to its creation. */
+  val lastSeen: Instant?
+    get() =
+      listOfNotNull(series?.lastObservedTime, lastTimestamp, eventTime, metadata.creationTimestamp)
+        .firstNotNullOfOrNull { runCatching { Instant.parse(it) }.getOrNull() }
+}
+
+@Serializable
+data class ObjectMeta(
+  val name: String = "",
+  val namespace: String? = null,
+  val uid: String = "",
+  val resourceVersion: String? = null,
+  val creationTimestamp: String? = null,
+)
+
+@Serializable
+data class ObjectReference(
+  val kind: String? = null,
+  val name: String? = null,
+  val namespace: String? = null,
+  val uid: String? = null,
+)
+
+@Serializable data class EventSeries(val count: Int? = null, val lastObservedTime: String? = null)
+
+@Serializable data class ListMeta(val resourceVersion: String? = null)
+
+@Serializable data class EventList(val metadata: ListMeta = ListMeta(), val items: List<KubeEvent> = emptyList())
+
+/** The fields of a core/v1 Node that Lookout shows. */
+@Serializable
+data class KubeNode(val metadata: NodeMeta = NodeMeta(), val status: NodeStatus = NodeStatus()) {
+  val internalIp: String?
+    get() = status.addresses.firstOrNull { it.type == "InternalIP" }?.address
+
+  val isControlPlane: Boolean
+    get() = "node-role.kubernetes.io/control-plane" in metadata.labels
+
+  val isReady: Boolean
+    get() = status.conditions.any { it.type == "Ready" && it.status == "True" }
+
+  val runsTalos: Boolean
+    get() = status.nodeInfo.osImage.startsWith("Talos")
+}
+
+@Serializable data class NodeMeta(val name: String = "", val labels: Map<String, String> = emptyMap())
+
+@Serializable
+data class NodeStatus(
+  val addresses: List<NodeAddress> = emptyList(),
+  val conditions: List<NodeCondition> = emptyList(),
+  val nodeInfo: NodeSystemInfo = NodeSystemInfo(),
+)
+
+@Serializable data class NodeSystemInfo(val osImage: String = "")
+
+@Serializable data class NodeAddress(val type: String = "", val address: String = "")
+
+@Serializable data class NodeCondition(val type: String = "", val status: String = "")
+
+@Serializable data class NodeList(val items: List<KubeNode> = emptyList())

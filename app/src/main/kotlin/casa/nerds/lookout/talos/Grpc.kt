@@ -1,0 +1,70 @@
+package casa.nerds.lookout.talos
+
+import java.io.IOException
+import java.net.URLDecoder
+import java.nio.ByteBuffer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+
+/**
+ * Unary gRPC calls over OkHttp's HTTP/2: a POST of one length-prefixed protobuf message,
+ * answered by one message and a grpc-status trailer. Enough for the Talos read calls.
+ */
+class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
+
+  suspend fun unary(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): ByteArray =
+    withContext(Dispatchers.IO) {
+      val call =
+        Request.Builder()
+          .url("$baseUrl/$method")
+          .header("te", "trailers")
+          .apply { headers.forEach { (k, v) -> header(k, v) } }
+          .post(frame(request).toRequestBody(GRPC))
+          .build()
+      http.newCall(call).execute().use { response ->
+        if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
+        val body = response.body.bytes()
+        checkStatus(method, response.headers, response)
+        unframe(body).firstOrNull() ?: throw GrpcException(-1, "$method returned no message")
+      }
+    }
+
+  private fun checkStatus(method: String, headers: Headers, response: Response) {
+    // A failed call may answer with headers only, so look there before the trailers.
+    val source = if (headers["grpc-status"] != null) headers else response.trailers()
+    val status = source["grpc-status"]?.toIntOrNull() ?: throw GrpcException(-1, "$method ended without grpc-status")
+    if (status != 0) {
+      val message = source["grpc-message"]?.let { URLDecoder.decode(it, "UTF-8") } ?: "status $status"
+      throw GrpcException(status, message)
+    }
+  }
+
+  companion object {
+    private val GRPC = "application/grpc".toMediaType()
+
+    fun frame(message: ByteArray): ByteArray =
+      ByteBuffer.allocate(5 + message.size).put(0).putInt(message.size).put(message).array()
+
+    fun unframe(body: ByteArray): List<ByteArray> {
+      val buffer = ByteBuffer.wrap(body)
+      val messages = mutableListOf<ByteArray>()
+      while (buffer.remaining() >= 5) {
+        val compressed = buffer.get().toInt() != 0
+        if (compressed) throw GrpcException(-1, "Compressed gRPC messages are not supported")
+        val length = buffer.int
+        if (length > buffer.remaining()) throw GrpcException(-1, "Truncated gRPC message")
+        messages += ByteArray(length).also { buffer.get(it) }
+      }
+      return messages
+    }
+  }
+}
+
+/** [code] is the gRPC status code, or -1 for a transport or framing problem. */
+class GrpcException(val code: Int, message: String) : IOException(message)

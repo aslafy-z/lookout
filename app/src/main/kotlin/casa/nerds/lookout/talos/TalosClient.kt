@@ -1,0 +1,135 @@
+package casa.nerds.lookout.talos
+
+import com.google.protobuf.Empty
+import dev.talos.api.machine.Machine
+import java.io.StringReader
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.SecureRandom
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
+import org.bouncycastle.jce.provider.BouncyCastleProvider
+import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider
+import org.bouncycastle.openssl.PEMParser
+import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
+
+data class TalosService(val id: String, val state: String, val healthy: Boolean?, val lastMessage: String)
+
+data class TalosEtcdMember(val hostname: String, val id: Long, val isLearner: Boolean)
+
+data class TalosNodeInfo(
+  val hostname: String?,
+  val version: String?,
+  val arch: String?,
+  val platform: String?,
+  /** Talos runs etcd on control plane machines only. */
+  val runsEtcd: Boolean,
+  val services: List<TalosService>,
+)
+
+/**
+ * Read calls to the Talos API (apid) of one talosconfig context. Requests go to the first
+ * endpoint; a `node` header makes apid forward them to another machine of the cluster.
+ */
+class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClient()) {
+
+  private val grpc: Grpc
+
+  init {
+    val (host, port) = splitEndpoint(context.endpoints.first())
+    val (ssl, trust) = tls(context)
+    val http =
+      base
+        .newBuilder()
+        .sslSocketFactory(ssl.socketFactory, trust)
+        .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+    val authority = if (':' in host) "[$host]" else host
+    grpc = Grpc("https://$authority:$port", http)
+  }
+
+  suspend fun node(node: String?): TalosNodeInfo {
+    val headers = headersFor(node)
+    val empty = Empty.getDefaultInstance().toByteArray()
+    val version = Machine.VersionResponse.parseFrom(grpc.unary("machine.MachineService/Version", empty, headers)).messagesList.firstOrNull()
+    val services = Machine.ServiceListResponse.parseFrom(grpc.unary("machine.MachineService/ServiceList", empty, headers)).messagesList.firstOrNull()
+    val hostname = Machine.HostnameResponse.parseFrom(grpc.unary("machine.MachineService/Hostname", empty, headers)).messagesList.firstOrNull()
+    return TalosNodeInfo(
+      hostname = hostname?.hostname?.takeIf { it.isNotEmpty() },
+      version = version?.version?.tag,
+      arch = version?.version?.arch,
+      platform = version?.platform?.name,
+      runsEtcd = services?.servicesList.orEmpty().any { it.id == "etcd" },
+      services =
+        services?.servicesList.orEmpty().map {
+          TalosService(it.id, it.state, healthy = if (it.health.unknown) null else it.health.healthy, lastMessage = it.health.lastMessage)
+        },
+    )
+  }
+
+  /** Members as seen by [node], which must be a control plane machine. */
+  suspend fun etcdMembers(node: String?): List<TalosEtcdMember> {
+    val request = Machine.EtcdMemberListRequest.getDefaultInstance().toByteArray()
+    val response = Machine.EtcdMemberListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdMemberList", request, headersFor(node)))
+    return response.messagesList.firstOrNull()?.membersList.orEmpty().map { TalosEtcdMember(it.hostname, it.id, it.isLearner) }
+  }
+
+  private fun headersFor(node: String?) = if (node != null) mapOf("node" to node) else emptyMap()
+
+  companion object {
+    /**
+     * Talos client keys are Ed25519, which Android's own TLS stack cannot sign with, so the
+     * Talos connection uses Bouncy Castle for keys, certificates and TLS.
+     */
+    private val bc = BouncyCastleProvider()
+    private val bcJsse = BouncyCastleJsseProvider(bc)
+
+    fun splitEndpoint(endpoint: String): Pair<String, Int> {
+      val trimmed = endpoint.removePrefix("https://")
+      val bracket = trimmed.lastIndexOf(']')
+      val colon = trimmed.lastIndexOf(':')
+      val bareIpv6 = bracket < 0 && trimmed.count { it == ':' } > 1
+      return if (!bareIpv6 && colon > bracket && colon >= 0) {
+        trimmed.substring(0, colon).trim('[', ']') to trimmed.substring(colon + 1).toInt()
+      } else {
+        trimmed.trim('[', ']') to 50000
+      }
+    }
+
+    /** Talos writes Ed25519 keys as PKCS#8 under a non-standard PEM label. */
+    fun parseTalosKey(pem: String): PrivateKey {
+      val info =
+        PEMParser(StringReader(pem.replace("ED25519 PRIVATE KEY", "PRIVATE KEY"))).use { it.readObject() } as? PrivateKeyInfo
+          ?: throw TalosconfigException("The talosconfig key is not a PKCS#8 private key")
+      return JcaPEMKeyConverter().setProvider(bc).getPrivateKey(info)
+    }
+
+    private fun certificates(pem: String): List<X509Certificate> =
+      CertificateFactory.getInstance("X.509", bc).generateCertificates(pem.byteInputStream()).map { it as X509Certificate }.also {
+        if (it.isEmpty()) throw TalosconfigException("No certificate found in the talosconfig")
+      }
+
+    private fun tls(context: ResolvedTalosContext): Pair<SSLContext, X509TrustManager> {
+      val keys = KeyStore.getInstance("PKCS12", bc).apply { load(null, null) }
+      keys.setKeyEntry("client", parseTalosKey(context.keyPem), CharArray(0), certificates(context.certificatePem).toTypedArray())
+      val trusted = KeyStore.getInstance("PKCS12", bc).apply { load(null, null) }
+      certificates(context.caPem).forEachIndexed { i, c -> trusted.setCertificateEntry("ca-$i", c) }
+
+      val keyManagers = KeyManagerFactory.getInstance("PKIX", bcJsse).apply { init(keys, CharArray(0)) }.keyManagers
+      val trust =
+        TrustManagerFactory.getInstance("PKIX", bcJsse).apply { init(trusted) }.trustManagers.filterIsInstance<X509TrustManager>().first()
+      val ssl = SSLContext.getInstance("TLSv1.3", bcJsse).apply { init(keyManagers, arrayOf(trust), SecureRandom()) }
+      return ssl to trust
+    }
+  }
+}

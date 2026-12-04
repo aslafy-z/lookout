@@ -7,7 +7,28 @@
     <string name="tab_fleet">Fleet</string>
 
     <string name="placeholder_now">What needs you across the current cluster.</string>
-    <string name="placeholder_orbit">Machines, sites and their pods.</string>
-    <string name="placeholder_events">Kubernetes, Talos, GitOps and alert events in one stream.</string>
-    <string name="placeholder_fleet">Clusters and the sources they come from.</string>
+
+    <string name="events_warnings">Warnings</string>
+    <string name="events_fold">Fold repeats</string>
+    <string name="events_no_cluster">Pick or import a cluster in Fleet to see its events.</string>
+    <string name="events_open_fleet">Open Fleet</string>
+    <string name="events_failed">Cannot reach the cluster: %1$s</string>
+    <string name="events_none_warning">No warning events right now.</string>
+    <string name="events_none">No events right now.</string>
+
+    <string name="fleet_import">Import kubeconfig</string>
+    <string name="fleet_import_talos">Import talosconfig</string>
+    <string name="fleet_talos_none">No talosconfig yet. Import one to see machines, services and etcd.</string>
+    <string name="fleet_talos_current">Talos: %1$s · %2$s</string>
+    <string name="machines_title">Machines</string>
+    <string name="machines_refresh">Refresh</string>
+    <string name="machines_no_talosconfig">Import a talosconfig in Fleet to see the machines through the Talos API.</string>
+    <string name="machines_etcd_single">A single member: if it stops, the Kubernetes API stops with it.</string>
+    <string name="machines_etcd_quorum">Quorum needs %1$d of %2$d members.</string>
+    <string name="fleet_empty">No cluster yet. Import a kubeconfig file; it is stored encrypted on this phone.</string>
+    <string name="fleet_import_failed">Import failed: %1$s</string>
+    <plurals name="fleet_imported">
+        <item quantity="one">Imported %1$d context.</item>
+        <item quantity="other">Imported %1$d contexts.</item>
+    </plurals>
 </resources>

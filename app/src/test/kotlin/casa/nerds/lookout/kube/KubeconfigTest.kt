@@ -1,0 +1,84 @@
+package casa.nerds.lookout.kube
+
+import java.util.Base64
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KubeconfigTest {
+
+  private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
+
+  private val certPem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+  private val keyPem = "-----BEGIN EC PRIVATE KEY-----\nBBBB\n-----END EC PRIVATE KEY-----\n"
+
+  private val text =
+    """
+    apiVersion: v1
+    kind: Config
+    current-context: admin@lab
+    clusters:
+    - name: lab
+      cluster:
+        server: https://10.0.0.1:6443/
+        certificate-authority-data: ${b64(certPem)}
+    users:
+    - name: admin@lab
+      user:
+        client-certificate-data: ${b64(certPem)}
+        client-key-data: ${b64(keyPem)}
+    - name: eks
+      user:
+        exec:
+          apiVersion: client.authentication.k8s.io/v1beta1
+          command: aws
+          args: [eks, get-token]
+    - name: robot
+      user:
+        token: abc123
+    contexts:
+    - name: admin@lab
+      context: {cluster: lab, user: admin@lab, namespace: media}
+    - name: work
+      context: {cluster: lab, user: eks}
+    - name: robot
+      context: {cluster: lab, user: robot}
+    preferences: {}
+    """
+      .trimIndent()
+
+  @Test
+  fun resolvesClientCertificateContext() {
+    val config = Kubeconfig.parse(text)
+    assertEquals("admin@lab", config.currentContext)
+    val ctx = config.resolve("admin@lab")
+    assertEquals("https://10.0.0.1:6443", ctx.server)
+    assertEquals("media", ctx.namespace)
+    assertEquals(certPem, ctx.caPem)
+    val auth = ctx.auth as Auth.ClientCertificate
+    assertEquals(keyPem, auth.keyPem)
+  }
+
+  @Test
+  fun resolvesTokenContext() {
+    assertEquals(Auth.Token("abc123"), Kubeconfig.parse(text).resolve("robot").auth)
+  }
+
+  @Test
+  fun explainsExecPlugins() {
+    val error = runCatching { Kubeconfig.parse(text).resolve("work") }.exceptionOrNull()
+    assertTrue(error is KubeconfigException)
+    assertTrue(error!!.message!!.contains("exec plugin \"aws\""))
+  }
+
+  @Test
+  fun rejectsGarbage() {
+    val error = runCatching { Kubeconfig.parse("clusters: [this is: not, valid") }.exceptionOrNull()
+    assertTrue(error is KubeconfigException)
+  }
+
+  @Test
+  fun redactsSecretsInToString() {
+    assertEquals("Token(<redacted>)", Auth.Token("abc123").toString())
+  }
+}
