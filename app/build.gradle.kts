@@ -22,6 +22,14 @@ android {
   // Release signing comes from the environment (CI secrets); without it the release APK is unsigned.
   val keystore = providers.environmentVariable("LOOKOUT_KEYSTORE").orNull
   signingConfigs {
+    // A debug key kept in the repo (its password is the public "android"), so local and edge
+    // builds share one signature and each installs over the other.
+    getByName("debug") {
+      storeFile = rootProject.file("dev/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
     if (keystore != null) {
       create("release") {
         storeFile = file(keystore)

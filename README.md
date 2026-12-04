@@ -92,29 +92,24 @@ mise run run           # build, install and launch
 mise run test          # JVM unit tests
 mise run test:device   # Compose UI tests on the running emulator
 mise run shot          # screenshot to build/shot.png
-mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set
+mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
 
 ## Releases
 
-Each push to `main` runs `.github/workflows/edge.yml`: unit tests, then a
-signed release APK published as the `edge` prerelease (replaced each time).
+Each push to `main` runs `.github/workflows/edge.yml`: unit tests, then an
+APK published as the `edge` prerelease (replaced each time).
 `lookout-edge.apk` is the latest build; a copy named after the version and
 `SHA256SUMS` sit next to it. The versionCode is the run number, so an edge
 APK installs over the previous one.
 
-Signing reads four repository secrets, and the workflow fails while any is
-missing:
-
-| Secret | Value |
-| --- | --- |
-| `LOOKOUT_KEYSTORE_BASE64` | the release keystore, `base64 -w0` |
-| `LOOKOUT_KEYSTORE_PASSWORD` | keystore password |
-| `LOOKOUT_KEY_ALIAS` | key alias |
-| `LOOKOUT_KEY_PASSWORD` | key password |
-
-Losing the keystore means users must uninstall before installing a build
-signed with a new one, so keep a copy outside GitHub.
+Edge builds are debug builds signed with `dev/debug.keystore`, a debug key
+kept in the repository on purpose (password `android`, like any Android debug
+key): CI needs no secret, and local debug builds share the signature, so
+either installs over the other. It proves nothing about who built an APK; a
+store release would need a real key, which `mise run release` takes from
+`LOOKOUT_KEYSTORE`, `LOOKOUT_KEYSTORE_PASSWORD`, `LOOKOUT_KEY_ALIAS` and
+`LOOKOUT_KEY_PASSWORD`.
 
 ## Layout
 
