@@ -54,7 +54,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -71,6 +75,7 @@ import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.MetricsPanel
@@ -311,14 +316,17 @@ private fun Stats(stats: List<Stat>) {
 }
 
 /**
- * A line of a kind's own list. One naming an object opens it; one with a value (a ConfigMap or
- * Secret key) shows the value under it with Copy for key and value, a Secret's only once shown.
+ * A line of a kind's own list. One naming an object opens it. A key with a value (ConfigMap,
+ * Secret) reads `key: value`, a multi-line value in a box under it; a Secret's value is masked
+ * until shown. The copy menu copies the value, the key, or both as `key=value`.
  */
 @Composable
 private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
   var shown by rememberSaveable(e.title) { mutableStateOf(!e.hidden) }
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name) }
+  val value = e.value
+  val oneLine = value != null && '\n' !in value.trimEnd() && value.length <= INLINE_CHARS
   Surface(
     onClick = { target?.let(navigate) },
     enabled = target != null,
@@ -326,33 +334,60 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
     color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (e.value != null) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = if (value != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
-        Column(Modifier.weight(1f)) {
-          Text(e.title, fontFamily = Mono, style = MaterialTheme.typography.titleSmall)
-          e.detail?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        if (e.value != null) {
+        Text(
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(e.title) }
+            if (value != null && oneLine) {
+              append(": ")
+              withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(if (shown) value.trimEnd() else MASK) }
+            }
+          },
+          fontFamily = Mono,
+          style = MaterialTheme.typography.bodyMedium,
+          modifier = Modifier.weight(1f).padding(vertical = if (value != null) 0.dp else 4.dp),
+        )
+        if (value != null) {
           if (e.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-          CopyButton(stringResource(R.string.object_value_of, e.title), sensitive = e.hidden) { e.value }
+          CopyMenu(
+            e.title,
+            listOf(
+              stringResource(R.string.copy_value) to { value },
+              stringResource(R.string.copy_key) to { e.title },
+              stringResource(R.string.copy_pair) to { "${e.title}=$value" },
+            ),
+            sensitive = e.hidden,
+          )
         }
       }
-      if (e.value != null && shown) {
-        val lines = e.value.lines()
-        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 8.dp)) {
+      // A value on the key's line says enough; size and line count are for the longer ones.
+      if (!oneLine) e.detail?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (value != null && !oneLine) {
+        val lines = value.lines()
+        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
           Text(
-            if (all || lines.size <= PREVIEW_LINES) e.value else lines.take(PREVIEW_LINES).joinToString("\n"),
+            when {
+              !shown -> MASK
+              all || lines.size <= PREVIEW_LINES -> value
+              else -> lines.take(PREVIEW_LINES).joinToString("\n")
+            },
             fontFamily = Mono,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(10.dp).horizontalScroll(rememberScrollState()),
           )
         }
-        if (lines.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, lines.size)) }
+        if (shown && lines.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, lines.size)) }
       }
     }
   }
 }
+
+private const val MASK = "••••••••"
+
+/** Values up to this long, on one line, sit next to their key. */
+private const val INLINE_CHARS = 120
 
 private const val PREVIEW_LINES = 12
 
