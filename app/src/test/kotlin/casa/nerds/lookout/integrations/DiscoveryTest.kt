@@ -43,4 +43,12 @@ class DiscoveryTest {
     val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "apps", "cert-manager.io"))
     assertEquals(listOf(IntegrationKind.ARGO_CD, IntegrationKind.ROOK_CEPH, IntegrationKind.CERT_MANAGER), found.map { it.kind })
   }
+
+  @Test
+  fun findsTalosFromTheNodesOsImage() {
+    val talos = Discovery.fromNodes(listOf("Talos (v1.14.7)", "Talos (v1.14.7)", "Ubuntu 24.04 LTS")).single()
+    assertEquals(IntegrationKind.TALOS, talos.kind)
+    assertEquals("2 of 3 machines run Talos v1.14.7", talos.detail)
+    assertEquals(emptyList<Integration>(), Discovery.fromNodes(listOf("Ubuntu 24.04 LTS")))
+  }
 }
