@@ -99,6 +99,8 @@ private fun subtitle(state: EventsUiState): String =
     is EventsUiState.Live ->
       "${state.cluster} · ${state.total} events · " +
         when {
+          // Saved events carry their time, so they cannot pass for the current ones.
+          state.stale && state.asOf != null -> "as of ${java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault()))}, updating"
           state.stale -> "updating"
           state.connected -> "live"
           else -> "reconnecting"

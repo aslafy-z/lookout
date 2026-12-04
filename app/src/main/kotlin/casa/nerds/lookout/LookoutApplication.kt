@@ -6,7 +6,9 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.store.ClusterStore
-import casa.nerds.lookout.store.NowSnapshots
+import casa.nerds.lookout.store.EventsSnapshot
+import casa.nerds.lookout.store.NowSnapshot
+import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
@@ -34,7 +36,9 @@ class LookoutApplication : Application() {
 
   val screens = ScreenCache()
 
-  val nowSnapshots by lazy { NowSnapshots(this) }
+  val nowSnapshots by lazy { Snapshots(this, "now", NowSnapshot.serializer()) }
+
+  val eventSnapshots by lazy { Snapshots(this, "events", EventsSnapshot.serializer()) }
 
   lateinit var lock: AppLock
     private set
@@ -86,6 +90,7 @@ class LookoutApplication : Application() {
     integrations.forget(gone)
     talos.forget(gone)
     nowSnapshots.forget(gone)
+    eventSnapshots.forget(gone)
   }
 
   suspend fun kubeClient(cluster: StoredCluster): KubeClient {

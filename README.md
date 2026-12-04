@@ -12,6 +12,8 @@ Tabs: Now, Orbit, Events, Search. Settings sits behind the gear on Now, and
 the cluster pill on Now switches cluster. Every screen keeps its last data per
 cluster in memory: opened again it shows at once and refreshes behind, after
 30 s or when pulled down. Now and Machines fill in part by part as calls answer.
+Now and Events also keep their last state on disk, encrypted, so a cold start
+opens on it, marked with the time it was read, while fresh data loads.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line), NotReady nodes, pods the
