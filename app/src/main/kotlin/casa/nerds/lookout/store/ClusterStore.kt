@@ -32,6 +32,11 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   private val _selected = MutableStateFlow<StoredCluster?>(null)
   val selected: StateFlow<StoredCluster?> = _selected.asStateFlow()
 
+  private val _readOnly = MutableStateFlow<Set<String>>(prefs.getStringSet(KEY_READ_ONLY, null).orEmpty().toSet())
+
+  /** Keys of the clusters set read-only: Lookout sends those no change and opens no shell in them. */
+  val readOnly: StateFlow<Set<String>> = _readOnly.asStateFlow()
+
   private val loaded = CompletableDeferred<Unit>()
 
   suspend fun load() =
@@ -70,6 +75,13 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
     _selected.value = cluster
   }
 
+  fun setReadOnly(clusterKey: String, readOnly: Boolean) = keepReadOnly(if (readOnly) _readOnly.value + clusterKey else _readOnly.value - clusterKey)
+
+  private fun keepReadOnly(keys: Set<String>) {
+    prefs.edit().putStringSet(KEY_READ_ONLY, keys).apply()
+    _readOnly.value = keys
+  }
+
   /** Deletes the kubeconfig file [fileId] (all its contexts); returns their keys. Another cluster takes over if the selected one went. */
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
@@ -77,6 +89,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
       File(dir, "$fileId.enc").delete()
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
+      keepReadOnly(_readOnly.value - gone.toSet())
       refresh()
       if (wasSelected) _clusters.value.firstOrNull { it.problem == null }?.let(::select)
       gone
@@ -110,5 +123,6 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
 
   private companion object {
     const val KEY_SELECTED = "selected"
+    const val KEY_READ_ONLY = "read_only"
   }
 }

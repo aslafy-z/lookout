@@ -1,0 +1,135 @@
+package casa.nerds.lookout.kube
+
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+
+/** What a command run in a container sends back. */
+sealed interface ExecEvent {
+  class Output(val stderr: Boolean, val bytes: ByteArray) : ExecEvent
+
+  /** The last event of a command that ran to its end. */
+  data class Exit(val status: ExecStatus) : ExecEvent
+}
+
+/** Whether the credentials in use may open a shell, and what the API server said about it. */
+data class ExecAccess(val allowed: Boolean, val reason: String?)
+
+/**
+ * Commands run inside containers, over the WebSocket the API server upgrades an exec request
+ * to. Nothing here is a dry run: what a command does in the container, it does.
+ */
+class KubeExec(private val server: String, private val http: OkHttpClient) {
+
+  // A command may stay silent for as long as it runs; pings tell a dead link from a quiet one.
+  private val sockets: OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(PING_SECONDS, TimeUnit.SECONDS).build()
+
+  /**
+   * Runs [argv] in [container] without a terminal or stdin. The flow ends after [ExecEvent.Exit];
+   * it fails with the API server's answer when the upgrade is refused, and with an IOException
+   * when the connection drops first. Cancelling it closes the socket; the command itself is not
+   * signalled and may run on in the container.
+   */
+  fun run(namespace: String, pod: String, container: String, argv: List<String>): Flow<ExecEvent> = callbackFlow {
+    val request = Request.Builder().url(server + path(namespace, pod, container, argv)).header("Sec-WebSocket-Protocol", ExecChannel.PROTOCOLS.joinToString(", ")).build()
+    val socket =
+      sockets.newWebSocket(
+        request,
+        object : WebSocketListener() {
+          override fun onOpen(webSocket: WebSocket, response: Response) {
+            val chosen = response.header("Sec-WebSocket-Protocol")
+            if (chosen !in ExecChannel.PROTOCOLS) close(IOException("The API server answered with the exec protocol ${chosen ?: "none"}, which Lookout does not speak"))
+          }
+
+          override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            val (channel, data) = ExecChannel.unframe(bytes.toByteArray()) ?: return
+            when (channel) {
+              ExecChannel.STDOUT -> if (data.isNotEmpty()) trySendBlocking(ExecEvent.Output(stderr = false, data))
+              ExecChannel.STDERR -> if (data.isNotEmpty()) trySendBlocking(ExecEvent.Output(stderr = true, data))
+              ExecChannel.ERROR -> {
+                trySendBlocking(ExecEvent.Exit(ExecChannel.parseStatus(data.decodeToString())))
+                close()
+              }
+            }
+          }
+
+          override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+          }
+
+          override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            close(IOException("The connection closed before the command ended"))
+          }
+
+          override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            close(if (response != null && response.code != 101) KubeApiException.from(response) else IOException(listOfNotNull("The connection dropped", t.message).joinToString(": "), t))
+          }
+        },
+      )
+    awaitClose { socket.cancel() }
+  }
+
+  /** Asks the API server whether these credentials may `create pods/exec` in [namespace], which a WebSocket exec needs from Kubernetes 1.35 on. */
+  suspend fun mayExec(namespace: String): ExecAccess =
+    withContext(Dispatchers.IO) {
+      val review = buildJsonObject {
+        put("apiVersion", "authorization.k8s.io/v1")
+        put("kind", "SelfSubjectAccessReview")
+        putJsonObject("spec") {
+          putJsonObject("resourceAttributes") {
+            put("namespace", namespace)
+            put("verb", "create")
+            put("resource", "pods")
+            put("subresource", "exec")
+          }
+        }
+      }
+      val request =
+        Request.Builder()
+          .url("$server/apis/authorization.k8s.io/v1/selfsubjectaccessreviews")
+          .header("Accept", "application/json")
+          .post(review.toString().toRequestBody("application/json".toMediaType()))
+          .build()
+      http.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        val status = KubeClient.json.decodeFromString(AccessReview.serializer(), response.body.string()).status
+        ExecAccess(status.allowed, status.reason?.takeIf { it.isNotBlank() })
+      }
+    }
+
+  companion object {
+    private const val PING_SECONDS = 20L
+
+    /** The exec request of [argv], one `command=` per argument, with stdout and stderr and neither stdin nor a terminal. */
+    fun path(namespace: String, pod: String, container: String, argv: List<String>): String = buildString {
+      append("/api/v1/namespaces/${enc(namespace)}/pods/${enc(pod)}/exec?container=${enc(container)}")
+      argv.forEach { append("&command=").append(enc(it)) }
+      append("&stdout=true&stderr=true")
+    }
+
+    // URLEncoder writes a space as "+", which a path segment would keep as a plus sign.
+    private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+  }
+}
+
+@Serializable private data class AccessReview(val status: AccessReviewStatus = AccessReviewStatus())
+
+@Serializable private data class AccessReviewStatus(val allowed: Boolean = false, val reason: String? = null)

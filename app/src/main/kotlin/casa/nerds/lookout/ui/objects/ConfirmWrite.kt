@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
@@ -42,7 +41,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, writes: KubeWrites, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean) -> Unit, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var replicas by remember { mutableIntStateOf((initial as? WriteAction.Scale)?.to ?: 0) }
@@ -54,7 +53,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
 
   LaunchedEffect(action) {
     check = null
-    runCatching { writes.apply(action, dryRun = true) }
+    runCatching { write(action, true) }
       .onSuccess { check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
       .onFailure { check = it.message; checkFailed = true }
   }
@@ -89,7 +88,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           scope.launch {
             try {
               requireUnlock(context, context.getString(titleOf(action)), "${action.namespace}/${action.name} · $cluster")
-              writes.apply(action, dryRun = false)
+              write(action, false)
               onDone(context.getString(R.string.write_done, action.name))
             } catch (e: Exception) {
               error = e.message

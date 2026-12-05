@@ -1,0 +1,73 @@
+package casa.nerds.lookout.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShellWindowTest {
+
+  private var now = 0L
+  private val window = ShellWindow { now }
+  private val app = ShellPlace("file/lab", ExecTarget("media", "web-1", "app"))
+  private val sidecar = app.copy(target = app.target.copy(container = "sidecar"))
+
+  @Test
+  fun startsLockedAndOpensForTheContainerConfirmed() {
+    assertFalse(window.covers(app))
+    window.unlock(app)
+    assertTrue(window.covers(app))
+    assertEquals(app, window.open.value)
+  }
+
+  @Test
+  fun anotherContainerOrClusterIsNotCovered() {
+    window.unlock(app)
+    assertFalse(window.covers(sidecar))
+    assertFalse(window.covers(app.copy(cluster = "file/prod")))
+    window.unlock(sidecar)
+    assertFalse(window.covers(app))
+  }
+
+  @Test
+  fun endsAfterTenMinutesIdle() {
+    window.unlock(app)
+    now += ShellWindow.IDLE_MS - 1
+    assertTrue(window.covers(app))
+    now += 1
+    assertFalse(window.covers(app))
+    assertNull(window.open.value)
+  }
+
+  @Test
+  fun activityStartsTheIdleTimeAgain() {
+    window.unlock(app)
+    now += ShellWindow.IDLE_MS - 1
+    window.active()
+    now += ShellWindow.IDLE_MS - 1
+    window.expire()
+    assertTrue(window.covers(app))
+  }
+
+  @Test
+  fun endsAfterMoreThanAMinuteInTheBackground() {
+    window.unlock(app)
+    window.onLeave()
+    now += ShellWindow.AWAY_MS
+    window.onReturn()
+    window.active()
+    assertTrue(window.covers(app))
+    window.onLeave()
+    now += ShellWindow.AWAY_MS + 1
+    window.onReturn()
+    assertFalse(window.covers(app))
+  }
+
+  @Test
+  fun endsWhenClosed() {
+    window.unlock(app)
+    window.close()
+    assertFalse(window.covers(app))
+  }
+}

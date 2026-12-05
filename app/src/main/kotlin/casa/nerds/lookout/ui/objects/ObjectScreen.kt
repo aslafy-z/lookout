@@ -86,6 +86,7 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.SpaceGrotesk
@@ -100,6 +101,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var tab by rememberSaveable { mutableIntStateOf(0) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
+  var shell by remember { mutableStateOf<ShellAsk?>(null) }
   // Only what opened is worth finding again.
   LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
@@ -125,6 +127,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
       is ObjectUiState.Ready -> {
         val d = s.detail
+        val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
+        val shellPods = d.pod?.let(::listOf) ?: d.pods
         // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
         val collapsing = rememberCollapsingHeader()
         Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
@@ -145,7 +149,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             val logPod = d.pod ?: d.pods.firstOrNull()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
+            val writable = key.namespace != null && (key.kind in KubeWrites.RESTARTABLE || d.pod?.metadata?.ownerReferences?.isNotEmpty() == true)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               if (logPod != null) {
                 val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
                 val logs =
@@ -157,25 +163,38 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     else -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name)
                   }
                 Button(onClick = { navigate(logs) }) { Text(stringResource(R.string.now_logs)) }
+                OutlinedButton(onClick = { shell = ShellAsk(shellPods, null) }, enabled = shellable && !readOnly) { Text(stringResource(R.string.shell)) }
               }
               val ns = key.namespace
               if (ns != null && key.kind in KubeWrites.RESTARTABLE) {
-                OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }) { Text(stringResource(R.string.write_restart)) }
+                OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }, enabled = !readOnly) { Text(stringResource(R.string.write_restart)) }
               }
               val replicas = d.replicas
               if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) {
-                OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }) { Text(stringResource(R.string.write_scale)) }
+                OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }, enabled = !readOnly) { Text(stringResource(R.string.write_scale)) }
               }
               val pod = d.pod
               if (ns != null && pod != null && pod.metadata.ownerReferences.isNotEmpty()) {
-                OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }) { Text(stringResource(R.string.write_delete_pod)) }
+                OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }, enabled = !readOnly) { Text(stringResource(R.string.write_delete_pod)) }
+              }
+            }
+            val dimmed =
+              when {
+                readOnly && (writable || shellPods.isNotEmpty()) -> stringResource(R.string.read_only_reason)
+                shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
+                else -> null
+              }
+            dimmed?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            shell?.let { ask ->
+              ShellConnect(ask.pods, ask.container) { opened ->
+                shell = null
+                opened?.let(navigate)
               }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             val action = pending
-            val writes = viewModel.writes
-            if (action != null && writes != null) {
-              ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, writes) { message ->
+            if (action != null) {
+              ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->
                 pending = null
                 if (message != null) {
                   notice = message
@@ -201,7 +220,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher)) }
               }
               stringResource(R.string.object_yaml) -> Yaml(d.yaml)
-              stringResource(R.string.object_overview) -> Overview(d, navigate)
+              stringResource(R.string.object_overview) -> Overview(d, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
               else -> Events(d)
             }
           }
@@ -210,6 +229,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     }
   }
 }
+
+/** A shell asked for from this page: the pods to pick from, and the container tapped if one was. */
+private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
 @Composable
 private fun LinkChip(link: Link, onClick: () -> Unit) {
@@ -229,7 +251,7 @@ private fun LinkChip(link: Link, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
+private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Boolean, onShell: (container: String) -> Unit) {
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     d.page?.let { page ->
       if (page.stats.isNotEmpty()) item(key = "stats") { Stats(page.stats) }
@@ -242,7 +264,9 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
     d.pod?.let { pod ->
       items(pod.status.containerStatuses, key = { "c-" + it.name }) { c ->
         val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: if (c.state.running != null) "Running" else "Waiting"
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        // A running container opens its shell on a tap; the last line says so, or why not.
+        val running = c.state.running != null
+        Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
@@ -253,6 +277,11 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
             c.lastState.terminated?.let { t ->
               Text(stringResource(R.string.object_last_exit, t.reason ?: "Error", t.exitCode), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+            Text(
+              stringResource(if (readOnly) R.string.shell_card_read_only else if (running) R.string.shell_card_open else R.string.shell_card_stopped),
+              style = MaterialTheme.typography.labelMedium,
+              color = if (running && !readOnly) MaterialTheme.colorScheme.primary else LookoutTheme.colors.textTertiary,
+            )
           }
         }
       }
