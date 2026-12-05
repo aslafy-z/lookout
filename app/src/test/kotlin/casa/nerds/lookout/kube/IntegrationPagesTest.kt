@@ -56,7 +56,7 @@ class IntegrationPagesTest {
   @Test
   fun aCertificateCloseToItsEndWithRenewalOverdue() {
     val cert = certificate("2026-12-08T12:00:00Z", "2026-11-08T12:00:00Z", extra = """,{"type":"Issuing","status":"False","reason":"Failed","message":"acme: rate limited"}""")
-    assertEquals(Trouble("Expires in 3 d, not renewed: Failed: acme: rate limited", failing = false), IntegrationPages.certificateTrouble(cert, now))
+    assertEquals(Trouble("Expires in 3 d, not renewed: acme: rate limited", failing = false), IntegrationPages.certificateTrouble(cert, now))
     val page = IntegrationPages.certificate(cert, now)
     assertEquals("Expiring", page.headline)
     assertEquals(Stat("3 d", "to expiry", true), page.stats[1])
@@ -212,7 +212,7 @@ class IntegrationPagesTest {
       )
     assertEquals("Programmed", page.headline)
     assertEquals("Listener https: ResolvedRefs False · InvalidCertificateRef: Secret lab-tls not found\nProgrammed False · Invalid", page.problem)
-    assertEquals(listOf(Stat("Programmed", "status"), Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
+    assertEquals(listOf(Stat("yes", "programmed"), Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
     assertEquals(Entry("http · HTTP :80", "any host · 3 routes", ok = true), page.entries[0])
     assertEquals(false, page.entries[1].ok)
     assertEquals(listOf("class" to Ref("GatewayClass", null, "cilium", "gateway.networking.k8s.io"), "tls" to Ref("Secret", "edge", "lab-tls")), page.links)
@@ -223,6 +223,7 @@ class IntegrationPagesTest {
   fun aGatewayNoControllerPickedUp() {
     val page = IntegrationPages.gateway(json("""{"metadata":{"namespace":"edge"},"spec":{"gatewayClassName":"none","listeners":[{"name":"http","port":80,"protocol":"HTTP"}]}}"""))
     assertEquals("No status", page.headline)
+    assertEquals(Stat("none", "status", true), page.stats[0])
     assertNull(page.entries.single().ok)
     assertTrue(page.problem!!.startsWith("No controller"))
   }
@@ -280,7 +281,7 @@ class IntegrationPagesTest {
         "VMCluster",
       )
     assertEquals("Operational", cluster.headline)
-    assertEquals(listOf(Stat("operational", "status"), Stat("6", "retention"), Stat("2", "replication factor")), cluster.stats)
+    assertEquals(listOf(Stat("ok", "status"), Stat("6", "retention"), Stat("2", "replication factor")), cluster.stats)
     assertEquals(Entry("vmstorage", "3 replicas · 50Gi", target = Ref("StatefulSet", "monitoring", "vmstorage-main")), cluster.entries[0])
     assertEquals(Entry("vminsert", "2 replicas · v1.130.0-cluster", target = Ref("Deployment", "monitoring", "vminsert-main")), cluster.entries[2])
     val agent =
@@ -330,7 +331,7 @@ class IntegrationPagesTest {
           "status":{"lastAppliedRevision":"main@sha1:4be1a7f0c2d9e1","lastAttemptedRevision":"main@sha1:4be1a7f0c2d9e1","inventory":{"entries":[{},{}]},"conditions":[{"type":"Ready","status":"True"}]}}"""
         )
       )
-    assertEquals(listOf(Stat("Ready", "status"), Stat("main@4be1a7f", "applied revision"), Stat("2", "objects")), ready.stats)
+    assertEquals(listOf(Stat("Ready", "status"), Stat("4be1a7f", "applied revision"), Stat("2", "objects")), ready.stats)
     assertEquals(
       listOf("source" to Ref("GitRepository", "flux-system", "homelab", "source.toolkit.fluxcd.io"), "depends on" to Ref("Kustomization", "flux-system", "infra", "kustomize.toolkit.fluxcd.io")),
       ready.links,
@@ -344,7 +345,7 @@ class IntegrationPagesTest {
       )
     assertEquals("Not ready", failing.headline)
     assertEquals("BuildFailed: kustomize build failed", failing.problem)
-    assertEquals(Stat("main@4be1a7f", "applied revision", true), failing.stats[1])
+    assertEquals(Stat("4be1a7f", "applied revision", true), failing.stats[1])
     assertEquals("main@sha1:99aa00bb", failing.rows.first { it.first == "Attempted revision" }.second)
     val suspended = IntegrationPages.kustomization(json("""{"spec":{"suspend":true},"status":{"conditions":[{"type":"Ready","status":"False","reason":"x"}]}}"""))
     assertEquals("Suspended", suspended.headline)

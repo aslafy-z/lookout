@@ -9,6 +9,8 @@ import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.IntegrationWrites
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
@@ -62,6 +64,8 @@ data class ObjectDetail(
   val endpoints: List<Endpoint>? = null,
   /** The designed top of the overview for kinds Lookout knows. */
   val page: KindPage? = null,
+  /** What can be done to an object of an integration, each a button. */
+  val actions: List<WriteAction> = emptyList(),
 )
 
 sealed interface ObjectUiState {
@@ -240,6 +244,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
       page = page,
+      actions = IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
     )
   }
 

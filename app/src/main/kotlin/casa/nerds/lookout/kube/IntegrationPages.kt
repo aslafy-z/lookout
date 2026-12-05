@@ -79,13 +79,14 @@ object IntegrationPages {
     val notAfter = time(obj.at("status", "notAfter"))
     if (notAfter != null && !notAfter.isAfter(now)) return Trouble("Expired ${ago(notAfter, now)}", failing = true)
     val ready = obj.condition("Ready")
+    val failure = obj.condition("Issuing")?.takeIf { it.at("reason")?.text() == "Failed" }?.at("message")?.text()
     if (!ready.isTrue()) {
       if (settingUp(obj, now)) return null
-      return Trouble(why(ready) ?: why(obj.condition("Issuing")) ?: "Not ready", failing = true)
+      // A failed issuance says why; the Ready condition only says that there is no certificate.
+      return Trouble(failure ?: why(ready) ?: "Not ready", failing = true)
     }
     val renewal = time(obj.at("status", "renewalTime"))
     if (notAfter != null && Duration.between(now, notAfter) <= EXPIRY_WARNING && (renewal == null || !renewal.isAfter(now))) {
-      val failure = obj.condition("Issuing")?.takeIf { !it.isTrue() }?.let(::why)
       return Trouble("Expires in ${ObjectFacts.age(Duration.between(now, notAfter))}, not renewed" + failure?.let { ": $it" }.orEmpty(), failing = false)
     }
     return null
@@ -416,7 +417,12 @@ object IntegrationPages {
     val ok = listeners.count { it.second.ok == true }
     return KindPage(
       listOf(
-        Stat(headline, "status", headline != "Programmed"),
+        // A tile holds about nine characters: the long words stay in the headline.
+        when (headline) {
+          "No status" -> Stat("none", "status", true)
+          "Not accepted" -> Stat("no", "accepted", true)
+          else -> Stat(if (headline == "Programmed") "yes" else "no", "programmed", headline != "Programmed")
+        },
         Stat("$ok/${listeners.size}", "listeners ready", ok < listeners.size),
         Stat("$attached", "routes attached"),
       ),
@@ -525,7 +531,7 @@ object IntegrationPages {
     val links = mutableListOf<Pair<String, Ref>>()
     var listTitle: String? = null
     var entries = emptyList<Entry>()
-    state?.let { stats += Stat(it, "status", failed) }
+    state?.let { stats += Stat(if (it == "operational") "ok" else it, "status", failed) }
     spec?.at("image", "tag")?.text()?.let { rows += "Version" to it }
     when (kind) {
       "VMSingle" -> {
@@ -611,7 +617,7 @@ object IntegrationPages {
     val state = obj.at("status", "updateStatus")?.text()
     val failed = state == "failed"
     return KindPage(
-      listOfNotNull(state?.let { Stat(it, "status", failed) }, Stat("${entries.size}", "groups"), Stat("$alerts", "alerts"), Stat("$records", "records")),
+      listOfNotNull(state?.let { Stat(if (it == "operational") "ok" else it, "status", failed) }, Stat("${entries.size}", "groups"), Stat("$alerts", "alerts"), Stat("$records", "records")),
       listTitle = "Groups",
       entries = entries,
       headline = listOfNotNull(count(alerts + records, "rule") ?: "No rule", count(entries.size, "group")?.let { "in $it" }).joinToString(" "),
@@ -636,8 +642,9 @@ object IntegrationPages {
     val needs = spec.list("dependsOn").mapNotNull { d -> d.at("name")?.text()?.let { Ref("Kustomization", d.at("namespace")?.text() ?: ns, it, FLUX_KUSTOMIZE) } }
     val stats =
       listOfNotNull(
-        Stat(headline, "status", headline != "Ready"),
-        applied?.let { Stat(shortRevision(it), "applied revision", attempted != null && attempted != it) },
+        Stat(if (headline == "Reconciling") "busy" else headline, "status", headline != "Ready"),
+        // The commit alone fits a tile; the branch is in the row below.
+        applied?.let { Stat(shortRevision(it).substringAfter('@'), "applied revision", attempted != null && attempted != it) },
         (status?.at("inventory", "entries") as? JsonArray)?.let { Stat("${it.size}", "objects") },
       )
     val rows =
@@ -668,7 +675,7 @@ object IntegrationPages {
     val failures = listOf("installFailures" to "install", "upgradeFailures" to "upgrade", "failures" to "reconcile").mapNotNull { (k, what) -> status.int(k)?.takeIf { it > 0 }?.let { "$it $what" } }
     val stats =
       listOfNotNull(
-        Stat(headline, "status", headline != "Ready"),
+        Stat(if (headline == "Reconciling") "busy" else headline, "status", headline != "Ready"),
         (version ?: attempted)?.let { Stat(it, "chart version", attempted != null && version != null && attempted != version) },
         current?.at("version")?.text()?.let { Stat(it, "release revision") },
       )

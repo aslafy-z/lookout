@@ -1,16 +1,22 @@
 package casa.nerds.lookout.ui.objects
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -19,7 +25,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,36 +36,38 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
 /**
- * Names the change and its target, checks it with a server-side dry run, then asks for the
- * screen lock before sending it. [onDone] gets a message to show, or null when cancelled.
+ * Names the change and its target, lets its options be chosen, checks it with a server-side dry
+ * run that also gives the exact request to show, then asks for the screen lock before sending
+ * it. [onDone] gets a message to show, or null when cancelled.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, writes: KubeWrites, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var replicas by remember { mutableIntStateOf((initial as? WriteAction.Scale)?.to ?: 0) }
-  val action = if (initial is WriteAction.Scale) initial.copy(to = replicas) else initial
+  var action by remember { mutableStateOf(initial) }
   var check by remember(action) { mutableStateOf<String?>(null) }
   var checkFailed by remember(action) { mutableStateOf(false) }
+  var request by remember(action) { mutableStateOf<Sent?>(null) }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
 
   LaunchedEffect(action) {
     check = null
     runCatching { writes.apply(action, dryRun = true) }
-      .onSuccess { check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
+      .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
       .onFailure { check = it.message; checkFailed = true }
   }
 
   ModalBottomSheet(onDismissRequest = { onDone(null) }) {
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
       Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
@@ -69,28 +76,57 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         }
       }
       Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
-      if (action is WriteAction.Scale) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          FilledTonalButton(onClick = { if (replicas > 0) replicas-- }, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
-          Text(stringResource(R.string.write_replicas, action.from, replicas), style = MaterialTheme.typography.titleMedium)
-          FilledTonalButton(onClick = { replicas++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+      when (val a = action) {
+        is WriteAction.Scale ->
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalButton(onClick = { if (a.to > 0) action = a.copy(to = a.to - 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
+            Text(stringResource(R.string.write_replicas, a.from, a.to), style = MaterialTheme.typography.titleMedium)
+            FilledTonalButton(onClick = { action = a.copy(to = a.to + 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+          }
+        is WriteAction.ArgoSync ->
+          Options(
+            Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
+            Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
+            Triple(R.string.write_option_out_of_sync, a.outOfSyncOnly) { action = a.copy(outOfSyncOnly = !a.outOfSyncOnly) },
+            Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) },
+          )
+        is WriteAction.FluxReconcile -> if (a.helm) Options(Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
+        is WriteAction.DatabasePromote -> {
+          Text(stringResource(R.string.write_promote_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+          Text(stringResource(R.string.write_promote_pick, a.primary), style = MaterialTheme.typography.labelLarge)
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            a.candidates.forEach { instance ->
+              FilterChip(selected = a.instance == instance, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
+            }
+          }
         }
+        else -> Unit
       }
       if (gitOpsOwner != null) {
         Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+      request?.let { sent ->
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          }
+        }
+      }
       Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
       Button(
-        enabled = !busy && check != null && !checkFailed && !(action is WriteAction.Scale && action.to == action.from),
+        enabled = !busy && check != null && !checkFailed && !(action.let { it is WriteAction.Scale && it.to == it.from }),
         onClick = {
           busy = true
           error = null
+          val confirmed = action
           scope.launch {
             try {
-              requireUnlock(context, context.getString(titleOf(action)), "${action.namespace}/${action.name} · $cluster")
-              writes.apply(action, dryRun = false)
-              onDone(context.getString(R.string.write_done, action.name))
+              requireUnlock(context, context.getString(titleOf(confirmed)), "${confirmed.namespace}/${confirmed.name} · $cluster")
+              writes.apply(confirmed, dryRun = false)
+              onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               error = e.message
             } finally {
@@ -107,11 +143,44 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
   }
 }
 
+/** The choices of a change, as chips: each a label, whether it is on, and what a tap does. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Options(vararg options: Triple<Int, Boolean, () -> Unit>) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    options.forEach { (label, on, toggle) -> FilterChip(selected = on, onClick = toggle, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+  }
+}
+
+/** The word on the button that starts [a]. */
+@StringRes
+fun labelOf(a: WriteAction): Int =
+  when (a) {
+    is WriteAction.Restart, is WriteAction.DatabaseRestart -> R.string.write_restart
+    is WriteAction.Scale -> R.string.write_scale
+    is WriteAction.DeletePod -> R.string.write_delete_pod
+    is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
+    is WriteAction.ArgoSync -> R.string.write_argo_sync
+    is WriteAction.ArgoTerminate -> R.string.write_argo_terminate
+    is WriteAction.FluxReconcile -> R.string.write_flux_reconcile
+    is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
+    is WriteAction.RenewCertificate -> R.string.write_renew
+    is WriteAction.DatabasePromote -> R.string.write_promote
+  }
+
 private fun titleOf(a: WriteAction) =
   when (a) {
     is WriteAction.Restart -> R.string.write_restart_title
     is WriteAction.Scale -> R.string.write_scale_title
     is WriteAction.DeletePod -> R.string.write_delete_pod_title
+    is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
+    is WriteAction.ArgoSync -> R.string.write_argo_sync_title
+    is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_title
+    is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_title
+    is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_title else R.string.write_flux_resume_title
+    is WriteAction.RenewCertificate -> R.string.write_renew_title
+    is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
+    is WriteAction.DatabasePromote -> R.string.write_promote_title
   }
 
 private fun effectOf(a: WriteAction) =
@@ -119,4 +188,12 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.Restart -> R.string.write_restart_effect
     is WriteAction.Scale -> R.string.write_scale_effect
     is WriteAction.DeletePod -> R.string.write_delete_pod_effect
+    is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
+    is WriteAction.ArgoSync -> R.string.write_argo_sync_effect
+    is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_effect
+    is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_effect
+    is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_effect else R.string.write_flux_resume_effect
+    is WriteAction.RenewCertificate -> R.string.write_renew_effect
+    is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect
+    is WriteAction.DatabasePromote -> R.string.write_promote_effect
   }

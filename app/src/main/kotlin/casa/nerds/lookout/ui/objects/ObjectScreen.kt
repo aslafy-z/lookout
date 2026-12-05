@@ -166,6 +166,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               if (ns != null && pod != null && pod.metadata.ownerReferences.isNotEmpty()) {
                 OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }) { Text(stringResource(R.string.write_delete_pod)) }
               }
+              d.actions.forEach { a -> OutlinedButton(onClick = { pending = a }) { Text(stringResource(labelOf(a))) } }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             val action = pending
