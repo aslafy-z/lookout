@@ -49,6 +49,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import casa.nerds.lookout.kube.YamlTokens
+import casa.nerds.lookout.kube.YamlToken
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -436,7 +438,30 @@ private fun Yaml(yaml: String) {
     item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
     item {
       // Long lines wrap: a sideways drag in a tab always means the next tab.
-      Text(yaml, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+      Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+    }
+  }
+}
+
+/** [yaml] with keys, values and markers in theme colors, so it reads in light and dark alike. */
+@Composable
+private fun highlightedYaml(yaml: String): AnnotatedString {
+  val scheme = MaterialTheme.colorScheme
+  val colors = LookoutTheme.colors
+  return remember(yaml, scheme, colors) {
+    buildAnnotatedString {
+      append(yaml)
+      YamlTokens.of(yaml).forEach { span ->
+        val color =
+          when (span.token) {
+            YamlToken.KEY -> scheme.primary
+            YamlToken.STRING -> scheme.onSurface
+            YamlToken.NUMBER, YamlToken.LITERAL -> colors.machine
+            YamlToken.PUNCT, YamlToken.COMMENT -> scheme.onSurfaceVariant
+            YamlToken.HIDDEN -> colors.healthWarn
+          }
+        addStyle(SpanStyle(color = color), span.start, span.end)
+      }
     }
   }
 }
