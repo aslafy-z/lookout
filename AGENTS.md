@@ -21,6 +21,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   with `adb reverse tcp:<port> tcp:<port>`, push the kubeconfig to
   `/sdcard/Download/` and import it in the app. Never test writes against a
   cluster you do not own; turn a cluster to read-only in the app first.
+- Measure before changing anything for speed: `docs/development.md`,
+  "Measuring performance", has the method (release and `profile` builds,
+  `dev/perf/`) and the last numbers.
 
 ## Architecture rules
 

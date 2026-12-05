@@ -66,6 +66,13 @@ android {
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
+    // The release build with readable names, open to simpleperf and Perfetto from adb: it shows
+    // where the release build spends its time. Never shipped.
+    create("profile") {
+      initWith(getByName("release"))
+      matchingFallbacks += "release"
+      proguardFiles("proguard-profile.pro")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17

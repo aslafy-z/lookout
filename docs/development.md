@@ -61,6 +61,107 @@ mise run shot          # screenshot to build/shot.png
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
 
+## Measuring performance
+
+Measure the release build, never the debug one, and compile its baseline
+profile first: a build installed with adb runs interpreted until Android
+gets to it.
+
+```bash
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell am start -W -n casa.nerds.lookout/.MainActivity
+adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
+  casa.nerds.lookout/androidx.profileinstaller.ProfileInstallReceiver
+adb shell cmd package compile -m speed-profile -f casa.nerds.lookout
+```
+
+**Cold start.** `adb shell am force-stop casa.nerds.lookout`, then
+`adb shell am start -W -n casa.nerds.lookout/.MainActivity`: `TotalTime` is
+the time to the first frame, which Now draws from its snapshot.
+
+**Frames.** Reset the counters, make the gesture with `adb shell input`
+(`tap`, `swipe`, `text`), then read them:
+
+```bash
+adb shell dumpsys gfxinfo casa.nerds.lookout reset
+adb shell 'for i in 1 2 3 4; do input swipe 540 1800 540 600 250; sleep 0.7; done'
+adb shell dumpsys gfxinfo casa.nerds.lookout framestats | dev/perf/frames.py
+```
+
+`frames.py` prints the system's frame time percentiles and janky share, the
+main thread's part of each frame, and the frames as bursts in time. After a
+single tap, the bursts tell when the screen changed: with animations off
+(`adb shell settings put global animator_duration_scale 0`, and the same for
+`window_animation_scale` and `transition_animation_scale`), the first burst
+is the tap and each later one a change on screen, so their start is how long
+a page took to show. A screen at rest draws nothing: frames counted over 5 s
+without a touch are a bug, except the cursor of a focused field.
+
+**Main thread.** The `profile` build type is the release build with readable
+names and `profileable` in its manifest, so simpleperf may sample it; it is
+never shipped. Install it the same way
+(`./gradlew assembleProfile`, `app/build/outputs/apk/profile/app-profile.apk`),
+then sample while using the app:
+
+```bash
+dev/perf/main-thread.sh 10   # 10 s; CPU by thread, then the main thread's, callees included
+```
+
+One sample is 1 ms of CPU. Anything of the app on the main thread that is
+not composition, layout or drawing (JSON, regex, sorting, list building)
+belongs on `Dispatchers.Default`.
+
+**A slow link.** A local cluster answers in a millisecond, which hides every
+round trip. `dev/perf/slowlink.py 36941 <API port> 250` relays the API server
+with 250 ms each way; `adb reverse tcp:<API port> tcp:36941` puts the
+emulator behind it. Requests made one after the other then show as one
+round trip each in the bursts.
+
+**A busy log.** `dev/perf/chatty.sh 60` (with `KUBECONFIG` set to the kind
+cluster) makes a busybox pod of the `shell` fixtures write 50 JSON lines a
+second for a minute, to follow in the app.
+
+On the emulator, only main thread numbers mean something. It draws without
+a GPU: every frame waits for the host in the render thread (about 85% of
+that thread's samples sit in the read of the emulator's GL pipe), so frame
+times and the janky share are several times a phone's and move with the
+host's load. Compare them between two builds on the same emulator, in
+alternating runs, and trust the main thread's part and the simpleperf
+samples. R8 merges classes, so a sampled lambda can carry the name of
+another screen's file; the callers around it tell which screen it is.
+
+### Numbers of 2026-12-05
+
+Emulator `medium_phone` (Android 16, no GPU) on a loaded host, kind cluster
+with the fixtures (22 pods, 78 indexed objects). Before is `62a6cd0`, after
+is the three fixes that followed it.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Search: `kube-apiserver` typed 10 times, field holds it | 2 of 10 | 10 of 10 |
+| Following a JSON log at 50 lines/s, main thread CPU per 10 s | 907 to 926 ms | 424 to 447 ms |
+| Same, garbage collector CPU per 10 s | 842 to 882 ms | 95 to 108 ms |
+| Same, frames drawn in 10 s | 94 to 102 | 111 to 170 |
+| Pod page shown, 500 ms round trip, animations off | 1050 to 1150 ms | 530 to 620 ms |
+| Deployment page shown, same link | 2080 to 2150 ms | 1050 to 1250 ms |
+| Log shown from a Pod page, same link | 1080 to 1170 ms | 1100 to 1180 ms |
+| Cold start to first frame, 15 alternating starts each | 538 ms median | 547 ms median |
+
+The typed keys were lost because the field took back the text the results
+were worked out for. The log pane read all 2000 lines apart again at each
+batch, in composition. The pages asked for their lists one after the other:
+a Pod page took two round trips and takes one, a Deployment page four and
+two.
+
+What the same pass found fine and left alone, in main thread CPU on the
+profile build: 37 ms for a tab switch, 39 ms for a Pod page tab, 57 ms to
+open a Pod page, 8 ms a key in Search, 26 ms for a swipe of Now, 64 ms for a
+fling through a log. Every screen draws no frame at rest. A cold start
+measured 175 to 260 ms on a quiet host. All of it on a small cluster: what
+grows with the number of pods (Now, the search index) was not measured at
+size.
+
 ## Releases
 
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
