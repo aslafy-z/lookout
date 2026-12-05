@@ -97,6 +97,12 @@ class Updater(
 
   @Volatile private var visibleActivities = 0
 
+  /** The last install session committed; only its results count. */
+  @Volatile private var session: Int? = null
+
+  /** Android shows its confirmation of [session] and has not answered. */
+  @Volatile private var confirming = false
+
   fun start() {
     if (!settings.available) {
       // A store install or a local build: nothing is checked, scheduled or installed, and what
@@ -109,7 +115,10 @@ class Updater(
     context.registerActivityLifecycleCallbacks(
       object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
-          if (++visibleActivities == 1) scope.launch { auto() }
+          if (++visibleActivities == 1) {
+            leaveUnansweredConfirm()
+            scope.launch { auto() }
+          }
         }
 
         override fun onActivityStopped(activity: Activity) {
@@ -252,6 +261,10 @@ class Updater(
       _error.value = null
       val apk = apkOf(release)
       val installer = context.packageManager.packageInstaller
+      // A session left at its confirmation would wait there next to the new one.
+      session?.let { runCatching { installer.abandonSession(it) } }
+      session = null
+      confirming = false
       val params =
         PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
           setAppPackageName(context.packageName)
@@ -261,6 +274,7 @@ class Updater(
         }
       try {
         val id = installer.createSession(params)
+        session = id
         installer.openSession(id).use { session ->
           session.openWrite("lookout.apk", 0, apk.length()).use { out ->
             apk.inputStream().use { it.copyTo(out) }
@@ -284,12 +298,15 @@ class Updater(
 
   /** What Android answered to the session committed by [installLocked]. A successful install ends the process instead. */
   internal fun onInstallResult(result: Intent) {
+    if (result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session) return
     val release = (_state.value as? UpdateState.Installing)?.release ?: return
+    confirming = false
     when (result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
       PackageInstaller.STATUS_SUCCESS -> Unit
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
         val confirm = IntentCompat.getParcelableExtra(result, Intent.EXTRA_INTENT, Intent::class.java)
         if (confirm != null && visibleActivities > 0 && !result.getBooleanExtra(EXTRA_UNATTENDED, false)) {
+          confirming = true
           context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {
           // Nobody is there to confirm: drop the session and leave the install to a tap.
@@ -301,6 +318,17 @@ class Updater(
       PackageInstaller.STATUS_FAILURE_ABORTED -> settle(release)
       else -> installFailed(release, result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
+  }
+
+  /**
+   * The app is back in front while Android's confirmation has not answered: it was left with
+   * Home or Recents, and the release is ready to install again. The session stays as it is until
+   * the next install, so a confirmation given a moment ago still installs.
+   */
+  private fun leaveUnansweredConfirm() {
+    if (!confirming) return
+    confirming = false
+    (_state.value as? UpdateState.Installing)?.let { settle(it.release) }
   }
 
   /** Says once per release that it waits for a tap; [again] repeats it. */

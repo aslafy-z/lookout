@@ -15,6 +15,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -219,21 +221,37 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
   companion object {
     val json = Json { ignoreUnknownKeys = true }
 
-    /** One line of a watch stream: {"type": ..., "object": {...}}. */
+    /**
+     * One line of a watch stream: {"type": ..., "object": {...}}. A line that cannot be read
+     * (an object the serializer refuses, a type unknown here) is [WatchEvent.Skipped], with the
+     * resource version its object tells, so the watch goes on past it.
+     */
     fun <T> decodeWatchLine(line: String, objectSerializer: KSerializer<T>): WatchEvent<T> {
-      val raw = json.decodeFromString(RawWatchEvent.serializer(), line)
-      return when (raw.type) {
-        "ADDED" -> WatchEvent.Added(json.decodeFromJsonElement(objectSerializer, raw.`object`))
-        "MODIFIED" -> WatchEvent.Modified(json.decodeFromJsonElement(objectSerializer, raw.`object`))
-        "DELETED" -> WatchEvent.Deleted(json.decodeFromJsonElement(objectSerializer, raw.`object`))
-        "BOOKMARK" -> WatchEvent.Bookmark(json.decodeFromJsonElement(Bookmark.serializer(), raw.`object`).metadata.resourceVersion)
-        "ERROR" -> {
-          val status = json.decodeFromJsonElement(Status.serializer(), raw.`object`)
-          WatchEvent.Error(status.code ?: 0, status.message ?: "watch error")
+      val raw =
+        try {
+          json.decodeFromString(RawWatchEvent.serializer(), line)
+        } catch (e: IllegalArgumentException) {
+          return WatchEvent.Skipped(null)
         }
-        else -> WatchEvent.Error(0, "Unknown watch event type ${raw.type}")
+      return try {
+        when (raw.type) {
+          "ADDED" -> WatchEvent.Added(json.decodeFromJsonElement(objectSerializer, raw.`object`))
+          "MODIFIED" -> WatchEvent.Modified(json.decodeFromJsonElement(objectSerializer, raw.`object`))
+          "DELETED" -> WatchEvent.Deleted(json.decodeFromJsonElement(objectSerializer, raw.`object`))
+          "BOOKMARK" -> WatchEvent.Bookmark(json.decodeFromJsonElement(Bookmark.serializer(), raw.`object`).metadata.resourceVersion)
+          "ERROR" -> {
+            val status = json.decodeFromJsonElement(Status.serializer(), raw.`object`)
+            WatchEvent.Error(status.code ?: 0, status.message ?: "watch error")
+          }
+          else -> WatchEvent.Skipped(resourceVersionOf(raw.`object`))
+        }
+      } catch (e: IllegalArgumentException) {
+        // An unreadable ERROR still ends the watch: what it said is lost, not that it failed.
+        if (raw.type == "ERROR") WatchEvent.Error(0, "watch error") else WatchEvent.Skipped(resourceVersionOf(raw.`object`))
       }
     }
+
+    private fun resourceVersionOf(obj: JsonObject): String? = ((obj["metadata"] as? JsonObject)?.get("resourceVersion") as? JsonPrimitive)?.contentOrNull
   }
 }
 
@@ -245,6 +263,9 @@ sealed interface WatchEvent<out T> {
   data class Deleted<T>(val obj: T) : WatchEvent<T>
 
   data class Bookmark(val resourceVersion: String?) : WatchEvent<Nothing>
+
+  /** A line the app could not read; [resourceVersion] is the one its object told, if any. */
+  data class Skipped(val resourceVersion: String?) : WatchEvent<Nothing>
 
   /** Code 410 means the resource version is too old: list again. */
   data class Error(val code: Int, val message: String) : WatchEvent<Nothing>

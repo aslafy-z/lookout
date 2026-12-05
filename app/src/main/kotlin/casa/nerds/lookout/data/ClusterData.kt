@@ -30,7 +30,6 @@ import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -207,16 +206,16 @@ class ClusterData(
   /** etcd's members as the control plane at [node] lists them, through the Talos API. */
   fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }
 
-  private val reads = ConcurrentHashMap<String, Resource<*>>()
+  private val reads = KeyedReads()
 
   /**
    * The read kept under [key], for every screen that asks for it: a screen opened again shows
    * its last value at once, and it is read again every [poll] ms while shown. [fetch] must give
-   * the same answer for the same key.
+   * the same answer for the same key. A read nobody showed or asked for in [KeyedReads.IDLE] ms
+   * is forgotten.
    */
-  @Suppress("UNCHECKED_CAST")
   fun <T> read(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T> =
-    reads.computeIfAbsent(key) { Resource(scope, queue, poll) { fetch(this) } } as Resource<T>
+    reads.get(key) { Resource(scope, queue, poll) { fetch(this) } }
 
   /** One read that nothing else shares, in its turn. */
   suspend fun <T> call(priority: Priority = Priority.VISIBLE, block: suspend (KubeClient) -> T): T {

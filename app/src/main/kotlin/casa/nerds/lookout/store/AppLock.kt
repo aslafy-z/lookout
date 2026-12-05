@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The app lock: when on, Lookout starts locked and locks again when it comes back after
- * [delayMs] away. Trips the app makes itself (a file picker, the unlock prompt) do not count.
+ * [delayMs] away. Trips the app makes itself (a file picker, the unlock prompt) do not count,
+ * up to [ownTripLimit].
  */
 class AppLock(context: Context) {
   private val prefs = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
@@ -51,7 +52,7 @@ class AppLock(context: Context) {
   fun onReturn() {
     val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
     leftAt = null
-    if (trips.onReturn()) return
+    if (trips.onReturn(away ?: 0, ownTripLimit(_delayMs.value))) return
     if (_enabled.value && away != null && away >= _delayMs.value) _locked.value = true
   }
 
@@ -64,13 +65,18 @@ class AppLock(context: Context) {
     private const val KEY_DELAY = "delay"
     const val DEFAULT_DELAY = 60_000L
     val DELAYS = listOf(0L, 60_000L, 300_000L, 900_000L)
+    private const val MIN_OWN_TRIP = 300_000L
+
+    /** How long a trip of the app's own stays excused: the lock delay, and never under five minutes. */
+    internal fun ownTripLimit(delayMs: Long): Long = maxOf(delayMs, MIN_OWN_TRIP)
   }
 }
 
 /**
  * The trips the app makes itself. One is announced before it starts and excuses the absence
- * that follows, once. A prompt the system draws over the app never takes the app off the
- * screen: it ends with [over], so it excuses no later absence.
+ * that follows, once, when that absence is no longer than the limit given on return. A prompt
+ * the system draws over the app never takes the app off the screen: it ends with [over], so it
+ * excuses no later absence.
  */
 internal class OwnTrips {
   private var announced = false
@@ -91,6 +97,6 @@ internal class OwnTrips {
     announced = false
   }
 
-  /** Whether the absence that just ended was a trip of the app's own. */
-  fun onReturn(): Boolean = away.also { away = false }
+  /** Whether the absence of [awayMs] that just ended was a trip of the app's own, no longer than [limitMs]. */
+  fun onReturn(awayMs: Long, limitMs: Long): Boolean = (away && awayMs <= limitMs).also { away = false }
 }

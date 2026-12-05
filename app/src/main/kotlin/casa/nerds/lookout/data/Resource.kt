@@ -3,15 +3,13 @@ package casa.nerds.lookout.data
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -29,17 +27,26 @@ data class Loaded<T>(
 /**
  * One list of a cluster, read once for every screen that shows it. It is read again every
  * [poll] ms while a screen collects [state], and not at all while none does; a screen that opens
- * on a value younger than [poll] shows it without a read.
+ * on a value younger than [poll] shows it without a read. While no screen collects it, it runs
+ * no coroutine: it is its last value and nothing else.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class Resource<T>(
   private val scope: CoroutineScope,
   private val queue: FetchQueue,
   private val poll: Long = POLL,
+  private val clock: () -> Long = System::currentTimeMillis,
   private val fetch: suspend () -> T,
 ) {
   private val _state = MutableStateFlow(Loaded<T>())
-  val state: StateFlow<Loaded<T>> = _state.asStateFlow()
+  val state: StateFlow<Loaded<T>> = Watched()
+
+  private var watchers = 0
+  private var polling: Job? = null
+
+  /** When the last screen stopped collecting [state], or when this was made; null while one collects. */
+  @Volatile
+  var idleSince: Long? = clock()
+    private set
 
   private var inFlight: Deferred<Unit>? = null
   private var ticket: FetchQueue.Ticket? = null
@@ -62,9 +69,9 @@ class Resource<T>(
       scope
         .async {
           try {
-            triedAt = System.currentTimeMillis()
+            triedAt = clock()
             val value = queue.run(t) { fetch() }
-            _state.value = Loaded(value, System.currentTimeMillis())
+            _state.value = Loaded(value, clock())
           } catch (e: Exception) {
             // A timeout or a cancelled call inside the read is a failed read; only the read itself being cancelled ends it.
             if (e is CancellationException && !isActive) {
@@ -77,17 +84,41 @@ class Resource<T>(
         .also { inFlight = it }
     }
 
-  init {
-    scope.launch {
-      _state.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watched ->
-        if (!watched) return@collectLatest
-        while (true) {
-          if (System.currentTimeMillis() - triedAt >= poll) refresh(Priority.VISIBLE).await()
-          delay((poll - (System.currentTimeMillis() - triedAt)).coerceAtLeast(MIN_GAP))
-        }
+  /** [_state], counting who collects it: the first collector starts the polling, the last one to leave stops it. */
+  @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+  private inner class Watched : StateFlow<Loaded<T>> by _state {
+    override suspend fun collect(collector: FlowCollector<Loaded<T>>): Nothing {
+      enter()
+      try {
+        _state.collect(collector)
+      } finally {
+        leave()
       }
     }
   }
+
+  private fun enter() =
+    synchronized(this) {
+      idleSince = null
+      if (watchers++ == 0) {
+        polling =
+          scope.launch {
+            while (true) {
+              if (clock() - triedAt >= poll) refresh(Priority.VISIBLE).await()
+              delay((poll - (clock() - triedAt)).coerceAtLeast(MIN_GAP))
+            }
+          }
+      }
+    }
+
+  private fun leave() =
+    synchronized(this) {
+      if (--watchers == 0) {
+        polling?.cancel()
+        polling = null
+        idleSince = clock()
+      }
+    }
 
   companion object {
     const val POLL = 30_000L
