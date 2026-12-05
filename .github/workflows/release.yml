@@ -1,0 +1,107 @@
+# Builds the release APK (R8, baseline profiles) and publishes it on one of two
+# channels, which the app's updater follows (app/src/main/kotlin/.../update):
+#
+# - edge: each push to main replaces the "edge" release.
+# - stable: a tag vX.Y.Z creates the release of that tag, versionName X.Y.Z.
+#
+# Both channels are built here so they share one counter: the versionCode is
+# 100 + this workflow's run number (the 100 keeps it above the codes 1 to 37
+# of the former edge.yml). A build made later therefore installs over any
+# earlier one, edge or stable, and the updater offers a release only when its
+# code is higher than the installed one.
+#
+# Each release carries version.json (versionCode, versionName, channel, apk,
+# sha256, size), which is all the updater reads, and SHA256SUMS.
+#
+# Without a release key the APK is signed with dev/debug.keystore on both
+# channels, so no secret is needed and every build installs over the others.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Version
+        run: |
+          code=$((100 + GITHUB_RUN_NUMBER))
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            channel=stable
+            name="${GITHUB_REF_NAME#v}"
+          else
+            channel=edge
+            name="edge-$code-${GITHUB_SHA::7}"
+          fi
+          {
+            echo "CHANNEL=$channel"
+            echo "LOOKOUT_VERSION_CODE=$code"
+            echo "LOOKOUT_VERSION_NAME=$name"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        run: |
+          ./gradlew assembleRelease
+          apk="lookout-$LOOKOUT_VERSION_NAME.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
+          jq -n \
+            --argjson versionCode "$LOOKOUT_VERSION_CODE" \
+            --arg versionName "$LOOKOUT_VERSION_NAME" \
+            --arg channel "$CHANNEL" \
+            --arg apk "$apk" \
+            --arg sha256 "$(sha256sum "dist/$apk" | cut -d' ' -f1)" \
+            --argjson size "$(stat -c %s "dist/$apk")" \
+            '$ARGS.named' > dist/version.json
+          # A stable name for links to the newest edge build.
+          if [ "$CHANNEL" = edge ]; then cp "dist/$apk" dist/lookout-edge.apk; fi
+          (cd dist && sha256sum -- *.apk > SHA256SUMS)
+
+      - name: Publish the edge release
+        if: env.CHANNEL == 'edge'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Edge is the latest release only until a tagged one exists.
+          latest=--latest
+          if gh release list --json tagName --jq '.[].tagName' | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then latest=--latest=false; fi
+          gh release delete edge --cleanup-tag --yes || true
+          gh release create edge dist/* \
+            "$latest" \
+            --target "$GITHUB_SHA" \
+            --title "Edge ($LOOKOUT_VERSION_NAME)" \
+            --notes "Built from $GITHUB_SHA on main. Release build (R8, baseline profiles) signed with the repository's debug key: it installs over any earlier build (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest."
+
+      - name: Publish the tagged release
+        if: env.CHANNEL == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag \
+            --title "$LOOKOUT_VERSION_NAME" \
+            --generate-notes
