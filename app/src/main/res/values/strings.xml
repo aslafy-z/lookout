@@ -106,10 +106,15 @@
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="config_add_talos_text">Optional, for a Talos cluster: machines, services, disks and etcd.</string>
     <string name="config_add_talos_needs_cluster">Optional, for a Talos cluster. Add its kubeconfig first.</string>
-    <string name="settings_cluster_in_use">Cluster in use</string>
+    <string name="cluster_in_use">In use</string>
+    <string name="cluster_use">Use this cluster</string>
+    <string name="cluster_views">Views</string>
+    <string name="cluster_integration_found">found</string>
+    <string name="cluster_not_in_use">Its views, integrations and Talos appear once this cluster is in use.</string>
+    <string name="cluster_remove">Remove this kubeconfig</string>
+    <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="settings_introduction">Introduction</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
-    <string name="settings_integrations_none">None found</string>
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
     <string name="updates_setting">Automatic updates</string>
@@ -229,15 +234,13 @@
     <string name="search_cluster_wide">cluster-wide</string>
     <string name="search_more">Show more (%1$d left)</string>
 
-    <string name="integrations_title">Integrations</string>
-    <string name="integrations_subtitle">%1$s · found from API groups and services</string>
     <string name="load_no_cluster">No cluster selected.</string>
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
-    <string name="integrations_generic">Each one only adds screens and panels; turning it off removes them. Reached through the API server proxy, nothing is installed in the cluster.</string>
+    <string name="integrations_generic">A switch turns off the screens, tiles and panels its integration adds; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
     <string name="fleet_integrations">Integrations</string>
     <string name="alerts_title">Alerts</string>
     <string name="alerts_subtitle">Read-only · Lookout never pages</string>

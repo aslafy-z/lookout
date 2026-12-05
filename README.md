@@ -59,9 +59,11 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
   Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
-  (health, capacity, OSDs, pools), plus cert-manager, CloudNativePG and
-  Gateway API detection. Each can be turned off. The last discovery is kept
-  per cluster, so a failed read never shows as "nothing found".
+  (health, capacity, OSDs, pools), plus Flux, vmalert, cert-manager,
+  CloudNativePG and Gateway API detection. The ones that add screens, tiles
+  or panels (metrics, Alertmanager, Argo CD, Rook Ceph) can be turned off
+  per cluster. The last discovery is kept per cluster, so a failed read
+  never shows as "nothing found".
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
@@ -69,10 +71,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   server host. Without Talos, Machines shows Kubernetes nodes only.
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
-  replaces it; removing a cluster drops what was kept for it. A talosconfig is
-  paired on import, by hand, or by name (`admin@lab` and `lab`). App lock:
-  fingerprint or screen lock when Lookout starts and when it comes back after a
-  chosen time away (right away to 15 min); turning it on or off asks too.
+  replaces it. Each cluster has its own page: its views (Argo CD apps, Ceph,
+  Alerts, etcd) with what each shows right now, its integrations with their
+  switches and Rescan, Talos, and Remove, which drops what was kept for the
+  cluster. A cluster that is not in use only offers to be used or removed.
+  A talosconfig is paired on import, by hand, or by name (`admin@lab` and
+  `lab`). App lock: fingerprint or screen lock when Lookout starts and when
+  it comes back after a chosen time away (right away to 15 min); turning it
+  on or off asks too.
   Theme: Auto (the default) follows the phone, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.

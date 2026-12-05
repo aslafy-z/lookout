@@ -14,7 +14,11 @@ enum class IntegrationKind(val title: String, val section: String) {
   CERT_MANAGER("cert-manager", "Operators"),
   CLOUDNATIVE_PG("CloudNativePG", "Operators"),
   GATEWAY_API("Gateway API", "Operators"),
-  TALOS("Talos Linux", "Machines"),
+  TALOS("Talos Linux", "Machines");
+
+  /** Whether turning it off changes what the app shows; the others are only told as found. */
+  val switchable: Boolean
+    get() = this == VICTORIA_METRICS || this == PROMETHEUS || this == ALERTMANAGER || this == ARGO_CD || this == ROOK_CEPH
 }
 
 /**

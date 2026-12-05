@@ -1,12 +1,27 @@
 package casa.nerds.lookout.ui.integrations
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.CephCluster
@@ -18,6 +33,7 @@ import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -127,4 +143,16 @@ fun rememberViews(live: Boolean = true): List<View> {
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
   val views by remember(cluster.key, live) { viewsOf(app, cluster, live) }.collectAsStateWithLifecycle(emptyList())
   return views
+}
+
+/** A view to open, on one line: its title, then what it shows right now. */
+@Composable
+fun ViewRow(view: View, onClick: () -> Unit) {
+  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(view.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+      view.status?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = if (view.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
 }
