@@ -1,0 +1,31 @@
+package casa.nerds.lookout.talos
+
+/** A read Lookout declines to send: the type is unknown to the cluster, or holds secrets. */
+class TalosRefused(type: String) : IllegalStateException("Lookout does not read $type: the cluster does not list it, or it holds secrets")
+
+/**
+ * What Lookout reads of a machine's resources. A talosconfig is usually `os:admin`, so the
+ * server hands over certificates, keys and the machine configuration to whoever asks: the
+ * decision to leave them alone is taken here, and nowhere else.
+ */
+object TalosGate {
+  /** Refused whatever the resource definition says of its sensitivity. */
+  private const val SECRETS_NAMESPACE = "secrets"
+  private val DENIED_TYPES = setOf("machineconfigs.config.talos.dev")
+
+  /** Not marked sensitive, yet their values carry tokens and passwords often enough to mask. */
+  private val MASKED_NAMES = setOf("uniquemachinetokens", "metakeys", "environments", "kernelcmdlines")
+
+  /** Whether [type] may be listed and read at all. */
+  fun allows(type: TalosType): Boolean =
+    !type.sensitive && !type.defaultNamespace.equals(SECRETS_NAMESPACE, ignoreCase = true) && type.type.lowercase() !in DENIED_TYPES
+
+  /**
+   * The definition to send a read with: the one [catalog] holds under the id [type], so the
+   * namespace is the cluster's and never the caller's. Any other type is refused.
+   */
+  fun admit(catalog: TalosCatalog, type: String): TalosType = catalog.find(type) ?: throw TalosRefused(type)
+
+  /** Whether values of [type] stay masked until a person asks to see them. */
+  fun masked(type: TalosType): Boolean = type.name.lowercase() in MASKED_NAMES
+}

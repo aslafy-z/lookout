@@ -15,8 +15,13 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.ResolvedTalosContext
+import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.talos.TalosGate
+import casa.nerds.lookout.talos.TalosType
+import casa.nerds.lookout.talos.talosCall
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -116,6 +121,22 @@ class ClusterData(
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */
   fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().listMetadata(kind.type) }
+
+  /** Every resource type the machines define, asked of the endpoint; it changes with Talos upgrades. */
+  val talosCatalog: Resource<TalosCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { readTalosCatalog() }
+
+  private suspend fun readTalosCatalog(): TalosCatalog =
+    talosCall { TalosCatalog.of(talos().list(TalosCatalog.DEFINITIONS_NAMESPACE, TalosCatalog.DEFINITIONS_TYPE, null)) }
+
+  /**
+   * Every resource of [type] on [node], read while a screen shows it. The type is checked
+   * against the catalog at each read, so only what [TalosGate] admits is ever asked for.
+   */
+  fun talosResources(node: String?, type: TalosType): Resource<List<CosiResource>> =
+    read("talos|res|$node|${type.defaultNamespace}|${type.type}") {
+      val admitted = TalosGate.admit(talosCatalog.state.value.value ?: readTalosCatalog(), type.type)
+      talosCall { talos().list(admitted.defaultNamespace, admitted.type, node) }
+    }
 
   private val reads = ConcurrentHashMap<String, Resource<*>>()
 
