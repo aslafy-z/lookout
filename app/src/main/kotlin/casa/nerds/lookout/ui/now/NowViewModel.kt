@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -215,10 +216,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     if (app.integrations.active(IntegrationKind.ALERTMANAGER) != null) {
       shown += data.alerts
       launch {
-        data.alerts.state.distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }.collect { l ->
-          val firing = l.value?.second?.count { !it.silenced }
-          update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
-        }
+        // Not read yet says nothing: the count shown (from memory or the saved snapshot) stays until
+        // Alertmanager answers, or fails with no count ever read.
+        data.alerts.state
+          .filter { it.value != null || it.error != null }
+          .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
+          .collect { l ->
+            val firing = l.value?.second?.count { !it.silenced }
+            update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
+          }
       }
     }
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) {
