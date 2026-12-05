@@ -13,8 +13,11 @@ object TalosGate {
   private const val SECRETS_NAMESPACE = "secrets"
   private val DENIED_TYPES = setOf("machineconfigs.config.talos.dev")
 
-  /** Not marked sensitive, yet their values carry tokens and passwords often enough to mask. */
-  private val MASKED_NAMES = setOf("uniquemachinetokens", "metakeys", "environments", "kernelcmdlines")
+  /**
+   * Not marked sensitive by Talos, yet a credential: the token a machine presents over
+   * SideroLink to prove which machine it is.
+   */
+  private val MASKED_NAMES = setOf("uniquemachinetokens")
 
   /** Whether [type] may be listed and read at all. */
   fun allows(type: TalosType): Boolean =

@@ -67,8 +67,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   usually `os:admin` and the server would hand over secrets, so Lookout
   refuses them itself: types marked sensitive, the `secrets` namespace and the
   machine configuration are never requested or listed (one line counts them),
-  and values that often carry tokens (kernel command line, environment, META
-  keys, machine token) are masked until shown. Next: `talos:` in Search, one
+  and the machine token SideroLink authenticates with is masked until shown.
+  Ids, column values and YAML each have a copy action. Next: `talos:` in Search, one
   type across every machine, live updates through Watch, and a page per
   resource.
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted

@@ -50,6 +50,7 @@ import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.keyboardPadding
@@ -83,7 +84,7 @@ private fun SensitiveNote(catalog: TalosCatalog) {
   }
 }
 
-/** Every resource type Lookout reads on a machine, narrowed by the field under the list. */
+/** Every resource type Lookout reads on a machine, narrowed by the field above the list. */
 @Composable
 fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val data = rememberClusterData()
@@ -91,22 +92,6 @@ fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) 
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     ScreenHeader(stringResource(R.string.talos_types_title), key.machine, onBack)
-    Column(Modifier.weight(1f)) {
-      LoadContent(data?.talosCatalog) { catalog ->
-        val types = remember(catalog, filter) { catalog.matching(filter) }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-          items(types, key = { it.type }) { type ->
-            Column(Modifier.fillMaxWidth().clickable { navigate(TalosResourcesKey(key.node, key.machine, type.type)) }.padding(vertical = 6.dp)) {
-              Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-              Text("${type.type.substringAfter('.')} · ${catalog.token(type)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-          }
-          if (types.isEmpty()) item { Text(stringResource(R.string.talos_types_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          item { SensitiveNote(catalog) }
-        }
-      }
-    }
-    // Under the list, where a thumb reaches it.
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
       TextField(
         value = filter,
@@ -122,6 +107,24 @@ fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) 
           ),
         modifier = Modifier.fillMaxWidth(),
       )
+    }
+    Column(Modifier.weight(1f)) {
+      LoadContent(data?.talosCatalog) { catalog ->
+        val types = remember(catalog, filter) { catalog.matching(filter) }
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+          items(types, key = { it.type }) { type ->
+            Row(Modifier.fillMaxWidth().clickable { navigate(TalosResourcesKey(key.node, key.machine, type.type)) }, verticalAlignment = Alignment.CenterVertically) {
+              Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+                Text("${type.type.substringAfter('.')} · ${catalog.token(type)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+              CopyButton(type.type) { type.type }
+            }
+          }
+          if (types.isEmpty()) item { Text(stringResource(R.string.talos_types_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          item { SensitiveNote(catalog) }
+        }
+      }
     }
   }
 }
@@ -151,8 +154,9 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit) {
 }
 
 /**
- * One resource: its id, then its print columns. A tap opens its YAML, metadata first. The
- * values of a type [TalosGate] masks stay hidden, in the line and in the YAML, until shown.
+ * One resource: its id, then its print columns. A tap opens its YAML, metadata first, and the
+ * copy menu copies the id, the column values or the YAML. The values of a type [TalosGate]
+ * masks stay hidden, in the line and in the YAML, until shown.
  */
 @Composable
 private fun ResourceRow(type: TalosType, r: CosiResource) {
@@ -169,11 +173,19 @@ private fun ResourceRow(type: TalosType, r: CosiResource) {
           if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 2)
         }
         if (masked) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-        if (open) CopyButton("YAML", sensitive = masked) { r.metadataYaml() + r.specYaml() }
+        CopyMenu(
+          r.id,
+          listOfNotNull(
+            stringResource(R.string.copy_id) to { r.id },
+            if (summary.isNotEmpty()) stringResource(R.string.copy_values) to { summary } else null,
+            stringResource(R.string.copy_yaml) to { r.metadataYaml() + r.specYaml() },
+          ),
+          sensitive = masked,
+        )
       }
       if (open) {
         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
-          Text(r.metadataYaml() + if (shown) r.specYaml() else "spec: $MASK\n", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+          Text((r.metadataYaml() + if (shown) r.specYaml() else "spec: $MASK").trimEnd(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
         }
       }
     }

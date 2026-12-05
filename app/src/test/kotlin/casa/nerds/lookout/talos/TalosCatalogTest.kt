@@ -178,12 +178,11 @@ class TalosGateTest {
   }
 
   @Test
-  fun masksTypesThatOftenCarryTokens() {
-    listOf("UniqueMachineTokens.runtime.talos.dev", "MetaKeys.runtime.talos.dev", "Environments.runtime.talos.dev", "KernelCmdlines.runtime.talos.dev").forEach {
-      assertTrue(it, TalosGate.masked(type(Definitions.spec(it, "runtime", emptyList()))))
+  fun masksOnlyTheMachineToken() {
+    assertTrue(TalosGate.masked(type(Definitions.spec("UniqueMachineTokens.runtime.talos.dev", "runtime", emptyList()))))
+    listOf("KernelCmdlines.runtime.talos.dev", "Environments.runtime.talos.dev", "MetaKeys.runtime.talos.dev", "MachineStatuses.runtime.talos.dev", "Members.cluster.talos.dev").forEach {
+      assertFalse(it, TalosGate.masked(type(Definitions.spec(it, "runtime", emptyList()))))
     }
-    assertFalse(TalosGate.masked(type(Definitions.machineStatuses)))
-    assertFalse(TalosGate.masked(type(Definitions.members)))
   }
 }
 
