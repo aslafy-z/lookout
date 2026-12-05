@@ -44,6 +44,7 @@ import casa.nerds.lookout.navigation.IntegrationsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.Tabs
@@ -127,7 +128,13 @@ fun LookoutApp() {
               }
               entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
               entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
-              entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
+              entry<ObjectKey> { key ->
+                when (val screen = integrationScreen(key)) {
+                  is ArgoAppKey -> ArgoAppScreen(screen, onBack = back, navigate = navigate)
+                  CephKey -> CephScreen(onBack = back)
+                  else -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
+                }
+              }
               entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
               entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
               entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
