@@ -28,7 +28,7 @@ class MainActivity : FragmentActivity() {
       statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
-    setContent { LookoutTheme { LookoutApp() } }
+    setContent { LookoutTheme(dark = true) { LookoutApp() } }
     if (savedInstanceState == null) open(intent)
   }
 

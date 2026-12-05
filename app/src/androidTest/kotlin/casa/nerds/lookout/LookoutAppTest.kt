@@ -24,7 +24,7 @@ class LookoutAppTest {
   fun setup() {
     // A fresh install opens on the introduction; these tests are about the app behind it.
     (rule.activity.application as LookoutApplication).onboarding.finish()
-    rule.setContent { LookoutTheme { LookoutApp() } }
+    rule.setContent { LookoutTheme(dark = true) { LookoutApp() } }
   }
 
   // The installed app may already hold an imported cluster, so this only checks the tab.
