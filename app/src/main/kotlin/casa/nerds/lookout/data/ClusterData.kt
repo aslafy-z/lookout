@@ -17,6 +17,8 @@ import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.talos.TalosEtcdMember
+import casa.nerds.lookout.talos.talosCall
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -116,6 +118,9 @@ class ClusterData(
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */
   fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().listMetadata(kind.type) }
+
+  /** etcd's members as the control plane at [node] lists them, through the Talos API. */
+  fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }
 
   private val reads = ConcurrentHashMap<String, Resource<*>>()
 

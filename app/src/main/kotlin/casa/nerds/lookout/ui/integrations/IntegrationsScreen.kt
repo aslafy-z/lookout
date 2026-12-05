@@ -38,9 +38,6 @@ import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.navigation.AlertsKey
-import casa.nerds.lookout.navigation.ArgoAppsKey
-import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.theme.Mono
@@ -54,6 +51,7 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val problem by app.integrations.problem.collectAsStateWithLifecycle()
   val cluster by app.clusters.selected.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
+  val views = rememberViews(live = false)
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.integrations_title), cluster?.let { stringResource(R.string.integrations_subtitle, it.context) }, onBack) {
@@ -72,14 +70,7 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         item(key = "s-$section") { Text(section, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
         items(items, key = { it.id }) { integration ->
           // Only integrations with a screen of their own open; the rest are found and switched only.
-          val screen =
-            when (integration.kind) {
-              IntegrationKind.ALERTMANAGER, IntegrationKind.VMALERT -> AlertsKey
-              IntegrationKind.ARGO_CD -> ArgoAppsKey
-              IntegrationKind.ROOK_CEPH -> CephKey
-              IntegrationKind.TALOS -> TalosKey
-              else -> null
-            }
+          val screen = if (integration.kind == IntegrationKind.TALOS) TalosKey else views.firstOrNull { it.kind == integration.kind }?.key
           Row1(integration, enabled = integration.id !in disabled, onToggle = { app.integrations.setEnabled(integration, it) }, onOpen = screen?.let { { navigate(it) } })
         }
       }
