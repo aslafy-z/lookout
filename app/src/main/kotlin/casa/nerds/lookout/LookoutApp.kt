@@ -9,6 +9,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntryDecorator
@@ -64,6 +67,7 @@ import casa.nerds.lookout.ui.orbit.OrbitScreen
 import casa.nerds.lookout.ui.search.SearchScreen
 import casa.nerds.lookout.ui.settings.SettingsScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
+import casa.nerds.lookout.ui.settings.UpdatePrompt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -136,6 +140,8 @@ fun LookoutApp() {
         )
       }
     }
+    // Over whatever screen is open, under the status bar.
+    UpdatePrompt(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp))
     if (locked) LockScreen()
   }
 }

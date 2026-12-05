@@ -65,6 +65,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   fingerprint or screen lock when Lookout starts and when it comes back after a
   chosen time away (right away to 15 min); turning it on or off asks too. Now
   suggests it once a cluster is added.
+- **Updates**: off by default; a switch in Settings makes Lookout follow the
+  GitHub releases of its own channel (see Releases). The card also shows the
+  installed build and channel, and checks, downloads and installs on request.
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet) and
 deleting a pod its controller recreates. Each one names its target, is checked
@@ -124,17 +127,57 @@ mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not u
 
 ## Releases
 
-Each push to `main` runs `.github/workflows/edge.yml`: unit tests, then an
-APK published as the `edge` release, marked latest (replaced each time).
-`lookout-edge.apk` is the latest build; a copy named after the version and
-`SHA256SUMS` sit next to it. The versionCode is the run number, so an edge
-APK installs over the previous one.
+`.github/workflows/release.yml` runs the unit tests, builds the APK and
+publishes it on one of two channels:
 
-Edge builds are release builds (R8 and baseline profiles: Compose stutters in
-debug builds) signed with `dev/debug.keystore`, a debug key
+- **edge**: each push to `main` replaces the `edge` release. versionName
+  `edge-<code>-<sha>`; `lookout-edge.apk` is always the newest build.
+- **stable**: a tag `vX.Y.Z` creates the release of that tag. versionName
+  `X.Y.Z`.
+
+The versionCode is 100 plus the workflow's run number, one counter for both
+channels: a build made later installs over any earlier one, edge or stable.
+Each release also carries `SHA256SUMS` and `version.json` (versionCode,
+versionName, channel, apk, sha256, size).
+
+### Updates in the app
+
+Lookout updates itself only when it was sideloaded: installed with adb, from
+an APK file through the system package installer, or by an earlier
+self-update. When anything else installed it, that is an app store and the
+store owns the updates: the Settings card, the prompt, the daily job and the
+install are all absent.
+
+A build belongs to the channel its versionName shows (`edge-...` or `X.Y.Z`)
+and only follows that one; a local build (`dev`) follows none. Edge reads
+`version.json` of the `edge` release; stable asks the GitHub API for the
+highest `vX.Y.Z` tag, across majors, and reads that release's `version.json`.
+A release is an update when its versionCode is higher than the installed one.
+
+With automatic updates on, Lookout checks when it comes to the front, at most
+every 6 hours, and once a day in the background (unmetered network, battery
+not low). A newer APK is downloaded on an unmetered network and kept only if
+its size and SHA-256 match `version.json`. It is then installed without a
+prompt when Android allows it (Android 12 or later, and Lookout installed the
+running build itself, so from the second update on) and the app is not on
+screen, followed by a notification naming the new version. Otherwise the
+app shows a prompt over its screens (Update, or Later until the next app
+start), next to a notification and the Settings card. Android asks to confirm
+that install and, the first time, to allow Lookout to install apps.
+Notifications need the permission asked when the switch is turned on; the
+prompt does not depend on it.
+
+The SHA-256 guards against a broken download, not against a forged release:
+`version.json` and the APK come from the same place. What an update can be is
+bounded by HTTPS to GitHub, write access to this repository, and Android
+refusing an APK signed with another key (see below for what that key proves).
+
+Both channels ship release builds (R8 and baseline profiles: Compose stutters
+in debug builds) signed with `dev/debug.keystore`, a debug key
 kept in the repository on purpose (password `android`, like any Android debug
-key): CI needs no secret, and local debug builds share the signature, so
-either installs over the other. It proves nothing about who built an APK; a
+key): CI needs no secret, and local builds share the signature. A local build
+has versionCode 1, so it installs over a CI build only with
+`LOOKOUT_VERSION_CODE` set above the installed one. The key proves nothing about who built an APK; a
 store release would need a real key, which `mise run release` takes from
 `LOOKOUT_KEYSTORE`, `LOOKOUT_KEYSTORE_PASSWORD`, `LOOKOUT_KEY_ALIAS` and
 `LOOKOUT_KEY_PASSWORD`.
@@ -152,5 +195,8 @@ store release would need a real key, which `mise run release` takes from
   OkHttp. Message classes are generated from the protos in
   `app/src/main/proto/`.
 - `store/`: encrypted storage of imported configs.
+- `update/`: self-update from GitHub releases: channel and `version.json`
+  rules, the download with its hash check, the install session and the daily
+  job.
 - `ui/`: screens per tab, shared components and the theme (tokens, Material
   color scheme, bundled fonts). Font licences are in `app/src/main/assets/licenses/`.

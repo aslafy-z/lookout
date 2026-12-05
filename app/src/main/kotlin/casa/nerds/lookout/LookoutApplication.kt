@@ -17,6 +17,9 @@ import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.ui.components.ScreenCache
+import casa.nerds.lookout.update.UpdateClient
+import casa.nerds.lookout.update.UpdateSettings
+import casa.nerds.lookout.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +58,12 @@ class LookoutApplication : Application() {
   lateinit var lock: AppLock
     private set
 
+  lateinit var updates: UpdateSettings
+    private set
+
+  lateinit var updater: Updater
+    private set
+
   /** Shared connection pool and dispatcher; each cluster derives its own TLS settings from it. */
   private val baseHttp = OkHttpClient()
 
@@ -65,6 +74,9 @@ class LookoutApplication : Application() {
     recents = RecentStore(this)
     integrations = Integrations(this)
     lock = AppLock(this)
+    updates = UpdateSettings(this)
+    updater = Updater(this, appScope, updates, UpdateClient(baseHttp))
+    updater.start()
     appScope.launch {
       clusters.selected.collect { selected ->
         val id = selected?.key
