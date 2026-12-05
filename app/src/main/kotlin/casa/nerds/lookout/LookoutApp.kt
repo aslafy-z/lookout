@@ -59,6 +59,7 @@ import casa.nerds.lookout.ui.machines.EtcdScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
 import casa.nerds.lookout.ui.machines.TalosLogScreen
 import casa.nerds.lookout.ui.now.NowScreen
+import casa.nerds.lookout.ui.onboarding.OnboardingScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.orbit.OrbitScreen
 import casa.nerds.lookout.ui.search.SearchScreen
@@ -83,6 +84,7 @@ fun LookoutApp() {
   }
 
   val locked by app.lock.locked.collectAsStateWithLifecycle()
+  val onboarding by app.onboarding.showing.collectAsStateWithLifecycle()
   Box(Modifier.fillMaxSize()) {
     NavigationSuiteScaffold(
       navigationSuiteItems = {
@@ -135,6 +137,19 @@ fun LookoutApp() {
             },
         )
       }
+    }
+    // Over the app, so Now is already loading behind the last step; under the lock.
+    when (onboarding) {
+      null -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+      true ->
+        OnboardingScreen(
+          onDone = {
+            app.onboarding.finish()
+            open(TopLevel.NOW)
+          },
+          onCancel = if (app.onboarding.replaying) app.onboarding::finish else null,
+        )
+      false -> Unit
     }
     if (locked) LockScreen()
   }

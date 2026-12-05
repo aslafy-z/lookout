@@ -13,7 +13,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,7 +27,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlinx.coroutines.launch
 
 /** Turning the lock on or off asks for the owner too: otherwise anyone holding the phone could. */
@@ -71,27 +69,6 @@ fun LockSettings() {
             SegmentedButton(selected = delay == ms, onClick = { app.lock.setDelay(ms) }, shape = SegmentedButtonDefaults.itemShape(i, AppLock.DELAYS.size)) { Text(stringResource(labels[i])) }
           }
         }
-      }
-    }
-  }
-}
-
-/** Now's first-run suggestion, until the lock is on or the owner says not now. */
-@Composable
-fun LockSuggestion(modifier: Modifier = Modifier) {
-  val context = LocalContext.current
-  val app = context.applicationContext as LookoutApplication
-  val enabled by app.lock.enabled.collectAsStateWithLifecycle()
-  val dismissed by app.lock.suggestionDismissed.collectAsStateWithLifecycle()
-  if (enabled || dismissed || !canUnlock(context)) return
-  val toggle = rememberLockToggle()
-  Surface(shape = RoundedCornerShape(24.dp), color = LookoutTheme.colors.machineContainer, modifier = modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(stringResource(R.string.lock_suggest_title), style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
-      Text(stringResource(R.string.lock_suggest_text), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { toggle(true) }) { Text(stringResource(R.string.lock_turn_on)) }
-        TextButton(onClick = app.lock::dismissSuggestion) { Text(stringResource(R.string.lock_not_now)) }
       }
     }
   }

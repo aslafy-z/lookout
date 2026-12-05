@@ -22,6 +22,8 @@ class LookoutAppTest {
 
   @Before
   fun setup() {
+    // A fresh install opens on the introduction; these tests are about the app behind it.
+    (rule.activity.application as LookoutApplication).onboarding.finish()
     rule.setContent { LookoutTheme { LookoutApp() } }
   }
 
@@ -57,8 +59,7 @@ class LookoutAppTest {
     rule.runOnUiThread { rule.activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("kubeconfig", kubeconfig)) }
     rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
     rule.onNodeWithContentDescription("Settings").performClick()
-    rule.onNodeWithText("Add a cluster").performClick()
-    rule.onNodeWithText("Paste from the clipboard").performClick()
+    rule.onNodeWithText("Paste").performClick()
     rule.waitUntil(5_000) { rule.onAllNodesWithText("pasted-test").fetchSemanticsNodes().isNotEmpty() }
   }
 

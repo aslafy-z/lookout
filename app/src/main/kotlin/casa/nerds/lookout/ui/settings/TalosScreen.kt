@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,25 +72,29 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           modifier = Modifier.padding(horizontal = 4.dp),
         )
       }
-      notice?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) } }
 
       item { Section(stringResource(R.string.talos_api)) }
-      item {
-        Surface(shape = RoundedCornerShape(20.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (paired != null) {
+      if (paired != null) {
+        item {
+          Surface(shape = RoundedCornerShape(20.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(paired.context, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
               Text(endpoints(paired), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-              Text(stringResource(R.string.talos_unpaired), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              FilledTonalButton(onClick = { imports.pickTalosconfig(key) }, enabled = key != null) { Text(stringResource(R.string.talos_add_file)) }
-              OutlinedButton(onClick = { imports.paste(key) }, enabled = key != null) { Text(stringResource(R.string.fleet_paste)) }
             }
           }
         }
       }
+      item {
+        AddConfigCard(
+          stringResource(R.string.config_add_talos),
+          stringResource(if (paired == null) R.string.talos_unpaired else R.string.config_add_talos_text),
+          onFile = { imports.pickTalosconfig(key) },
+          onPaste = { imports.paste(key) },
+          machine = true,
+          enabled = key != null,
+        )
+      }
+      notice?.let { item { ImportNotice(it) } }
 
       if (configs.isNotEmpty()) {
         item { Section(stringResource(R.string.talos_on_phone)) }
