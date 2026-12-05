@@ -60,7 +60,7 @@ class AttentionTest {
 
   @Test
   fun failuresComeBeforeNodesAndScheduling() {
-    val node = KubeNode(NodeMeta("wasabi"), NodeStatus(conditions = listOf(NodeCondition("Ready", "Unknown"))))
+    val node = KubeNode(NodeMeta("wasabi"), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "Unknown"))))
     val items =
       Attention.items(listOf(pod("q", rs = null, hash = null, unschedulable = true), pod("a", waiting = "ImagePullBackOff")), listOf(node), now)
     assertTrue(items[0] is AttentionItem.FailingWorkload)

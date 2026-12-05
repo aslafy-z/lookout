@@ -55,6 +55,3 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 /** etcd, its member list asked of [node] (a control plane; null for the endpoint itself). */
 @Serializable data class EtcdKey(val node: String?) : NavKey
 
-@Serializable data object SitesKey : NavKey
-
-@Serializable data object MachinesKey : NavKey

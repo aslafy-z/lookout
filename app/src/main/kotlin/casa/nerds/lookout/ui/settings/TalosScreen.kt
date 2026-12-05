@@ -39,7 +39,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.navigation.MachinesKey
 import casa.nerds.lookout.store.StoredTalos
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -91,7 +90,6 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               FilledTonalButton(onClick = { imports.pickTalosconfig(key) }, enabled = key != null) { Text(stringResource(R.string.talos_add_file)) }
               OutlinedButton(onClick = { imports.paste(key) }, enabled = key != null) { Text(stringResource(R.string.fleet_paste)) }
             }
-            if (paired != null) TextButton(onClick = { navigate(MachinesKey) }) { Text(stringResource(R.string.talos_open_machines)) }
           }
         }
       }

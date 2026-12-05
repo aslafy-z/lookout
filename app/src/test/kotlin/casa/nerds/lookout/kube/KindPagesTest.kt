@@ -78,7 +78,8 @@ class KindPagesTest {
     assertEquals("15.6 GiB", KindPages.bytes("16323848Ki"))
     assertEquals("2 KiB", KindPages.bytes("2048"))
     assertEquals("500m", KindPages.bytes("500m"))
-    assertEquals("12.0 cores", KindPages.cores("11950m"))
+    assertEquals("12 cores", KindPages.cores("11950m"))
+    assertEquals("0.5 cores", KindPages.cores("500m"))
     assertEquals("4 cores", KindPages.cores("4"))
   }
 }

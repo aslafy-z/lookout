@@ -1,230 +1,263 @@
 package casa.nerds.lookout.ui.orbit
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.FleetMachine
+import casa.nerds.lookout.kube.FleetSite
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodState
-import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
-import casa.nerds.lookout.navigation.MachinesKey
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.SitesKey
+import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.LoadContent
-import casa.nerds.lookout.ui.components.rememberLoad
-import casa.nerds.lookout.ui.theme.LookoutColors
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import java.time.Instant
 
-private data class OrbitData(val cluster: String, val nodes: List<OrbitNode>, val ips: Map<String, String?>, val podsByNode: Map<String, List<PodSummary>>, val unscheduled: List<PodSummary>)
-
-private fun stateOf(p: PodSummary): DotState =
-  when (p.state) {
-    PodState.FAIL -> DotState.FAIL
-    PodState.PENDING -> DotState.PENDING
-    PodState.WARN -> DotState.WARN
-    PodState.OK, PodState.DONE -> DotState.OK
-  }
-
-/** The cluster drawn as an orrery: control planes at the center, machines on an orbit. */
+/**
+ * The machines of the cluster, grouped by site (their topology zone): what runs where, what is
+ * down, and with Talos the etcd quorum, each machine's version, unhealthy services and KubeSpan
+ * link. Trouble sorts first, at both levels.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm =
-    rememberLoad("orbit") {
-      val (cluster, client) = app.currentKube() ?: error("Add a cluster in Settings to see its map.")
-      // Pods as table lines: the whole objects of a cluster are megabytes on a slow link.
-      val (nodes, pods) = coroutineScope {
-        val n = async { client.listNodes().items }
-        val p = async { client.podSummaries().filter { it.state != PodState.DONE } }
-        n.await() to p.await()
-      }
-      val byNode = pods.filter { it.node != null }.groupBy { it.node!! }
-      OrbitData(
-        cluster.context,
-        nodes.map { n ->
-          OrbitNode(n.metadata.name, n.isControlPlane, n.isReady, n.metadata.labels["topology.kubernetes.io/zone"], byNode[n.metadata.name].orEmpty().map(::stateOf).sortedBy { it.ordinal })
-        },
-        nodes.associate { it.metadata.name to it.internalIp },
-        byNode,
-        pods.filter { it.unscheduled },
-      )
-    }
-  LaunchedEffect(Unit) {
-    while (true) {
-      delay(30_000)
-      vm.refresh(byUser = false)
-    }
-  }
-  var selected by rememberSaveable { mutableStateOf<String?>(null) }
-  // Machines and Sites speak the Talos API: shown when Talos is found (and on) or a talosconfig is paired.
+  val vm: FleetViewModel = viewModel { FleetViewModel(app) }
+  val state by vm.state.collectAsStateWithLifecycle()
+  val pulling by vm.pulling.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
-  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
-  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
-  val cluster by app.clusters.selected.collectAsStateWithLifecycle()
-  val talosOn = found.orEmpty().any { it.kind == IntegrationKind.TALOS && it.id !in disabled } || pairs[cluster?.key] != null
+  val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(stringResource(R.string.tab_orbit), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-      if (talosOn) {
-        TextButton(onClick = { navigate(SitesKey) }) { Text(stringResource(R.string.sites_title)) }
-        TextButton(onClick = { navigate(MachinesKey) }) { Text(stringResource(R.string.machines_title)) }
+    Text(stringResource(R.string.tab_orbit), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp))
+    val s = state as? FleetUiState.Ready
+    if (s == null) {
+      if (state == FleetUiState.NoCluster) Text(stringResource(R.string.events_no_cluster), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
+      return@Column
+    }
+    PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
+      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "summary") { Summary(s, navigate) }
+        s.problem?.let { item(key = "problem") { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
+        if (s.talos) item(key = "etcd") { EtcdCard(s.etcd) { navigate(EtcdKey(s.etcd?.node)) } }
+        val machines = s.machines
+        if (machines == null) {
+          item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
+          casa.nerds.lookout.kube.Fleet.sites(machines).forEach { site ->
+            item(key = "site-${site.zone}") { SiteHeader(site, s.talos) }
+            items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
+          }
+        }
+        // A Talos cluster without a talosconfig: say what pairing one adds.
+        if (!s.talos && talosDetected) {
+          item(key = "pair") { TextButton(onClick = { navigate(TalosKey) }) { Text(stringResource(R.string.fleet_pair_talos)) } }
+        }
       }
     }
-    LoadContent(vm) { d ->
-      Column(Modifier.verticalScroll(rememberScrollState())) {
+  }
+}
+
+@Composable
+private fun Summary(s: FleetUiState.Ready, navigate: (NavKey) -> Unit) {
+  val sum = s.summary ?: return
+  Column(Modifier.padding(horizontal = 4.dp)) {
+    Text(
+      listOfNotNull(
+        stringResource(R.string.fleet_ready, sum.ready, sum.machines),
+        sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) },
+        sum.pods?.let { pluralStringResource(R.plurals.fleet_pods, it, it) },
+      ).joinToString(" · "),
+      style = MaterialTheme.typography.bodyMedium,
+      color = if (sum.ready < sum.machines) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val notClean = sum.notClean ?: 0
+    val unscheduled = sum.unscheduled ?: 0
+    if (notClean > 0 || unscheduled > 0) {
+      TextButton(onClick = { navigate(SearchKey("is:failing ")) }, contentPadding = PaddingValues(0.dp)) {
         Text(
-          stringResource(R.string.orbit_subtitle, d.cluster, d.podsByNode.values.sumOf { it.size } + d.unscheduled.size, d.nodes.size),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(horizontal = 20.dp),
+          listOfNotNull(
+            pluralStringResource(R.plurals.fleet_not_clean, notClean, notClean).takeIf { notClean > 0 },
+            pluralStringResource(R.plurals.fleet_unscheduled, unscheduled, unscheduled).takeIf { unscheduled > 0 },
+          ).joinToString(" · "),
         )
-        OrbitMap(d, selected) { selected = if (selected == it) null else it }
-        Text(stringResource(R.string.orbit_hint), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 20.dp))
-        val node = d.nodes.firstOrNull { it.name == selected }
-        if (node != null) Selection(node, d, talosOn, navigate)
       }
     }
   }
 }
 
 @Composable
-private fun OrbitMap(d: OrbitData, selected: String?, onSelect: (String) -> Unit) {
+private fun EtcdCard(etcd: EtcdLine?, onOpen: () -> Unit) {
   val colors = LookoutTheme.colors
-  val scheme = MaterialTheme.colorScheme
-  val measurer = rememberTextMeasurer()
-  val dot = with(LocalDensity.current) { 7.dp.toPx() }
-  val label = TextStyle(fontFamily = Mono, fontSize = 11.sp, color = scheme.onSurface)
-  val failing = d.podsByNode.values.flatten().count { it.state == PodState.FAIL }
-  BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).padding(12.dp)) {
-    val w = with(LocalDensity.current) { maxWidth.toPx() }
-    val layout = remember(d, w) { OrbitLayout.layout(d.nodes, d.unscheduled.size, w, w, dot) }
-    Canvas(
-      Modifier.fillMaxSize()
-        .pointerInput(layout) { detectTapGestures { p -> OrbitLayout.hit(layout, p.x, p.y)?.let { onSelect(it.node.name) } } }
-        .semantics { contentDescription = "Cluster map: ${d.nodes.size} machines, $failing failing pods, ${d.unscheduled.size} unscheduled. Tap a machine for its pods." }
-    ) {
-      if (layout.orbitRadius > 0) {
-        drawCircle(scheme.outlineVariant, layout.orbitRadius, Offset(size.width / 2, size.height / 2), style = Stroke(1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 12f))))
-      }
-      layout.nodes.forEach { n ->
-        if (n.node.name == selected) drawCircle(scheme.primary.copy(alpha = 0.10f), n.radius, Offset(n.x, n.y))
-        val core = dot * 4
-        if (n.node.controlPlane) drawCircle(colors.machine, core, Offset(n.x, n.y))
-        else {
-          drawCircle(scheme.surfaceContainerHighest, core, Offset(n.x, n.y))
-          drawCircle(if (n.node.ready) scheme.onSurface else colors.healthWarn, core, Offset(n.x, n.y), style = Stroke(2f))
+  val text =
+    when {
+      etcd == null -> stringResource(R.string.machines_etcd_checking)
+      etcd.error != null -> stringResource(R.string.fleet_etcd_silent, etcd.error)
+      etcd.members == 1 -> stringResource(R.string.fleet_etcd_single)
+      else -> stringResource(R.string.fleet_etcd_quorum, etcd.members ?: 0, (etcd.members ?: 0) / 2)
+    }
+  Surface(onClick = onOpen, enabled = etcd?.members != null, shape = RoundedCornerShape(16.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      HealthGlyph(
+        when {
+          etcd == null -> Health.PENDING
+          etcd.error != null -> Health.FAIL
+          etcd.members == 1 -> Health.WARN
+          else -> Health.OK
         }
-        n.dots.forEachIndexed { i, (x, y) -> drawDot(colors, n.node.pods[i], x, y, dot) }
-        val text = measurer.measure(n.node.name, label)
-        drawText(text, topLeft = Offset((n.x - text.size.width / 2).coerceIn(0f, size.width - text.size.width), (n.y + n.radius).coerceAtMost(size.height - text.size.height)))
-      }
-      layout.drifting.forEach { (x, y) -> drawDot(colors, DotState.PENDING, x, y, dot * 1.3f) }
+      )
+      Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
     }
   }
 }
 
-private fun DrawScope.drawDot(colors: LookoutColors, state: DotState, x: Float, y: Float, r: Float) {
-  when (state) {
-    DotState.OK -> drawCircle(colors.healthOk, r, Offset(x, y))
-    DotState.PENDING -> drawCircle(colors.healthPending, r, Offset(x, y), style = Stroke(r * 0.5f))
-    DotState.WARN ->
-      drawPath(Path().apply { moveTo(x, y - r * 1.6f); lineTo(x + r * 1.5f, y + r); lineTo(x - r * 1.5f, y + r); close() }, colors.healthWarn)
-    DotState.FAIL ->
-      drawPath(Path().apply { moveTo(x, y - r * 1.8f); lineTo(x + r * 1.8f, y); lineTo(x, y + r * 1.8f); lineTo(x - r * 1.8f, y); close() }, colors.healthFail)
+@Composable
+private fun SiteHeader(site: FleetSite, talos: Boolean) {
+  val links = site.machines.mapNotNull { it.link }
+  val down = links.count { it != "up" }
+  Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(site.zone ?: stringResource(R.string.sites_no_zone), fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+    if (talos && links.isNotEmpty()) {
+      Text(
+        if (down == 0) stringResource(R.string.fleet_links_up) else pluralStringResource(R.plurals.fleet_links_down, down, down),
+        style = MaterialTheme.typography.labelMedium,
+        color = if (down == 0) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.healthWarn,
+      )
+    }
   }
 }
 
+/** One machine: what it is and how it is on two lines; tapped, its troubled pods and where to go next. */
 @Composable
-private fun Selection(node: OrbitNode, d: OrbitData, talosOn: Boolean, navigate: (NavKey) -> Unit) {
-  val pods = d.podsByNode[node.name].orEmpty()
-  val troubled = pods.filter { stateOf(it) != DotState.OK }
-  Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-          Text(node.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
-          Text(
-            stringResource(R.string.orbit_selection, pods.size, troubled.size) + (node.zone?.let { " · $it" } ?: "") + if (!node.ready) " · NotReady" else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        // Without Talos the machine is its Kubernetes Node object.
-        TextButton(onClick = { navigate(if (talosOn) MachineKey(d.ips[node.name], node.name) else ObjectKey("Node", null, node.name)) }) {
-          Text(stringResource(if (talosOn) R.string.orbit_machine else R.string.orbit_node))
-        }
+private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Unit) {
+  var open by rememberSaveable(m.name) { mutableStateOf(false) }
+  val colors = LookoutTheme.colors
+  val now = Instant.now()
+  Surface(onClick = { open = !open }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HealthGlyph(
+          when {
+            !m.ready -> Health.FAIL
+            m.down || m.failing > 0 -> Health.WARN
+            m.pending > 0 -> Health.PENDING
+            else -> Health.OK
+          }
+        )
+        Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+          listOfNotNull(
+            if (m.ready) null else stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"),
+            stringResource(R.string.fleet_cordoned).takeIf { m.cordoned },
+            stringResource(if (m.controlPlane) R.string.fleet_control_plane else R.string.fleet_worker),
+          ).joinToString(" · "),
+          style = MaterialTheme.typography.labelMedium,
+          color = if (!m.ready || m.cordoned) colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
-      troubled.take(8).forEach { p ->
-        Surface(onClick = { navigate(ObjectKey("Pod", p.namespace, p.name)) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HealthGlyph(
-              when (p.state) {
-                PodState.FAIL -> Health.FAIL
-                PodState.PENDING -> Health.PENDING
-                else -> Health.WARN
-              }
-            )
-            Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            Text(if (p.state == PodState.WARN && p.status == "Running") "${p.ready}/${p.containers} ready" else p.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Counts(m)
+      Text(
+        listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = colors.textTertiary,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
+      m.talosError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+      if (m.unhealthyServices.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          m.unhealthyServices.forEach { svc ->
+            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.errorContainer) {
+              Text(svc, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+            }
           }
         }
       }
+      if (open) {
+        m.troubled.take(12).forEach { p ->
+          Surface(onClick = { navigate(ObjectKey("Pod", p.namespace, p.name)) }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              HealthGlyph(
+                when (p.state) {
+                  PodState.FAIL -> Health.FAIL
+                  PodState.PENDING -> Health.PENDING
+                  else -> Health.WARN
+                },
+                size = 10.dp,
+              )
+              Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+              Text(p.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (talos && m.runsTalos) TextButton(onClick = { navigate(MachineKey(m.address, m.name)) }) { Text(stringResource(R.string.orbit_machine)) }
+          TextButton(onClick = { navigate(ObjectKey("Node", null, m.name)) }) { Text(stringResource(R.string.orbit_node)) }
+          TextButton(onClick = { navigate(SearchKey("on:${m.name} ")) }) { Text(stringResource(R.string.fleet_all_pods)) }
+        }
+      }
     }
   }
 }
+
+/** Pods against the machine's room, the troubled counted apart; then its capacity. */
+@Composable
+private fun Counts(m: FleetMachine) {
+  val colors = LookoutTheme.colors
+  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(
+      m.pods?.let { if (m.maxPods != null) "$it/${m.maxPods} pods" else "$it pods" } ?: "– pods",
+      fontFamily = Mono,
+      style = MaterialTheme.typography.bodyMedium,
+    )
+    if (m.failing > 0) Text(stringResource(R.string.fleet_failing, m.failing), style = MaterialTheme.typography.bodySmall, color = colors.healthFail)
+    if (m.pending > 0) Text(stringResource(R.string.fleet_pending, m.pending), style = MaterialTheme.typography.bodySmall, color = colors.healthPending)
+    if (m.degraded > 0) Text(stringResource(R.string.fleet_degraded, m.degraded), style = MaterialTheme.typography.bodySmall, color = colors.healthWarn)
+    Text(listOfNotNull(m.cpu, m.memory).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+  }
+}
+

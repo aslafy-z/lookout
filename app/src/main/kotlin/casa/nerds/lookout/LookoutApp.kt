@@ -40,11 +40,9 @@ import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.IntegrationsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
-import casa.nerds.lookout.navigation.MachinesKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
-import casa.nerds.lookout.navigation.SitesKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
@@ -59,8 +57,6 @@ import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
-import casa.nerds.lookout.ui.machines.MachinesScreen
-import casa.nerds.lookout.ui.machines.SitesScreen
 import casa.nerds.lookout.ui.machines.TalosLogScreen
 import casa.nerds.lookout.ui.now.NowScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
@@ -136,8 +132,6 @@ fun LookoutApp() {
               entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
               entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
               entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
-              entry<SitesKey> { SitesScreen(onBack = back, navigate = navigate) }
-              entry<MachinesKey> { MachinesScreen(onOpenSettings = { navigate(TalosKey) }, navigate = navigate, onBack = back) }
             },
         )
       }

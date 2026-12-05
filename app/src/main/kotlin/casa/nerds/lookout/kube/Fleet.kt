@@ -1,0 +1,110 @@
+package casa.nerds.lookout.kube
+
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * One machine as the Machines tab lists it. [pods] and the counts are null until the pod list
+ * answers; the Talos fields until the Talos API does.
+ */
+data class FleetMachine(
+  val name: String,
+  val address: String?,
+  val zone: String?,
+  val controlPlane: Boolean,
+  val ready: Boolean,
+  /** How long it has been NotReady, when it is. */
+  val notReadyFor: Duration?,
+  val cordoned: Boolean,
+  val cpu: String?,
+  val memory: String?,
+  val maxPods: Int?,
+  val kubelet: String,
+  val runsTalos: Boolean,
+  val pods: Int? = null,
+  val failing: Int = 0,
+  val pending: Int = 0,
+  val degraded: Int = 0,
+  /** Pods on it that are not running cleanly, worst first. */
+  val troubled: List<PodSummary> = emptyList(),
+  val talosVersion: String? = null,
+  val unhealthyServices: List<String> = emptyList(),
+  /** KubeSpan link state from the machine answering the Talos API ("up", "down"), with its handshake. */
+  val link: String? = null,
+  val linkHandshake: Instant? = null,
+  val talosError: String? = null,
+) {
+  /** Something about the machine itself, not what runs on it. */
+  val down: Boolean
+    get() = !ready || cordoned || unhealthyServices.isNotEmpty() || (link != null && link != "up")
+
+  val trouble: Boolean
+    get() = down || failing > 0 || pending > 0
+}
+
+/** Machines that share a topology zone. [machines] puts trouble first. */
+data class FleetSite(val zone: String?, val machines: List<FleetMachine>) {
+  val down: Boolean
+    get() = machines.any { it.down }
+
+  val trouble: Boolean
+    get() = machines.any { it.trouble }
+}
+
+data class FleetSummary(val ready: Int, val machines: Int, val sites: Int, val pods: Int?, val notClean: Int?, val unscheduled: Int?)
+
+object Fleet {
+
+  const val ZONE = "topology.kubernetes.io/zone"
+
+  fun machine(n: KubeNode, now: Instant = Instant.now()): FleetMachine {
+    val ready = n.isReady
+    val since = n.status.conditions.firstOrNull { it.type == "Ready" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    return FleetMachine(
+      name = n.metadata.name,
+      address = n.internalIp,
+      zone = n.metadata.labels[ZONE],
+      controlPlane = n.isControlPlane,
+      ready = ready,
+      notReadyFor = if (!ready) since?.let { Duration.between(it, now) } else null,
+      cordoned = n.spec.unschedulable,
+      cpu = n.status.allocatable["cpu"]?.let(KindPages::cores),
+      memory = n.status.allocatable["memory"]?.let(KindPages::bytes),
+      maxPods = n.status.allocatable["pods"]?.toIntOrNull(),
+      kubelet = n.status.nodeInfo.kubeletVersion,
+      runsTalos = n.runsTalos,
+    )
+  }
+
+  /** [machine] with the counts of [pods] that run on it (finished pods left out). */
+  fun withPods(machine: FleetMachine, pods: List<PodSummary>): FleetMachine {
+    val mine = pods.filter { it.node == machine.name && it.state != PodState.DONE }
+    val troubled = mine.filter { it.state != PodState.OK }.sortedBy { listOf(PodState.FAIL, PodState.PENDING, PodState.WARN).indexOf(it.state) }
+    return machine.copy(
+      pods = mine.size,
+      failing = mine.count { it.state == PodState.FAIL },
+      pending = mine.count { it.state == PodState.PENDING },
+      degraded = mine.count { it.state == PodState.WARN },
+      troubled = troubled,
+    )
+  }
+
+  /** Machines grouped by zone: a machine down first, then pods in trouble, then by name; the zoneless last. */
+  fun sites(machines: List<FleetMachine>): List<FleetSite> =
+    machines
+      .groupBy { it.zone }
+      .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(compareByDescending<FleetMachine> { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name })) }
+      .sortedWith(compareBy<FleetSite> { it.zone == null }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.zone })
+
+  fun summary(machines: List<FleetMachine>, pods: List<PodSummary>?): FleetSummary {
+    val live = pods?.filter { it.state != PodState.DONE }
+    return FleetSummary(
+      ready = machines.count { it.ready },
+      machines = machines.size,
+      sites = machines.mapNotNull { it.zone }.distinct().size,
+      pods = live?.size,
+      notClean = live?.count { it.state != PodState.OK },
+      unscheduled = live?.count { it.unscheduled },
+    )
+  }
+}

@@ -279,9 +279,9 @@ object KindPages {
     val unit = UNITS.firstOrNull { q.endsWith(it.first) }
     val n = (if (unit != null) q.removeSuffix(unit.first) else q).toDoubleOrNull()?.times(unit?.second ?: 1L) ?: return q
     return when {
-      n >= GIB -> "%.1f GiB".format(n / GIB)
-      n >= MIB -> "%.0f MiB".format(n / MIB)
-      n >= KIB -> "%.0f KiB".format(n / KIB)
+      n >= GIB -> "%.1f GiB".format(java.util.Locale.ROOT, n / GIB)
+      n >= MIB -> "%.0f MiB".format(java.util.Locale.ROOT, n / MIB)
+      n >= KIB -> "%.0f KiB".format(java.util.Locale.ROOT, n / KIB)
       else -> "${n.toLong()} B"
     }
   }
@@ -289,7 +289,8 @@ object KindPages {
   /** A CPU quantity (11950m, 12) as cores. */
   fun cores(q: String): String {
     val n = if (q.endsWith("m")) q.removeSuffix("m").toDoubleOrNull()?.div(1000) else q.toDoubleOrNull()
-    return n?.let { if (it % 1.0 == 0.0) "${it.toLong()} cores" else "%.1f cores".format(it) } ?: q
+    // Rounded to a tenth, written the same in every locale ("12 cores", "0.5 cores").
+    return n?.let { Math.round(it * 10) / 10.0 }?.let { if (it % 1.0 == 0.0) "${it.toLong()} cores" else "%.1f cores".format(java.util.Locale.ROOT, it) } ?: q
   }
 
   private const val KIB = 1024L

@@ -56,7 +56,7 @@ data class ObjectReference(
 
 /** The fields of a core/v1 Node that Lookout shows. */
 @Serializable
-data class KubeNode(val metadata: NodeMeta = NodeMeta(), val status: NodeStatus = NodeStatus()) {
+data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = NodeSpec(), val status: NodeStatus = NodeStatus()) {
   val internalIp: String?
     get() = status.addresses.firstOrNull { it.type == "InternalIP" }?.address
 
@@ -72,17 +72,21 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val status: NodeStatus 
 
 @Serializable data class NodeMeta(val name: String = "", val labels: Map<String, String> = emptyMap())
 
+@Serializable data class NodeSpec(val unschedulable: Boolean = false)
+
 @Serializable
 data class NodeStatus(
   val addresses: List<NodeAddress> = emptyList(),
   val conditions: List<NodeCondition> = emptyList(),
   val nodeInfo: NodeSystemInfo = NodeSystemInfo(),
+  /** What the scheduler may place: cpu ("11950m"), memory ("62Gi"), pods ("110"). */
+  val allocatable: Map<String, String> = emptyMap(),
 )
 
-@Serializable data class NodeSystemInfo(val osImage: String = "")
+@Serializable data class NodeSystemInfo(val osImage: String = "", val kubeletVersion: String = "")
 
 @Serializable data class NodeAddress(val type: String = "", val address: String = "")
 
-@Serializable data class NodeCondition(val type: String = "", val status: String = "")
+@Serializable data class NodeCondition(val type: String = "", val status: String = "", val lastTransitionTime: String? = null)
 
 @Serializable data class NodeList(val items: List<KubeNode> = emptyList())

@@ -2,7 +2,7 @@
     <string name="app_name">Lookout</string>
 
     <string name="tab_now">Now</string>
-    <string name="tab_orbit">Orbit</string>
+    <string name="tab_orbit">Machines</string>
     <string name="tab_events">Events</string>
 
     <string name="now_welcome">Lookout</string>
@@ -88,7 +88,6 @@
     <string name="talos_api">Talos API</string>
     <string name="talos_unpaired">No talosconfig for this cluster yet. Add one to see machines, services, etcd and disks.</string>
     <string name="talos_add_file">Choose a talosconfig</string>
-    <string name="talos_open_machines">Open machines</string>
     <string name="talos_on_phone">Talosconfigs on this phone</string>
     <string name="talos_pick">Pick the context this cluster uses.</string>
     <string name="talos_set_up">Set up Talos</string>
@@ -107,9 +106,6 @@
         <item quantity="one">Deletes this kubeconfig from the phone (%2$s), with its pins, recents and Talos pairing.</item>
         <item quantity="other">Deletes this kubeconfig file from the phone, all %1$d contexts in it (%2$s), with their pins, recents and Talos pairings.</item>
     </plurals>
-    <string name="machines_title">Machines</string>
-    <string name="machines_refresh">Refresh</string>
-    <string name="machines_no_talosconfig">Add a talosconfig for this cluster to see its machines through the Talos API.</string>
     <string name="etcd_subtitle">As each member reports it</string>
     <string name="etcd_tolerates">%1$d members · quorum %2$d · survives %3$d down</string>
     <string name="etcd_tolerates_none">Quorum %2$d of %1$d · survives no failure</string>
@@ -121,11 +117,7 @@
     <string name="etcd_db">Database: %1$s in use of %2$s</string>
     <string name="etcd_raft">term %1$d · index %2$d · %3$d to apply</string>
     <string name="etcd_alarm">Alarm: %1$s</string>
-    <string name="machines_etcd_silent">etcd does not answer on this control plane</string>
-    <string name="machines_asking">Asking the Talos API…</string>
     <string name="machines_etcd_checking">etcd · checking members…</string>
-    <string name="machines_etcd_single">A single member: if it stops, the Kubernetes API stops with it.</string>
-    <string name="machines_etcd_quorum">Quorum needs %1$d of %2$d members.</string>
     <string name="fleet_empty">No cluster yet.</string>
     <string name="fleet_import_failed">Import failed: %1$s</string>
     <plurals name="fleet_imported">
@@ -228,18 +220,30 @@
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
     <string name="machine_smart_note">Talos 1.14 does not report disk health (SMART); it shows here once Talos does.</string>
-    <string name="sites_title">Sites</string>
-    <string name="sites_subtitle">Machines by zone, with their KubeSpan links</string>
-    <string name="sites_seen_from">KubeSpan links as seen from %1$s.</string>
-    <string name="sites_no_kubespan">KubeSpan is off or not reported; machines are grouped by their topology zone label.</string>
     <string name="sites_no_zone">no zone label</string>
-    <string name="sites_this_machine">This machine answers the Talos API</string>
-    <string name="sites_no_link">No KubeSpan peer</string>
-    <string name="sites_link">WireGuard %1$s · last handshake %2$s · %3$s in</string>
 
-    <string name="orbit_subtitle">%1$s · %2$d pods on %3$d machines</string>
-    <string name="orbit_hint">Tap a machine for its pods. Pods with no machine drift outside the orbit.</string>
-    <string name="orbit_selection">%1$d pods · %2$d not running cleanly</string>
+    <string name="fleet_loading">Reading the machines…</string>
+    <string name="fleet_ready">%1$d/%2$d ready</string>
+    <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
+    <plurals name="fleet_pods"><item quantity="one">%1$d pod</item><item quantity="other">%1$d pods</item></plurals>
+    <plurals name="fleet_not_clean"><item quantity="one">%1$d pod not running cleanly</item><item quantity="other">%1$d pods not running cleanly</item></plurals>
+    <plurals name="fleet_unscheduled"><item quantity="one">%1$d unscheduled</item><item quantity="other">%1$d unscheduled</item></plurals>
+    <string name="fleet_etcd_single">etcd · 1 member: if it stops, the Kubernetes API stops with it</string>
+    <string name="fleet_etcd_quorum">etcd · %1$d members · survives %2$d down</string>
+    <string name="fleet_etcd_silent">etcd does not answer (%1$s)</string>
+    <string name="fleet_links_up">links up</string>
+    <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>
+    <string name="fleet_not_ready_for">NotReady %1$s</string>
+    <string name="fleet_cordoned">cordoned</string>
+    <string name="fleet_control_plane">control plane</string>
+    <string name="fleet_worker">worker</string>
+    <string name="fleet_link">link %1$s %2$s</string>
+    <string name="fleet_failing">%1$d failing</string>
+    <string name="fleet_pending">%1$d pending</string>
+    <string name="fleet_degraded">%1$d degraded</string>
+    <string name="fleet_all_pods">Its pods</string>
+    <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>
+    <string name="machines_refresh">Refresh</string>
     <string name="orbit_node">Node</string>
     <string name="orbit_machine">Machine</string>
 </resources>
