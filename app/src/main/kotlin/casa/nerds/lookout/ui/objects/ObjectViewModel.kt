@@ -18,12 +18,14 @@ import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ObjectKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -90,7 +92,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           cluster = app.clusters.selected.value?.context
           writes = data.kube().writes
           // Opened or pulled by a person: read ahead of background lists.
-          ObjectUiState.Ready(data.call(Priority.USER) { load(it) })
+          // Decoding, the YAML and the kind's page of a large object stay off the main thread.
+          ObjectUiState.Ready(data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it) } })
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
