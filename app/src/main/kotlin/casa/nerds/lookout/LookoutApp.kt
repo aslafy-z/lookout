@@ -13,8 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -30,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntryDecorator
@@ -48,18 +54,18 @@ import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.Tabs
-import casa.nerds.lookout.navigation.TalosKey
-import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
+import casa.nerds.lookout.navigation.TalosKey
+import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
@@ -75,16 +81,16 @@ import casa.nerds.lookout.ui.machines.TalosLogScreen
 import casa.nerds.lookout.ui.machines.TalosResourcesScreen
 import casa.nerds.lookout.ui.machines.TalosTypesScreen
 import casa.nerds.lookout.ui.now.NowScreen
-import casa.nerds.lookout.ui.onboarding.OnboardingScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
+import casa.nerds.lookout.ui.onboarding.OnboardingScreen
 import casa.nerds.lookout.ui.orbit.OrbitScreen
 import casa.nerds.lookout.ui.search.SearchScreen
 import casa.nerds.lookout.ui.settings.ClusterScreen
 import casa.nerds.lookout.ui.settings.LicensesScreen
 import casa.nerds.lookout.ui.settings.SettingsScreen
-import casa.nerds.lookout.ui.shell.ShellScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
 import casa.nerds.lookout.ui.settings.UpdatePrompt
+import casa.nerds.lookout.ui.shell.ShellScreen
 import kotlinx.coroutines.launch
 
 @Composable
@@ -115,7 +121,7 @@ fun LookoutApp() {
             selected = tab == current,
             onClick = { if (tab == TopLevel.NOW && tab == current && backStack.size == 1) clusterSheet = true else open(tab) },
             icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-            label = { Text(stringResource(tab.label)) },
+            label = { TabLabel(stringResource(tab.label)) },
           )
         }
       }
@@ -210,3 +216,11 @@ private fun pop(): ContentTransform =
   ContentTransform(slideInHorizontally { -it / 4 } + fadeIn(initialAlpha = DIMMED), slideOutHorizontally { it }, targetContentZIndex = -1f)
 
 private const val DIMMED = 0.5f
+
+/** A tab label stays on one line at any font size: it shrinks to fit instead of wrapping. */
+@Composable
+private fun TabLabel(text: String) {
+  val style = LocalTextStyle.current
+  val size = if (style.fontSize.isSpecified) style.fontSize else 12.sp
+  BasicText(text, style = style.copy(color = LocalContentColor.current), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = size))
+}
