@@ -70,6 +70,7 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
@@ -103,6 +104,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
+  var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
   LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
@@ -154,7 +156,13 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
           val ns = key.namespace
           val replicas = d.replicas
-          val ask = @Composable { action: WriteAction, primary: Boolean -> PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly) { pending = action } }
+          val ask =
+            @Composable { action: WriteAction, primary: Boolean ->
+              PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly) {
+                // The Job is named after the second it was asked for, so the dry run and the request name the same one.
+                pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
+              }
+            }
           val actions =
             listOfNotNull(
               logPod?.let { pod ->
@@ -170,6 +178,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
               },
               logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
+              createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
               if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
               if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
               if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
@@ -214,7 +223,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->
               pending = null
               if (message != null) {
-                notice = message
+                createdJob = (action as? WriteAction.RunCronJob)?.let { ObjectKey("Job", it.namespace, it.job) }
+                notice = createdJob?.let { app.getString(R.string.write_job_created, it.name) } ?: message
                 viewModel.refresh()
               }
             }

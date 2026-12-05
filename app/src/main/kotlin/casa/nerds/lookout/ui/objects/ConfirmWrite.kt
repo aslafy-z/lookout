@@ -72,7 +72,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
           Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-          Text(stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
       Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
@@ -100,6 +100,20 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
             }
           }
         }
+        is WriteAction.RunCronJob -> Text(stringResource(R.string.write_run_now_job, a.job), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+        is WriteAction.Rollback -> {
+          Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
+          Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              listOf(stringResource(R.string.write_rollback_now, a.from) to a.fromImages, stringResource(R.string.write_rollback_after, a.revision) to a.images).forEach { (label, images) ->
+                Column {
+                  Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  Text(images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                }
+              }
+            }
+          }
+        }
         else -> Unit
       }
       if (gitOpsOwner != null) {
@@ -124,7 +138,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           val confirmed = action
           scope.launch {
             try {
-              requireUnlock(context, context.getString(titleOf(confirmed)), "${confirmed.namespace}/${confirmed.name} · $cluster")
+              requireUnlock(context, context.getString(titleOf(confirmed)), "${listOf(confirmed.namespace, confirmed.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
               write(confirmed, false)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
@@ -166,6 +180,10 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.RenewCertificate -> R.string.write_renew
     is WriteAction.DatabasePromote -> R.string.write_promote
+    is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon else R.string.write_uncordon
+    is WriteAction.RunCronJob -> R.string.write_run_now
+    is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
+    is WriteAction.Rollback -> R.string.write_rollback
   }
 
 /** Where the button that starts [a] sits among a page's actions. */
@@ -184,6 +202,10 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.RenewCertificate -> R.string.write_renew_title
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
     is WriteAction.DatabasePromote -> R.string.write_promote_title
+    is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_title else R.string.write_uncordon_title
+    is WriteAction.RunCronJob -> R.string.write_run_now_title
+    is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
+    is WriteAction.Rollback -> R.string.write_rollback_title
   }
 
 private fun effectOf(a: WriteAction) =
@@ -199,4 +221,8 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.RenewCertificate -> R.string.write_renew_effect
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect
     is WriteAction.DatabasePromote -> R.string.write_promote_effect
+    is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_effect else R.string.write_uncordon_effect
+    is WriteAction.RunCronJob -> R.string.write_run_now_effect
+    is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
+    is WriteAction.Rollback -> R.string.write_rollback_effect
   }

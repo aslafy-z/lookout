@@ -57,6 +57,31 @@ sealed interface WriteAction {
 
   /** A switchover of the CloudNativePG cluster at [path] from [primary] to [instance], one of [candidates]. */
   data class DatabasePromote(val path: String, override val namespace: String, override val name: String, val primary: String, val candidates: List<String>, val instance: String) : WriteAction
+
+  /** Marks the node [name] unschedulable, or schedulable again. Pods already on it stay. */
+  data class Cordon(override val name: String, val cordon: Boolean) : WriteAction {
+    override val namespace: String get() = ""
+  }
+
+  /** Starts a Job named [job] from the CronJob's template now; the name is set when the person asks, see [WorkloadWrites.jobName]. */
+  data class RunCronJob(override val namespace: String, override val name: String, val job: String) : WriteAction
+
+  /** Suspends a CronJob's schedule, or resumes it. */
+  data class CronSuspend(override val namespace: String, override val name: String, val suspend: Boolean) : WriteAction
+
+  /**
+   * Takes a Deployment from revision [from], running [fromImages], back to [revision], held by
+   * [replicaSet] and running [images].
+   */
+  data class Rollback(
+    override val namespace: String,
+    override val name: String,
+    val replicaSet: String,
+    val from: Long,
+    val fromImages: List<String>,
+    val revision: Long,
+    val images: List<String>,
+  ) : WriteAction
 }
 
 /** A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. */
@@ -97,6 +122,18 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       // cert-manager and CloudNativePG keep their status behind the status subresource.
       is WriteAction.RenewCertificate -> send("PATCH", action.path + "/status", IntegrationWrites.renewCertificate(get(action.path), Instant.now()), MERGE, dryRun)
       is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
+      is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
+      is WriteAction.CronSuspend -> send("PATCH", ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name), WorkloadWrites.cronSuspend(action.suspend), MERGE, dryRun)
+      is WriteAction.RunCronJob -> {
+        require(action.job.isNotEmpty()) { "The Job to create has no name" }
+        val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
+        send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
+      }
+      is WriteAction.Rollback -> {
+        val path = ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name)
+        val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.replicaSet))
+        send("PATCH", path, WorkloadWrites.rollback(get(path), replicaSet, action.revision), JSON_PATCH, dryRun)
+      }
     }
 
   /** The object a patch is built from. */
@@ -129,5 +166,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     val RESTARTABLE = setOf("Deployment", "StatefulSet", "DaemonSet")
     private const val STRATEGIC_MERGE = "application/strategic-merge-patch+json"
     private const val MERGE = "application/merge-patch+json"
+    private const val JSON_PATCH = "application/json-patch+json"
+    private const val JSON = "application/json"
   }
 }

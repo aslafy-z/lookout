@@ -119,9 +119,11 @@ The full description of every screen is in
 
 **Actions and shell**
 
-- A short list of writes: restart, scale, delete a pod its controller
-  recreates, Argo CD sync and refresh, Flux reconcile, suspend and resume,
-  cert-manager renew, CloudNativePG restart and switch primary.
+- A short list of writes: restart, scale, roll back a Deployment to its
+  previous revision, delete a pod its controller recreates, cordon and
+  uncordon a node, run a CronJob now, suspend and resume it, Argo CD sync and
+  refresh, Flux reconcile, suspend and resume, cert-manager renew,
+  CloudNativePG restart and switch primary.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock.
 - A terminal in a running container (`vi`, `top` and `less` work), or a shell
