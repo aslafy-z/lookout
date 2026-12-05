@@ -88,7 +88,13 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val problem = combine(data.pods.state, data.metadata.state) { p, m -> m.error ?: p.error }.distinctUntilChanged()
-        val objects = combine(pods, others) { p, o -> if (p == null || o == null) null else withProblems(p.map { it.asPod() }, o) }
+        // Node addresses come with the shared node list, so an IP finds its machine.
+        val nodeAddresses = data.nodes.state.map { l -> l.value?.associate { n -> n.metadata.name to n.status.addresses.map { it.address } }.orEmpty() }.distinctUntilChanged()
+        val objects =
+          combine(pods, others, nodeAddresses) { p, o, addr ->
+            if (p == null || o == null) null
+            else withProblems(p.map { it.asPod() }, o.map { if (it.kind == "Node") it.copy(addresses = addr[it.name].orEmpty()) else it })
+          }
         combine(objects, problem) { o, e -> o to e }
       }
       .flowOn(Dispatchers.Default)
@@ -192,7 +198,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       }
     val problems = troubles.associate { it.first.metadata.uid to it.second }
     return pods.map { p ->
-      IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid])
+      IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid], addresses = listOfNotNull(p.status.podIP))
     } + workloads
   }
 

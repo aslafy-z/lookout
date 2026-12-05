@@ -32,6 +32,8 @@ data class PodSummary(
   val ready: Int,
   val containers: Int,
   val restarts: Int,
+  /** The pod's IP, as the IP column prints it; null before one is assigned. */
+  val ip: String? = null,
   /** Labels, owners and creation time, which the Table sends along each row. */
   val meta: PodMeta = PodMeta(),
 ) {
@@ -74,7 +76,7 @@ data class PodSummary(
       }
     val statuses = List(containers.coerceAtLeast(1)) { i -> ContainerStatus(ready = i < ready, restartCount = if (i == 0) restarts else 0, state = if (i == 0) first else ContainerState(running = StateRunning())) }
     val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", "Unschedulable")) else emptyList()
-    return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, containerStatuses = statuses, conditions = scheduling))
+    return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, podIP = ip, containerStatuses = statuses, conditions = scheduling))
   }
 
   private companion object {
@@ -101,6 +103,7 @@ object PodTable {
         namespace = meta?.get("namespace")?.jsonPrimitive?.contentOrNull.orEmpty(),
         name = cell(cells, "Name")?.contentOrNull ?: meta?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty(),
         node = cell(cells, "Node")?.contentOrNull?.takeIf { it.isNotEmpty() && it != "<none>" },
+        ip = cell(cells, "IP")?.contentOrNull?.takeIf { it.isNotEmpty() && it != "<none>" },
         status = cell(cells, "Status")?.contentOrNull.orEmpty(),
         ready = ready.getOrNull(0)?.toIntOrNull() ?: 0,
         containers = ready.getOrNull(1)?.toIntOrNull() ?: 0,

@@ -13,6 +13,8 @@ data class IndexedObject(
   val problem: String? = null,
   /** The API group of a custom kind; null for the built-in ones. */
   val group: String? = null,
+  /** IPs it answers on (a pod's IP, a node's addresses), so a pasted address finds it. */
+  val addresses: List<String> = emptyList(),
 )
 
 data class SearchQuery(
@@ -27,7 +29,8 @@ data class SearchQuery(
     get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing
 }
 
-data class SearchHit(val obj: IndexedObject, val score: Int, val matched: IntRange?)
+/** [via] is the address that matched, when the name did not. */
+data class SearchHit(val obj: IndexedObject, val score: Int, val matched: IntRange?, val via: String? = null)
 
 object Search {
 
@@ -114,7 +117,7 @@ object Search {
         .filter { o -> query.labels.all { (k, v) -> o.labels[k] == v } }
         .filter { query.node == null || it.node == query.node }
         .filter { !query.failing || it.problem != null }
-        .mapNotNull { o -> score(o, query.text)?.let { (s, r) -> SearchHit(o, s, r) } }
+        .mapNotNull { o -> listOfNotNull(score(o, query.text)?.let { (s, r) -> SearchHit(o, s, r) }, byAddress(o, query.text)).maxByOrNull { it.score } }
         .toList()
     // Letters-in-order matches only help when nothing contains the text itself.
     val kept = if (hits.any { it.score >= SUBSTRING }) hits.filter { it.score >= SUBSTRING } else hits
@@ -134,6 +137,14 @@ object Search {
     var j = 0
     for (c in name) if (j < text.length && c == text[j]) j++
     return if (j == text.length) 200 + kindBonus to null else null
+  }
+
+  /** An exact address ranks with an exact name; the start of one with a name's prefix. */
+  private fun byAddress(o: IndexedObject, text: String): SearchHit? {
+    if (text.isEmpty()) return null
+    val kindBonus = KIND_WEIGHT[o.kind] ?: 0
+    o.addresses.firstOrNull { it == text }?.let { return SearchHit(o, 1000 + kindBonus, null, it) }
+    return o.addresses.firstOrNull { it.startsWith(text) }?.let { SearchHit(o, 800 + kindBonus, null, it) }
   }
 
   /** Workloads rank above the pods, services and configs that share their name. */

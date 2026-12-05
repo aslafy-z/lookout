@@ -100,4 +100,20 @@ class SearchTest {
     val hits = Search.search(index, Search.parse("kind:deploy "))
     assertEquals(listOf("media/jellyfin", "media/jellyseerr", "staging/jellyfin"), hits.map { "${it.obj.namespace}/${it.obj.name}" })
   }
+
+  @Test
+  fun anAddressFindsItsPodOrMachine() {
+    val objects =
+      listOf(
+        IndexedObject("Pod", "media", "jellyfin-1", addresses = listOf("10.244.3.17")),
+        IndexedObject("Node", null, "jupiter", addresses = listOf("192.168.1.145", "fd00::5")),
+        IndexedObject("Deployment", "media", "plex"),
+      )
+    val pod = Search.search(objects, Search.parse("10.244.3.17")).single()
+    assertEquals("jellyfin-1", pod.obj.name)
+    assertEquals("10.244.3.17", pod.via)
+    val node = Search.search(objects, Search.parse("192.168.1")).single()
+    assertEquals("jupiter", node.obj.name)
+    assertEquals("192.168.1.145", node.via)
+  }
 }
