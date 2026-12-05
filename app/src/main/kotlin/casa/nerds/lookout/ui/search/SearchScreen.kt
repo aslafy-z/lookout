@@ -32,8 +32,8 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +61,6 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
-import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -150,8 +149,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       }
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!state.indexing && state.hits.isEmpty()) item { Text(stringResource(R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        state.hits.firstOrNull()?.let { best -> item(key = "best") { BestHit(best, navigate) } }
-        items(state.hits.drop(1), key = { "${it.obj.kind}/${it.obj.namespace}/${it.obj.name}" }) { hit ->
+        items(state.hits, key = { "${it.obj.kind}/${it.obj.namespace}/${it.obj.name}" }) { hit ->
           Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace, hit) { navigate(ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name)) }
         }
       }
@@ -169,26 +167,6 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
   append(name.substring(0, r.first))
   withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append(name.substring(r.first, r.last + 1)) }
   append(name.substring(r.last + 1))
-}
-
-@Composable
-private fun BestHit(hit: SearchHit, navigate: (NavKey) -> Unit) {
-  val o = hit.obj
-  val key = ObjectKey(o.kind, o.namespace, o.name)
-  Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Surface(onClick = { navigate(key) }, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column {
-          Text(highlighted(o.name, hit), fontFamily = Mono, style = MaterialTheme.typography.titleLarge)
-          Text(listOfNotNull(o.kind, o.namespace, o.node?.let { "on $it" }, o.problem).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AssistChip(onClick = { navigate(key) }, label = { Text(stringResource(R.string.now_open)) })
-        if (o.kind == "Pod" && o.namespace != null) AssistChip(onClick = { navigate(LogsKey(o.namespace, o.name)) }, label = { Text(stringResource(R.string.now_logs)) })
-      }
-    }
-  }
 }
 
 @Composable
