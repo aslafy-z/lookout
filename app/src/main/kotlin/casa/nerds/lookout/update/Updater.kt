@@ -212,17 +212,29 @@ class Updater(
     }
   }
 
-  private suspend fun downloadLocked(release: ReleaseManifest) {
+  private suspend fun downloadLocked(release: ReleaseManifest, again: Boolean = false) {
     _state.value = UpdateState.Downloading(release, 0f)
     _error.value = null
+    var newer: ReleaseManifest? = null
+    var checked = false
     try {
       dir.mkdirs()
       client.download(release, apkOf(release)) { _state.value = UpdateState.Downloading(release, it) }
+    } catch (e: ReleaseGone) {
+      // A newer build replaced it since the check: read the release again and take that one, once.
+      if (!again) {
+        checked = true
+        checkLocked()
+        newer = (_state.value as? UpdateState.Available)?.release?.takeIf { it.versionCode != release.versionCode }
+      }
+      if (newer == null) _error.value = e.message
     } catch (e: UpdateException) {
       _error.value = e.message
     } finally {
-      settle(release)
+      // Also when cut short, the state leaves Downloading; a fresh check already set its own.
+      if (newer == null && !checked) settle(release)
     }
+    newer?.let { downloadLocked(it, again = true) }
   }
 
   private suspend fun installLocked(release: ReleaseManifest, unattended: Boolean) =

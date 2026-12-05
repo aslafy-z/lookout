@@ -38,6 +38,7 @@ class UpdateClient(
       val part = File(into.parentFile, into.name + ".part")
       try {
         http.newCall(Request.Builder().url("$downloads/${release.tag}/${release.apk}").build()).execute().use { response ->
+          if (response.code == 404) throw ReleaseGone("${release.apk} is no longer on GitHub")
           if (!response.isSuccessful) throw UpdateException("Downloading ${release.apk} failed: HTTP ${response.code}")
           var written = 0L
           val hash =

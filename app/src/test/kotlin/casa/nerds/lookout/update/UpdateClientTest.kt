@@ -98,6 +98,7 @@ class UpdateClientTest {
       assertEquals(body, 0, folder.root.list()!!.size)
     }
     server.enqueue(MockResponse(code = 404))
-    assertTrue(fails { client().download(ReleaseManifest.parse(cases[0].second, Channel.EDGE), into) {} }.contains("HTTP 404"))
+    // A 404 means a newer build replaced the APK: the updater checks again on that error.
+    assertTrue(fails { client().download(ReleaseManifest.parse(cases[0].second, Channel.EDGE), into) {} }.contains("no longer on GitHub"))
   }
 }

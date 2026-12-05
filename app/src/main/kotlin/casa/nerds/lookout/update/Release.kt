@@ -93,7 +93,10 @@ data class ReleaseManifest(
 }
 
 /** A failed check, download or install, with a sentence fit to show. */
-class UpdateException(message: String) : Exception(message)
+open class UpdateException(message: String) : Exception(message)
+
+/** The APK a release named is no longer on GitHub: a newer build replaced it since the check. */
+class ReleaseGone(message: String) : UpdateException(message)
 
 @Serializable
 private data class GithubRelease(@SerialName("tag_name") val tag: String, val draft: Boolean = false, val prerelease: Boolean = false)
