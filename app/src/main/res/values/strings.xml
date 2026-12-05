@@ -281,6 +281,17 @@
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
     <string name="machine_smart_note">Talos 1.14 does not report disk health (SMART); it shows here once Talos does.</string>
+    <string name="machine_resources">Resources</string>
+    <string name="talos_all_types">All types (%1$d)</string>
+    <plurals name="talos_sensitive_hidden">
+        <item quantity="one">%1$d sensitive type hidden</item>
+        <item quantity="other">%1$d sensitive types hidden</item>
+    </plurals>
+    <string name="talos_types_title">Resource types</string>
+    <string name="talos_types_filter">Filter types</string>
+    <string name="talos_types_none">No type matches.</string>
+    <string name="talos_resources_none">None on this machine.</string>
+    <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it, or it holds secrets.</string>
     <string name="sites_no_zone">no zone label</string>
 
     <string name="fleet_loading">Reading the machines…</string>

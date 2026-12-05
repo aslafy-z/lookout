@@ -49,6 +49,8 @@ import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.navigation.TalosResourcesKey
+import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
@@ -61,6 +63,8 @@ import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
 import casa.nerds.lookout.ui.machines.TalosLogScreen
+import casa.nerds.lookout.ui.machines.TalosResourcesScreen
+import casa.nerds.lookout.ui.machines.TalosTypesScreen
 import casa.nerds.lookout.ui.now.NowScreen
 import casa.nerds.lookout.ui.onboarding.OnboardingScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
@@ -138,6 +142,8 @@ fun LookoutApp() {
               entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
               entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
               entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
+              entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = back, navigate = navigate) }
+              entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back) }
             },
         )
       }

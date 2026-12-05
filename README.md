@@ -58,6 +58,19 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Orbit shows Kubernetes nodes only.
+- **Talos resources**: a machine's page ends with what `talosctl get` reads
+  (COSI resources). Shortcuts open the usual ones (machine status,
+  diagnostics, members, addresses, links, routes, volumes and more), and "All
+  types" lists every type the cluster defines, with a filter. A type opens its
+  resources on that machine: id, the columns `talosctl get` prints, and the
+  YAML behind a tap, read again every 30 s while shown. A talosconfig is
+  usually `os:admin` and the server would hand over secrets, so Lookout
+  refuses them itself: types marked sensitive, the `secrets` namespace and the
+  machine configuration are never requested or listed (one line counts them),
+  and values that often carry tokens (kernel command line, environment, META
+  keys, machine token) are masked until shown. Next: `talos:` in Search, one
+  type across every machine, live updates through Watch, and a page per
+  resource.
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
   replaces it; removing a cluster drops what was kept for it. A talosconfig is

@@ -1,0 +1,183 @@
+package casa.nerds.lookout.ui.machines
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.navigation.TalosResourcesKey
+import casa.nerds.lookout.navigation.TalosTypesKey
+import casa.nerds.lookout.talos.CosiResource
+import casa.nerds.lookout.talos.TalosCatalog
+import casa.nerds.lookout.talos.TalosGate
+import casa.nerds.lookout.talos.TalosType
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.LoadContent
+import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.keyboardPadding
+import casa.nerds.lookout.ui.theme.Mono
+
+/** The reads of the selected cluster, or null when none is selected. */
+@Composable
+fun rememberClusterData(): ClusterData? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  return remember(cluster.key) { app.data(cluster) }
+}
+
+/** Shortcuts to the types most worth reading on a machine, then the way to all of them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ResourceShortcuts(catalog: TalosCatalog, onType: (TalosType) -> Unit, onAll: () -> Unit) {
+  Column {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      catalog.curated.forEach { type -> AssistChip(onClick = { onType(type) }, label = { Text(type.name, fontFamily = Mono) }) }
+      AssistChip(onClick = onAll, label = { Text(stringResource(R.string.talos_all_types, catalog.types.size)) })
+    }
+    SensitiveNote(catalog)
+  }
+}
+
+@Composable
+private fun SensitiveNote(catalog: TalosCatalog) {
+  if (catalog.hidden > 0) {
+    Text(pluralStringResource(R.plurals.talos_sensitive_hidden, catalog.hidden, catalog.hidden), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+  }
+}
+
+/** Every resource type Lookout reads on a machine, narrowed by the field under the list. */
+@Composable
+fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+  val data = rememberClusterData()
+  var filter by rememberSaveable { mutableStateOf("") }
+
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+    ScreenHeader(stringResource(R.string.talos_types_title), key.machine, onBack)
+    Column(Modifier.weight(1f)) {
+      LoadContent(data?.talosCatalog) { catalog ->
+        val types = remember(catalog, filter) { catalog.matching(filter) }
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+          items(types, key = { it.type }) { type ->
+            Column(Modifier.fillMaxWidth().clickable { navigate(TalosResourcesKey(key.node, key.machine, type.type)) }.padding(vertical = 6.dp)) {
+              Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+              Text("${type.type.substringAfter('.')} · ${catalog.token(type)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          }
+          if (types.isEmpty()) item { Text(stringResource(R.string.talos_types_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          item { SensitiveNote(catalog) }
+        }
+      }
+    }
+    // Under the list, where a thumb reaches it.
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+      TextField(
+        value = filter,
+        onValueChange = { filter = it },
+        placeholder = { Text(stringResource(R.string.talos_types_filter)) },
+        singleLine = true,
+        colors =
+          TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+          ),
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+  }
+}
+
+/** The resources of one type on one machine: id, print columns, and the YAML behind a tap. */
+@Composable
+fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit) {
+  val data = rememberClusterData()
+
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    ScreenHeader(key.type.substringBefore('.'), "${key.machine} · ${key.type.substringAfter('.')}", onBack)
+    val catalog = data?.talosCatalog
+    val type = catalog?.state?.collectAsStateWithLifecycle()?.value?.value?.find(key.type)
+    if (data == null || type == null) {
+      // The catalog is still being read, could not be, or does not hold this type.
+      LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp)) }
+    } else {
+      val resources = remember(data, key.node, type) { data.talosResources(key.node, type) }
+      LoadContent(resources) { list ->
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          items(list, key = { it.id }) { r -> ResourceRow(type, r) }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * One resource: its id, then its print columns. A tap opens its YAML, metadata first. The
+ * values of a type [TalosGate] masks stay hidden, in the line and in the YAML, until shown.
+ */
+@Composable
+private fun ResourceRow(type: TalosType, r: CosiResource) {
+  val masked = TalosGate.masked(type)
+  var open by rememberSaveable(r.id) { mutableStateOf(false) }
+  var shown by rememberSaveable(r.id + "|shown") { mutableStateOf(!masked) }
+  val summary = remember(type, r) { type.summary(r) }
+  Surface(onClick = { open = !open }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+          Text(r.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          val line = if (shown) summary else MASK
+          if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 2)
+        }
+        if (masked) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+        if (open) CopyButton("YAML", sensitive = masked) { r.metadataYaml() + r.specYaml() }
+      }
+      if (open) {
+        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
+          Text(r.metadataYaml() + if (shown) r.specYaml() else "spec: $MASK\n", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+        }
+      }
+    }
+  }
+}
+
+private const val MASK = "••••••••"

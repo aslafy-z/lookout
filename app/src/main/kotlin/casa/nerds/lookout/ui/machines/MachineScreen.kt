@@ -32,12 +32,15 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.navigation.TalosResourcesKey
+import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
+import casa.nerds.lookout.ui.components.LoadInline
 import casa.nerds.lookout.ui.components.MetricsPanel
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.hasMetrics
@@ -57,6 +60,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       val disks = runCatching { client.list(CosiType.DISKS, key.node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } }
       MachineView(info, disks.getOrDefault(emptyList()), disks.exceptionOrNull()?.message)
     }
+  val data = rememberClusterData()
   // Node metrics are keyed by the Kubernetes node name, which Talos sets to the hostname.
   val metrics = hasMetrics() && app.clusters.selected.value != null
 
@@ -103,6 +107,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
         }
         item { Text(stringResource(R.string.machine_smart_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+        item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+        item {
+          LoadInline(data?.talosCatalog) { catalog ->
+            ResourceShortcuts(catalog, onType = { navigate(TalosResourcesKey(key.node, key.name, it.type)) }, onAll = { navigate(TalosTypesKey(key.node, key.name)) })
+          }
+        }
       }
     }
   }
