@@ -3,6 +3,9 @@ package casa.nerds.lookout.ui.orbit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSummary
@@ -10,9 +13,9 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.ui.integrations.CephLine
+import casa.nerds.lookout.ui.integrations.Views
 import java.time.Instant
-import casa.nerds.lookout.data.ClusterData
-import casa.nerds.lookout.data.Resource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,9 +28,11 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +54,11 @@ sealed interface FleetUiState {
     /** Whether a talosconfig is paired: Talos rows, the etcd card and links show. */
     val talos: Boolean = false,
     val etcd: EtcdLine? = null,
+    /** Whether Rook Ceph is found and turned on for this cluster: the Ceph card shows. */
+    val cephOn: Boolean = false,
+    /** Null while the CephCluster is read, or when it has no health yet. */
+    val ceph: CephLine? = null,
+    val cephError: String? = null,
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let { Fleet.summary(it, pods) }
@@ -91,6 +101,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             send(current)
             val data = app.data(cluster)
             follow(data, ::update)
+            followCeph(data, ::update)
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods)
             val talos = data.hasTalos()
             update { it.copy(talos = talos, etcd = it.etcd.takeIf { talos }) }
@@ -98,7 +109,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             while (true) {
               refreshRequests.receive()
               try {
-                data.refresh(*followed.toTypedArray())
+                data.refresh(*(followed + listOfNotNull(data.cephClusters.takeIf { current.cephOn })).toTypedArray())
               } finally {
                 // Also when another cluster is selected in the middle of the pull.
                 _pulling.value = false
@@ -127,6 +138,16 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
         update { s -> s.copy(pods = pods, machines = s.machines?.map { Fleet.withPods(it, pods) }) }
       }
+    }
+  }
+
+  /** Ceph health and fill for its card, read only while Rook Ceph is found and turned on. */
+  private fun CoroutineScope.followCeph(data: ClusterData, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
+    launch {
+      combine(app.integrations.found, app.integrations.disabled) { found, off -> found.orEmpty().any { it.kind == IntegrationKind.ROOK_CEPH && it.id !in off } }
+        .distinctUntilChanged()
+        .flatMapLatest { on -> if (on) data.cephClusters.state.map { true to it } else flowOf(false to null) }
+        .collect { (on, read) -> update { it.copy(cephOn = on, ceph = read?.value?.let(Views::ceph), cephError = read?.error) } }
     }
   }
 

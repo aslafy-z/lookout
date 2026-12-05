@@ -70,8 +70,9 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Events**: list then watch, paged, warnings and fold filters.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, and with Talos its
-  version, unhealthy services, KubeSpan link and the etcd card. Tap a machine
-  for its troubled pods, its Node and its pods.
+  version, unhealthy services, KubeSpan link and the etcd card. With Rook
+  Ceph, a card with its health and how full it is opens the Ceph view. Tap a
+  machine for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
   Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph

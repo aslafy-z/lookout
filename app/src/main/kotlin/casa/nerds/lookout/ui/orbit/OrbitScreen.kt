@@ -47,6 +47,7 @@ import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -90,6 +91,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
           item(key = "etcd") { EtcdCard(s.etcd) { navigate(EtcdKey(s.etcd?.node)) } }
           item(key = "talos-resources") { TalosResourcesCard { navigate(TalosFleetTypesKey) } }
         }
+        if (s.cephOn) item(key = "ceph") { CephCard(s) { navigate(CephKey) } }
         val machines = s.machines
         if (machines == null) {
           // The problem line above already says why nothing is shown; "reading" only while it is.
@@ -158,6 +160,34 @@ private fun EtcdCard(etcd: EtcdLine?, onOpen: () -> Unit) {
         }
       )
       Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
+    }
+  }
+}
+
+/** Ceph runs on the machines' disks: its health and how full it is, opening the Ceph view. */
+@Composable
+private fun CephCard(s: FleetUiState.Ready, onOpen: () -> Unit) {
+  val colors = LookoutTheme.colors
+  val ceph = s.ceph
+  val text =
+    when {
+      s.cephError != null -> stringResource(R.string.fleet_ceph_silent, s.cephError)
+      ceph == null -> stringResource(R.string.fleet_ceph_checking)
+      ceph.fill != null -> stringResource(R.string.fleet_ceph_full, ceph.health, ceph.fill)
+      else -> stringResource(R.string.fleet_ceph, ceph.health)
+    }
+  Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      HealthGlyph(
+        when {
+          s.cephError != null || ceph?.health == "ERR" -> Health.FAIL
+          ceph == null -> Health.PENDING
+          ceph.warn -> Health.WARN
+          else -> Health.OK
+        }
+      )
+      Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer, modifier = Modifier.weight(1f))
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = colors.onMachineContainer)
     }
   }
 }

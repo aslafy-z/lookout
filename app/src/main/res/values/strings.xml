@@ -455,6 +455,10 @@
     <string name="fleet_degraded">%1$d degraded</string>
     <string name="fleet_all_pods">Its pods</string>
     <string name="fleet_talos_resources">Talos resources, every machine</string>
+    <string name="fleet_ceph_checking">Ceph · checking health…</string>
+    <string name="fleet_ceph">Ceph · %1$s</string>
+    <string name="fleet_ceph_full">Ceph · %1$s · %2$d%% full</string>
+    <string name="fleet_ceph_silent">Ceph not read (%1$s)</string>
     <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>
     <string name="machines_refresh">Refresh</string>
     <string name="orbit_node">Node</string>
