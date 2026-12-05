@@ -141,7 +141,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             val logPod = d.pod ?: d.pods.firstOrNull()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
+            val writable = key.namespace != null && (key.kind in KubeWrites.RESTARTABLE || d.pod?.metadata?.ownerReferences?.isNotEmpty() == true)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               if (logPod != null) {
                 val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
                 val logs =
@@ -156,22 +158,22 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
               val ns = key.namespace
               if (ns != null && key.kind in KubeWrites.RESTARTABLE) {
-                OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }) { Text(stringResource(R.string.write_restart)) }
+                OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }, enabled = !readOnly) { Text(stringResource(R.string.write_restart)) }
               }
               val replicas = d.replicas
               if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) {
-                OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }) { Text(stringResource(R.string.write_scale)) }
+                OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }, enabled = !readOnly) { Text(stringResource(R.string.write_scale)) }
               }
               val pod = d.pod
               if (ns != null && pod != null && pod.metadata.ownerReferences.isNotEmpty()) {
-                OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }) { Text(stringResource(R.string.write_delete_pod)) }
+                OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }, enabled = !readOnly) { Text(stringResource(R.string.write_delete_pod)) }
               }
             }
+            if (readOnly && writable) Text(stringResource(R.string.read_only_reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             val action = pending
-            val writes = viewModel.writes
-            if (action != null && writes != null) {
-              ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, writes) { message ->
+            if (action != null) {
+              ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->
                 pending = null
                 if (message != null) {
                   notice = message

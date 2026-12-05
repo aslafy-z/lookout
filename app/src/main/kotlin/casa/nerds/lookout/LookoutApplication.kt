@@ -49,7 +49,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) })
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value })
     }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */

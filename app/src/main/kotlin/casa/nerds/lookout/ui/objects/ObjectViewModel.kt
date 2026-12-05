@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
@@ -12,7 +13,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
-import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ResourceType
@@ -26,8 +27,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -71,18 +75,25 @@ sealed interface ObjectUiState {
   data class Ready(val detail: ObjectDetail) : ObjectUiState
 }
 
-/** Reads one object, its events, and the objects it connects to. Read-only. */
+/** Reads one object, its events, and the objects it connects to, and passes on the changes asked for on its page. */
 class ObjectViewModel(private val app: LookoutApplication, private val key: ObjectKey) : ViewModel() {
 
   private val _state = MutableStateFlow<ObjectUiState>(ObjectUiState.Loading)
   val state: StateFlow<ObjectUiState> = _state.asStateFlow()
 
-  /** The cluster this object was read from, and how to change it there. */
+  /** The cluster this object was read from. */
   var cluster: String? = null
     private set
 
-  var writes: KubeWrites? = null
-    private set
+  private var data: ClusterData? = null
+
+  /** Whether that cluster is set read-only: the page dims what would change it, and the data layer refuses anyway. */
+  val readOnly: StateFlow<Boolean> =
+    combine(app.clusters.readOnly, app.clusters.selected) { keys, selected -> selected?.key in keys }
+      .stateIn(viewModelScope, SharingStarted.Eagerly, app.clusters.selected.value?.key in app.clusters.readOnly.value)
+
+  /** Sends [action] to the cluster this object was read from, or checks it with a dry run. */
+  suspend fun write(action: WriteAction, dryRun: Boolean) = checkNotNull(data) { "No cluster selected" }.write(action, dryRun)
 
   init {
     refresh()
@@ -94,7 +105,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         try {
           val data = app.currentData() ?: throw IllegalStateException("No cluster selected")
           cluster = app.clusters.selected.value?.context
-          writes = data.kube().writes
+          this@ObjectViewModel.data = data
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.

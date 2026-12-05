@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.ResolvedTalosContext
@@ -50,13 +51,19 @@ class ClusterData(
   private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
+  readOnly: () -> Boolean,
 ) : Clients {
   private val connecting = Mutex()
   private var client: KubeClient? = null
   private var talosClient: Pair<ResolvedTalosContext, TalosClient>? = null
 
-  /** The API server's client, for streams and writes; reads go through [call] or [read]. */
+  /** The API server's client, for streams; reads go through [call] or [read], changes through [write]. */
   override suspend fun kube(): KubeClient = connecting.withLock { client ?: connect().also { client = it } }
+
+  private val gate = WriteGate(readOnly)
+
+  /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
+  suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }
 
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }

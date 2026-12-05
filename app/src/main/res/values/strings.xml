@@ -279,6 +279,7 @@
     <string name="write_confirm">Confirm with screen lock</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
+    <string name="read_only_reason">This cluster is read-only in Lookout: no changes and no shell. Its settings turn that off.</string>
 
     <string name="machine_endpoint">Talos endpoint</string>
     <string name="machine_talos">Talos %1$s</string>
