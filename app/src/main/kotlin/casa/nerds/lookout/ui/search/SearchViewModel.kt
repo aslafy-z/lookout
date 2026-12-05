@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -37,18 +40,25 @@ data class SearchUiState(
  * Searches the selected cluster's object names as the user types. The index is built from the
  * shared pod list and metadata index, followed only while the screen shows.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
 
   /** The index, null until both lists answered once, and why a list could not be read. */
   private val index: Flow<Pair<List<IndexedObject>?, String?>> =
     flow {
-        val data = app.currentData() ?: return@flow emit(emptyList<IndexedObject>() to "No cluster selected")
+        app.clusters.awaitLoaded()
+        emitAll(app.clusters.selected)
+      }
+      // The view model outlives a cluster switch on the Search tab, so the index follows the selection.
+      .flatMapLatest { cluster ->
+        if (cluster == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to "No cluster selected")
+        val data = app.data(cluster)
         // A list that failed before it ever answered counts as empty, so the other still searches.
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val problem = combine(data.pods.state, data.metadata.state) { p, m -> m.error ?: p.error }.distinctUntilChanged()
         val objects = combine(pods, others) { p, o -> if (p == null || o == null) null else withProblems(p.map { it.asPod() }, o) }
-        emitAll(combine(objects, problem) { o, e -> o to e })
+        combine(objects, problem) { o, e -> o to e }
       }
       .flowOn(Dispatchers.Default)
 
