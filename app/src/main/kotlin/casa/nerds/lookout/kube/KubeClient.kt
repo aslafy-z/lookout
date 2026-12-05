@@ -105,6 +105,29 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
       }
     }
 
+  /**
+   * The CronJob that owns each Job it started, by the Job's namespace and name, from a
+   * metadata-only list.
+   */
+  suspend fun cronJobsOfJobs(): Map<Pair<String, String>, String> =
+    withContext(Dispatchers.IO) {
+      val req =
+        Request.Builder()
+          .url("$server/apis/batch/v1/jobs?resourceVersion=0")
+          .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
+          .get()
+          .build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        json.decodeFromString(MetadataList.serializer(), response.body.string()).items
+          .mapNotNull { job ->
+            val owner = job.metadata.ownerReferences.firstOrNull { it.kind == "CronJob" } ?: return@mapNotNull null
+            (job.metadata.namespace.orEmpty() to job.metadata.name) to owner.name
+          }
+          .toMap()
+      }
+    }
+
   /** Any object as raw JSON, for the YAML view. [path] is its API path. */
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
 

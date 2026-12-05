@@ -133,6 +133,9 @@ class ClusterData(
   /** Every pod as a table line: light enough to read whole on a slow link. */
   val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().podSummaries() }
 
+  /** Which CronJob started each Job, so Now shows a CronJob's failed runs as one item. */
+  val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> = Resource(scope, queue) { kube().cronJobsOfJobs() }
+
   val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
 
   val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { Integrations.argoApps(kube()) }

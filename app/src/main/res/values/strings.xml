@@ -30,6 +30,38 @@
         <item quantity="one">%1$s · %2$d restart · %3$s in %4$s</item>
         <item quantity="other">%1$s · %2$d restarts · %3$s in %4$s</item>
     </plurals>
+    <plurals name="now_cronjob_detail">
+        <item quantity="one">%1$d failed run · %2$s, %3$s · CronJob in %4$s</item>
+        <item quantity="other">%1$d failed runs · %2$s, last %3$s · CronJob in %4$s</item>
+    </plurals>
+    <string name="now_group_crash">%1$d workloads keep crashing</string>
+    <string name="now_group_image">%1$d workloads cannot pull their image</string>
+    <string name="now_group_config">%1$d workloads cannot start a container</string>
+    <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
+    <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
+    <string name="now_group_nodes">%1$d nodes NotReady</string>
+    <string name="now_group_apps">%1$d Argo CD apps %2$s</string>
+    <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
+    <string name="now_group_certificates_expiring">%1$d certificates close to their end, not renewed</string>
+    <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
+    <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
+    <string name="now_group_other">%1$d · %2$s</string>
+    <string name="now_group_in">in %1$s</string>
+    <string name="now_group_open">Expanded</string>
+    <string name="now_group_closed">Collapsed</string>
+    <string name="now_snooze">Snooze</string>
+    <string name="now_snooze_hint">It leaves the list and the count, and waits in the snoozed line at the end of the list.</string>
+    <plurals name="now_snooze_hours">
+        <item quantity="one">For %1$d hour</item>
+        <item quantity="other">For %1$d hours</item>
+    </plurals>
+    <string name="now_snooze_until_change">Until it changes</string>
+    <string name="now_snooze_until_change_detail">Back when its reason or its severity changes</string>
+    <string name="now_snoozed">%1$d snoozed</string>
+    <string name="now_snoozed_title">Snoozed</string>
+    <string name="now_snoozed_until">until %1$s</string>
+    <string name="now_snoozed_until_change">until it changes</string>
+    <string name="now_unsnooze">Unsnooze</string>
     <string name="now_logs">Logs</string>
     <string name="now_open">Open</string>
     <string name="now_last_hour">Last hour</string>

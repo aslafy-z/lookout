@@ -10,6 +10,9 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NowList
+import casa.nerds.lookout.kube.Snoozes
+import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
@@ -28,6 +31,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -42,6 +47,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,6 +83,10 @@ sealed interface NowUiState {
     val etcd: EtcdKey? = null,
     val certificates: List<AttentionItem> = emptyList(),
     val databases: List<AttentionItem> = emptyList(),
+    /** The stored cluster's key: what is kept per cluster on the device goes by it. */
+    val key: String = "",
+    /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
+    val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
       get() = core?.let { (it + storage + databases + gitOps + certificates).sortedBy { i -> i.severity.ordinal } }
@@ -101,7 +111,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     refreshRequests.trySend(Unit)
   }
 
-  val state: StateFlow<NowUiState> =
+  /** The selected cluster's state as its calls answer, before its items are arranged into cards. */
+  private val gathered: Flow<NowUiState> =
     app.clusters.selected
       .flatMapLatest { cluster ->
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(NowUiState.NoCluster) }
@@ -113,8 +124,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases) }
-                ?: NowUiState.Ready(cluster.context, cluster.server)
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, key = cluster.key) }
+                ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
@@ -142,7 +153,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, *(followed + listOfNotNull(etcd)).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, *(followed + listOfNotNull(etcd)).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -152,19 +163,50 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             }
           }
       }
+
+  /** [gathered] with its items arranged: the snoozed ones aside, the others as cards. Snoozes that ended are dropped from the store. */
+  val state: StateFlow<NowUiState> =
+    combine(gathered, app.snoozes.all) { s, snoozes -> s to snoozes }
+      .conflate()
+      .map { (s, snoozes) ->
+        val items = (s as? NowUiState.Ready)?.items ?: return@map s
+        val mine = snoozes[s.key].orEmpty()
+        val now = System.currentTimeMillis()
+        val (live, list) =
+          withContext(Dispatchers.Default) {
+            val live = Snoozes.live(mine, items, now)
+            live to Snoozes.arrange(items, live, now)
+          }
+        // Only the ones that ended go: a snooze made while this ran is not in [live] either.
+        if (live.size != mine.size) app.snoozes.remove(s.key, mine.keys - live.keys)
+        s.copy(list = list)
+      }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
+  /** Sets [items] aside for [duration], or until their trouble or severity changes when it is null. */
+  fun snooze(items: List<AttentionItem>, duration: Duration?) {
+    val cluster = (state.value as? NowUiState.Ready)?.key ?: return
+    app.snoozes.add(cluster, Snoozes.of(items, System.currentTimeMillis(), duration))
+  }
+
+  fun unsnooze(item: AttentionItem) {
+    val cluster = (state.value as? NowUiState.Ready)?.key ?: return
+    app.snoozes.remove(cluster, setOf(item.id.key))
+  }
+
   /**
-   * Nodes and pods as the shared lists hold them: each part shows as it lands, and what needs a
-   * person is worked out off the main thread once both are in.
+   * Nodes, pods and the CronJobs of Jobs as the shared lists hold them: each part shows as it
+   * lands, and what needs a person is worked out off the main thread once all three are in.
    */
   private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
+    var cronJobs: Map<Pair<String, String>, String>? = null
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now()) }
+      val c = cronJobs ?: return
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c) }
       update { it.copy(core = items, savedAt = null) }
     }
     launch {
@@ -180,6 +222,13 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
           }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
+      }
+    }
+    launch {
+      // Where Jobs cannot be listed, a failed run shows as its Job.
+      data.cronJobsOfJobs.state.mapNotNull { it.value ?: emptyMap<Pair<String, String>, String>().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { c ->
+        cronJobs = c
+        reassess()
       }
     }
     launch {

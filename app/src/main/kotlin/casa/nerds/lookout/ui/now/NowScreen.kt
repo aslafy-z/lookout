@@ -43,13 +43,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,8 +63,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.ReasonClass
+import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.Snooze
+import casa.nerds.lookout.kube.Snoozes
+import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -72,13 +85,18 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.ViewRow
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** [sheet] says whether the cluster sheet is open: the pill opens it, and so does whoever holds it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,6 +107,8 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
   val state by viewModel.state.collectAsStateWithLifecycle()
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
+  var snoozing by remember { mutableStateOf<SnoozeTarget?>(null) }
+  var showSnoozed by remember { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Box(Modifier.weight(1f)) {
@@ -110,13 +130,90 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         is NowUiState.Ready -> {
           val pulling by viewModel.pulling.collectAsStateWithLifecycle()
           PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
-            NowContent(s, openTab, navigate, onSwitch = { onSheet(true) })
+            NowContent(s, openTab, navigate, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true })
           }
         }
       }
     }
   }
   if (sheet && state is NowUiState.Ready) ClusterSheet(onDismiss = { onSheet(false) }, navigate = navigate)
+  snoozing?.let { target ->
+    SnoozeSheet(
+      target,
+      onPick = {
+        viewModel.snooze(target.items, it)
+        snoozing = null
+      },
+      onDismiss = { snoozing = null },
+    )
+  }
+  val snoozed = (state as? NowUiState.Ready)?.list?.snoozed.orEmpty()
+  if (showSnoozed) {
+    // Closes on its own once the last item is back in the list.
+    if (snoozed.isEmpty()) showSnoozed = false else SnoozedSheet(snoozed, onUnsnooze = viewModel::unsnooze, onDismiss = { showSnoozed = false })
+  }
+}
+
+/** What a snooze applies to: one item, or the items of a group, under the name the sheet shows. */
+private data class SnoozeTarget(val title: String, val items: List<AttentionItem>)
+
+/** How long to set [target] aside: at the bottom of the screen, one tap each. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SnoozeSheet(target: SnoozeTarget, onPick: (Duration?) -> Unit, onDismiss: () -> Unit) {
+  ModalBottomSheet(onDismissRequest = onDismiss) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+      Text(stringResource(R.string.now_snooze), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp))
+      Text(target.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp))
+      Text(
+        stringResource(R.string.now_snooze_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
+      )
+      Snoozes.DURATIONS.forEach { d -> SnoozeChoice(pluralStringResource(R.plurals.now_snooze_hours, d.toHours().toInt(), d.toHours().toInt())) { onPick(d) } }
+      SnoozeChoice(stringResource(R.string.now_snooze_until_change), stringResource(R.string.now_snooze_until_change_detail)) { onPick(null) }
+    }
+  }
+}
+
+@Composable
+private fun SnoozeChoice(label: String, detail: String? = null, onClick: () -> Unit) {
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+    Text(label, style = MaterialTheme.typography.titleMedium)
+    if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+/** The items set aside, each with what it is, until when it stays aside, and a way back. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze: (AttentionItem) -> Unit, onDismiss: () -> Unit) {
+  ModalBottomSheet(onDismissRequest = onDismiss) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+      Text(stringResource(R.string.now_snoozed_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+      snoozed.forEach { (item, snooze) ->
+        val id = item.id
+        val until = snooze.until?.let { stringResource(R.string.now_snoozed_until, clockTime(it)) } ?: stringResource(R.string.now_snoozed_until_change)
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          HealthGlyph(if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN, size = 12.dp)
+          Column(Modifier.weight(1f)) {
+            Text(itemName(item), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(id.kind, id.namespace, until).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          TextButton(onClick = { onUnsnooze(item) }) { Text(stringResource(R.string.now_unsnooze)) }
+        }
+      }
+    }
+  }
+}
+
+private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) "Ceph ${item.health}" else item.id.name
+
+/** A time of today as its hour, of another day with its weekday. */
+private fun clockTime(epochMillis: Long): String {
+  val at = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
+  return DateTimeFormatter.ofPattern(if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "EEE HH:mm").format(at)
 }
 
 /**
@@ -165,10 +262,18 @@ private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
 }
 
 @Composable
-private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, onSwitch: () -> Unit) {
+private fun NowContent(
+  s: NowUiState.Ready,
+  openTab: (TopLevel) -> Unit,
+  navigate: (NavKey) -> Unit,
+  onSwitch: () -> Unit,
+  onSnooze: (SnoozeTarget) -> Unit,
+  onShowSnoozed: () -> Unit,
+) {
   val now = Instant.now()
   val app = LocalContext.current.applicationContext as LookoutApplication
   val pins by app.recents.pins.collectAsStateWithLifecycle()
+  var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,15 +284,15 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
       }
     }
     item {
-      val items = s.items
+      val count = s.list?.count
       Text(
-        when {
-          items == null -> stringResource(R.string.now_checking)
-          items.isEmpty() -> stringResource(R.string.now_quiet)
-          else -> pluralStringResource(R.plurals.now_need_you, items.size, items.size)
+        when (count) {
+          null -> stringResource(R.string.now_checking)
+          0 -> stringResource(R.string.now_quiet)
+          else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
         style = MaterialTheme.typography.displaySmall,
-        color = if (items == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        color = if (count == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
       )
       s.savedAt?.let {
@@ -244,30 +349,45 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
         }
       }
     }
-    items(s.items.orEmpty(), key = { key(it) }) { item ->
-      Box(Modifier.padding(horizontal = 16.dp)) {
-        when (item) {
-          is AttentionItem.FailingWorkload -> FailingCard(item, if (item == s.items?.first()) s.firstFailureLog else null, navigate)
-          is AttentionItem.NodeNotReady ->
-            SimpleCard(Health.WARN, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
-          is AttentionItem.GitOpsApp ->
-            SimpleCard(if (item.severity == casa.nerds.lookout.kube.Severity.FAIL) Health.FAIL else Health.WARN, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync)) {
-              navigate(ArgoAppKey(item.namespace, item.name))
+    val firstFailing = s.core?.firstOrNull { it is AttentionItem.FailingWorkload }
+    s.list?.entries.orEmpty().forEach { entry ->
+      when (entry) {
+        is AttentionEntry.One ->
+          item(key = entry.item.id.key) {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+              ItemCard(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, now, navigate) { onSnooze(SnoozeTarget(itemName(entry.item), listOf(entry.item))) }
             }
-          is AttentionItem.Storage ->
-            SimpleCard(if (item.severity == casa.nerds.lookout.kube.Severity.FAIL) Health.FAIL else Health.WARN, "Ceph ${item.health}", item.message ?: "") { navigate(CephKey) }
-          is AttentionItem.Certificate ->
-            SimpleCard(if (item.failing) Health.FAIL else Health.WARN, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message)) {
-              navigate(ObjectKey("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER))
+          }
+        is AttentionEntry.Group -> {
+          val open = entry.key in expanded
+          item(key = "group|${entry.key}") {
+            val title = groupTitle(entry)
+            Box(Modifier.padding(horizontal = 16.dp)) {
+              GroupCard(entry, title, open, onSnooze = { onSnooze(SnoozeTarget(title, entry.items)) }) { expanded = if (open) expanded - entry.key else expanded + entry.key }
             }
-          is AttentionItem.Database ->
-            SimpleCard(if (item.failing) Health.FAIL else Health.WARN, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message)) {
-              navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
+          }
+          // The items of an open group follow it, set in from its edge.
+          if (open) {
+            items(entry.items, key = { it.id.key }) { item ->
+              Box(Modifier.padding(start = 32.dp, end = 16.dp)) {
+                ItemCard(item, s.firstFailureLog.takeIf { item == firstFailing }, now, navigate) { onSnooze(SnoozeTarget(itemName(item), listOf(item))) }
+              }
             }
-          is AttentionItem.Unschedulable ->
-            SimpleCard(Health.WARN, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}") {
-              navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
-            }
+          }
+        }
+      }
+    }
+    val snoozed = s.list?.snoozed.orEmpty().size
+    if (snoozed > 0) {
+      item(key = "snoozed") {
+        Row(
+          Modifier.fillMaxWidth().clickable(onClick = onShowSnoozed).heightIn(min = 48.dp).padding(horizontal = 20.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(painterResource(R.drawable.ic_snooze), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+          Text(stringResource(R.string.now_snoozed, snoozed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+          Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
       }
     }
@@ -297,16 +417,93 @@ private const val PENDING = "–"
 
 private fun fraction(part: Int?, whole: Int?) = if (part == null || whole == null) PENDING else "$part/$whole"
 
-private fun key(item: AttentionItem): String =
+@Composable
+private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+  val health = if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN
   when (item) {
-    is AttentionItem.FailingWorkload -> "fail/${item.workload}"
-    is AttentionItem.NodeNotReady -> "node/${item.node.metadata.name}"
-    is AttentionItem.Unschedulable -> "pending/${item.workload}"
-    is AttentionItem.GitOpsApp -> "argo/${item.namespace}/${item.name}"
-    is AttentionItem.Storage -> "ceph"
-    is AttentionItem.Certificate -> "cert/${item.namespace}/${item.name}"
-    is AttentionItem.Database -> "pg/${item.namespace}/${item.name}"
+    is AttentionItem.FailingWorkload -> FailingCard(item, log, navigate, onSnooze)
+    is AttentionItem.FailingCronJob -> {
+      val last = item.lastFailure?.let { runCatching { Instant.parse(it) }.getOrNull() }
+      SimpleCard(health, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now), item.namespace), onSnooze = onSnooze) {
+        navigate(ObjectKey("CronJob", item.namespace, item.name))
+      }
+    }
+    is AttentionItem.NodeNotReady ->
+      SimpleCard(health, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
+    is AttentionItem.GitOpsApp -> SimpleCard(health, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
+    is AttentionItem.Storage -> SimpleCard(health, "Ceph ${item.health}", item.message ?: "", onSnooze = onSnooze) { navigate(CephKey) }
+    is AttentionItem.Certificate ->
+      SimpleCard(health, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message), onSnooze = onSnooze) {
+        navigate(ObjectKey("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER))
+      }
+    is AttentionItem.Database ->
+      SimpleCard(health, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message), onSnooze = onSnooze) {
+        navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
+      }
+    is AttentionItem.Unschedulable ->
+      SimpleCard(health, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}", onSnooze = onSnooze) {
+        navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
+      }
   }
+}
+
+/** What the items of [group] have in common, as the title of its card. */
+@Composable
+private fun groupTitle(group: AttentionEntry.Group): String {
+  val n = group.items.size
+  return when (group.reasonClass) {
+    ReasonClass.FAILING ->
+      when (group.trouble) {
+        Reason.IMAGE -> stringResource(R.string.now_group_image, n)
+        Reason.CONFIG -> stringResource(R.string.now_group_config, n)
+        else -> stringResource(R.string.now_group_crash, n)
+      }
+    ReasonClass.FAILED_RUNS -> stringResource(R.string.now_group_cronjobs, n)
+    ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
+    ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
+    ReasonClass.GITOPS -> stringResource(R.string.now_group_apps, n, group.trouble)
+    ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
+    ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)
+    else -> stringResource(R.string.now_group_other, n, group.trouble)
+  }
+}
+
+/** Similar items as one card: what they share, where they are, and a tap to show each of them. */
+@Composable
+private fun GroupCard(group: AttentionEntry.Group, title: String, open: Boolean, onSnooze: () -> Unit, onToggle: () -> Unit) {
+  val failing = group.reasonClass == ReasonClass.FAILING
+  val content = if (failing) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+  val namespaces = group.namespaces
+  val where =
+    if (namespaces.isEmpty()) group.items.joinToString(limit = SHOWN_IN_GROUP) { it.id.name }
+    else stringResource(R.string.now_group_in, namespaces.joinToString(limit = SHOWN_IN_GROUP))
+  val state = stringResource(if (open) R.string.now_group_open else R.string.now_group_closed)
+  Surface(
+    onClick = onToggle,
+    shape = RoundedCornerShape(24.dp),
+    color = if (failing) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer,
+    modifier = Modifier.fillMaxWidth().semantics { stateDescription = state },
+  ) {
+    Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      HealthGlyph(if (group.severity == Severity.FAIL) Health.FAIL else Health.WARN, Modifier.padding(top = 4.dp), size = 14.dp)
+      Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = content)
+        Text(where, style = MaterialTheme.typography.bodySmall, color = if (failing) content else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
+      SnoozeButton(content, onSnooze, Modifier.align(Alignment.CenterVertically))
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = content, modifier = Modifier.align(Alignment.CenterVertically).rotate(if (open) 270f else 90f))
+    }
+  }
+}
+
+/** Opens the choice of how long to set a card aside: on the card's right edge, under the thumb. */
+@Composable
+private fun SnoozeButton(tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  IconButton(onClick = onClick, modifier = modifier) { Icon(painterResource(R.drawable.ic_snooze), contentDescription = stringResource(R.string.now_snooze), tint = tint) }
+}
+
+/** A group card names this many namespaces or objects, then counts the rest. */
+private const val SHOWN_IN_GROUP = 3
 
 @Composable
 private fun ClusterPill(name: String, server: String?, onClick: () -> Unit) {
@@ -347,7 +544,7 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
 }
 
 @Composable
-private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navigate: (NavKey) -> Unit) {
+private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -369,7 +566,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navig
           Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(10.dp))
         }
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(
           onClick = { navigate(LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.restarts > 0)) },
           colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
@@ -379,20 +576,23 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navig
         OutlinedButton(onClick = { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }) {
           Text(stringResource(R.string.now_open), color = MaterialTheme.colorScheme.onErrorContainer)
         }
+        Spacer(Modifier.weight(1f))
+        SnoozeButton(MaterialTheme.colorScheme.onErrorContainer, onSnooze)
       }
     }
   }
 }
 
 @Composable
-private fun SimpleCard(health: Health, title: String, detail: String, machine: Boolean = false, onClick: () -> Unit) {
+private fun SimpleCard(health: Health, title: String, detail: String, machine: Boolean = false, onSnooze: () -> Unit, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
-      Column {
+      Column(Modifier.weight(1f)) {
         Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
       }
+      SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
     }
   }
 }
