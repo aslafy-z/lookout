@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -150,7 +151,7 @@ private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
             fontFamily = Mono,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
           )
         }
         if (row.message.isNotEmpty()) {

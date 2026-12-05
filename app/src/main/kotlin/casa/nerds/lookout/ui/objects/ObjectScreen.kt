@@ -103,7 +103,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
       Column(Modifier.weight(1f)) {
-        Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(key.kind, key.namespace).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       IconButton(onClick = { app.recents.togglePin(key) }) {
@@ -184,7 +184,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           val tabScope = rememberCoroutineScope()
           LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
           PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-            tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1) }) }
+            tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
           }
           HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
             when (tabs[page]) {
@@ -241,7 +241,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
               Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
               Text("$reason · ${c.restartCount} restarts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(c.image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(c.image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             c.lastState.terminated?.let { t ->
               Text(stringResource(R.string.object_last_exit, t.reason ?: "Error", t.exitCode), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
@@ -253,7 +253,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
       Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready }) Health.OK else Health.PENDING)
-          Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+          Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
           Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
@@ -266,7 +266,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit) {
         Surface(onClick = { target?.let(navigate) }, enabled = target != null, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HealthGlyph(if (e.ready) Health.OK else Health.WARN)
-            Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
@@ -306,8 +306,8 @@ private fun Stats(stats: List<Stat>) {
     stats.forEach { s ->
       Surface(shape = RoundedCornerShape(16.dp), color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-          Text(s.value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGrotesk), color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1)
-          Text(s.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+          Text(s.value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGrotesk), color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+          Text(s.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
       }
     }

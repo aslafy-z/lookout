@@ -164,7 +164,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
   ) {
     if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.width(64.dp))
     if (line.source != null && sources != null) {
-      Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, modifier = Modifier.width(48.dp))
+      Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(48.dp))
     }
     val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Column(Modifier.weight(1f)) {

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
@@ -64,7 +65,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         items(sorted, key = { it.metadata.namespace + "/" + it.metadata.name }) { a ->
           Surface(onClick = { navigate(ArgoAppKey(a.metadata.namespace, a.metadata.name)) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
+              Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
               StatusPill(a.sync, healthOf(a.sync))
               StatusPill(a.health, healthOf(a.health))
             }
@@ -122,8 +123,8 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(r.health?.status?.let(::healthOf) ?: if (r.status == "OutOfSync") Health.WARN else Health.OK)
-              Text(r.kind, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp), maxLines = 1)
-              Text(r.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
+              Text(r.kind, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+              Text(r.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
               if (r.status == "OutOfSync") Text("OutOfSync", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             }
           }

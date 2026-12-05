@@ -47,7 +47,7 @@
     <string name="lock_setting_text">Ask for your fingerprint or screen lock when Lookout opens and when you come back to it.</string>
     <string name="lock_needs_screen_lock">Set a screen lock on this phone to use the app lock.</string>
     <string name="lock_after">Lock again after being away</string>
-    <string name="lock_now">Right away</string>
+    <string name="lock_now">Always</string>
     <string name="lock_1m">1 min</string>
     <string name="lock_5m">5 min</string>
     <string name="lock_15m">15 min</string>

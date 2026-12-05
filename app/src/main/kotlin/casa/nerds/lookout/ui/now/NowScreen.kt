@@ -206,7 +206,7 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
             AssistChip(
               onClick = { navigate(pin) },
               leadingIcon = { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = null, modifier = Modifier.size(16.dp)) },
-              label = { Text(pin.name, fontFamily = Mono, maxLines = 1) },
+              label = { Text(pin.name, fontFamily = Mono, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
             )
           }
         }
@@ -244,8 +244,7 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
           Text(
             "${row.reason} · ${row.objectName.orEmpty()}",
             style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
           )
         }
       }

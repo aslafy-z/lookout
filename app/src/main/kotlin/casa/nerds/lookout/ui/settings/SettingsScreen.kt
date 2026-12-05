@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -165,7 +166,7 @@ private fun ClusterRow(cluster: StoredCluster, isSelected: Boolean, onSelect: ()
           style = MaterialTheme.typography.bodySmall,
           fontFamily = if (usable) Mono else null,
           color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-          maxLines = 1,
+          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
       }
       TextButton(onClick = onRemove) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.onSurfaceVariant) }
