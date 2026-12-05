@@ -84,14 +84,23 @@ private fun SensitiveNote(catalog: TalosCatalog) {
   }
 }
 
-/** Every resource type Lookout reads on a machine, narrowed by the field above the list. */
+/** Every resource type Lookout reads on a machine; a type opens its resources on that machine. */
 @Composable
 fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+  TalosTypePicker(key.machine, onBack) { navigate(TalosResourcesKey(key.node, key.machine, it.type)) }
+}
+
+/**
+ * The type picker: every resource type Lookout reads, the curated ones first, narrowed by the
+ * field above the list. [scope] says what a picked type is read on.
+ */
+@Composable
+fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Unit) {
   val data = rememberClusterData()
   var filter by rememberSaveable { mutableStateOf("") }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    ScreenHeader(stringResource(R.string.talos_types_title), key.machine, onBack)
+    ScreenHeader(stringResource(R.string.talos_types_title), scope, onBack)
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
       TextField(
         value = filter,
@@ -113,7 +122,7 @@ fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) 
         val types = remember(catalog, filter) { catalog.matching(filter) }
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
           items(types, key = { it.type }) { type ->
-            Row(Modifier.fillMaxWidth().clickable { navigate(TalosResourcesKey(key.node, key.machine, type.type)) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { onType(type) }, verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
                 Text("${type.type.substringAfter('.')} · ${catalog.token(type)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -159,7 +168,7 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit) {
  * masks stay hidden, in the line and in the YAML, until shown.
  */
 @Composable
-private fun ResourceRow(type: TalosType, r: CosiResource) {
+fun ResourceRow(type: TalosType, r: CosiResource) {
   val masked = TalosGate.masked(type)
   var open by rememberSaveable(r.id) { mutableStateOf(false) }
   var shown by rememberSaveable(r.id + "|shown") { mutableStateOf(!masked) }
