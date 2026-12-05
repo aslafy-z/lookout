@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +69,11 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
       IconButton(onClick = { app.shellSettings.changeFontSize(1) }, enabled = fontSize < ShellSettings.MAX_FONT, modifier = Modifier.semantics { contentDescription = larger }) {
         Text("A+", fontFamily = Mono, style = MaterialTheme.typography.labelLarge)
       }
-      TextButton(onClick = { terminal.copyAll() }) { Text(stringResource(R.string.shell_copy_all)) }
+      // An icon leaves the header's room to the pod or node name.
+      val copyAll = stringResource(R.string.shell_copy_all)
+      IconButton(onClick = { terminal.copyAll() }, modifier = Modifier.semantics { contentDescription = copyAll }) {
+        Icon(painterResource(R.drawable.ic_copy), contentDescription = null)
+      }
     }
     terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp))
     if (state.live) {
