@@ -406,6 +406,16 @@
     <string name="machine_not_read">Not read.</string>
     <string name="machine_reading_disks">Reading disks…</string>
     <string name="machine_reading_types">Reading resource types…</string>
+    <string name="machine_files">Files</string>
+    <string name="files_title">Files</string>
+    <string name="files_path">Path, such as /etc/os-release</string>
+    <string name="files_empty">Empty directory.</string>
+    <string name="files_empty_file">Empty file.</string>
+    <string name="files_refused">Not read: %1$s</string>
+    <string name="files_nothing_to_refresh">Nothing is read at this path.</string>
+    <string name="files_refused_path">Lookout does not read %1$s: %2$s.</string>
+    <string name="files_gate_note">Lookout leaves keys, secrets, credentials and the machine configuration unread, whatever the talosconfig allows.</string>
+    <string name="files_truncated">The first %1$d KiB of the file. It goes on.</string>
     <string name="talos_all_types">All types (%1$d)</string>
     <plurals name="talos_sensitive_hidden">
         <item quantity="one">%1$d sensitive type hidden</item>

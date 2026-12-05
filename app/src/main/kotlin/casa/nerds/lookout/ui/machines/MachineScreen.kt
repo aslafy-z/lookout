@@ -41,6 +41,7 @@ import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
@@ -149,7 +150,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
       }
     }
-    ActionBar(listOf(PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) }))
+    ActionBar(
+      listOf(
+        PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) },
+        PageAction(stringResource(R.string.machine_files), ActionRole.READ) { navigate(TalosFilesKey(key.node, key.name, "/")) },
+      )
+    )
   }
 }
 

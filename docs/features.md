@@ -90,6 +90,25 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
+- **Talos files**: "Files" on a machine's page lists a directory and reads a
+  file through the Talos API (`talosctl ls` and `read`, which Talos allows to
+  `os:admin` only). Each path is a page, so Back returns to the directory it
+  came from, and the path field goes anywhere by typing. A file shows its
+  first 256 KiB as text, says when it was cut, and copies whole; binary
+  files, devices, pipes and sockets are not shown. One gate
+  (`talos/TalosFileGate.kt`) decides what is never asked for: `/system/secrets`,
+  `/system/state` (the machine configuration), `/var/lib/etcd`,
+  `/var/lib/kubelet/pki`, `/etc/kubernetes/pki`, any `pki` directory, any
+  path naming `secret`, service account token volumes, `*.key` and keystore
+  files, kubeconfigs and talosconfigs, `/dev`, and under `/proc` what shows a
+  process's memory, environment or files. Refused entries stay in the
+  listing, dimmed, with the reason. A symbolic link is judged by where it
+  leads. What a file holds is judged again before it is shown: a private key,
+  a machine configuration, a kubeconfig with credentials or a registry login
+  is refused whatever the file is called. Limits: a link in the middle of a
+  typed path is resolved by the machine, so only the content check covers
+  it, and application secrets under an unremarkable name and format are not
+  recognised.
 - **Talos resources**: a machine's page ends with what `talosctl get` reads
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All

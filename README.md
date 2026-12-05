@@ -76,6 +76,9 @@ The full description of every screen is in
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service
   logs and kernel messages, and etcd per member (quorum, leader, database
   size, alarms).
+- Files of a machine, read-only: list a directory, read the first 256 KiB of
+  a text file. Keys, secrets, credentials and the machine configuration are
+  never read, whatever the talosconfig allows.
 - Talos resources, as `talosctl get` reads them, per machine or across the
   fleet. Sensitive types, the `secrets` namespace and the machine
   configuration are never requested.
