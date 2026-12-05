@@ -45,8 +45,10 @@ operators, Flux) in good and bad states, an Alertmanager with two test alerts
 and a single-node VictoriaMetrics scraping cAdvisor, so every integration
 screen, kind page and Now item has data. No operator runs: the objects carry
 the status a real one would write, with dates set relative to the load. It
-also creates a `shell` namespace to try the shell in: a busybox Deployment
-with two replicas, and a `pause` pod, whose image has no shell.
+also creates namespaces to try the shell in. `shell` has a busybox Deployment
+with two replicas and a `pause` pod, whose image has no shell.
+`shell-restricted` enforces the restricted Pod Security Standard on its `pause`
+pod, and in `shell-locked` an admission policy refuses every debug container.
 
 ## Tasks
 

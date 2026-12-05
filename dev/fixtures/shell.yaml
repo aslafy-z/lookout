@@ -19,3 +19,49 @@ apiVersion: v1
 kind: Pod
 metadata: {name: pause, namespace: shell}
 spec: {containers: [{name: pause, image: "registry.k8s.io/pause:3.10"}]}
+---
+# A namespace under the restricted Pod Security Standard, with a pod that passes it: the debug
+# container Lookout adds has to pass it too.
+apiVersion: v1
+kind: Namespace
+metadata: {name: shell-restricted, labels: {pod-security.kubernetes.io/enforce: restricted}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: pause, namespace: shell-restricted}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 65535, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: pause
+      image: "registry.k8s.io/pause:3.10"
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+# A namespace where an admission policy refuses every debug container, to see a refusal in the
+# API server's words.
+apiVersion: v1
+kind: Namespace
+metadata: {name: shell-locked, labels: {lookout.dev/debug-containers: refused}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: pause, namespace: shell-locked}
+spec: {containers: [{name: pause, image: "registry.k8s.io/pause:3.10"}]}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: lookout-no-debug-containers}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - {apiGroups: [""], apiVersions: [v1], operations: [UPDATE], resources: [pods/ephemeralcontainers]}
+  validations:
+    - {expression: "false", message: debug containers are not allowed in this namespace}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: lookout-no-debug-containers}
+spec:
+  policyName: lookout-no-debug-containers
+  validationActions: [Deny]
+  matchResources: {namespaceSelector: {matchLabels: {lookout.dev/debug-containers: refused}}}
