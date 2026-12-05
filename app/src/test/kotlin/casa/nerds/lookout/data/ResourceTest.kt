@@ -1,9 +1,13 @@
 package casa.nerds.lookout.data
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -33,5 +37,15 @@ class ResourceTest {
     resource.refresh(Priority.USER).await()
     assertEquals("nodes", resource.state.value.value)
     assertEquals("timeout", resource.state.value.error)
+  }
+
+  @Test
+  fun aTimeoutInsideAReadIsAFailedRead() = runTest {
+    val resource = Resource<String>(backgroundScope, FetchQueue()) { withTimeout(10) { awaitCancellation() } }
+    val read = resource.refresh(Priority.VISIBLE)
+    read.await()
+    assertFalse(read.isCancelled)
+    assertNotNull(resource.state.value.error)
+    assertFalse(resource.state.value.refreshing)
   }
 }
