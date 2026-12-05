@@ -169,7 +169,7 @@ private val Done =
           Fact(stringResource(R.string.onboarding_done_cluster), selected?.context ?: stringResource(R.string.onboarding_none), mono = selected != null)
           Fact(stringResource(R.string.onboarding_done_talos), paired?.context ?: stringResource(R.string.onboarding_none), mono = paired != null)
           Fact(stringResource(R.string.lock_setting), stringResource(if (locked) R.string.onboarding_on else R.string.onboarding_off))
-          if (app.updates.available) Fact(stringResource(R.string.updates_setting), stringResource(if (updates) R.string.onboarding_on else R.string.onboarding_off))
+          if (app.updates.available) Fact(stringResource(R.string.updates_section), stringResource(if (updates) R.string.onboarding_on else R.string.onboarding_off))
         }
       }
     }
