@@ -401,6 +401,10 @@
     <string name="write_run_now_job">Job %1$s</string>
     <string name="write_job_created">Created Job %1$s</string>
     <string name="write_open_job">Open Job</string>
+    <string name="write_cron_suspend_title">Suspend this CronJob?</string>
+    <string name="write_cron_resume_title">Resume this CronJob?</string>
+    <string name="write_cron_suspend_effect">It starts no Job at its schedule until it is resumed. Jobs already running go on.</string>
+    <string name="write_cron_resume_effect">It starts Jobs at its schedule again.</string>
 
     <string name="machine_endpoint">Talos endpoint</string>
     <string name="machine_talos">Talos %1$s</string>

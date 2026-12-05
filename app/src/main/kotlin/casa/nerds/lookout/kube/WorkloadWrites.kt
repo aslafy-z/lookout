@@ -25,13 +25,19 @@ object WorkloadWrites {
       group == "" && kind == "Node" -> listOf(WriteAction.Cordon(name, cordon = obj.text("spec", "unschedulable") != "true"))
       namespace == null -> emptyList()
       group == "batch" && kind == "CronJob" ->
-        listOf(WriteAction.RunCronJob(namespace, name, job = ""))
+        listOf(
+          WriteAction.RunCronJob(namespace, name, job = ""),
+          WriteAction.CronSuspend(namespace, name, suspend = obj.text("spec", "suspend") != "true"),
+        )
       else -> emptyList()
     }
   }
 
   /** What `kubectl cordon` and `kubectl uncordon` change: uncordon removes the field. */
   fun cordon(cordon: Boolean): String = buildJsonObject { putJsonObject("spec") { put("unschedulable", if (cordon) JsonPrimitive(true) else JsonNull) } }.toString()
+
+  /** A suspended CronJob starts no Job at its schedule; the ones running go on. */
+  fun cronSuspend(suspend: Boolean): String = buildJsonObject { putJsonObject("spec") { put("suspend", suspend) } }.toString()
 
   /** The name of a Job started by hand at [epochSeconds]: the CronJob's name shortened so the whole fits a name. */
   fun jobName(cronJob: String, epochSeconds: Long): String {

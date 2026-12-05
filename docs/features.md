@@ -179,6 +179,7 @@ CronJob, and what each integration's own tool does:
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
   is created, the bar offers to open the new Job.
+- CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options)

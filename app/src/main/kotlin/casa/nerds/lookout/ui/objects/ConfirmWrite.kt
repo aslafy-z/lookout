@@ -169,6 +169,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.DatabasePromote -> R.string.write_promote
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon else R.string.write_uncordon
     is WriteAction.RunCronJob -> R.string.write_run_now
+    is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
   }
 
 /** Where the button that starts [a] sits among a page's actions. */
@@ -189,6 +190,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.DatabasePromote -> R.string.write_promote_title
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_title else R.string.write_uncordon_title
     is WriteAction.RunCronJob -> R.string.write_run_now_title
+    is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
   }
 
 private fun effectOf(a: WriteAction) =
@@ -206,4 +208,5 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.DatabasePromote -> R.string.write_promote_effect
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_effect else R.string.write_uncordon_effect
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
+    is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
   }

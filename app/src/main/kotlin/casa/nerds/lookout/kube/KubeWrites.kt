@@ -65,6 +65,9 @@ sealed interface WriteAction {
 
   /** Starts a Job named [job] from the CronJob's template now; the name is set when the person asks, see [WorkloadWrites.jobName]. */
   data class RunCronJob(override val namespace: String, override val name: String, val job: String) : WriteAction
+
+  /** Suspends a CronJob's schedule, or resumes it. */
+  data class CronSuspend(override val namespace: String, override val name: String, val suspend: Boolean) : WriteAction
 }
 
 /** A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. */
@@ -106,6 +109,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.RenewCertificate -> send("PATCH", action.path + "/status", IntegrationWrites.renewCertificate(get(action.path), Instant.now()), MERGE, dryRun)
       is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
       is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
+      is WriteAction.CronSuspend -> send("PATCH", ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name), WorkloadWrites.cronSuspend(action.suspend), MERGE, dryRun)
       is WriteAction.RunCronJob -> {
         require(action.job.isNotEmpty()) { "The Job to create has no name" }
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))

@@ -48,8 +48,12 @@ class WorkloadWritesTest {
   }
 
   @Test
-  fun aCronJobOffersRunNow() {
-    assertEquals(listOf(WriteAction.RunCronJob("db", "backup", "")), WorkloadWrites.actions("batch", "CronJob", cronJob))
+  fun aCronJobOffersRunNowAndSuspendOrResume() {
+    assertEquals(listOf(WriteAction.RunCronJob("db", "backup", ""), WriteAction.CronSuspend("db", "backup", suspend = true)), WorkloadWrites.actions("batch", "CronJob", cronJob))
+    val suspended = json("""{"metadata":{"name":"backup","namespace":"db"},"spec":{"suspend":true}}""")
+    assertEquals(WriteAction.CronSuspend("db", "backup", suspend = false), WorkloadWrites.actions("batch", "CronJob", suspended).last())
+    assertEquals("""{"spec":{"suspend":true}}""", WorkloadWrites.cronSuspend(true))
+    assertEquals("""{"spec":{"suspend":false}}""", WorkloadWrites.cronSuspend(false))
   }
 
   @Test
@@ -83,6 +87,15 @@ class WorkloadWritesTest {
     assertEquals("/api/v1/nodes/n1?fieldManager=lookout&dryRun=All", r.target)
     assertEquals("application/merge-patch+json; charset=utf-8", r.headers["Content-Type"])
     assertEquals("""{"spec":{"unschedulable":true}}""", sent.body)
+  }
+
+  @Test
+  fun suspendPatchesTheCronJob() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.CronSuspend("db", "backup", suspend = true), dryRun = false)
+    val r = server.takeRequest()
+    assertEquals("/apis/batch/v1/namespaces/db/cronjobs/backup?fieldManager=lookout", r.target)
+    assertEquals("""{"spec":{"suspend":true}}""", r.body!!.utf8())
   }
 
   @Test
