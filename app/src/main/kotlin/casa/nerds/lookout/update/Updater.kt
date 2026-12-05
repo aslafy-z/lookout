@@ -318,7 +318,8 @@ class Updater(
   companion object {
     /** Opens [MainActivity] on the install of the downloaded release. */
     const val ACTION_INSTALL = "casa.nerds.lookout.action.INSTALL_UPDATE"
-    const val CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
+    /** Each return to the app checks again after this long: edge reads one small file, no API call. */
+    const val CHECK_EVERY_MS = 10 * 60 * 1000L
     private const val EXTRA_UNATTENDED = "unattended"
     private const val NOTIFICATIONS = "updates"
     private const val NOTIFY_READY = 1

@@ -200,8 +200,8 @@ and only follows that one; a local build (`dev`) follows none. Edge reads
 highest `vX.Y.Z` tag, across majors, and reads that release's `version.json`.
 A release is an update when its versionCode is higher than the installed one.
 
-With automatic updates on, Lookout checks when it comes to the front, at most
-every 6 hours, and once a day in the background (unmetered network, battery
+With automatic updates on, Lookout checks each time it comes to the front, at
+most every 10 minutes, and once a day in the background (unmetered network, battery
 not low). A newer APK is downloaded on an unmetered network and kept only if
 its size and SHA-256 match `version.json`. It is then installed without a
 prompt when Android allows it (Android 12 or later, and Lookout installed the
