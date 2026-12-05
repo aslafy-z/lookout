@@ -88,8 +88,7 @@ private fun <T> loadOf(resource: Resource<T>?): Load<T> {
 /**
  * Shows a spinner, the error, or [content] for a read, under pull to refresh, which reads it
  * again ahead of background reads. Collecting it keeps it polled. A failed refresh leaves the
- * value on screen with a note at the bottom. It fills the screen: inside a scrolling list, use
- * [LoadInline].
+ * value on screen with a note at the bottom. It fills the screen.
  */
 @Composable
 fun <T> LoadContent(resource: Resource<T>?, content: @Composable (T) -> Unit) {
@@ -115,23 +114,6 @@ private fun <T> LoadBody(state: Load<T>, pulling: Boolean, onRefresh: () -> Unit
           s.problem?.let { RefreshProblem(it, Modifier.align(Alignment.BottomCenter)) }
         }
     }
-  }
-}
-
-/**
- * [LoadContent] for a part of a screen that sits inside a scrolling list (a metrics panel): no
- * pull to refresh and no full-height box, which a scrolling parent cannot measure.
- */
-@Composable
-fun <T> LoadInline(resource: Resource<T>?, content: @Composable (T) -> Unit) {
-  when (val s = loadOf(resource)) {
-    Load.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
-    is Load.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
-    is Load.Ready ->
-      Column {
-        content(s.value)
-        s.problem?.let { RefreshProblem(it) }
-      }
   }
 }
 

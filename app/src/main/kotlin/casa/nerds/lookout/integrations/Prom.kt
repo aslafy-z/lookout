@@ -23,7 +23,7 @@ data class Series(val labels: Map<String, String>, val points: List<Point>)
  */
 class Prom(private val kube: KubeClient, private val integration: Integration) {
 
-  suspend fun range(query: String, window: Duration = Duration.ofHours(1), points: Int = 60): List<Series> {
+  suspend fun range(query: String, window: Duration = Duration.ofHours(1), points: Int = 60, timeoutMs: Long = TIMEOUT_MS): List<Series> {
     val end = Instant.now()
     val start = end.minus(window)
     val step = (window.seconds / points).coerceAtLeast(15)
@@ -34,12 +34,14 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     val response =
       try {
         // A metrics backend missing storage nodes holds queries open; giving up frees its queue.
-        withTimeout(TIMEOUT_MS) { kube.get(path, RangeResponse.serializer()) }
+        withTimeout(timeoutMs) { kube.get(path, RangeResponse.serializer()) }
       } catch (e: TimeoutCancellationException) {
-        throw IllegalStateException("${integration.kind.title} did not answer within ${TIMEOUT_MS / 1000} s: its storage nodes may be down or slow.")
+        throw IllegalStateException("${integration.kind.title} did not answer within ${timeoutMs / 1000} s: its storage nodes may be down or slow.")
       } catch (e: KubeApiException) {
-        // 429 and 503 are VictoriaMetrics and Prometheus saying they are overloaded.
-        if (e.code == 429 || e.code == 503) throw IllegalStateException("${integration.kind.title} is overloaded and refused the query (${e.message}).")
+        // The API server answers 503 itself when no pod backs the Service; otherwise 429 and 503
+        // are VictoriaMetrics and Prometheus saying they are overloaded.
+        if (e.code == 503 && "no endpoints" in e.message.orEmpty()) throw IllegalStateException("${integration.kind.title} has no running pod (its Service has no endpoints).")
+        if (e.code == 429 || e.code == 503) throw IllegalStateException("${integration.kind.title} is overloaded and refused the query (HTTP ${e.code}).")
         throw e
       }
     return parse(response)
