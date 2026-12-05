@@ -90,6 +90,18 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
+- **Talos machine, live**: a machine's page reads the Talos machine API, each
+  section on its own call and its own line of state (reading, the error in
+  plain words, or the data). "Right now" shows the load averages, the share
+  of CPU time spent working between the last two readings (so it appears with
+  the second one) and memory in use, read again every 10 s while the page
+  shows. Mounts list what holds data, the fullest first, with size, used and
+  percent; one above 85 % is flagged, and a tap opens its files. Processes
+  and Network connections open on a tap and are read only while open, every
+  10 s: processes by resident memory or CPU time, the first 30 then "Show
+  all", with PID, state, threads and command line; sockets of the host
+  network with their process, the listening ones or all of them. Each list
+  has a copy button that copies its rows as tab-separated lines.
 - **Talos files**: "Files" on a machine's page lists a directory and reads a
   file through the Talos API (`talosctl ls` and `read`, which Talos allows to
   `os:admin` only). Each path is a page, so Back returns to the directory it

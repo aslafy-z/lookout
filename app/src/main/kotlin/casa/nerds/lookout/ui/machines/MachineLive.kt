@@ -1,0 +1,245 @@
+package casa.nerds.lookout.ui.machines
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.talos.MachineStats
+import casa.nerds.lookout.talos.ProcessSort
+import casa.nerds.lookout.talos.TalosMachine
+import casa.nerds.lookout.talos.TalosMount
+import casa.nerds.lookout.talos.TalosProcess
+import casa.nerds.lookout.talos.TalosSocket
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.bytes
+import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Mono
+
+/** How many processes show before "Show all". */
+private const val TOP_PROCESSES = 30
+
+/**
+ * The share of CPU time spent working between the last two readings of [stats]. The Talos API
+ * gives counters since boot, so the first reading alone tells nothing: null until the second.
+ */
+@Composable
+fun cpuUsage(stats: Loaded<MachineStats>): Double? {
+  val readings = remember { ArrayDeque<Loaded<MachineStats>>() }
+  return remember(stats.fetchedAt) {
+    if (stats.value != null && readings.lastOrNull()?.fetchedAt != stats.fetchedAt) {
+      readings.addLast(stats)
+      if (readings.size > 2) readings.removeFirst()
+    }
+    if (readings.size == 2) readings[1].value?.cpuUsageSince(readings[0].value) else null
+  }
+}
+
+/** Load, CPU and memory as the machine itself counts them right now. */
+@Composable
+fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
+  val s = stats.value
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(stringResource(R.string.machine_live), style = MaterialTheme.typography.titleSmall)
+    if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live))
+    if (s != null) {
+      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          StatRow(stringResource(R.string.machine_load), "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15), stringResource(R.string.machine_load_note, s.cores), null)
+          StatRow(
+            stringResource(R.string.machine_cpu),
+            cpu?.let { percent(it) } ?: "…",
+            if (cpu == null) stringResource(R.string.machine_cpu_waiting) else stringResource(R.string.machine_cpu_note),
+            cpu,
+          )
+          val fill = if (s.memoryTotal > 0) s.memoryUsed.toDouble() / s.memoryTotal else null
+          StatRow(
+            stringResource(R.string.machine_memory),
+            fill?.let { percent(it) } ?: "…",
+            stringResource(R.string.machine_used_of, bytes(s.memoryUsed.toDouble()), bytes(s.memoryTotal.toDouble())),
+            fill,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun StatRow(label: String, value: String, note: String, fraction: Double?) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(verticalAlignment = Alignment.Top) {
+      Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp).padding(top = 2.dp))
+      Column {
+        Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
+        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+    if (fraction != null) LinearProgressIndicator(progress = { fraction.toFloat() }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
+  }
+}
+
+private fun percent(fraction: Double): String = "%.0f %%".format(fraction * 100)
+
+/**
+ * The title of a section that opens and closes; its rows are read only while it is open.
+ * [copy] gives every row as text once there are rows.
+ */
+@Composable
+fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit, count: Int?, copy: (() -> String)?) {
+  Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
+    Icon(
+      painterResource(R.drawable.ic_chevron),
+      contentDescription = stringResource(if (open) R.string.machine_fold else R.string.machine_unfold),
+      tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(end = 6.dp).size(18.dp).rotate(if (open) 90f else 0f),
+    )
+    Text(if (count != null) "$title · $count" else title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+    if (copy != null) CopyButton(title, text = copy)
+  }
+}
+
+@Composable
+private fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
+  FilterChip(
+    selected = selected,
+    onClick = onClick,
+    label = { Text(label) },
+    leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+  )
+}
+
+/** The processes of the machine as [state] holds them, sorted by [sort]: [TOP_PROCESSES] of them until all are asked for. */
+fun LazyListScope.processes(
+  state: Loaded<List<TalosProcess>>,
+  open: Boolean,
+  onToggle: () -> Unit,
+  sort: ProcessSort,
+  onSort: (ProcessSort) -> Unit,
+  all: Boolean,
+  onAll: () -> Unit,
+) {
+  val sorted = state.value
+  item(key = "processes") {
+    FoldHeader(stringResource(R.string.machine_processes), open, onToggle, sorted?.size.takeIf { open }, sorted.takeIf { open }?.let { list -> { list.joinToString("\n") { processLine(it) } } })
+  }
+  if (!open) return
+  item(key = "processes-sort") {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Choice(sort == ProcessSort.MEMORY, stringResource(R.string.machine_sort_memory)) { onSort(ProcessSort.MEMORY) }
+      Choice(sort == ProcessSort.CPU, stringResource(R.string.machine_sort_cpu)) { onSort(ProcessSort.CPU) }
+    }
+  }
+  if (state.error != null || sorted == null) item(key = "processes-state") { StateLine(state, stringResource(R.string.machine_reading_processes)) }
+  val shown = if (all) sorted.orEmpty() else sorted.orEmpty().take(TOP_PROCESSES)
+  items(shown, key = { "proc-" + it.pid }) { p ->
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+        // The number the list is sorted by stands out; the other one is in the line under the name.
+        Text(if (sort == ProcessSort.MEMORY) memory(p) else TalosMachine.cpuTime(p.cpuSeconds), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+      }
+      Text(
+        if (sort == ProcessSort.MEMORY) stringResource(R.string.machine_process_cpu, p.pid, p.state, TalosMachine.cpuTime(p.cpuSeconds), p.threads)
+        else stringResource(R.string.machine_process_memory, p.pid, p.state, memory(p), p.threads),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      if (p.args.isNotEmpty()) Text(p.args, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+  }
+  if (!all && sorted != null && sorted.size > TOP_PROCESSES) {
+    item(key = "processes-all") { TextButton(onClick = onAll) { Text(stringResource(R.string.machine_show_all, sorted.size)) } }
+  }
+}
+
+private fun memory(p: TalosProcess): String = bytes(p.residentBytes.toDouble())
+
+private fun processLine(p: TalosProcess): String = listOf(p.pid, p.name, p.state, TalosMachine.cpuTime(p.cpuSeconds), memory(p), p.args).joinToString("\t")
+
+/** The sockets of the machine: the listening ones, or every one when [all]. */
+fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onToggle: () -> Unit, all: Boolean, onAll: (Boolean) -> Unit) {
+  val list = state.value
+  item(key = "sockets") {
+    FoldHeader(stringResource(R.string.machine_network), open, onToggle, list?.size.takeIf { open }, list.takeIf { open }?.let { l -> { l.joinToString("\n") { socketLine(it) } } })
+  }
+  if (!open) return
+  item(key = "sockets-filter") {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Choice(!all, stringResource(R.string.machine_sockets_listening)) { onAll(false) }
+      Choice(all, stringResource(R.string.machine_sockets_all)) { onAll(true) }
+    }
+  }
+  if (state.error != null || list == null) item(key = "sockets-state") { StateLine(state, stringResource(R.string.machine_reading_sockets)) }
+  if (list?.isEmpty() == true) item(key = "sockets-none") { Note(stringResource(R.string.machine_no_sockets)) }
+  // A socket has no id of its own, and two can share every field shown.
+  items(list.orEmpty()) { s ->
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(s.proto, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(48.dp))
+        Text(s.local, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+        owner(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
+      val detail = listOfNotNull(s.remote?.let { "→ $it" }, s.state.takeIf { it.isNotEmpty() }).joinToString(" · ")
+      if (detail.isNotEmpty()) Text(detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(start = 48.dp))
+    }
+  }
+}
+
+private fun owner(s: TalosSocket): String? = s.process?.let { name -> s.pid?.let { "$name ($it)" } ?: name }
+
+private fun socketLine(s: TalosSocket): String = listOf(s.proto, s.local, s.remote ?: "", s.state, owner(s) ?: "").joinToString("\t")
+
+/** Mounts with their fill, the fullest first; one above 85 % is flagged. A mount opens its files. */
+fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, onOpen: (TalosMount) -> Unit) {
+  val list = state.value
+  item(key = "mounts") {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(stringResource(R.string.machine_mounts), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+      if (list != null) CopyButton(stringResource(R.string.machine_mounts)) { list.joinToString("\n") { m -> listOf(m.mountedOn, m.filesystem, bytes(m.size.toDouble()), bytes(m.used.toDouble()), percent(m.fill)).joinToString("\t") } }
+    }
+  }
+  if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts)) }
+  if (list?.isEmpty() == true) item(key = "mounts-none") { Note(stringResource(R.string.machine_no_mounts)) }
+  items(list.orEmpty(), key = { "mount-" + it.mountedOn }) { m ->
+    Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      HealthGlyph(if (m.nearlyFull) Health.WARN else Health.OK)
+      Column(Modifier.weight(1f)) {
+        Text(m.mountedOn, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+        Text(
+          "${m.filesystem} · " + stringResource(R.string.machine_used_of, bytes(m.used.toDouble()), bytes(m.size.toDouble())),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (m.nearlyFull) Text(stringResource(R.string.machine_mount_full), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
+      }
+      Text(percent(m.fill), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+    }
+  }
+}

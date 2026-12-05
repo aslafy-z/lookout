@@ -76,6 +76,9 @@ The full description of every screen is in
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service
   logs and kernel messages, and etcd per member (quorum, leader, database
   size, alarms).
+- Per machine, from the Talos API: load, CPU and memory right now, mounts
+  with their fill (flagged above 85 %), processes by memory or CPU time, and
+  listening sockets or every connection.
 - Files of a machine, read-only: list a directory, read the first 256 KiB of
   a text file. Keys, secrets, credentials and the machine configuration are
   never read, whatever the talosconfig allows.
