@@ -21,6 +21,9 @@ sealed interface WriteAction {
   /** Deleting a pod its controller recreates: a restart of one pod. */
   data class DeletePod(override val namespace: String, override val name: String) : WriteAction
 
+  /** Deleting a node shell pod Lookout created; any other pod is refused, see [KubeNodeShell.deleteOptions]. */
+  data class DeleteNodeShell(override val namespace: String, override val name: String) : WriteAction
+
   /** Argo CD compares the application with its source again; [hard] also drops its cached manifests. */
   data class ArgoRefresh(override val namespace: String, override val name: String, val hard: Boolean) : WriteAction
 
@@ -107,6 +110,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         send("PATCH", type.path(action.namespace, action.name) + "/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
       }
       is WriteAction.DeletePod -> send("DELETE", ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name), null, null, dryRun)
+      is WriteAction.DeleteNodeShell -> {
+        val path = ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name)
+        val pod = get(path)
+        // The dry run is asked for in the options too; the request shown is the one that deletes.
+        send("DELETE", path, KubeNodeShell.deleteOptions(pod, dryRun), JSON, dryRun).copy(body = KubeNodeShell.deleteOptions(pod))
+      }
       is WriteAction.ArgoRefresh -> send("PATCH", IntegrationWrites.argoPath(action.namespace, action.name), IntegrationWrites.argoRefresh(action.hard), MERGE, dryRun)
       is WriteAction.ArgoSync -> {
         val path = IntegrationWrites.argoPath(action.namespace, action.name)

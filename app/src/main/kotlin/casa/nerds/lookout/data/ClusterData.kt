@@ -21,6 +21,7 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodeMetricsList
+import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
@@ -105,15 +106,22 @@ class ClusterData(
 
   /**
    * Opens a line-mode shell session in [target], each line run as `shell + line`. Its commands
-   * skip the queue: a person waits on each one. Refused on a read-only cluster.
+   * skip the queue: a person waits on each one. [node] names the node when [target] is a node
+   * shell pod, for the session's record. Refused on a read-only cluster.
    */
-  suspend fun exec(target: ExecTarget, shell: List<String>): ExecSession = sessions.open(target, shell)
+  suspend fun exec(target: ExecTarget, shell: List<String>, node: String? = null): ExecSession = sessions.open(target, shell, node)
 
   /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster. */
-  suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession = sessions.terminal(target, argv)
+  suspend fun terminal(target: ExecTarget, argv: List<String>, node: String? = null): TerminalSession = sessions.terminal(target, argv, node)
 
   /** Debug containers, for a shell next to a container whose image has none; adding one passes the same gate as [write]. */
   val debug = DebugContainers(gate) { kube().debug }
+
+  /** Node shell pods, for a shell on a machine itself; creating one passes the same gate as [write]. */
+  val nodeShells = NodeShells(gate) { kube().nodeShell }
+
+  /** The node shell pods Lookout created in this cluster and that are still there, running or not. */
+  fun nodeShellPods(): Resource<List<NodeShellPod>> = read("nodeShellPods") { kube().nodeShell.list() }
 
   /** The shell sessions opened in this cluster, oldest first, at most [ExecJournal.CAP]: targets, commands and exit codes, never output. */
   suspend fun execRecords(): List<ExecRecord> = journal.all()

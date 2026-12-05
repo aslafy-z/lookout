@@ -34,7 +34,8 @@ package `casa.nerds.lookout`).
   the tab back stack (Navigation 3).
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
-  client with watches, the few writes, exec over WebSocket, and event folding.
+  client with watches, the few writes, exec over WebSocket, debug containers,
+  node shell pods, and event folding.
 - `data/`: what the screens read of a cluster, shared and queued, and the gate
   every write and shell passes.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are

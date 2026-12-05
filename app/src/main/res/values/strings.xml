@@ -449,6 +449,8 @@
     <string name="debug_unlock_add">Unlock and add</string>
     <string name="debug_starting">Added as %1$s. Waiting for it to start…</string>
     <string name="debug_running">The debug container %1$s already runs here. Its shell opens again; nothing is added.</string>
+    <string name="node_shell_delete_title">Delete this node shell pod?</string>
+    <string name="node_shell_delete_effect">Ends every shell open in it. Nothing else on the node changes. Only a pod Lookout created is deleted.</string>
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
     <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work.</string>
