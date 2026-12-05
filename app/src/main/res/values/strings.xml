@@ -523,6 +523,7 @@
     <string name="fleet_degraded">%1$d degraded</string>
     <string name="fleet_all_pods">Its pods</string>
     <string name="fleet_talos_resources">Talos resources, every machine</string>
+    <string name="shell_debug_chip">debug %1$s</string>
     <string name="metrics_no_data">No data in the last %1$s</string>
     <string name="metrics_max">max %1$s · %2$s</string>
     <string name="metrics_described">%1$s over the last %2$s, from %3$s to %4$s, peak %5$s</string>

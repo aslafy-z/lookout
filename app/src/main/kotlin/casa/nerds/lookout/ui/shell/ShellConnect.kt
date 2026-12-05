@@ -47,6 +47,7 @@ import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ShellPlace
 import casa.nerds.lookout.kube.ExecAccess
+import casa.nerds.lookout.kube.KubeDebug
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
@@ -78,7 +79,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
 
   val namespace = target.metadata.namespace.orEmpty()
   val name = picked.orEmpty()
-  val status = target.status.containerStatuses.firstOrNull { it.name == name }
+  val status = (target.status.containerStatuses + target.status.ephemeralContainerStatuses).firstOrNull { it.name == name }
   val running = status?.state?.running != null
   val argv = custom?.let(ShellChoice::argv) ?: ShellChoice.command(shell, terminal)
   val place = ShellPlace(cluster.key, ExecTarget(namespace, target.metadata.name, name))
@@ -116,6 +117,10 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           items(ShellChoice.containers(target), key = { "c-$it" }) { c -> FilterChip(selected = c == name, onClick = { picked = c }, label = { Text(c, fontFamily = Mono) }) }
+          // A debug container added earlier and still running: its shell opens with one unlock.
+          items(ShellChoice.debugContainers(target), key = { "d-$it" }) { c ->
+            FilterChip(selected = c == name, onClick = { picked = c }, label = { Text(stringResource(R.string.shell_debug_chip, c.removePrefix(KubeDebug.NAME_PREFIX)), fontFamily = Mono) })
+          }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })

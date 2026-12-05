@@ -65,7 +65,14 @@ data class PodMeta(
 data class OwnerReference(val kind: String = "", val name: String = "", val uid: String = "", val controller: Boolean? = null)
 
 @Serializable
-data class PodSpec(val nodeName: String? = null, val containers: List<ContainerSpec> = emptyList(), val volumes: List<Volume> = emptyList())
+data class PodSpec(
+  val nodeName: String? = null,
+  val containers: List<ContainerSpec> = emptyList(),
+  val volumes: List<Volume> = emptyList(),
+  val ephemeralContainers: List<EphemeralContainerSpec> = emptyList(),
+)
+
+@Serializable data class EphemeralContainerSpec(val name: String = "", val image: String = "", val targetContainerName: String? = null)
 
 @Serializable data class ContainerSpec(val name: String = "", val image: String = "")
 
@@ -86,6 +93,7 @@ data class PodStatus(
   val startTime: String? = null,
   val conditions: List<PodCondition> = emptyList(),
   val containerStatuses: List<ContainerStatus> = emptyList(),
+  val ephemeralContainerStatuses: List<ContainerStatus> = emptyList(),
 )
 
 @Serializable

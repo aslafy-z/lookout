@@ -233,7 +233,8 @@ checks it with a server-side dry run, so a refusal by RBAC or admission shows
 in the API server's words before anything is added, then asks for the screen
 lock. Kubernetes cannot remove an ephemeral container: it stops after 1 hour
 and stays listed until the pod is replaced. One that still runs is used again
-instead of adding another. As it does not run as root, it sees the other
+instead of adding another, and the connect sheet offers it next to the pod's
+containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
 container's processes but not all of their files.
 
 The screen lock or a fingerprint unlocks one container's shell at a time,

@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.shell
 import casa.nerds.lookout.kube.ContainerSpec
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.EphemeralContainerSpec
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodSpec
@@ -82,5 +83,26 @@ class ShellBlocksTest {
     assertEquals(listOf("/bin/busybox", "sh", "-c"), ShellChoice.argv("  /bin/busybox  sh -c "))
     assertEquals("""["sh", "-c", "<each line>"]""", ShellChoice.show(ShellChoice.command("sh", terminal = false), "<each line>"))
     assertEquals("""["bash"]""", ShellChoice.show(ShellChoice.command("bash", terminal = true), null))
+  }
+
+  @Test
+  fun aRunningDebugContainerOfLookoutIsOfferedAndCanBePreselected() {
+    val base = pod("tiny", "Running", "app" to true)
+    val withDebug =
+      base.copy(
+        spec = base.spec.copy(ephemeralContainers = listOf(EphemeralContainerSpec("lookout-debug-ab12c", "busybox", "app"), EphemeralContainerSpec("lookout-debug-old00", "busybox", "app"), EphemeralContainerSpec("someone-else", "busybox", "app"))),
+        status =
+          base.status.copy(
+            ephemeralContainerStatuses =
+              listOf(
+                ContainerStatus("lookout-debug-ab12c", state = ContainerState(running = StateRunning())),
+                ContainerStatus("lookout-debug-old00", state = ContainerState(waiting = StateWaiting("ErrImagePull"))),
+                ContainerStatus("someone-else", state = ContainerState(running = StateRunning())),
+              )
+          ),
+      )
+    assertEquals(listOf("lookout-debug-ab12c"), ShellChoice.debugContainers(withDebug))
+    assertEquals("lookout-debug-ab12c", ShellChoice.container(withDebug, "lookout-debug-ab12c"))
+    assertEquals(emptyList<String>(), ShellChoice.debugContainers(base))
   }
 }
