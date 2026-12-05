@@ -317,6 +317,12 @@
     <string name="talos_fleet_reading">Reading…</string>
     <string name="talos_fleet_no_machines">No node of this cluster reports Talos with an address.</string>
     <string name="talos_fleet_capped">%1$d of %2$d machines read. Pick a machine for the others.</string>
+    <string name="talos_fleet_all">All</string>
+    <string name="talos_fleet_filter">Filter by value</string>
+    <plurals name="talos_fleet_matching">
+        <item quantity="one">%1$d of %2$d machine matches</item>
+        <item quantity="other">%1$d of %2$d machines match</item>
+    </plurals>
     <string name="copy_name">Copy name</string>
     <string name="copy_address">Copy address</string>
     <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it, or it holds secrets.</string>

@@ -101,22 +101,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Un
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     ScreenHeader(stringResource(R.string.talos_types_title), scope, onBack)
-    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-      TextField(
-        value = filter,
-        onValueChange = { filter = it },
-        placeholder = { Text(stringResource(R.string.talos_types_filter)) },
-        singleLine = true,
-        colors =
-          TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-          ),
-        modifier = Modifier.fillMaxWidth(),
-      )
-    }
+    FilterField(filter, { filter = it }, stringResource(R.string.talos_types_filter))
     Column(Modifier.weight(1f)) {
       LoadContent(data?.talosCatalog) { catalog ->
         val types = remember(catalog, filter) { catalog.matching(filter) }
@@ -135,6 +120,27 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Un
         }
       }
     }
+  }
+}
+
+/** A one-line field that narrows the list it sits next to as it is typed in. */
+@Composable
+fun FilterField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+  Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    TextField(
+      value = value,
+      onValueChange = onValueChange,
+      placeholder = { Text(placeholder) },
+      singleLine = true,
+      colors =
+        TextFieldDefaults.colors(
+          focusedContainerColor = Color.Transparent,
+          unfocusedContainerColor = Color.Transparent,
+          focusedIndicatorColor = Color.Transparent,
+          unfocusedIndicatorColor = Color.Transparent,
+        ),
+      modifier = Modifier.fillMaxWidth(),
+    )
   }
 }
 

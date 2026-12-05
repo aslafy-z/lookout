@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -26,8 +28,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,13 +48,17 @@ import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetKey
-import casa.nerds.lookout.navigation.TalosResourcesKey
+import casa.nerds.lookout.talos.CosiResource
+import casa.nerds.lookout.talos.TalosFleet
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** How many machines one fleet view reads: each costs a call. */
 private const val MAX_MACHINES = 12
@@ -66,6 +74,9 @@ fun TalosFleetTypesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
  * its own page shows them. Each machine is one read with its own state, so one that does not
  * answer takes a line under its header and holds nothing back; machines that answered come
  * first. Reads are seldom repeated on their own; a pull reads them all again.
+ *
+ * In thumb reach, a chip narrows the view to one machine and the field to the rows holding a
+ * value; under a filter, a machine that answered with no such row is left out.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,16 +86,28 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   val nodes = loaded(data?.nodes)
   val type = catalog.value?.find(key.type)
   val machines = remember(nodes.value) { nodes.value?.let { Fleet.talosMachines(it) } }
-  val read = machines.orEmpty().take(MAX_MACHINES)
-  val rest = machines.orEmpty().drop(MAX_MACHINES)
+  var filter by rememberSaveable { mutableStateOf("") }
+  var picked by rememberSaveable { mutableStateOf<String?>(null) }
+  val one = machines?.firstOrNull { it.name == picked }
+  // A picked machine is read alone, whether or not it is among the first ones.
+  val read = one?.let(::listOf) ?: machines.orEmpty().take(MAX_MACHINES)
   val reads = remember(data, type, read.map { it.address }) { if (data == null || type == null) emptyList() else read.map { it to data.talosFleetResources(it.address.orEmpty(), type) } }
   val states = reads.map { (m, resource) -> key(m.name) { m to resource.state.collectAsStateWithLifecycle().value } }
-  val ordered = states.sortedByDescending { (_, state) -> state.value != null && state.error == null }
+
+  // What the filter reads of each row, built off the main thread when a machine answers.
+  val answers = states.map { (m, state) -> m.name to state.value }
+  val texts by
+    produceState(emptyMap<String, List<Pair<CosiResource, String>>>(), type, answers) {
+      value = withContext(Dispatchers.Default) { answers.mapNotNull { (name, list) -> if (type == null || list == null) null else name to list.map { it to TalosFleet.searchText(type, it) } }.toMap() }
+    }
+  val rows = remember(texts, filter) { texts.mapValues { (_, list) -> list.filter { TalosFleet.matches(it.second, filter) }.map { it.first } } }
+  val matching = states.count { (m, _) -> !rows[m.name].isNullOrEmpty() }
+  val shown = states.filter { (m, _) -> filter.isBlank() || rows[m.name]?.isEmpty() != true }.sortedByDescending { (m, state) -> rows[m.name] != null && state.error == null }
 
   // Machines change places as they answer. A list still at its top stays there, where it would
   // otherwise follow the header it showed first.
   val listState = rememberLazyListState()
-  val order = ordered.map { (m, _) -> m.name }
+  val order = shown.map { (m, _) -> m.name }
   val placed = remember { Ref<List<String>>() }
   SideEffect {
     if (placed.value != order) {
@@ -106,12 +129,12 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
     }
   }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     val group = key.type.substringAfter('.')
     // The count sits under the name: most type names leave it no room beside them.
     ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(key.type) { key.type } }
-    PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
-      LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.weight(1f)) {
+      LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
           data == null -> item { Note(stringResource(R.string.load_no_cluster)) }
           // The catalog is still being read, could not be, or does not hold this type.
@@ -124,24 +147,33 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
           machines.isEmpty() -> item { Note(stringResource(R.string.talos_fleet_no_machines)) }
         }
         if (type != null) {
-          ordered.forEach { (m, state) ->
-            val list = state.value
+          shown.forEach { (m, state) ->
+            val found = rows[m.name]
             item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
-            if (state.error != null || list == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading)) }
-            else if (list.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
-            items(list.orEmpty(), key = { "row|${m.name}|${it.id}" }) { r -> ResourceRow(type, r) }
+            if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading)) }
+            else if (found.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
+            items(found.orEmpty(), key = { "row|${m.name}|${it.id}" }) { r -> ResourceRow(type, r) }
           }
-          if (rest.isNotEmpty()) {
-            item(key = "capped") { Note(stringResource(R.string.talos_fleet_capped, read.size, read.size + rest.size), Modifier.padding(top = 8.dp)) }
-            items(rest, key = { "rest|${it.name}" }) { m -> MachineHeader(m) { navigate(TalosResourcesKey(m.address, m.name, key.type)) } }
+          if (one == null && machines != null && machines.size > read.size) {
+            item(key = "capped") { Note(stringResource(R.string.talos_fleet_capped, read.size, machines.size), Modifier.padding(top = 8.dp)) }
           }
         }
       }
     }
+    if (type != null && !machines.isNullOrEmpty()) {
+      if (filter.isNotBlank()) Note(pluralStringResource(R.plurals.talos_fleet_matching, states.size, matching, states.size), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+      if (machines.size > 1) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          item(key = "all") { FilterChip(selected = one == null, onClick = { picked = null }, label = { Text(stringResource(R.string.talos_fleet_all)) }) }
+          items(machines, key = { "chip|${it.name}" }) { m -> FilterChip(selected = one?.name == m.name, onClick = { picked = m.name }, label = { Text(m.name, fontFamily = Mono) }) }
+        }
+      }
+      FilterField(filter, { filter = it }, stringResource(R.string.talos_fleet_filter))
+    }
   }
 }
 
-/** A machine's name and address, both copyable; a tap goes where [onOpen] says. */
+/** A machine's name and address, both copyable; a tap opens the machine. */
 @Composable
 private fun MachineHeader(m: FleetMachine, onOpen: () -> Unit) {
   Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
