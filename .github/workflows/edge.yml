@@ -1,9 +1,8 @@
-# Builds an APK from each push to main and publishes it as the "edge"
-# release (marked latest, so the repository page shows it), replacing the
-# previous one. The APK is signed with the debug key
-# kept in dev/debug.keystore, so no secret is needed and each edge build (or a
-# local debug build) installs over the one before it; the run number is the
-# versionCode.
+# Builds the release APK (R8, baseline profiles) from each push to main and
+# publishes it as the "edge" release (marked latest, so the repository page
+# shows it), replacing the previous one. Without a release key it is signed
+# with dev/debug.keystore, so no secret is needed and each edge build installs
+# over the one before it; the run number is the versionCode.
 name: Edge
 
 on:
@@ -39,9 +38,9 @@ jobs:
         run: |
           export LOOKOUT_VERSION_CODE="$GITHUB_RUN_NUMBER"
           export LOOKOUT_VERSION_NAME="edge-$GITHUB_RUN_NUMBER-${GITHUB_SHA::7}"
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/lookout-edge.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/lookout-edge.apk
           cp dist/lookout-edge.apk "dist/lookout-$LOOKOUT_VERSION_NAME.apk"
           (cd dist && sha256sum -- *.apk > SHA256SUMS)
           echo "VERSION_NAME=$LOOKOUT_VERSION_NAME" >> "$GITHUB_ENV"
@@ -55,4 +54,4 @@ jobs:
             --latest \
             --target "$GITHUB_SHA" \
             --title "Edge ($VERSION_NAME)" \
-            --notes "Built from $GITHUB_SHA on main. Debug build signed with the repository's debug key: it installs over any earlier edge or local debug build (versionCode $GITHUB_RUN_NUMBER). \`lookout-edge.apk\` is always the latest."
+            --notes "Built from $GITHUB_SHA on main. Release build (R8, baseline profiles) signed with the repository's debug key: it installs over any earlier edge or local build (versionCode $GITHUB_RUN_NUMBER). \`lookout-edge.apk\` is always the latest."
