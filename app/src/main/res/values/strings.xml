@@ -20,6 +20,8 @@
     <string name="now_node_not_ready">Node NotReady</string>
     <string name="now_tile_alerts">alerts firing</string>
     <string name="now_argo_detail">Argo CD app · %1$s · %2$s</string>
+    <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
+    <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
     <plurals name="now_failing_detail">
         <item quantity="one">%1$s · %2$d restart · %3$s in %4$s</item>
         <item quantity="other">%1$s · %2$d restarts · %3$s in %4$s</item>

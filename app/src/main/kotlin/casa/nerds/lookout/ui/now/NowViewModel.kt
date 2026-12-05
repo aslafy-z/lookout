@@ -69,9 +69,11 @@ sealed interface NowUiState {
     val problem: String? = null,
     /** Set while the screen shows a snapshot saved by an earlier run: when it was taken. */
     val savedAt: Long? = null,
+    val certificates: List<AttentionItem> = emptyList(),
+    val databases: List<AttentionItem> = emptyList(),
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + storage + gitOps).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { (it + storage + databases + gitOps + certificates).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -105,7 +107,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases) }
                 ?: NowUiState.Ready(cluster.context, cluster.server)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
@@ -119,7 +121,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases))
                 }
             }
             send(current)
@@ -199,7 +201,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph and Alertmanager when found and turned on, each from its shared list.
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager and CloudNativePG when found and turned on,
+   * each from its shared list.
    * Completes with the lists it follows, for a pull to read again.
    */
   private fun CoroutineScope.integrations(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit): Deferred<List<Resource<*>>> {
@@ -251,6 +254,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         }
       }
     }
+    // The lists hold only what needs a person; turned off or gone, what a snapshot held is dropped.
+    if (app.integrations.active(IntegrationKind.CERT_MANAGER) != null) {
+      shown += data.certificateTrouble
+      launch { data.certificateTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(certificates = items) } } }
+    } else update { it.copy(certificates = emptyList()) }
+    if (app.integrations.active(IntegrationKind.CLOUDNATIVE_PG) != null) {
+      shown += data.databaseTrouble
+      launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
+    } else update { it.copy(databases = emptyList()) }
     return shown
   }
 

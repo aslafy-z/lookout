@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
@@ -179,7 +180,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "ConfigMap" -> page = KindPages.configMap(raw)
       "Secret" -> page = KindPages.secret(raw)
       "Ingress" -> page = KindPages.ingress(raw)
-      "HTTPRoute" -> page = KindPages.httpRoute(raw)
       "CronJob" -> {
         val jobs =
           if (ns == null) emptyList()
@@ -210,6 +210,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             ?: raw.path("status", "phase")?.str()
             ?: key.kind
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }
+        // Kinds of the integrations without a screen get their own page, with its reading of the state.
+        IntegrationPages.of(type.group, key.kind, raw)?.let { designed ->
+          page = designed
+          designed.headline?.let {
+            headline = it
+            problem = designed.problem
+          }
+          links += designed.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+        }
       }
     }
     gitOps?.let { links += Link("app", it, ArgoAppsKey) }
