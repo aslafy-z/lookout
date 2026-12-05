@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,9 +29,12 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.EtcdMemberView
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.rememberPull
@@ -65,8 +68,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
   val (_, pull) = rememberPull(etcd)
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader("etcd", stringResource(R.string.etcd_subtitle), onBack) { TextButton(onClick = pull) { Text(stringResource(R.string.machines_refresh)) } }
-    LoadContent(etcd) { r ->
+    ScreenHeader("etcd", stringResource(R.string.etcd_subtitle), onBack)
+    Box(Modifier.weight(1f)) { LoadContent(etcd) { r ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
           Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
@@ -90,7 +93,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
         }
         items(r.members, key = { it.member.id }) { MemberCard(it, isLeader = it.member.hostname == r.leader) }
       }
-    }
+    } }
+    ActionBar(listOf(PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, onClick = pull)))
   }
 }
 
