@@ -24,7 +24,7 @@ val commit =
 android {
   namespace = "casa.nerds.lookout"
   compileSdk {
-    version = release(37) { minorApiLevel = 0 }
+    version = release(37) { minorApiLevel = 2 }
   }
   defaultConfig {
     applicationId = "casa.nerds.lookout"
