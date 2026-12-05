@@ -1,0 +1,196 @@
+package casa.nerds.lookout.talos
+
+import dev.talos.api.machine.Machine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TalosMachineTest {
+
+  private fun cpu(user: Double, system: Double, idle: Double, iowait: Double = 0.0) = Machine.CPUStat.newBuilder().setUser(user).setSystem(system).setIdle(idle).setIowait(iowait).build()
+
+  private fun stat(total: Machine.CPUStat, cores: Int = 4) =
+    Machine.SystemStat.newBuilder().setCpuTotal(total).apply { repeat(cores) { addCpu(total) } }.build()
+
+  private fun stats(total: Machine.CPUStat) = TalosMachine.stats(null, stat(total), null)
+
+  @Test
+  fun statsReadLoadCoresAndMemoryInBytes() {
+    val s =
+      TalosMachine.stats(
+        Machine.LoadAvg.newBuilder().setLoad1(0.5).setLoad5(1.25).setLoad15(2.0).build(),
+        stat(cpu(10.0, 5.0, 85.0), cores = 8),
+        Machine.MemInfo.newBuilder().setMemtotal(8_000_000).setMemavailable(6_000_000).setMemfree(1_000_000).build(),
+      )
+    assertEquals(0.5, s.load1, 0.0)
+    assertEquals(1.25, s.load5, 0.0)
+    assertEquals(2.0, s.load15, 0.0)
+    assertEquals(8, s.cores)
+    assertEquals(8_000_000L * 1024, s.memoryTotal)
+    assertEquals(2_000_000L * 1024, s.memoryUsed)
+    assertEquals(CpuSample(15.0, 100.0), s.cpu)
+  }
+
+  @Test
+  fun statsWithoutAnswersAreZeroAndTellNoCpu() {
+    val s = TalosMachine.stats(null, null, null)
+    assertNull(s.cpu)
+    assertEquals(0, s.cores)
+    assertEquals(0L, s.memoryUsed)
+    assertNull(s.cpuUsageSince(s))
+  }
+
+  @Test
+  fun cpuUsageIsTheBusyShareBetweenTwoReadings() {
+    val before = stats(cpu(user = 100.0, system = 50.0, idle = 850.0))
+    val after = stats(cpu(user = 115.0, system = 55.0, idle = 920.0, iowait = 10.0))
+    assertEquals(0.2, after.cpuUsageSince(before)!!, 1e-9)
+  }
+
+  @Test
+  fun cpuUsageNeedsTwoReadingsThatMoved() {
+    val one = stats(cpu(100.0, 50.0, 850.0))
+    assertNull(one.cpuUsageSince(null))
+    assertNull(one.cpuUsageSince(one))
+    // Counters that went back: the machine rebooted between the readings.
+    assertNull(stats(cpu(1.0, 1.0, 5.0)).cpuUsageSince(one))
+  }
+
+  private fun process(pid: Int, command: String, cpu: Double, rss: Long, executable: String = "", args: String = "") =
+    Machine.ProcessInfo.newBuilder().setPid(pid).setCommand(command).setState("S").setThreads(3).setCpuTime(cpu).setResidentMemory(rss).setExecutable(executable).setArgs(args).build()
+
+  @Test
+  fun processesTakeTheirNameFromTheCommandThenTheExecutableThenTheArguments() {
+    val list = TalosMachine.processes(listOf(process(1, "init", 1.0, 10), process(2, "", 1.0, 10, executable = "/usr/bin/kubelet"), process(3, "", 1.0, 10, args = "/bin/containerd --address /run/x")))
+    assertEquals(listOf("init", "kubelet", "containerd"), list.map { it.name })
+    assertEquals(TalosProcess(1, "init", "S", 3, 1.0, 10, ""), list[0])
+  }
+
+  @Test
+  fun processesSortByMemoryOrCpuHeaviestFirst() {
+    val list = TalosMachine.processes(listOf(process(7, "a", 5.0, 100), process(3, "b", 9.0, 50), process(5, "c", 5.0, 300), process(1, "d", 0.0, 100)))
+    assertEquals(listOf(5, 1, 7, 3), TalosMachine.sorted(list, ProcessSort.MEMORY).map { it.pid })
+    assertEquals(listOf(3, 5, 7, 1), TalosMachine.sorted(list, ProcessSort.CPU).map { it.pid })
+  }
+
+  @Test
+  fun cpuTimeReadsAsSecondsMinutesOrHours() {
+    assertEquals("0.71 s", TalosMachine.cpuTime(0.71))
+    assertEquals("12 min 03 s", TalosMachine.cpuTime(723.4))
+    assertEquals("3 h 12 min", TalosMachine.cpuTime(3 * 3600 + 12 * 60 + 59.0))
+  }
+
+  private fun record(proto: String, ip: String, port: Int, remoteIp: String = "", remotePort: Int = 0, state: Machine.ConnectRecord.State = Machine.ConnectRecord.State.LISTEN, name: String = "", pid: Int = 0) =
+    Machine.ConnectRecord.newBuilder()
+      .setL4Proto(proto)
+      .setLocalip(ip)
+      .setLocalport(port)
+      .setRemoteip(remoteIp)
+      .setRemoteport(remotePort)
+      .setState(state)
+      .setProcess(Machine.ConnectRecord.Process.newBuilder().setName(name).setPid(pid))
+      .build()
+
+  @Test
+  fun socketsShowAddressesProcessAndState() {
+    val list =
+      TalosMachine.sockets(
+        listOf(
+          record("tcp", "10.5.0.2", 41000, "10.5.0.3", 2380, Machine.ConnectRecord.State.ESTABLISHED, "etcd", 300),
+          record("tcp6", "::", 50000, "::", 0, name = "apid", pid = 120),
+          record("udp", "127.0.0.53", 53, "0.0.0.0", 0, Machine.ConnectRecord.State.CLOSE),
+          record("tcp", "0.0.0.0", 10250, name = "kubelet", pid = 200),
+        )
+      )
+    assertEquals(
+      listOf(
+        TalosSocket("udp", "127.0.0.53:53", null, "", null, null),
+        TalosSocket("tcp", "0.0.0.0:10250", null, "LISTEN", "kubelet", 200),
+        TalosSocket("tcp6", "[::]:50000", null, "LISTEN", "apid", 120),
+        TalosSocket("tcp", "10.5.0.2:41000", "10.5.0.3:2380", "ESTABLISHED", "etcd", 300),
+      ),
+      list,
+    )
+  }
+
+  @Test
+  fun anUnboundPortIsAStar() {
+    assertEquals("0.0.0.0:*", TalosMachine.address("0.0.0.0", 0))
+    assertEquals("[fe80::1]:443", TalosMachine.address("fe80::1", 443))
+  }
+
+  private fun mount(on: String, size: Long, available: Long, filesystem: String = "/dev/sda4") = Machine.MountStat.newBuilder().setMountedOn(on).setSize(size).setAvailable(available).setFilesystem(filesystem).build()
+
+  @Test
+  fun mountsComeFullestFirstWithoutKernelFilesystems() {
+    val list = TalosMachine.mounts(listOf(mount("/run", 1000, 1000, "tmpfs"), mount("/proc", 0, 0, "proc"), mount("/var", 1000, 100), mount("/opt", 1000, 500)))
+    assertEquals(listOf("/var", "/opt", "/run"), list.map { it.mountedOn })
+    assertEquals(900L, list[0].used)
+    assertEquals(0.9, list[0].fill, 1e-9)
+  }
+
+  @Test
+  fun aMountIsFlaggedAbove85Percent() {
+    assertTrue(TalosMount("/var", "x", 1000, 149).nearlyFull)
+    assertFalse(TalosMount("/var", "x", 1000, 150).nearlyFull)
+    assertFalse(TalosMount("/proc", "proc", 0, 0).nearlyFull)
+  }
+
+  private fun info(relative: String, dir: Boolean = false, size: Long = 0, link: String = "") = Machine.FileInfo.newBuilder().setRelativeName(relative).setName(relative).setIsDir(dir).setSize(size).setLink(link).build()
+
+  @Test
+  fun entriesLeaveTheDirectoryItselfOutAndPutDirectoriesFirst() {
+    val list = TalosMachine.entries("/etc", listOf(info(".", dir = true), info("hosts", size = 154), info("cri", dir = true), info("ca-certificates", link = "/etc/ssl")))
+    assertEquals(listOf("cri", "ca-certificates", "hosts"), list.map { it.name })
+    assertEquals(TalosFileEntry("hosts", "/etc/hosts", false, 154, null, null), list[2])
+    assertEquals("/etc/ssl", list[1].target)
+    assertEquals("/etc/cri", list[0].target)
+  }
+
+  @Test
+  fun entriesTheGateRefusesSayWhy() {
+    val list = TalosMachine.entries("/system", listOf(info(".", dir = true), info("secrets", dir = true), info("state", dir = true), info("run", dir = true)))
+    assertEquals(listOf("run" to null, "secrets" to "it holds keys or secrets", "state" to "it holds the machine configuration"), list.map { it.name to it.refused })
+  }
+
+  @Test
+  fun aLinkIntoARefusedPlaceIsRefused() {
+    val list = TalosMachine.entries("/var/run", listOf(info(".", dir = true), info("certs", link = "../../system/secrets/kubernetes"), info("bin", link = "../usr/bin")))
+    assertEquals("it holds keys or secrets", list.first { it.name == "certs" }.refused)
+    assertNull(list.first { it.name == "bin" }.refused)
+    assertEquals("/var/usr/bin", list.first { it.name == "bin" }.target)
+  }
+
+  @Test
+  fun devicesPipesAndSocketsAreNotFiles() {
+    assertFalse(TalosMachine.isSpecial("644".toInt(8)))
+    // Go's os.FileMode: a symbolic link and a directory are not special, a device, a pipe and a socket are.
+    assertFalse(TalosMachine.isSpecial((1 shl 27) or "777".toInt(8)))
+    assertFalse(TalosMachine.isSpecial((1 shl 31) or "755".toInt(8)))
+    assertTrue(TalosMachine.isSpecial((1 shl 26) or "660".toInt(8)))
+    assertTrue(TalosMachine.isSpecial((1 shl 25) or "600".toInt(8)))
+    assertTrue(TalosMachine.isSpecial((1 shl 24) or "600".toInt(8)))
+  }
+
+  @Test
+  fun aFileIsShownAsTextAndSaysWhenItWasCut() {
+    val f = TalosMachine.file("/etc/os-release", "ID=talos\n".toByteArray(), truncated = false)
+    assertEquals(TalosPath.File("/etc/os-release", "ID=talos\n", 9, false), f)
+    assertTrue(TalosMachine.file("/var/log/big", ByteArray(TalosFileGate.READ_CAP) { 'a'.code.toByte() }, truncated = true).truncated)
+  }
+
+  @Test
+  fun aBinaryFileIsNotShown() {
+    val e = assertThrows(TalosFileRefused::class.java) { TalosMachine.file("/usr/bin/runc", byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 0, 0), truncated = true) }
+    assertEquals("Lookout does not show /usr/bin/runc: it is not text", e.message)
+  }
+
+  @Test
+  fun aKeyUnderAnOrdinaryNameIsNotShown() {
+    val e = assertThrows(TalosFileRefused::class.java) { TalosMachine.file("/var/data/notes.txt", "-----BEGIN EC PRIVATE KEY-----\nMHc\n".toByteArray(), truncated = false) }
+    assertEquals("Lookout does not show /var/data/notes.txt: it holds a private key", e.message)
+  }
+}

@@ -33,7 +33,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   a server-side dry run, the exact request shown, then the device unlock. The
   per-cluster read-only gate refuses writes and shells.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
-  namespace and the machine configuration are never requested.
+  namespace and the machine configuration are never requested. Talos files
+  pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
+  configuration are never read or shown.
 - Derivation runs off the main thread (`Dispatchers.Default`); streams are
   batched (`data/Batching.kt`).
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,

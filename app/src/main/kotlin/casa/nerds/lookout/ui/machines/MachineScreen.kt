@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,11 +42,13 @@ import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
+import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -63,8 +66,9 @@ import kotlinx.coroutines.launch
 
 /**
  * A Talos machine. The page shows at once with what the Kubernetes node already told; the Talos
- * API then fills services, disks and resource types, each on its own read and its own line of
- * state, so a machine that does not answer never holds the page back.
+ * API then fills live numbers, services, disks, mounts, processes, sockets and resource types,
+ * each on its own read and its own line of state, so a machine that does not answer never holds
+ * the page back.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +78,21 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val infoRead = rememberRead("machine|info|${key.node}") { talosCall { talos().node(key.node) } }
   val disksRead = rememberRead("machine|disks|${key.node}") { talosCall { talos().list(CosiType.DISKS, key.node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
   val catalogRead = data?.talosCatalog
+  val statsRead = remember(data, key.node) { data?.talosStats(key.node) }
+  val mountsRead = remember(data, key.node) { data?.talosMounts(key.node) }
+  // Processes and sockets are long lists that move: they are read only while their section is open.
+  var processesOpen by rememberSaveable { mutableStateOf(false) }
+  var processSort by rememberSaveable { mutableStateOf(ProcessSort.MEMORY) }
+  var allProcesses by rememberSaveable { mutableStateOf(false) }
+  var socketsOpen by rememberSaveable { mutableStateOf(false) }
+  var allSockets by rememberSaveable { mutableStateOf(false) }
+  val processesRead = if (processesOpen) remember(data, key.node, processSort) { data?.talosProcesses(key.node, processSort) } else null
+  val socketsRead = if (socketsOpen) remember(data, key.node, allSockets) { data?.talosSockets(key.node, allSockets) } else null
+  val stats = loaded(statsRead)
+  val cpu = cpuUsage(stats)
+  val mounts = loaded(mountsRead)
+  val processes = loaded(processesRead)
+  val sockets = loaded(socketsRead)
   val info = loaded(infoRead)
   val disks = loaded(disksRead)
   val catalog = loaded(catalogRead)
@@ -87,7 +106,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     pulling = true
     scope.launch {
       try {
-        listOfNotNull(infoRead, disksRead, catalogRead).map { it.refresh(Priority.USER) }.awaitAll()
+        listOfNotNull(infoRead, disksRead, catalogRead, statsRead, mountsRead, processesRead, socketsRead).map { it.refresh(Priority.USER) }.awaitAll()
       } finally {
         pulling = false
       }
@@ -110,6 +129,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
         // Says nothing once the Talos API answered.
         if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading)) }
+        item { LiveStats(stats, cpu) }
         if (metrics) item { MetricsPanel("node-${key.name}", Prom.nodeCpu(key.name), Prom.nodeMemory(key.name)) }
         item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
         // Why the services are missing is on the line under the header.
@@ -142,6 +162,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
         }
         item { Note(stringResource(R.string.machine_smart_note), Modifier.padding(top = 8.dp)) }
+        mounts(mounts) { navigate(TalosFilesKey(key.node, key.name, it.mountedOn)) }
+        processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true })
+        sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it })
         item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
         if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types)) }
         catalog.value?.let { c ->
@@ -149,7 +172,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
       }
     }
-    ActionBar(listOf(PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) }))
+    ActionBar(
+      listOf(
+        PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) },
+        PageAction(stringResource(R.string.machine_files), ActionRole.READ) { navigate(TalosFilesKey(key.node, key.name, "/")) },
+      )
+    )
   }
 }
 

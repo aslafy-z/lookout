@@ -15,7 +15,9 @@ package `casa.nerds.lookout`).
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and
   every shell on a cluster set read-only, before anything is sent.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
-  namespace and the machine configuration are never requested.
+  namespace and the machine configuration are never requested. Talos files
+  pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
+  configuration are never read or shown.
 - Derivation runs off the main thread, and streams (logs, watch events) are
   batched (`data/Batching.kt`).
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,

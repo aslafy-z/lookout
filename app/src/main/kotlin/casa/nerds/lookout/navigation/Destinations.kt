@@ -57,6 +57,9 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 /** A Talos machine; [node] is the Talos `node` header, null for the endpoint itself. */
 @Serializable data class MachineKey(val node: String?, val name: String) : NavKey
 
+/** The directory or the file at [path] on the Talos machine reached through [node]. */
+@Serializable data class TalosFilesKey(val node: String?, val machine: String, val path: String) : NavKey
+
 /** A Talos log of the machine reached through [node]: the Talos service [service], or the kernel's when null. */
 @Serializable data class TalosLogKey(val node: String?, val machine: String, val service: String?) : NavKey
 

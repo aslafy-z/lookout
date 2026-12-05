@@ -58,6 +58,7 @@ import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.Tabs
+import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
@@ -75,6 +76,7 @@ import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
+import casa.nerds.lookout.ui.machines.TalosFilesScreen
 import casa.nerds.lookout.ui.machines.TalosFleetScreen
 import casa.nerds.lookout.ui.machines.TalosFleetTypesScreen
 import casa.nerds.lookout.ui.machines.TalosLogScreen
@@ -171,6 +173,7 @@ fun LookoutApp() {
               entry<CephKey> { CephScreen(onBack = back) }
               entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
               entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
+              entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }
               entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
               entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = back, navigate = navigate) }
               entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back) }
