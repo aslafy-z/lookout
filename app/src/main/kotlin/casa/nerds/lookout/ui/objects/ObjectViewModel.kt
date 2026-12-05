@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ObjectKey
@@ -93,7 +94,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           writes = data.kube().writes
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
-          ObjectUiState.Ready(data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it) } })
+          // The kind is resolved before taking a turn: reading the catalog takes one of its own.
+          val type = data.kindOf(key.kind, key.group)?.type ?: throw IllegalArgumentException("This cluster serves no ${key.kind}${key.group?.let { " in $it" }.orEmpty()}")
+          ObjectUiState.Ready(data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } })
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -102,8 +105,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun load(client: KubeClient): ObjectDetail = coroutineScope {
-    val type = ResourceTypes.forKind(key.kind) ?: throw IllegalArgumentException("Lookout cannot open ${key.kind} objects yet")
+  private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
     val raw = client.raw(type.path(key.namespace, key.name))
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val events = async { runCatching { client.eventsFor(key.namespace, uid).items }.getOrDefault(emptyList()) }
@@ -191,7 +193,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         // A selector that matches no ready pod is a Service that drops its traffic.
         if (selector.isNotEmpty() && endpoints != null && eps.none { it.ready }) problem = "No ready pod behind this Service: connections to it fail."
       }
-      else -> headline = key.kind
+      else -> {
+        // Any other kind, CRDs included: the condition most kinds report, or else the phase.
+        val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val ready = conditions.firstOrNull { it.path("type")?.str() in STATUS_CONDITIONS }
+        headline =
+          ready?.let { c -> if (c.path("status")?.str() == "True") c.path("type")?.str().orEmpty() else "Not ${c.path("type")?.str().orEmpty().lowercase()}" }
+            ?: raw.path("status", "phase")?.str()
+            ?: key.kind
+        if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }
+      }
     }
     gitOps?.let { links += Link("app", it, null) }
 
@@ -244,3 +255,6 @@ private fun JsonObject.path(vararg keys: String): JsonElement? {
 private fun JsonElement.str(): String? = (this as? JsonPrimitive)?.contentOrNull
 
 private fun JsonElement.int(): Int? = (this as? JsonPrimitive)?.intOrNull
+
+/** Conditions that say whether an object of any kind is working, in the order they are looked for. */
+private val STATUS_CONDITIONS = setOf("Ready", "Available", "Healthy", "Synced", "Established")

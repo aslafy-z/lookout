@@ -1,6 +1,9 @@
 package casa.nerds.lookout.kube
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -92,13 +95,45 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         json.decodeFromString(MetadataList.serializer(), response.body.string()).items.map {
-          IndexedObject(type.kind, it.metadata.namespace, it.metadata.name, it.metadata.labels)
+          IndexedObject(type.kind, it.metadata.namespace, it.metadata.name, it.metadata.labels, group = type.group.takeIf { ResourceTypes.forKind(type.kind)?.group != type.group })
         }
       }
     }
 
   /** Any object as raw JSON, for the YAML view. [path] is its API path. */
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
+
+  /** [path] as JSON, asking for [accept]: discovery answers in another shape when asked. */
+  suspend fun raw(path: String, accept: String): JsonObject =
+    withContext(Dispatchers.IO) {
+      http.newCall(Request.Builder().url(server + path).header("Accept", accept).get().build()).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        json.decodeFromString(JsonObject.serializer(), response.body.string())
+      }
+    }
+
+  /**
+   * Every listable kind of the cluster. Aggregated discovery answers in two calls however many
+   * CRDs there are; an older API server is asked group by group.
+   */
+  suspend fun discoverKinds(): List<ApiKind> = coroutineScope {
+    val core = async { raw("/api", ApiCatalog.AGGREGATED) }
+    val groups = async { raw("/apis", ApiCatalog.AGGREGATED) }
+    val a = ApiCatalog.fromAggregated(core.await())
+    val b = ApiCatalog.fromAggregated(groups.await())
+    if (a != null && b != null) return@coroutineScope a + b
+    val coreKinds = async { ApiCatalog.fromResourceList("", "v1", raw("/api/v1")) }
+    val list = raw("/apis")["groups"] as? kotlinx.serialization.json.JsonArray
+    val versions: List<Pair<String, String>> =
+      list.orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { g ->
+        val name = (g["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val version = ((g["preferredVersion"] as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        if (name == null || version == null) null else name to version
+      }
+    // A group whose server is down (a broken aggregated API) is skipped, not fatal.
+    val perGroup = versions.map { (name, version) -> async { runCatching { ApiCatalog.fromResourceList(name, version, raw("/apis/$name/$version")) }.getOrDefault(emptyList()) } }
+    coreKinds.await() + perGroup.awaitAll().flatten()
+  }
 
   suspend fun logs(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int): String =
     withContext(Dispatchers.IO) {

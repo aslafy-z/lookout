@@ -6,6 +6,8 @@ import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
@@ -99,6 +101,22 @@ class ClusterData(
       MetadataIndex(results.flatMap { it.getOrDefault(emptyList()) }, refused)
     }
 
+  /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
+  val catalog: Resource<ApiCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
+
+  /** The kind an object page or a search asks for: from the catalog, read first if needed. */
+  suspend fun kindOf(kind: String, group: String?): ApiKind? {
+    ResourceTypes.forKind(kind)?.takeIf { group == null || it.group == group }?.let { return ApiKind(it, kind.lowercase(), emptyList()) }
+    val known = catalog.state.value.value ?: run {
+      catalog.refresh(Priority.USER).await()
+      catalog.state.value.value
+    }
+    return known?.find(kind, group)
+  }
+
+  /** Names and labels of every object of a custom [kind], read while a search shows it. */
+  fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().listMetadata(kind.type) }
+
   private val reads = ConcurrentHashMap<String, Resource<*>>()
 
   /**
@@ -126,5 +144,8 @@ class ClusterData(
   companion object {
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** CRDs come and go with installs, rarely. */
+    const val CATALOG_POLL = 30 * 60_000L
   }
 }

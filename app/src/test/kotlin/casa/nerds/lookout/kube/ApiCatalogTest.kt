@@ -1,0 +1,64 @@
+package casa.nerds.lookout.kube
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ApiCatalogTest {
+
+  private fun json(text: String) = Json.decodeFromString(JsonObject.serializer(), text)
+
+  private val aggregated =
+    json(
+      """
+      {"kind":"APIGroupDiscoveryList","apiVersion":"apidiscovery.k8s.io/v2","items":[
+        {"metadata":{"name":"apps"},"versions":[{"version":"v1","resources":[
+          {"resource":"deployments","responseKind":{"group":"","version":"","kind":"Deployment"},"scope":"Namespaced","singularResource":"deployment","verbs":["get","list","watch"],"shortNames":["deploy"]}
+        ]}]},
+        {"metadata":{"name":"cert-manager.io"},"versions":[{"version":"v1","resources":[
+          {"resource":"certificates","responseKind":{"kind":"Certificate"},"scope":"Namespaced","singularResource":"certificate","verbs":["list"],"shortNames":["cert","certs"]},
+          {"resource":"clusterissuers","responseKind":{"kind":"ClusterIssuer"},"scope":"Cluster","singularResource":"clusterissuer","verbs":["list"]}
+        ]},{"version":"v1beta1","resources":[]}]},
+        {"metadata":{"name":"other.example.com"},"versions":[{"version":"v1","resources":[
+          {"resource":"certificates","responseKind":{"kind":"Certificate"},"scope":"Namespaced","singularResource":"certificate","verbs":["list"]},
+          {"resource":"tokenreviews","responseKind":{"kind":"TokenReview"},"scope":"Cluster","verbs":["create"]}
+        ]}]}
+      ]}
+      """
+    )
+
+  private val catalog = ApiCatalog(ApiCatalog.fromAggregated(aggregated)!!)
+
+  @Test
+  fun readsListableKindsInThePreferredVersion() {
+    assertEquals(listOf("Deployment", "Certificate", "ClusterIssuer", "Certificate"), catalog.kinds.map { it.kind })
+    val issuer = catalog.kinds.single { it.kind == "ClusterIssuer" }
+    assertEquals(ResourceType("ClusterIssuer", "cert-manager.io", "v1", "clusterissuers", namespaced = false), issuer.type)
+  }
+
+  @Test
+  fun resolvesWhatPeopleType() {
+    assertEquals("cert-manager.io", catalog.resolve("cert")!!.type.group)
+    assertEquals("other.example.com", catalog.resolve("certificates.other.example.com")!!.type.group)
+    assertTrue(catalog.resolve("deploy")!!.builtIn)
+    assertNull(catalog.resolve("tokenreview"))
+  }
+
+  @Test
+  fun anAmbiguousKindIsTypedByItsFullName() {
+    val other = catalog.kinds.single { it.type.group == "other.example.com" }
+    assertEquals("certificates.other.example.com", catalog.token(other))
+    assertEquals("clusterissuer", catalog.token(catalog.kinds.single { it.kind == "ClusterIssuer" }))
+    assertEquals("deploy", catalog.token(catalog.kinds.single { it.kind == "Deployment" }))
+  }
+
+  @Test
+  fun anotherAnswerFallsBackToPerGroupDiscovery() {
+    assertNull(ApiCatalog.fromAggregated(json("""{"kind":"APIGroupList","groups":[]}""")))
+    val list = json("""{"resources":[{"name":"widgets","singularName":"widget","namespaced":true,"kind":"Widget","verbs":["list"]},{"name":"widgets/status","kind":"Widget","verbs":["get"]}]}""")
+    assertEquals(listOf("widgets"), ApiCatalog.fromResourceList("example.com", "v1", list).map { it.type.plural })
+  }
+}

@@ -216,6 +216,9 @@
     <string name="search_all">All %1$d</string>
     <string name="search_none">No object matches.</string>
     <string name="search_browse">Browse</string>
+    <string name="search_other_kinds">%1$d more kinds, by name</string>
+    <string name="search_kind_namespaced">namespaced</string>
+    <string name="search_kind_cluster">cluster-wide</string>
     <string name="search_namespaces">Namespaces</string>
     <string name="search_cluster_wide">cluster-wide</string>
     <string name="search_more">Show more (%1$d left)</string>

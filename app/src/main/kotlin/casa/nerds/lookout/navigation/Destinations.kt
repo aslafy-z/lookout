@@ -24,7 +24,8 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
 @Serializable data object TalosKey : NavKey
 
 /** Any object the API can name; pods get their containers and logs on top. */
-@Serializable data class ObjectKey(val kind: String, val namespace: String?, val name: String) : NavKey
+/** One object; [group] tells kinds of the same name apart (null for Lookout's built-in kinds). */
+@Serializable data class ObjectKey(val kind: String, val namespace: String?, val name: String, val group: String? = null) : NavKey
 
 /**
  * Logs of [name]: one pod when [kind] is Pod, otherwise every pod of that workload, merged in

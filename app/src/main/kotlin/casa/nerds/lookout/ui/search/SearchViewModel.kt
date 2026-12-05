@@ -3,6 +3,9 @@ package casa.nerds.lookout.ui.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.WorkloadRef
@@ -40,8 +43,18 @@ data class SearchUiState(
   /** Every indexed kind and the namespaces holding the most objects, for browsing with an empty query. */
   val kinds: List<Pair<String, Int>> = emptyList(),
   val namespaces: List<Pair<String, Int>> = emptyList(),
+  /** How many kinds beyond the indexed ones the cluster serves (CRDs, mostly). */
+  val otherKinds: Int = 0,
+  /** While `kind:` is being typed: the kinds that match, to pick one. */
+  val kindChoices: List<KindChoice> = emptyList(),
   val problem: String? = null,
 )
+
+/** A kind to pick while typing `kind:`, and the token that selects it. */
+data class KindChoice(val token: String, val kind: String, val group: String, val namespaced: Boolean)
+
+/** A custom kind the query asks for, and its objects once read. */
+private class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, val error: String?)
 
 enum class Grouping {
   NAMESPACE,
@@ -55,16 +68,20 @@ enum class Grouping {
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
 
-  /** The index, null until both lists answered once, and why a list could not be read. */
-  private val index: Flow<Pair<List<IndexedObject>?, String?>> =
+  // The view model outlives a cluster switch on the Search tab, so everything follows the selection.
+  private val clusterData: Flow<ClusterData?> =
     flow {
         app.clusters.awaitLoaded()
         emitAll(app.clusters.selected)
       }
-      // The view model outlives a cluster switch on the Search tab, so the index follows the selection.
-      .flatMapLatest { cluster ->
-        if (cluster == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to "No cluster selected")
-        val data = app.data(cluster)
+      .map { it?.let(app::data) }
+      .distinctUntilChanged()
+
+  /** The index, null until both lists answered once, and why a list could not be read. */
+  private val index: Flow<Pair<List<IndexedObject>?, String?>> =
+    clusterData
+      .flatMapLatest { data ->
+        if (data == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to "No cluster selected")
         // A list that failed before it ever answered counts as empty, so the other still searches.
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
@@ -77,6 +94,20 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   val query = MutableStateFlow("")
   val kindFilter = MutableStateFlow<String?>(null)
 
+  private val catalog: Flow<ApiCatalog?> = clusterData.flatMapLatest { it?.catalog?.state?.map { l -> l.value } ?: flowOf(null) }.distinctUntilChanged { a, b -> a === b }
+
+  /** Objects of a custom kind are not indexed: they are read when a query names their kind. */
+  private val custom: Flow<CustomList?> =
+    combine(clusterData, catalog, query.map { Search.parse(it).kind }.distinctUntilChanged()) { data, cat, word -> Triple(data, cat, word) }
+      .map { (data, cat, word) -> data to word?.let { cat?.resolve(it) }?.takeIf { !it.builtIn } }
+      .distinctUntilChanged()
+      .flatMapLatest { (data, kind) ->
+        if (data == null || kind == null) flowOf(null) else data.objectsOf(kind).state.map { CustomList(kind, it.value, it.error) }
+      }
+      .flowOn(Dispatchers.Default)
+
+  private val extras = combine(catalog, custom) { c, l -> c to l }
+
   /** How many matches to show, for the query they were asked for. */
   private val shown = MutableStateFlow("" to PAGE)
 
@@ -86,25 +117,34 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   val state: StateFlow<SearchUiState> =
-    combine(index, query, kindFilter, shown) { (idx, p), q, kind, (shownFor, count) ->
+    combine(index, query, kindFilter, shown, extras) { (idx, p), q, kind, (shownFor, count), (cat, customList) ->
         val parsed = Search.parse(q)
+        val completing = Search.completing(q)
+        val kindChoices =
+          completing?.takeIf { it.first == "kind:" }?.let { (_, typed) -> cat?.matching(typed)?.take(KIND_CHOICES)?.map { KindChoice(cat.token(it), it.kind, it.type.group, it.type.namespaced) } }.orEmpty()
         val completions =
-          Search.completing(q)?.let { (prefix, typed) ->
+          completing?.let { (prefix, typed) ->
             when (prefix) {
-              "kind:" -> idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed) }.sorted().map { prefix + it }
+              "kind:" ->
+                if (kindChoices.isNotEmpty()) kindChoices.take(BAR).map { prefix + it.token }
+                else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed) }.sorted().map { prefix + it }
               else -> {
                 val target = if (prefix == "on:") "Node" else "Namespace"
                 idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
               }
             }
           }.orEmpty()
-        val all = if (idx == null || parsed.isEmpty) emptyList() else Search.search(idx, parsed)
+        // A custom kind searches its own objects, read on demand; everything else, the index.
+        val own = customList?.takeIf { it.kind == parsed.kind?.let { w -> cat?.resolve(w) } }
+        val source = if (own != null) own.objects else idx
+        val asked = if (own != null) parsed.copy(kind = own.kind.kind) else parsed
+        val all = if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)
         val filtered = all.filter { kind == null || it.obj.kind == kind }
         val limit = if (shownFor == q) count else PAGE
         val blank = q.isBlank() && idx != null
         SearchUiState(
           cluster = app.clusters.selected.value?.context,
-          indexing = idx == null,
+          indexing = source == null && own?.error == null,
           indexed = idx?.size ?: 0,
           query = q,
           kindFilter = kind,
@@ -121,7 +161,9 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
           completions = completions,
           kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
           namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(NAMESPACES) else emptyList(),
-          problem = p,
+          otherKinds = if (blank) cat?.kinds?.count { !it.builtIn } ?: 0 else 0,
+          kindChoices = kindChoices,
+          problem = own?.error ?: p,
         )
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
@@ -145,6 +187,12 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private companion object {
     const val PAGE = 50
+
+    /** Kinds listed while typing `kind:`; a cluster can serve hundreds. */
+    const val KIND_CHOICES = 100
+
+    /** Kind completions in the bar above the keyboard. */
+    const val BAR = 8
     const val NAMESPACES = 12
   }
 }

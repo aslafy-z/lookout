@@ -11,6 +11,8 @@ data class IndexedObject(
   val labels: Map<String, String> = emptyMap(),
   val node: String? = null,
   val problem: String? = null,
+  /** The API group of a custom kind; null for the built-in ones. */
+  val group: String? = null,
 )
 
 data class SearchQuery(

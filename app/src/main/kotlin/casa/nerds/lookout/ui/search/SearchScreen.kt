@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -67,6 +68,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.theme.Mono
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> Unit, active: Boolean = true) {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -129,6 +131,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             focusManager.clearFocus()
             viewModel.query.value = "kind:${Search.short(kind)} "
           } }
+          // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
+          if (state.otherKinds > 0) item {
+            AssistChip(onClick = { viewModel.query.value = "kind:" }, label = { Text(stringResource(R.string.search_other_kinds, state.otherKinds)) })
+          }
         }
         if (state.namespaces.isNotEmpty()) {
           item { Text(stringResource(R.string.search_namespaces), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
@@ -142,6 +148,16 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
+      if (state.kindChoices.isNotEmpty()) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          items(state.kindChoices, key = { "k-${it.group}/${it.kind}" }) { k ->
+            KindRow(k) {
+              focusManager.clearFocus()
+              viewModel.query.value = Search.complete(state.query, "kind:${k.token}")
+            }
+          }
+        }
+      } else {
       if (state.kindCounts.size > 1) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           item { FilterChip(selected = state.kindFilter == null, onClick = { viewModel.kindFilter.value = null }, label = { Text(stringResource(R.string.search_all, state.kindCounts.sumOf { it.second })) }) }
@@ -166,18 +182,34 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           if (group != null && changed) {
             item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
           }
-          item(key = "${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
-            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit) { navigate(ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name)) }
+          item(key = "${hit.obj.group}/${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
+            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE) { navigate(ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)) }
           }
         }
         if (state.more > 0) item(key = "more") { TextButton(onClick = viewModel::showMore) { Text(stringResource(R.string.search_more, state.more)) } }
       }
+      }
     }
-    // On top of the keyboard while typing: what completes the word, or the filters to start one.
-    if (typing) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query } }) { token ->
+    // On top of the keyboard, only while it is up: what completes the word, or the filters to start one.
+    if (typing && WindowInsets.isImeVisible) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query } }) { token ->
       viewModel.query.value =
         if (token in TOKENS) state.query.let { q -> if (q.isEmpty() || q.endsWith(" ")) q + token else "$q $token" }
         else Search.complete(state.query, token)
+    }
+  }
+}
+
+/** A kind to pick: its name, and the API group and scope that tell same-named kinds apart. */
+@Composable
+private fun KindRow(k: KindChoice, onClick: () -> Unit) {
+  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+      Text(k.kind, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+      Text(
+        listOf(k.group.ifEmpty { "core" }, stringResource(if (k.namespaced) R.string.search_kind_namespaced else R.string.search_kind_cluster)).joinToString(" · "),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }
@@ -228,10 +260,10 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 }
 
 @Composable
-private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, onClick: () -> Unit) {
+private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(Search.short(kind), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(52.dp))
+      if (showKind) Text(Search.short(kind), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp))
       Column(Modifier.weight(1f)) {
         Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         val where = listOfNotNull(namespace, hit?.obj?.node?.let { "on $it" }).joinToString(" · ")

@@ -31,7 +31,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
@@ -112,10 +111,8 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
         item { Text(stringResource(R.string.argo_resources, resources.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
         items(resources, key = { "${it.group}/${it.kind}/${it.namespace}/${it.name}" }) { r ->
-          val openable = ResourceTypes.forKind(r.kind) != null
           Surface(
-            onClick = { navigate(ObjectKey(r.kind, r.namespace, r.name)) },
-            enabled = openable,
+            onClick = { navigate(ObjectKey(r.kind, r.namespace, r.name, r.group.ifEmpty { null })) },
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(),
