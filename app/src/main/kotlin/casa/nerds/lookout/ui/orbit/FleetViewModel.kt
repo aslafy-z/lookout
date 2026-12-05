@@ -162,7 +162,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
         val now = Instant.now()
         nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos && started.add(it.address.orEmpty()) }.forEach { m ->
-          val node = data.read("talos|node|${m.address}", ClusterData.SLOW_POLL) { talosCall { talos().node(m.address) } }
+          val node = data.talosNode(m.address)
           followed += node
           launch {
             node.state.collect { l ->

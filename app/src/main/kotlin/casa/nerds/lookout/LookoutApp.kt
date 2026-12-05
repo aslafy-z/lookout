@@ -44,6 +44,7 @@ import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
+import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -69,6 +70,7 @@ import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.orbit.OrbitScreen
 import casa.nerds.lookout.ui.search.SearchScreen
 import casa.nerds.lookout.ui.settings.ClusterScreen
+import casa.nerds.lookout.ui.settings.LicensesScreen
 import casa.nerds.lookout.ui.settings.SettingsScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
 import casa.nerds.lookout.ui.settings.UpdatePrompt
@@ -132,6 +134,7 @@ fun LookoutApp() {
               }
               entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
               entry<ClusterKey> { key -> ClusterScreen(key, onBack = back, navigate = navigate) }
+              entry<LicensesKey> { LicensesScreen(onBack = back) }
               entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
               entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
               entry<LogsKey> { key -> LogsScreen(key, onBack = back) }

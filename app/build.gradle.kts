@@ -3,7 +3,23 @@ plugins {
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.protobuf)
+  // Writes the dependencies and their licenses to res/raw/aboutlibraries.json, for Settings.
+  alias(libs.plugins.aboutlibraries)
 }
+
+// The commit a build is made from: the one CI builds, else the checkout's, else "dev".
+val commit =
+  providers.environmentVariable("GITHUB_SHA").orNull?.take(7)
+    ?: runCatching {
+        providers.exec {
+            commandLine("git", "rev-parse", "--short=7", "HEAD")
+            isIgnoreExitValue = true
+          }
+          .standardOutput.asText.get().trim()
+      }
+      .getOrNull()
+      ?.ifEmpty { null }
+    ?: "dev"
 
 android {
   namespace = "casa.nerds.lookout"
@@ -17,6 +33,7 @@ android {
     // CI sets these for each build; local builds stay at 1 / "dev".
     versionCode = providers.environmentVariable("LOOKOUT_VERSION_CODE").orNull?.toInt() ?: 1
     versionName = providers.environmentVariable("LOOKOUT_VERSION_NAME").orNull ?: "dev"
+    buildConfigField("String", "COMMIT", "\"$commit\"")
   }
 
   // Release signing comes from the environment (CI secrets); without it the release APK is unsigned.
@@ -57,7 +74,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 

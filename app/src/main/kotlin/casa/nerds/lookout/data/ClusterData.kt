@@ -18,6 +18,7 @@ import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.TalosEtcdMember
+import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.talosCall
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** The clients a read may use. Reads never queue further calls from inside themselves. */
 interface Clients {
@@ -118,6 +121,12 @@ class ClusterData(
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */
   fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().listMetadata(kind.type) }
+
+  /** The API server's version (`v1.36.4`); it changes with an upgrade only, so it is read seldom. */
+  val version: Resource<String> = Resource(scope, queue, poll = CATALOG_POLL) { kube().raw("/version")["gitVersion"]?.jsonPrimitive?.contentOrNull ?: error("The API server told no version") }
+
+  /** What the Talos API tells about the machine at [address]: version, services. */
+  fun talosNode(address: String?): Resource<TalosNodeInfo> = read("talos|node|$address", SLOW_POLL) { talosCall { talos().node(address) } }
 
   /** etcd's members as the control plane at [node] lists them, through the Talos API. */
   fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }

@@ -47,8 +47,7 @@ import casa.nerds.lookout.ui.theme.Mono
 /** The stored clusters (add, pick, open one) and the settings of the app itself. */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  val context = LocalContext.current
-  val app = context.applicationContext as LookoutApplication
+  val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   var notice by remember { mutableStateOf<String?>(null) }
@@ -74,12 +73,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         item { UpdatesSettings() }
       }
 
-      item { Section(stringResource(R.string.settings_about)) }
-      item { NavRow(stringResource(R.string.settings_introduction), stringResource(R.string.settings_replay_onboarding), onClick = app.onboarding::replay) }
-      item {
-        val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
-        Text(stringResource(R.string.settings_about_text, version.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-      }
+      about(navigate)
     }
   }
 }

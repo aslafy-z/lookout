@@ -149,7 +149,24 @@
     <string name="updates_notify_ready_text">Tap to install.</string>
     <string name="updates_notify_done">Lookout was updated to %1$s</string>
     <string name="settings_about">About</string>
-    <string name="settings_about_text">Lookout %1$s. Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
+    <string name="about_versions">Versions</string>
+    <string name="about_copy_all">Copy all</string>
+    <string name="about_version">Lookout</string>
+    <string name="about_channel">Channel</string>
+    <string name="about_channel_local">local build</string>
+    <string name="about_commit">Commit</string>
+    <string name="about_report">Report a problem</string>
+    <string name="about_report_text">Please report what goes wrong on GitHub: the versions are filled in, nothing names a cluster.</string>
+    <string name="about_credits">Credits</string>
+    <string name="about_made_by">Made by aslafy-z</string>
+    <string name="about_licenses">Open-source licenses</string>
+    <plurals name="about_libraries">
+        <item quantity="one">%1$d library</item>
+        <item quantity="other">%1$d libraries</item>
+    </plurals>
+    <string name="about_license_unknown">license not stated</string>
+    <string name="about_built_on">Built on Kotlin, Jetpack Compose, Material 3, OkHttp, kotlinx.serialization, kaml, and for the Talos API protobuf and Bouncy Castle, with gRPC spoken over OkHttp.</string>
+    <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="settings_replay_onboarding">Show it again</string>
     <string name="now_switch">Switch cluster</string>
     <string name="now_cluster_settings">Cluster settings</string>

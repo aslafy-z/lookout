@@ -90,6 +90,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   Theme: Auto (the default) follows the phone, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.
+  About, at the bottom: the versions (Lookout, channel, commit, and for the
+  cluster in use Kubernetes and Talos), each copyable and all at once; Report
+  a problem, which opens a GitHub issue with those versions filled in and
+  nothing that names a cluster; credits and the open-source licenses of
+  every dependency, listed at build time by the AboutLibraries plugin.
 - **Introduction**: a first start with no cluster opens on a short sequence
   (what Lookout is, add a kubeconfig and an optional talosconfig, the app
   lock), every step skippable, ending on Now. Settings, About shows it again.

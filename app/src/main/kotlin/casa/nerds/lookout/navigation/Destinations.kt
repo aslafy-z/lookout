@@ -20,6 +20,9 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
 /** The stored clusters and the app's own settings. */
 @Serializable data object SettingsKey : NavKey
 
+/** The dependencies of the build and their licenses. */
+@Serializable data object LicensesKey : NavKey
+
 /** One stored cluster, named by its [casa.nerds.lookout.store.StoredCluster.key]. */
 @Serializable data class ClusterKey(val clusterKey: String) : NavKey
 
