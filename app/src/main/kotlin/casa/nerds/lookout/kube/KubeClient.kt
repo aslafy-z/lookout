@@ -18,7 +18,6 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Read access to one API server: every call here is a GET. Changes go through [writes]. */
@@ -249,7 +248,8 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont 
     object : okhttp3.Callback {
       override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
 
-      override fun onResponse(call: Call, response: Response) = cont.resume(response)
+      // A response that lands after the caller was cancelled has no reader: closed, its connection goes back to the pool.
+      override fun onResponse(call: Call, response: Response) = cont.resume(response) { _, unread, _ -> unread.close() }
     }
   )
 }
