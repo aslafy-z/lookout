@@ -10,13 +10,14 @@ class FleetTest {
 
   private val now = Instant.parse("2026-12-05T12:00:00Z")
 
-  private fun node(name: String, zone: String?, ready: Boolean = true, cp: Boolean = false) =
+  private fun node(name: String, zone: String?, ready: Boolean = true, cp: Boolean = false, os: String = "Talos (v1.14.7)", ip: String? = null) =
     KubeNode(
       NodeMeta(name, buildMap { zone?.let { put(Fleet.ZONE, it) }; if (cp) put("node-role.kubernetes.io/control-plane", "") }),
       NodeSpec(),
       NodeStatus(
+        addresses = listOfNotNull(ip?.let { NodeAddress("InternalIP", it) }),
         conditions = listOf(NodeCondition("Ready", if (ready) "True" else "False", "2026-12-05T09:00:00Z")),
-        nodeInfo = NodeSystemInfo("Talos (v1.14.7)", "v1.36.4"),
+        nodeInfo = NodeSystemInfo(os, "v1.36.4"),
         allocatable = mapOf("cpu" to "11950m", "memory" to "65126512Ki", "pods" to "110"),
       ),
     )
@@ -50,5 +51,11 @@ class FleetTest {
     assertEquals(listOf("wasabi", "jupiter"), sites[0].machines.map { it.name })
     val s = Fleet.summary(ms, listOf(pod("x", null, "Pending"), pod("y", "polaris", "Running")))
     assertEquals(FleetSummary(ready = 3, machines = 4, sites = 2, pods = 2, notClean = 1, unscheduled = 1), s)
+  }
+
+  @Test
+  fun talosMachinesAreTheAddressableOnesByName() {
+    val nodes = listOf(node("wasabi", null, ip = "10.0.0.3"), node("debian", null, os = "Debian GNU/Linux 13", ip = "10.0.0.9"), node("lost", null), node("jupiter", null, ip = "10.0.0.2"))
+    assertEquals(listOf("jupiter" to "10.0.0.2", "wasabi" to "10.0.0.3"), Fleet.talosMachines(nodes, now).map { it.name to it.address })
   }
 }

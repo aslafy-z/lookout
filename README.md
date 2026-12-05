@@ -92,9 +92,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   refuses them itself: types marked sensitive, the `secrets` namespace and the
   machine configuration are never requested or listed (one line counts them),
   and the machine token SideroLink authenticates with is masked until shown.
-  Ids, column values and YAML each have a copy action. Next: one type across every
-  machine (a fleet view, reached from Search and Machines), live updates through Watch, and a page per
-  resource.
+  Ids, column values and YAML each have a copy action. "Talos resources,
+  every machine" on the Machines tab reads one type across the fleet: the
+  type picker, then a header per machine with the same rows, one call per
+  machine (the first 12; a chip reads any other alone), read again every
+  5 minutes while shown and on a pull. A machine that is still answering or
+  cannot be reached takes one line under its header, after the ones that
+  answered. In thumb reach, chips narrow the view to one machine and a field
+  filters rows by value (id, columns and YAML; the id alone for the masked
+  token), with a count such as "2 of 6 machines match". Next: the same entry
+  from Search, live updates through Watch, and a page per resource.
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
   replaces it. Each cluster has its own page: its views (Argo CD apps, Ceph,

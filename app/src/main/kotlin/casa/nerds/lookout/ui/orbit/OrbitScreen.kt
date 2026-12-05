@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +51,7 @@ import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -82,7 +86,10 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "summary") { Summary(s, navigate) }
         s.problem?.let { item(key = "problem") { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
-        if (s.talos) item(key = "etcd") { EtcdCard(s.etcd) { navigate(EtcdKey(s.etcd?.node)) } }
+        if (s.talos) {
+          item(key = "etcd") { EtcdCard(s.etcd) { navigate(EtcdKey(s.etcd?.node)) } }
+          item(key = "talos-resources") { TalosResourcesCard { navigate(TalosFleetTypesKey) } }
+        }
         val machines = s.machines
         if (machines == null) {
           // The problem line above already says why nothing is shown; "reading" only while it is.
@@ -151,6 +158,18 @@ private fun EtcdCard(etcd: EtcdLine?, onOpen: () -> Unit) {
         }
       )
       Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
+    }
+  }
+}
+
+/** The way to one Talos resource type read on every machine, through the type picker. */
+@Composable
+private fun TalosResourcesCard(onOpen: () -> Unit) {
+  val colors = LookoutTheme.colors
+  Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text(stringResource(R.string.fleet_talos_resources), style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer, modifier = Modifier.weight(1f))
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = colors.onMachineContainer)
     }
   }
 }

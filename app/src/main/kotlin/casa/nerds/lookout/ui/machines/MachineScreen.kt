@@ -153,16 +153,16 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
 /** What a read last told, or an empty state when there is no cluster to read from. */
 @Composable
-private fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsStateWithLifecycle()?.value ?: Loaded()
+fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsStateWithLifecycle()?.value ?: Loaded()
 
 /** The state of one read on one line: why it failed, or [reading] while it has not answered. */
 @Composable
-private fun StateLine(state: Loaded<*>, reading: String) {
+fun StateLine(state: Loaded<*>, reading: String) {
   val error = state.error
   if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) else Note(reading)
 }
 
 @Composable
-private fun Note(text: String, modifier: Modifier = Modifier) {
+fun Note(text: String, modifier: Modifier = Modifier) {
   Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }

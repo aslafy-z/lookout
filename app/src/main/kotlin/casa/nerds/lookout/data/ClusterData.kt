@@ -160,8 +160,16 @@ class ClusterData(
    * Every resource of [type] on [node], read while a screen shows it. The type is checked
    * against the catalog at each read, so only what [TalosGate] admits is ever asked for.
    */
-  fun talosResources(node: String?, type: TalosType): Resource<List<CosiResource>> =
-    read("talos|res|$node|${type.defaultNamespace}|${type.type}") {
+  fun talosResources(node: String?, type: TalosType): Resource<List<CosiResource>> = talosResources("talos|res", node, type, Resource.POLL)
+
+  /**
+   * The same read for the view of [type] on every machine, kept under its own key: it costs a
+   * call per machine, so it is read seldom.
+   */
+  fun talosFleetResources(node: String, type: TalosType): Resource<List<CosiResource>> = talosResources("talos|fleet-res", node, type, SLOW_POLL)
+
+  private fun talosResources(prefix: String, node: String?, type: TalosType, poll: Long): Resource<List<CosiResource>> =
+    read("$prefix|$node|${type.defaultNamespace}|${type.type}", poll) {
       val admitted = TalosGate.admit(talosCatalog.state.value.value ?: readTalosCatalog(), type.type)
       talosCall { talos().list(admitted.defaultNamespace, admitted.type, node) }
     }
