@@ -250,9 +250,9 @@ class IntegrationPagesTest {
           {"parentRef":{"name":"internal"},"conditions":[{"type":"Accepted","status":"True"},{"type":"ResolvedRefs","status":"False","reason":"BackendNotFound","message":"service jellyfin not found"}]}]}}"""
         )
       )
-    assertEquals("Not accepted", page.headline)
+    assertEquals("Backends not resolved", page.headline)
     assertEquals("internal: accepted, backends not resolved (BackendNotFound: service jellyfin not found)", page.problem)
-    assertEquals(Stat("1/2", "gateways accepted", true), page.stats[1])
+    assertEquals(Stat("1/2", "gateways ok", true), page.stats[1])
     assertEquals("main/https: accepted · backends resolved", page.rows.first { it.first == "Gateway" }.second)
     assertEquals(
       listOf("gateway" to Ref("Gateway", "edge", "main", "gateway.networking.k8s.io"), "gateway" to Ref("Gateway", "media", "internal", "gateway.networking.k8s.io")),
@@ -265,7 +265,7 @@ class IntegrationPagesTest {
   fun anHttpRouteNoGatewayReportedOn() {
     val page = IntegrationPages.httpRoute(json("""{"metadata":{"namespace":"media"},"spec":{"parentRefs":[{"name":"gone"}]}}"""))
     assertEquals("No gateway", page.headline)
-    assertEquals(Stat("0/1", "gateways accepted", true), page.stats[1])
+    assertEquals(Stat("0/1", "gateways ok", true), page.stats[1])
     assertTrue(page.problem!!.startsWith("No gateway reported"))
   }
 

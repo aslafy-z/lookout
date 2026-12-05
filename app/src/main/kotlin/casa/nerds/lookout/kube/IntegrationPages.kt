@@ -483,13 +483,13 @@ object IntegrationPages {
       }
     val refused = parents.firstOrNull { !it.third }
     return KindPage(
-      listOf(Stat("${entries.size}", "backends"), Stat("${parents.count { it.third }}/${parents.size.coerceAtLeast(asked.size)}", "gateways accepted", refused != null || parents.size < asked.size)),
+      listOf(Stat("${entries.size}", "backends"), Stat("${parents.count { it.third }}/${parents.size.coerceAtLeast(asked.size)}", "gateways ok", refused != null || parents.size < asked.size)),
       listOfNotNull(hostnames.takeIf { it.isNotEmpty() }?.let { "Hostnames" to it.joinToString() }) + parents.map { "Gateway" to "${it.first}: ${it.second}" },
       "Rules",
       entries,
       headline =
         when {
-          refused != null -> "Not accepted"
+          refused != null -> if (refused.second.startsWith("accepted")) "Backends not resolved" else "Not accepted"
           parents.isEmpty() -> "No gateway"
           else -> "Accepted"
         },
