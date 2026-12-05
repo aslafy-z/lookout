@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
@@ -136,6 +137,72 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     }
   }
 
+  /** Load, CPU counters and memory of [node], read at once. */
+  suspend fun stats(node: String?): MachineStats = coroutineScope {
+    val headers = headersFor(node)
+    val empty = Empty.getDefaultInstance().toByteArray()
+    val load = async { Machine.LoadAvgResponse.parseFrom(grpc.unary("machine.MachineService/LoadAvg", empty, headers)).messagesList.firstOrNull() }
+    val stat = async { Machine.SystemStatResponse.parseFrom(grpc.unary("machine.MachineService/SystemStat", empty, headers)).messagesList.firstOrNull() }
+    val memory = async { Machine.MemoryResponse.parseFrom(grpc.unary("machine.MachineService/Memory", empty, headers)).messagesList.firstOrNull() }
+    TalosMachine.stats(load.await(), stat.await(), memory.await()?.meminfo)
+  }
+
+  suspend fun processes(node: String?): List<TalosProcess> {
+    val response = Machine.ProcessesResponse.parseFrom(grpc.unary("machine.MachineService/Processes", Empty.getDefaultInstance().toByteArray(), headersFor(node)))
+    return TalosMachine.processes(response.messagesList.firstOrNull()?.processesList.orEmpty())
+  }
+
+  /** TCP and UDP sockets of the host network with the process that holds each: the listening ones, or every one when [all]. */
+  suspend fun sockets(node: String?, all: Boolean): List<TalosSocket> {
+    val request =
+      Machine.NetstatRequest.newBuilder()
+        .setFilter(if (all) Machine.NetstatRequest.Filter.ALL else Machine.NetstatRequest.Filter.LISTENING)
+        .setFeature(Machine.NetstatRequest.Feature.newBuilder().setPid(true))
+        .setL4Proto(Machine.NetstatRequest.L4proto.newBuilder().setTcp(true).setTcp6(true).setUdp(true).setUdp6(true))
+        .setNetns(Machine.NetstatRequest.NetNS.newBuilder().setHostnetwork(true))
+        .build()
+    val response = Machine.NetstatResponse.parseFrom(grpc.unary("machine.MachineService/Netstat", request.toByteArray(), headersFor(node)))
+    return TalosMachine.sockets(response.messagesList.firstOrNull()?.connectrecordList.orEmpty())
+  }
+
+  suspend fun mounts(node: String?): List<TalosMount> {
+    val response = Machine.MountsResponse.parseFrom(grpc.unary("machine.MachineService/Mounts", Empty.getDefaultInstance().toByteArray(), headersFor(node)))
+    return TalosMachine.mounts(response.messagesList.firstOrNull()?.statsList.orEmpty())
+  }
+
+  /**
+   * What [path] holds on [node]: the entries of a directory, or the first
+   * [TalosFileGate.READ_CAP] bytes of a file. Every path sent, the one asked for and each one a
+   * symbolic link leads to, passes [TalosFileGate] first, and so does what a file holds.
+   */
+  suspend fun open(node: String?, path: String): TalosPath {
+    var at = TalosFileGate.admit(path)
+    repeat(MAX_LINKS) {
+      val request = Machine.ListRequest.newBuilder().setRoot(at).setRecursionDepth(1).build().toByteArray()
+      val listed = grpc.serverStream("machine.MachineService/List", request, headersFor(node)).map(Machine.FileInfo::parseFrom)
+      val first = listed.firstOrNull() ?: throw IllegalStateException("$at: the machine listed nothing")
+      if (first.error.isNotEmpty()) throw IllegalStateException(first.error)
+      when {
+        first.isDir -> return TalosPath.Directory(at, TalosMachine.entries(at, listed))
+        first.link.isNotEmpty() -> at = TalosFileGate.admit(TalosFileGate.resolve(at.substringBeforeLast('/'), first.link))
+        TalosMachine.isSpecial(first.mode) -> throw TalosFileRefused(at, "it is a device, a pipe or a socket")
+        else -> return read(node, at)
+      }
+    }
+    throw IllegalStateException("$path: too many symbolic links")
+  }
+
+  /** The Talos API sends a whole file: the call is dropped once the cap is passed. */
+  private suspend fun read(node: String?, path: String): TalosPath.File {
+    val out = java.io.ByteArrayOutputStream()
+    grpc
+      .follow("machine.MachineService/Read", Machine.ReadRequest.newBuilder().setPath(path).build().toByteArray(), headersFor(node))
+      .takeWhile { out.size() <= TalosFileGate.READ_CAP }
+      .collect { out.write(dev.talos.api.common.Common.Data.parseFrom(it).bytes.toByteArray()) }
+    val bytes = out.toByteArray()
+    return TalosMachine.file(path, bytes.copyOf(minOf(bytes.size, TalosFileGate.READ_CAP)), truncated = bytes.size > TalosFileGate.READ_CAP)
+  }
+
   /** Kernel messages as they are written, after the whole buffer when [replay]. */
   fun followDmesg(node: String?, replay: Boolean = true): Flow<String> =
     lines(grpc.follow("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(true).setTail(!replay).build().toByteArray(), headersFor(node)))
@@ -167,6 +234,8 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   private fun headersFor(node: String?) = if (node != null) mapOf("node" to node) else emptyMap()
 
   companion object {
+    private const val MAX_LINKS = 8
+
     /**
      * Talos client keys are Ed25519, which Android's own TLS stack cannot sign with, so the
      * Talos connection uses Bouncy Castle for keys, certificates and TLS.

@@ -1,0 +1,169 @@
+package casa.nerds.lookout.talos
+
+import dev.talos.api.machine.Machine
+
+/** CPU time counters since boot, in seconds, summed over every core. */
+data class CpuSample(val busy: Double, val total: Double)
+
+/** Load, CPU counters and memory of a machine at one moment. Memory is in bytes. */
+data class MachineStats(
+  val load1: Double,
+  val load5: Double,
+  val load15: Double,
+  val cpu: CpuSample?,
+  val cores: Int,
+  val memoryTotal: Long,
+  val memoryAvailable: Long,
+) {
+  val memoryUsed: Long
+    get() = (memoryTotal - memoryAvailable).coerceAtLeast(0)
+
+  /** Share of the CPU time spent working between [earlier] and this reading, 0 to 1; null when the counters did not move. */
+  fun cpuUsageSince(earlier: MachineStats?): Double? {
+    val from = earlier?.cpu ?: return null
+    val to = cpu ?: return null
+    val total = to.total - from.total
+    if (total <= 0) return null
+    return ((to.busy - from.busy) / total).coerceIn(0.0, 1.0)
+  }
+}
+
+data class TalosProcess(val pid: Int, val name: String, val state: String, val threads: Int, val cpuSeconds: Double, val residentBytes: Long, val args: String)
+
+enum class ProcessSort {
+  MEMORY,
+  CPU,
+}
+
+/** One socket. [remote] is null for a socket that listens or is not connected. */
+data class TalosSocket(val proto: String, val local: String, val remote: String?, val state: String, val process: String?, val pid: Int?)
+
+data class TalosMount(val mountedOn: String, val filesystem: String, val size: Long, val available: Long) {
+  val used: Long
+    get() = (size - available).coerceAtLeast(0)
+
+  /** Share in use, 0 to 1. */
+  val fill: Double
+    get() = if (size > 0) used.toDouble() / size else 0.0
+
+  val nearlyFull: Boolean
+    get() = fill > NEARLY_FULL
+
+  companion object {
+    const val NEARLY_FULL = 0.85
+  }
+}
+
+/** One entry of a directory. [link] is where a symbolic link leads; [refused] why Lookout does not open it. */
+data class TalosFileEntry(val name: String, val path: String, val isDir: Boolean, val size: Long, val link: String?, val refused: String?) {
+  /** The path a tap opens: where a link leads, so the gate judges the real place. */
+  val target: String
+    get() = link?.let { TalosFileGate.resolve(path.substringBeforeLast('/'), it) } ?: path
+}
+
+/** What a path holds: the entries of a directory, or the start of a file. */
+sealed interface TalosPath {
+  val path: String
+
+  data class Directory(override val path: String, val entries: List<TalosFileEntry>) : TalosPath
+
+  /** [text] is the first [TalosFileGate.READ_CAP] bytes at most; [truncated] when the file goes on. */
+  data class File(override val path: String, val text: String, val bytes: Int, val truncated: Boolean) : TalosPath
+}
+
+/** The Talos machine API's answers as what the Machine screen shows. */
+object TalosMachine {
+  /** `/proc/meminfo` counts in kibibytes, and Talos passes its numbers on as they are. */
+  private const val KIB = 1024L
+
+  fun stats(load: Machine.LoadAvg?, stat: Machine.SystemStat?, memory: Machine.MemInfo?): MachineStats =
+    MachineStats(
+      load1 = load?.load1 ?: 0.0,
+      load5 = load?.load5 ?: 0.0,
+      load15 = load?.load15 ?: 0.0,
+      cpu = stat?.takeIf { it.hasCpuTotal() }?.cpuTotal?.let(::sample),
+      cores = stat?.cpuCount ?: 0,
+      memoryTotal = (memory?.memtotal ?: 0) * KIB,
+      memoryAvailable = (memory?.memavailable ?: 0) * KIB,
+    )
+
+  /** Guest time is already counted in user and nice. */
+  private fun sample(c: Machine.CPUStat): CpuSample {
+    val busy = c.user + c.nice + c.system + c.irq + c.softIrq + c.steal
+    return CpuSample(busy, busy + c.idle + c.iowait)
+  }
+
+  fun processes(list: List<Machine.ProcessInfo>): List<TalosProcess> =
+    list.map { p ->
+      val name = p.command.ifEmpty { p.executable.substringAfterLast('/') }.ifEmpty { p.args.substringBefore(' ').substringAfterLast('/') }
+      TalosProcess(p.pid, name, p.state, p.threads, p.cpuTime, p.residentMemory, p.args)
+    }
+
+  /** The heaviest first by [sort]; equal ones by PID, so the order holds from one reading to the next. */
+  fun sorted(list: List<TalosProcess>, sort: ProcessSort): List<TalosProcess> =
+    when (sort) {
+      ProcessSort.MEMORY -> list.sortedWith(compareByDescending<TalosProcess> { it.residentBytes }.thenBy { it.pid })
+      ProcessSort.CPU -> list.sortedWith(compareByDescending<TalosProcess> { it.cpuSeconds }.thenBy { it.pid })
+    }
+
+  /** CPU time as a person says it: `0.71 s`, `12 min 03 s`, `3 h 12 min`. */
+  fun cpuTime(seconds: Double): String {
+    val whole = seconds.toLong()
+    return when {
+      seconds < 60 -> "%.2f s".format(seconds)
+      whole < 3600 -> "%d min %02d s".format(whole / 60, whole % 60)
+      else -> "%d h %02d min".format(whole / 3600, whole % 3600 / 60)
+    }
+  }
+
+  /** Sockets without a peer first, then by port. */
+  fun sockets(list: List<Machine.ConnectRecord>): List<TalosSocket> =
+    list
+      .sortedWith(compareBy({ it.remoteport != 0 }, { it.localport }, { it.l4Proto }, { it.localip }, { it.remoteip }, { it.remoteport }))
+      .map { r ->
+        TalosSocket(
+          proto = r.l4Proto,
+          local = address(r.localip, r.localport),
+          remote = if (r.remoteport != 0) address(r.remoteip, r.remoteport) else null,
+          // Only TCP has connection states; the kernel reports a fixed one for the others.
+          state = if (r.l4Proto.startsWith("tcp") && r.state != Machine.ConnectRecord.State.RESERVED) r.state.name else "",
+          process = r.process.name.takeIf { it.isNotEmpty() },
+          pid = r.process.pid.takeIf { it != 0 },
+        )
+      }
+
+  /** `10.0.0.1:443`, `[::]:50000`; `*` for a port not bound yet. */
+  fun address(ip: String, port: Int): String = (if (':' in ip) "[$ip]" else ip) + ":" + (if (port == 0) "*" else port.toString())
+
+  /** Mounts that hold data, the fullest first. Kernel filesystems report no size and are left out. */
+  fun mounts(list: List<Machine.MountStat>): List<TalosMount> =
+    list.filter { it.size > 0 }.map { TalosMount(it.mountedOn, it.filesystem, it.size, it.available) }.sortedWith(compareByDescending<TalosMount> { it.fill }.thenBy { it.mountedOn })
+
+  /**
+   * The entries of the directory [dir] out of a listing of it, directories first. The listing
+   * starts with the directory itself, which is left out. A link is judged by where it leads.
+   */
+  fun entries(dir: String, list: List<Machine.FileInfo>): List<TalosFileEntry> =
+    list
+      .filter { it.relativeName != "." && it.relativeName.isNotEmpty() }
+      .map { f ->
+        val path = TalosFileGate.normalize("$dir/${f.relativeName}")
+        val link = f.link.takeIf { it.isNotEmpty() }
+        val refused = TalosFileGate.refusal(path) ?: link?.let { TalosFileGate.refusal(TalosFileGate.resolve(dir, it)) }
+        TalosFileEntry(f.relativeName, path, f.isDir, f.size, link, refused)
+      }
+      .sortedWith(compareBy({ !it.isDir }, { it.name }))
+
+  /** Bits of Go's `os.FileMode` that mark a device, a pipe, a socket or an irregular file. */
+  private const val NOT_A_FILE = (1 shl 26) or (1 shl 25) or (1 shl 24) or (1 shl 21) or (1 shl 19)
+
+  fun isSpecial(mode: Int): Boolean = mode and NOT_A_FILE != 0
+
+  /** What was read of a file, as text. Throws [TalosFileRefused] for content the gate refuses or that is not text. */
+  fun file(path: String, read: ByteArray, truncated: Boolean): TalosPath.File {
+    if (read.any { it == 0.toByte() }) throw TalosFileRefused(path, "it is not text", read = true)
+    val text = read.toString(Charsets.UTF_8)
+    TalosFileGate.contentRefusal(text)?.let { throw TalosFileRefused(path, it, read = true) }
+    return TalosPath.File(path, text, read.size, truncated)
+  }
+}

@@ -21,12 +21,20 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
+import casa.nerds.lookout.talos.MachineStats
+import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.TalosEtcdMember
+import casa.nerds.lookout.talos.TalosFileGate
+import casa.nerds.lookout.talos.TalosMachine
+import casa.nerds.lookout.talos.TalosMount
+import casa.nerds.lookout.talos.TalosPath
+import casa.nerds.lookout.talos.TalosProcess
+import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
@@ -206,6 +214,24 @@ class ClusterData(
   /** etcd's members as the control plane at [node] lists them, through the Talos API. */
   fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }
 
+  /** Load, CPU counters and memory of the machine at [node], read every [LIVE_POLL] ms while shown. */
+  fun talosStats(node: String?): Resource<MachineStats> = read("talos|stats|$node", LIVE_POLL) { talosCall { talos().stats(node) } }
+
+  /** The processes of the machine at [node], the heaviest by [sort] first. */
+  fun talosProcesses(node: String?, sort: ProcessSort): Resource<List<TalosProcess>> =
+    read("talos|processes|$node|$sort", LIVE_POLL) { TalosMachine.sorted(talosCall { talos().processes(node) }, sort) }
+
+  /** The sockets of the machine at [node]: the listening ones, or every one when [all]. */
+  fun talosSockets(node: String?, all: Boolean): Resource<List<TalosSocket>> = read("talos|sockets|$node|$all", LIVE_POLL) { talosCall { talos().sockets(node, all) } }
+
+  fun talosMounts(node: String?): Resource<List<TalosMount>> = read("talos|mounts|$node") { talosCall { talos().mounts(node) } }
+
+  /**
+   * The directory or the file at [path] on the machine at [node]. [TalosFileGate] decides, inside
+   * the client, which paths are asked for and which contents are handed back.
+   */
+  fun talosPath(node: String?, path: String): Resource<TalosPath> = read("talos|path|$node|${TalosFileGate.normalize(path)}", SLOW_POLL) { talosCall { talos().open(node, path) } }
+
   private val reads = KeyedReads()
 
   /**
@@ -231,6 +257,9 @@ class ClusterData(
   fun close() = scope.cancel()
 
   companion object {
+    /** For numbers that move while they are watched. */
+    const val LIVE_POLL = 10_000L
+
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
 
