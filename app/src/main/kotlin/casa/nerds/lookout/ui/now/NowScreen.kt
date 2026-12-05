@@ -72,6 +72,7 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.ViewRow
 import casa.nerds.lookout.ui.integrations.rememberViews
@@ -248,6 +249,12 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
       Box(Modifier.padding(horizontal = 16.dp)) {
         when (item) {
           is AttentionItem.FailingWorkload -> FailingCard(item, if (item == s.items?.first()) s.firstFailureLog else null, navigate)
+          is AttentionItem.FailingCronJob -> {
+            val last = item.lastFailure?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            SimpleCard(Health.FAIL, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now), item.namespace)) {
+              navigate(ObjectKey("CronJob", item.namespace, item.name))
+            }
+          }
           is AttentionItem.NodeNotReady ->
             SimpleCard(Health.WARN, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
           is AttentionItem.GitOpsApp ->
@@ -300,6 +307,7 @@ private fun fraction(part: Int?, whole: Int?) = if (part == null || whole == nul
 private fun key(item: AttentionItem): String =
   when (item) {
     is AttentionItem.FailingWorkload -> "fail/${item.workload}"
+    is AttentionItem.FailingCronJob -> "cron/${item.namespace}/${item.name}"
     is AttentionItem.NodeNotReady -> "node/${item.node.metadata.name}"
     is AttentionItem.Unschedulable -> "pending/${item.workload}"
     is AttentionItem.GitOpsApp -> "argo/${item.namespace}/${item.name}"

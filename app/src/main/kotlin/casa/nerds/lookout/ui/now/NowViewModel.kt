@@ -142,7 +142,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, *(followed + listOfNotNull(etcd)).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, *(followed + listOfNotNull(etcd)).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -161,10 +161,12 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
+    var cronJobs: Map<Pair<String, String>, String>? = null
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now()) }
+      val c = cronJobs ?: return
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c) }
       update { it.copy(core = items, savedAt = null) }
     }
     launch {
@@ -180,6 +182,13 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
           }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
+      }
+    }
+    launch {
+      // Where Jobs cannot be listed, a failed run shows as its Job.
+      data.cronJobsOfJobs.state.mapNotNull { it.value ?: emptyMap<Pair<String, String>, String>().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { c ->
+        cronJobs = c
+        reassess()
       }
     }
     launch {

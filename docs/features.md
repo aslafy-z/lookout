@@ -17,11 +17,12 @@ Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
-  failing workloads (with the last log line), NotReady nodes, pods the
-  scheduler cannot place, degraded Argo CD apps, Ceph health, cert-manager
-  Certificates that are not Ready, expired, or within 7 days of their end
-  with their renewal overdue, and CloudNativePG clusters without a primary
-  or short of ready instances. Tiles for nodes, pods and firing alerts (or
+  failing workloads (with the last log line), CronJobs with failed runs (one
+  item per CronJob, with the count of failed runs and the last failure, not
+  one per Job), NotReady nodes, pods the scheduler cannot place, degraded
+  Argo CD apps, Ceph health, cert-manager Certificates that are not Ready,
+  expired, or within 7 days of their end with their renewal overdue, and
+  CloudNativePG clusters without a primary or short of ready instances. Tiles for nodes, pods and firing alerts (or
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members.

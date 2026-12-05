@@ -113,4 +113,43 @@ class AttentionTest {
       )
     assertEquals(listOf(AttentionItem.Database("media", "headless", "No primary", failing = true), AttentionItem.Database("media", "short", "2 of 3 instances ready", failing = false)), items)
   }
+
+  private fun jobPod(job: String, finished: String?, exitCode: Int = 1, namespace: String = "media") =
+    KubePod(
+      metadata = PodMeta(name = "$job-x", namespace = namespace, ownerReferences = listOf(OwnerReference(kind = "Job", name = job, controller = true)), creationTimestamp = "2026-12-04T13:00:00Z"),
+      status = PodStatus(phase = "Failed", containerStatuses = listOf(ContainerStatus(name = "main", state = ContainerState(terminated = StateTerminated(reason = if (exitCode == 0) "Completed" else "Error", exitCode = exitCode, finishedAt = finished))))),
+    )
+
+  @Test
+  fun failedRunsOfACronJobAreOneItem() {
+    val cronJobs = mapOf(("media" to "backup-1") to "backup", ("media" to "backup-2") to "backup", ("media" to "backup-3") to "backup", ("batch" to "backup-1") to "backup")
+    val items =
+      Attention.items(
+        listOf(
+          jobPod("backup-1", "2026-12-04T13:01:00Z"),
+          jobPod("backup-2", "2026-12-04T14:01:00Z"),
+          jobPod("backup-2", "2026-12-04T13:31:00Z"),
+          jobPod("backup-3", "2026-12-04T14:05:00Z", exitCode = 0),
+          jobPod("backup-1", "2026-12-04T12:00:00Z", namespace = "batch"),
+          jobPod("migrate", "2026-12-04T12:00:00Z"),
+        ),
+        emptyList(),
+        now,
+        cronJobs,
+      )
+    assertEquals(
+      listOf(
+        AttentionItem.FailingCronJob("batch", "backup", 1, "Error", "2026-12-04T12:00:00Z"),
+        AttentionItem.FailingCronJob("media", "backup", 2, "Error", "2026-12-04T14:01:00Z"),
+      ),
+      items.filterIsInstance<AttentionItem.FailingCronJob>(),
+    )
+    assertEquals(listOf(WorkloadRef("Job", "media", "migrate")), items.filterIsInstance<AttentionItem.FailingWorkload>().map { it.workload })
+  }
+
+  @Test
+  fun aFailedRunShowsAsItsJobWhileItsCronJobIsUnknown() {
+    val items = Attention.items(listOf(jobPod("backup-1", null)), emptyList(), now)
+    assertEquals(listOf(WorkloadRef("Job", "media", "backup-1")), items.map { (it as AttentionItem.FailingWorkload).workload })
+  }
 }

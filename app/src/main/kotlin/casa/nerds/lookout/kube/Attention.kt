@@ -19,6 +19,13 @@ sealed interface AttentionItem {
       get() = Severity.FAIL
   }
 
+  /** A CronJob with runs (its Jobs) whose pods failed, and when the last of them did. */
+  @Serializable
+  data class FailingCronJob(val namespace: String, val name: String, val failedRuns: Int, val reason: String, val lastFailure: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
+
   /** Pods of one workload that the scheduler cannot place. */
   @Serializable
   data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>) : AttentionItem {
@@ -71,15 +78,27 @@ object Attention {
   /** Pods pending for less than this are still normal start-up, not a problem. */
   val PENDING_GRACE: Duration = Duration.ofMinutes(2)
 
-  fun items(pods: List<KubePod>, nodes: List<KubeNode>, now: Instant): List<AttentionItem> {
+  /**
+   * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
+   * failing pods of those Jobs count as failed runs of their CronJob.
+   */
+  fun items(pods: List<KubePod>, nodes: List<KubeNode>, now: Instant, cronJobs: Map<Pair<String, String>, String> = emptyMap()): List<AttentionItem> {
+    fun cronJobOf(w: WorkloadRef) = if (w.kind == "Job") cronJobs[w.namespace to w.name] else null
+    val (runs, others) = pods.filter { it.problem != null }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
     val failing =
-      pods
-        .filter { it.problem != null }
-        .groupBy { it.workload }
+      others
         .map { (workload, group) ->
           AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, group.sortedByDescending { it.restarts })
         }
         .sortedByDescending { it.restarts }
+    val failingCronJobs =
+      runs
+        .groupBy { (job, _) -> job.namespace to cronJobOf(job)!! }
+        .map { (cronJob, jobs) ->
+          val last = jobs.flatMap { it.value }.maxBy { failedAt(it) ?: Instant.MIN }
+          AttentionItem.FailingCronJob(cronJob.first, cronJob.second, jobs.size, last.problem!!, failedAt(last)?.toString())
+        }
+        .sortedWith(compareBy({ it.namespace }, { it.name }))
     val unschedulable =
       pods
         .filter { it.isUnschedulable && (it.startedAt?.let { s -> Duration.between(s, now) > PENDING_GRACE } ?: true) }
@@ -87,8 +106,12 @@ object Attention {
         .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group) }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
-    return failing + notReady + unschedulable
+    return failing + failingCronJobs + notReady + unschedulable
   }
+
+  /** When a failing pod last stopped, or when it started where the pod does not say. */
+  private fun failedAt(pod: KubePod): Instant? =
+    pod.status.containerStatuses.mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
 
   /** The cert-manager Certificates of a list answer (its `items`) that need a person, failing first. */
   fun certificates(items: List<JsonObject>, now: Instant): List<AttentionItem> =
