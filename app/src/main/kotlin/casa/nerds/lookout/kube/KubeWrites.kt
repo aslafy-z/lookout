@@ -99,6 +99,17 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
     }
 
+  /**
+   * Sends [request] as it is to a service behind the API server's proxy: a service has no dry
+   * run and knows no field manager.
+   */
+  suspend fun toService(request: Sent): Sent =
+    withContext(Dispatchers.IO) {
+      val call = Request.Builder().url(server + request.path).header("Accept", "application/json").method(request.method, request.body?.toRequestBody(JSON.toMediaType())).build()
+      http.newCall(call).execute().use { response -> if (!response.isSuccessful) throw KubeApiException.from(response) }
+      request
+    }
+
   /** The object a patch is built from. */
   private suspend fun get(path: String): JsonObject =
     withContext(Dispatchers.IO) {
@@ -129,5 +140,6 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     val RESTARTABLE = setOf("Deployment", "StatefulSet", "DaemonSet")
     private const val STRATEGIC_MERGE = "application/strategic-merge-patch+json"
     private const val MERGE = "application/merge-patch+json"
+    private const val JSON = "application/json"
   }
 }

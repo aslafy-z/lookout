@@ -9,6 +9,7 @@ data class AmAlert(
   val labels: Map<String, String> = emptyMap(),
   val annotations: Map<String, String> = emptyMap(),
   val startsAt: String? = null,
+  val generatorURL: String? = null,
   val fingerprint: String = "",
   val status: AmStatus = AmStatus(),
 ) {
@@ -39,13 +40,35 @@ data class AmAlert(
     get() = subject("namespace")
 
   /** A scrape that keeps the exporter's labels next to the object's prefixes the latter with `exported_`. */
-  private fun subject(label: String): String? = labels["exported_$label"] ?: labels[label]
+  fun subject(label: String): String? = labels["exported_$label"] ?: labels[label]
 }
 
 private val TARGET_LABELS = listOf("persistentvolumeclaim", "deployment", "statefulset", "daemonset", "pod", "node", "instance", "service", "job_name")
 
 @Serializable
 data class AmStatus(val state: String = "", val silencedBy: List<String> = emptyList(), val inhibitedBy: List<String> = emptyList())
+
+/** One condition of a silence: [isEqual] false negates it, [isRegex] reads [value] as a regular expression of the whole value. */
+@Serializable
+data class AmMatcher(val name: String, val value: String, val isRegex: Boolean = false, val isEqual: Boolean = true) {
+  /** The matcher as Alertmanager writes it: `name="value"`, `name=~"value"`, `name!="value"`, `name!~"value"`. */
+  val text: String
+    get() = name + (if (isEqual) "=" else "!") + (if (isRegex) "~" else if (isEqual) "" else "=") + "\"" + value + "\""
+}
+
+@Serializable
+data class AmSilence(
+  val id: String = "",
+  val matchers: List<AmMatcher> = emptyList(),
+  val startsAt: String? = null,
+  val endsAt: String? = null,
+  val createdBy: String = "",
+  val comment: String = "",
+  val status: AmSilenceStatus = AmSilenceStatus(),
+)
+
+/** [state] is active, pending (not started yet) or expired. */
+@Serializable data class AmSilenceStatus(val state: String = "")
 
 // Argo CD Application (argoproj.io/v1alpha1).
 

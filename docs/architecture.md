@@ -13,7 +13,10 @@ package `casa.nerds.lookout`).
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and
-  every shell on a cluster set read-only, before anything is sent.
+  every shell on a cluster set read-only, before anything is sent. A change
+  to an Alertmanager (a silence, its expiry) goes through
+  `ClusterData.alertWrite`, behind the same gate and the same unlock;
+  Alertmanager has no dry run, so its request is only built to be shown.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
