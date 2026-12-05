@@ -130,7 +130,8 @@ APK published as the `edge` release, marked latest (replaced each time).
 `SHA256SUMS` sit next to it. The versionCode is the run number, so an edge
 APK installs over the previous one.
 
-Edge builds are debug builds signed with `dev/debug.keystore`, a debug key
+Edge builds are release builds (R8 and baseline profiles: Compose stutters in
+debug builds) signed with `dev/debug.keystore`, a debug key
 kept in the repository on purpose (password `android`, like any Android debug
 key): CI needs no secret, and local debug builds share the signature, so
 either installs over the other. It proves nothing about who built an APK; a

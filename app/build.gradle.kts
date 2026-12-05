@@ -42,8 +42,11 @@ android {
 
   buildTypes {
     release {
-      if (keystore != null) signingConfig = signingConfigs.getByName("release")
-      isMinifyEnabled = false
+      // Without a release key the repo's debug key signs it, so it installs over edge builds.
+      signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
+      // R8 and the baseline profiles are what make Compose smooth; debug builds stutter.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -79,6 +82,8 @@ dependencies {
   // Core Android dependencies
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
+  // Installs the baseline profiles Compose ships, so even a sideloaded APK runs precompiled.
+  implementation(libs.androidx.profileinstaller)
   implementation(libs.androidx.activity.compose)
 
   // Arch Components
