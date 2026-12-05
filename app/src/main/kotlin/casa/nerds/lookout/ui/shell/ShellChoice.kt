@@ -4,8 +4,11 @@ import casa.nerds.lookout.kube.KubePod
 
 /** What the connect sheet starts on, and how it reads and shows a shell command. */
 object ShellChoice {
-  val SH = listOf("sh", "-c")
-  val BASH = listOf("bash", "-c")
+  /** The shells offered by name; the first is the one a sheet starts on. */
+  val SHELLS = listOf("sh", "bash")
+
+  /** What runs for [shell]: the shell itself in a terminal, where it reads what is typed, and `shell -c` in line mode, where each line is its last argument. */
+  fun command(shell: String, terminal: Boolean): List<String> = if (terminal) listOf(shell) else listOf(shell, "-c")
 
   /** The pod a workload's shell opens in unless another is picked: the first Running and Ready, else the first with a running container. */
   fun pod(pods: List<KubePod>): KubePod? =
@@ -25,6 +28,6 @@ object ShellChoice {
   /** A typed shell command as arguments, split on spaces. */
   fun argv(typed: String): List<String> = typed.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 
-  /** The exact arguments a line runs with, [line] standing for what is typed. */
-  fun show(shell: List<String>, line: String): String = (shell + line).joinToString(", ", "[", "]") { "\"$it\"" }
+  /** The exact arguments that run: [argv], and in line mode [line], standing for what is typed. */
+  fun show(argv: List<String>, line: String?): String = (argv + listOfNotNull(line)).joinToString(", ", "[", "]") { "\"$it\"" }
 }

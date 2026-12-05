@@ -192,21 +192,40 @@ carries the field manager `lookout`. A phone without a screen lock cannot
 write. Everything else is read-only.
 
 A pod or workload page also opens a shell in a running container, from the
-Shell button or a tap on a container card. It is line mode: every line typed
-runs as a command of its own (`sh -c <line>`, `bash`, or a command of your
-choosing) over the API server's exec WebSocket, with no terminal, so `cd` and
-variables do not carry over, and Stop closes the connection without
-signalling the command, which may run on in the container. The connect sheet names the target, shows the
-exact argv, and checks what it can without running anything: the right to
-`create pods/exec` and the container's state. There is no dry run, and Argo CD
-neither sees nor reverts what a command does. The screen lock or a fingerprint
-unlocks one container's shell at a time, until 10 min pass without a command,
-the app lock engages, or the app spends more than 60 s in the background.
-Output stays on the screen and in memory only; each session leaves an
-encrypted record per cluster (target, command, every line with its exit code,
-never output), the last 200 kept. A cluster can be set read-only: the data
-layer then refuses every write and every shell before anything is sent, and
-the buttons are dimmed with the reason.
+Shell button or a tap on a container card, over the API server's exec
+WebSocket. The connect sheet names the target, shows the exact argv, and
+checks what it can without running anything: the right to `create pods/exec`
+and the container's state. There is no dry run, and Argo CD neither sees nor
+reverts what a command does.
+
+The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
+with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
+`top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
+sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
+press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
+the clipboard at that tap only. A long press on the text selects it, Copy all
+takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
+the text size, which is kept. The terminal's size follows the keyboard and the
+rotation. When a session ends or drops, the scrollback stays, a line says how
+it ended, and Reconnect opens a new shell under it. Leaving the screen ends
+the shell as closing a terminal window would: Ctrl-C, then Ctrl-D, then the
+connection closes. A program that takes neither key, an editor for one, stays
+in the container. The terminal emulator is ConnectBot's termlib, on libvterm.
+
+Line by line is the other mode: every line typed runs as a command of its own
+(`sh -c <line>`) with no terminal, so `cd` and variables do not carry over,
+and Stop closes the connection without signalling the command, which may run
+on in the container.
+
+The screen lock or a fingerprint unlocks one container's shell at a time,
+until 10 min pass without a key or output, the app lock engages, or the app
+spends more than 60 s in the background. Output stays on the screen and in
+memory only; each session leaves an encrypted record per cluster (target,
+command, duration and exit code, in line mode every line with its exit code;
+never what was typed into a terminal, never output), the last 200 kept. A
+cluster can be set read-only: the data layer then refuses every write and
+every shell before anything is sent, and the buttons are dimmed with the
+reason.
 
 The actions of a page sit in one bar at its bottom, above the navigation bar,
 on every page that has some (objects, Argo CD apps, machines, etcd, a

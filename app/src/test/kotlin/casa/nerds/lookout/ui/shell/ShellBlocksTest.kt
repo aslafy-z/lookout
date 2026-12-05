@@ -80,6 +80,7 @@ class ShellBlocksTest {
   @Test
   fun theArgvShownIsTheOneSent() {
     assertEquals(listOf("/bin/busybox", "sh", "-c"), ShellChoice.argv("  /bin/busybox  sh -c "))
-    assertEquals("""["sh", "-c", "<each line>"]""", ShellChoice.show(ShellChoice.SH, "<each line>"))
+    assertEquals("""["sh", "-c", "<each line>"]""", ShellChoice.show(ShellChoice.command("sh", terminal = false), "<each line>"))
+    assertEquals("""["bash"]""", ShellChoice.show(ShellChoice.command("bash", terminal = true), null))
   }
 }

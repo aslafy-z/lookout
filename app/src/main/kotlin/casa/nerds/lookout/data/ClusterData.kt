@@ -100,6 +100,9 @@ class ClusterData(
    */
   suspend fun exec(target: ExecTarget, shell: List<String>): ExecSession = sessions.open(target, shell)
 
+  /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster. */
+  suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession = sessions.terminal(target, argv)
+
   /** The shell sessions opened in this cluster, oldest first, at most [ExecJournal.CAP]: targets, commands and exit codes, never output. */
   suspend fun execRecords(): List<ExecRecord> = journal.all()
 

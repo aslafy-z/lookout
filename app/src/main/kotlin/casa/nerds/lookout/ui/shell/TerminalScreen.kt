@@ -1,0 +1,110 @@
+package casa.nerds.lookout.ui.shell
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.ShellKey
+import casa.nerds.lookout.store.ShellSettings
+import casa.nerds.lookout.ui.components.keyboardPadding
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.launch
+
+/**
+ * A shell in a terminal: the grid fills the screen, a row of extra keys sits on top of the
+ * keyboard, and the size of the grid follows the keyboard and the rotation. When the session
+ * ends the scrollback stays, and the keys give way to a button that opens a new shell.
+ */
+@Composable
+internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
+  val viewModel: TerminalViewModel = viewModel(key = key.toString()) { TerminalViewModel(app, key) }
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  val fontSize by app.shellSettings.fontSize.collectAsStateWithLifecycle()
+  val scope = rememberCoroutineScope()
+  val terminal = viewModel.terminal
+  var unlockError by remember { mutableStateOf<String?>(null) }
+  ResizeForKeyboard()
+
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+    ShellHeader(key, state.cluster, onBack) {
+      val smaller = stringResource(R.string.shell_font_smaller)
+      val larger = stringResource(R.string.shell_font_larger)
+      IconButton(onClick = { app.shellSettings.changeFontSize(-1) }, enabled = fontSize > ShellSettings.MIN_FONT, modifier = Modifier.semantics { contentDescription = smaller }) {
+        Text("A−", fontFamily = Mono, style = MaterialTheme.typography.labelLarge)
+      }
+      IconButton(onClick = { app.shellSettings.changeFontSize(1) }, enabled = fontSize < ShellSettings.MAX_FONT, modifier = Modifier.semantics { contentDescription = larger }) {
+        Text("A+", fontFamily = Mono, style = MaterialTheme.typography.labelLarge)
+      }
+      TextButton(onClick = { terminal.copyAll() }) { Text(stringResource(R.string.shell_copy_all)) }
+    }
+    terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp))
+    if (state.live) {
+      TerminalKeysRow(
+        ctrl = terminal.ctrl,
+        onCtrl = { terminal.ctrl = !terminal.ctrl },
+        onSend = { text ->
+          viewModel.send(TerminalKeys.bytes(text, terminal.ctrl))
+          terminal.ctrl = false
+        },
+        onCursor = terminal::cursor,
+        onPaste = { clipboardText(context)?.let(terminal::paste) },
+      )
+    } else {
+      Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!state.unlocked) Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        unlockError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        val title = stringResource(R.string.shell_connect_title)
+        Button(
+          onClick = {
+            unlockError = null
+            scope.launch {
+              try {
+                if (!state.unlocked) {
+                  requireUnlock(context, title, "${key.namespace}/${key.pod} · ${key.container} · ${state.cluster}")
+                  viewModel.unlock()
+                }
+                viewModel.connect()
+              } catch (e: Exception) {
+                unlockError = e.message
+              }
+            }
+          },
+          modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+          Text(stringResource(if (state.unlocked) R.string.shell_reconnect else R.string.shell_unlock_reconnect))
+        }
+      }
+    }
+  }
+}

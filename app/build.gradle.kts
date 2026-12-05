@@ -71,6 +71,8 @@ android {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
+  // Lookout is in English only; this keeps a library's translated labels from mixing other languages in.
+  androidResources { localeFilters += "en" }
   buildFeatures {
     compose = true
     aidl = false
@@ -141,6 +143,13 @@ dependencies {
   // Talos API: gRPC over OkHttp HTTP/2, TLS from Bouncy Castle for Ed25519 client keys
   implementation(libs.bouncycastle.tls)
   implementation(libs.protobuf.javalite)
+
+  // The terminal of the shell: a Compose view over libvterm. Left out of what it asks for: the
+  // view libraries, which it never calls.
+  implementation(libs.termlib) {
+    exclude(group = "androidx.appcompat")
+    exclude(group = "com.google.android.material")
+  }
 
   // Navigation
   implementation(libs.androidx.navigation3.ui)

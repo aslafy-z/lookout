@@ -17,6 +17,7 @@ import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.RecentStore
+import casa.nerds.lookout.store.ShellSettings
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.store.ThemeSetting
@@ -68,6 +69,9 @@ class LookoutApplication : Application() {
 
   /** The records of the shell sessions opened in each cluster, encrypted like the snapshots. */
   private val execRecords by lazy { Snapshots(this, "exec", ListSerializer(ExecRecord.serializer())) }
+
+  /** What the owner set for the shell. */
+  val shellSettings by lazy { ShellSettings(this) }
 
   /** Which container's shell is unlocked now. */
   val shell = ShellWindow(SystemClock::elapsedRealtime)

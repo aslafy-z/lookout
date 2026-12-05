@@ -65,6 +65,18 @@ class ShellWindowTest {
   }
 
   @Test
+  fun endsWhileStillInTheBackgroundOnceAskedAfterAMinute() {
+    window.unlock(app)
+    window.onLeave()
+    now += ShellWindow.AWAY_MS
+    window.expire()
+    assertEquals(app, window.open.value)
+    now += 1
+    window.expire()
+    assertNull(window.open.value)
+  }
+
+  @Test
   fun endsWhenClosed() {
     window.unlock(app)
     window.close()

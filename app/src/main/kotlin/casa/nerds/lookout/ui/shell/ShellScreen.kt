@@ -78,13 +78,39 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
+/** A shell in one container, as a terminal or in line mode, as [key] asks. */
+@Composable
+fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
+  if (key.terminal) TerminalScreen(key, onBack) else LineShellScreen(key, onBack)
+}
+
+/** The header of a shell screen: the pod, then where it is and what runs, and the screen's own actions. */
+@Composable
+internal fun ShellHeader(key: ShellKey, cluster: String, onBack: () -> Unit, actions: @Composable () -> Unit) {
+  Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+    Column(Modifier.weight(1f)) {
+      Text(key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(
+        listOf(key.namespace, key.container, cluster, key.shell.joinToString(" ")).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    actions()
+  }
+}
+
 /**
  * A line-mode shell: every line typed runs as a command of its own and shows as a block, the
  * newest at the bottom above the input. What is typed here stays out of the keyboard's
  * learning, and out of the state Android saves for the screen.
  */
 @Composable
-fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
+private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val viewModel: ShellViewModel = viewModel(key = key.toString()) { ShellViewModel(app, key) }
@@ -107,19 +133,7 @@ fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
-      Column(Modifier.weight(1f)) {
-        Text(key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        Text(
-          listOf(key.namespace, key.container, state.cluster, key.shell.joinToString(" ")).joinToString(" · "),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
+    ShellHeader(key, state.cluster, onBack) {
       val session = stringResource(R.string.shell_session)
       TextButton(onClick = { copyToClipboard(context, session, state.blocks.joinToString("\n\n") { textOf(context, it) }) }, enabled = state.blocks.isNotEmpty()) {
         Text(stringResource(R.string.shell_copy_all))
@@ -208,7 +222,7 @@ fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
  * Left alone, the window pans up to show a field at its bottom.
  */
 @Composable
-private fun ResizeForKeyboard() {
+internal fun ResizeForKeyboard() {
   val window = LocalActivity.current?.window ?: return
   DisposableEffect(window) {
     val before = window.attributes.softInputMode

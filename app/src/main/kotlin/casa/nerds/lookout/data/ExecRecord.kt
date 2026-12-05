@@ -24,14 +24,16 @@ data class ExecRecord(
   val argv: List<String>,
   val mode: String,
   val durationMs: Long = 0,
-  /** The exit code of the session's own process; a line-mode session has none, each of its [commands] has one. */
+  /** The exit code of the session's own process: the shell of a terminal session. A line-mode session has none, each of its [commands] has one. */
   val exit: Int? = null,
   /** Why the session ended other than by being closed. */
   val drop: String? = null,
+  /** The lines of a line-mode session; always empty for a terminal session. */
   val commands: List<ExecCommand> = emptyList(),
 ) {
   companion object {
     const val MODE_LINE = "line"
+    const val MODE_TERMINAL = "terminal"
   }
 }
 

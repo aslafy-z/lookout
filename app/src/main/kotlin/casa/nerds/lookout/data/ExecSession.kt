@@ -39,6 +39,15 @@ class ExecSessions(
     journal.put(record)
     return ExecSession(record, gate, journal, exec, clock)
   }
+
+  /** A terminal session in [target] running [argv], which connects when its events are collected. Refused on a read-only cluster. */
+  suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession {
+    gate.check()
+    val tty = exec().tty(target.namespace, target.pod, target.container, argv)
+    val record = ExecRecord(UUID.randomUUID().toString(), clock(), cluster, target.namespace, target.pod, target.container, argv, ExecRecord.MODE_TERMINAL)
+    journal.put(record)
+    return TerminalSession(record, gate, journal, tty, clock)
+  }
 }
 
 /**

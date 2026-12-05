@@ -70,7 +70,8 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
   var pod by remember { mutableStateOf(ShellChoice.pod(pods)) }
   val target = pod ?: return
   var picked by remember(target) { mutableStateOf(ShellChoice.container(target, container)) }
-  var shell by remember { mutableStateOf(ShellChoice.SH) }
+  var shell by remember { mutableStateOf(ShellChoice.SHELLS.first()) }
+  var terminal by remember { mutableStateOf(Terminals.available) }
   var custom by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -79,7 +80,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
   val name = picked.orEmpty()
   val status = target.status.containerStatuses.firstOrNull { it.name == name }
   val running = status?.state?.running != null
-  val argv = custom?.let(ShellChoice::argv) ?: shell
+  val argv = custom?.let(ShellChoice::argv) ?: ShellChoice.command(shell, terminal)
   val place = ShellPlace(cluster.key, ExecTarget(namespace, target.metadata.name, name))
   val unlocked by app.shell.open.collectAsStateWithLifecycle()
   val access by produceState(Loaded<ExecAccess>(), cluster, namespace) { app.data(cluster).mayExec(namespace).state.collect { value = it } }
@@ -117,17 +118,26 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           items(ShellChoice.containers(target), key = { "c-$it" }) { c -> FilterChip(selected = c == name, onClick = { picked = c }, label = { Text(c, fontFamily = Mono) }) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          listOf(ShellChoice.SH, ShellChoice.BASH).forEach { choice ->
+          FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })
+          FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
+        }
+        Text(
+          stringResource(if (terminal) R.string.shell_mode_terminal_hint else if (Terminals.available) R.string.shell_hint else R.string.shell_mode_terminal_missing),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          ShellChoice.SHELLS.forEach { choice ->
             FilterChip(
               selected = custom == null && shell == choice,
               onClick = {
                 shell = choice
                 custom = null
               },
-              label = { Text(choice.first(), fontFamily = Mono) },
+              label = { Text(choice, fontFamily = Mono) },
             )
           }
-          FilterChip(selected = custom != null, onClick = { custom = custom ?: shell.joinToString(" ") }, label = { Text(stringResource(R.string.shell_custom)) })
+          FilterChip(selected = custom != null, onClick = { custom = custom ?: argv.joinToString(" ") }, label = { Text(stringResource(R.string.shell_custom)) })
         }
         custom?.let { typed ->
           Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -145,9 +155,9 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
               }
             }
           }
-          Text(stringResource(R.string.shell_custom_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(if (terminal) R.string.shell_custom_hint_terminal else R.string.shell_custom_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val shown = ShellChoice.show(argv, stringResource(R.string.shell_argv_line))
+        val shown = ShellChoice.show(argv, if (terminal) null else stringResource(R.string.shell_argv_line))
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
           CopyButton(stringResource(R.string.shell_argv)) { shown }
@@ -176,7 +186,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
                   requireUnlock(context, title, "$namespace/${target.metadata.name} · $name · ${cluster.context}")
                   app.shell.unlock(place)
                 }
-                onDone(ShellKey(namespace, target.metadata.name, name, argv))
+                onDone(ShellKey(namespace, target.metadata.name, name, argv, terminal))
               } catch (e: Exception) {
                 error = e.message
               } finally {

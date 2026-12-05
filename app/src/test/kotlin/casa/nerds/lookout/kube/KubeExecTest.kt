@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -8,8 +12,10 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -104,6 +110,103 @@ class KubeExecTest {
     val error = runCatching { exec().run("media", "web-1", "app", listOf("sh")).toList() }.exceptionOrNull() as KubeApiException
     assertEquals(403, error.code)
     assertEquals("pods \"web-1\" is forbidden: cannot create resource \"pods/exec\"", error.message)
+  }
+
+  /**
+   * An API server running a shell: it prints a prompt, keeps every message it gets in [received]
+   * (an empty one for the client's close), and ends the command once "exit" is typed.
+   */
+  private fun shell(protocol: String, received: LinkedBlockingQueue<ByteArray>): MockResponse =
+    MockResponse.Builder()
+      .webSocketUpgrade(
+        object : WebSocketListener() {
+          override fun onOpen(webSocket: WebSocket, response: Response) {
+            webSocket.send(ExecChannel.frame(ExecChannel.STDOUT, "$ ".toByteArray()).toByteString())
+          }
+
+          override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            received.add(bytes.toByteArray())
+            if (bytes.toByteArray().contentEquals(ExecChannel.frame(ExecChannel.STDIN, "exit\n".toByteArray()))) {
+              webSocket.send(ExecChannel.frame(ExecChannel.ERROR, """{"status":"Success"}""".toByteArray()).toByteString())
+              webSocket.close(1000, null)
+            }
+          }
+
+          override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            received.add(ByteArray(0))
+            webSocket.close(1000, null)
+          }
+        }
+      )
+      .addHeader("Sec-WebSocket-Protocol", protocol)
+      .build()
+
+  private fun LinkedBlockingQueue<ByteArray>.next(): ByteArray = poll(5, TimeUnit.SECONDS) ?: error("The server got nothing more")
+
+  @Test
+  fun aTerminalAsksForStdinAndATtyAndNoSeparateStderr() {
+    assertEquals(
+      "/api/v1/namespaces/media/pods/web-1/exec?container=app&command=sh&stdin=true&stdout=true&tty=true",
+      KubeExec.path("media", "web-1", "app", listOf("sh"), tty = true),
+    )
+  }
+
+  @Test
+  fun aTerminalSendsItsSizeFirstThenEveryNewSizeAndWhatIsTyped() = runTest {
+    val received = LinkedBlockingQueue<ByteArray>()
+    server.enqueue(shell(ExecChannel.V5, received))
+    val tty = exec().tty("media", "web-1", "app", listOf("sh"))
+    assertFalse(tty.write("too early".toByteArray()))
+    tty.resize(columns = 100, rows = 30)
+    val events = mutableListOf<ExecEvent>()
+    tty.events.collect { event ->
+      events += event
+      if (event is ExecEvent.Output) {
+        tty.resize(columns = 100, rows = 30)
+        tty.resize(columns = 48, rows = 12)
+        assertTrue(tty.write("exit\n".toByteArray()))
+      }
+    }
+
+    assertEquals("/api/v1/namespaces/media/pods/web-1/exec?container=app&command=sh&stdin=true&stdout=true&tty=true", server.takeRequest().target)
+    assertArrayEquals(ExecChannel.resize(columns = 100, rows = 30), received.next())
+    assertArrayEquals(ExecChannel.resize(columns = 48, rows = 12), received.next())
+    assertArrayEquals(ExecChannel.frame(ExecChannel.STDIN, "exit\n".toByteArray()), received.next())
+    assertEquals("$ ", (events.first() as ExecEvent.Output).bytes.decodeToString())
+    assertEquals(ExecEvent.Exit(ExecStatus.Success), events.last())
+    // The command ended by itself: nothing is typed after it, the socket just closes.
+    assertEquals(0, received.next().size)
+  }
+
+  @Test
+  fun leavingATerminalClosesStdinWithTheV5Message() = runTest {
+    val received = LinkedBlockingQueue<ByteArray>()
+    server.enqueue(shell(ExecChannel.V5, received))
+    exec().tty("media", "web-1", "app", listOf("sh")).events.first()
+    assertArrayEquals(ExecChannel.close(ExecChannel.STDIN), received.next())
+    assertEquals(0, received.next().size)
+  }
+
+  @Test
+  fun v4HasNoMessageToCloseStdinSoOnlyTheSocketCloses() = runTest {
+    val received = LinkedBlockingQueue<ByteArray>()
+    server.enqueue(shell(ExecChannel.V4, received))
+    exec().tty("media", "web-1", "app", listOf("sh")).events.first()
+    assertEquals(0, received.next().size)
+  }
+
+  @Test
+  fun hangingUpTypesCtrlCThenCtrlDBeforeTheSocketCloses() = runTest {
+    val received = LinkedBlockingQueue<ByteArray>()
+    server.enqueue(shell(ExecChannel.V5, received))
+    val tty = exec().tty("media", "web-1", "app", listOf("sh"))
+    tty.hangUp()
+    assertEquals(0, server.requestCount)
+    tty.events.onEach { tty.hangUp() }.first()
+    assertArrayEquals(ExecChannel.frame(ExecChannel.STDIN, byteArrayOf(0x03)), received.next())
+    assertArrayEquals(ExecChannel.frame(ExecChannel.STDIN, byteArrayOf(0x04)), received.next())
+    assertArrayEquals(ExecChannel.close(ExecChannel.STDIN), received.next())
+    assertEquals(0, received.next().size)
   }
 
   @Test

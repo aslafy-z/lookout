@@ -40,9 +40,11 @@ class ShellWindow(private val clock: () -> Long) {
     activeAt = clock()
   }
 
-  /** Ends the window once it sat idle long enough. */
+  /** Ends the window once it sat idle long enough, or once the app spent too long in the background without coming back. */
   fun expire() {
-    if (_open.value != null && clock() - activeAt >= IDLE_MS) close()
+    if (_open.value == null) return
+    val away = leftAt?.let { clock() - it }
+    if (clock() - activeAt >= IDLE_MS || (away != null && away > AWAY_MS)) close()
   }
 
   fun onLeave() {

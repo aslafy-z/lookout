@@ -118,7 +118,8 @@ The full description of every screen is in
   cert-manager renew, CloudNativePG restart and switch primary.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock.
-- A line-mode shell in a running container, behind the same unlock.
+- A terminal in a running container (`vi`, `top` and `less` work), or a shell
+  line by line, behind the same unlock.
 
 **Security and app lock**
 
@@ -187,7 +188,8 @@ certificates or a token.
 - A cluster can be set read-only (Settings, the cluster's page, **Safety**):
   every write and every shell is then refused before anything is sent.
 - Secret values stay hidden until **Show**, and are copied as sensitive
-  content. A shell session records the commands and exit codes, never the
+  content. A shell session records its command and exit codes, never what
+  was typed into a terminal and never the
   output.
 - "Report a problem" sends versions only, nothing that names a cluster.
 
@@ -221,6 +223,7 @@ Issues and pull requests are welcome. Read
 ## License
 
 Lookout is licensed under the [Apache License 2.0](LICENSE). The bundled
-fonts come under the SIL Open Font License (see
-`app/src/main/assets/licenses/`), and the app lists the license of every
+fonts come under the SIL Open Font License and libvterm, inside the shell's
+terminal library, under the MIT License (see `app/src/main/assets/licenses/`),
+and the app lists the license of every
 dependency in Settings, About.
