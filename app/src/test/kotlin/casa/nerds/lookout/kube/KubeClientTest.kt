@@ -36,6 +36,16 @@ class KubeClientTest {
   }
 
   @Test
+  fun asksForTheEventsAboutAnObjectByKindAndName() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"42"},"items":[$eventJson]}"""))
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"42"},"items":[]}"""))
+    assertEquals(1, client().eventsAbout("media", "Pod", "p").items.size)
+    assertEquals("/api/v1/namespaces/media/events?fieldSelector=involvedObject.kind%3DPod%2CinvolvedObject.name%3Dp", server.takeRequest().target)
+    client().eventsAbout(null, "Node", "polaris")
+    assertEquals("/api/v1/events?fieldSelector=involvedObject.kind%3DNode%2CinvolvedObject.name%3Dpolaris", server.takeRequest().target)
+  }
+
+  @Test
   fun followsContinueTokensAcrossPages() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40","continue":"a+b"},"items":[$eventJson]}"""))
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40"},"items":[$eventJson]}"""))

@@ -131,13 +131,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
+    val ns = key.namespace
+    // What a page needs that the object's namespace, kind and name are enough to ask for goes
+    // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
+    val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
+    val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets") }.getOrNull() else null }
+    val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
     val raw = client.raw(type.path(key.namespace, key.name))
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
-    val events = async { runCatching { client.eventsFor(key.namespace, uid).items }.getOrDefault(emptyList()) }
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val gitOps = argoApp(labels, annotations)
-    val ns = key.namespace
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
@@ -165,7 +169,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           v.configMap?.let { if (!it.name.startsWith("kube-root-ca")) links += Link("cm", it.name, ObjectKey("ConfigMap", ns, it.name)) }
           v.secret?.let { links += Link("secret", it.secretName, ObjectKey("Secret", ns, it.secretName)) }
         }
-        links += services(client, ns, p.metadata.labels)
+        links += services(serviceList.await(), ns, p.metadata.labels)
       }
       "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
         val selector = raw.path("spec", "selector", "matchLabels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
@@ -173,7 +177,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           pods = client.listPods(ns, selector.entries.joinToString(",") { "${it.key}=${it.value}" }).items.sortedBy { it.metadata.name }
           pods.forEach { links += Link("pod", it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-          links += services(client, ns, templateLabels)
+          links += services(serviceList.await(), ns, templateLabels)
         }
         replicas = raw.path("spec", "replicas")?.int()
         val want = replicas ?: raw.path("status", "desiredNumberScheduled")?.int() ?: pods.size
@@ -182,9 +186,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         problem = pods.firstNotNullOfOrNull { it.problem }
         page = if (key.kind == "Job") KindPages.job(raw) else KindPages.workload(raw, key.kind)
         // The revisions a Deployment can go back to.
-        if (key.kind == "Deployment" && ns != null) {
-          replicaSets = runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets") }.getOrNull()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
-        }
+        replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
       }
       "Node" -> {
         val onIt = runCatching { client.podSummaries("spec.nodeName=${key.name}") }.getOrNull()?.filter { it.state != PodState.DONE }
@@ -254,7 +256,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       pod = pod,
       pods = pods,
       replicas = replicas,
-      events = EventFold.rows(events.await(), warningsOnly = false, foldRepeats = true),
+      events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
       yaml = YamlView.render(raw),
       facts = facts + ObjectFacts.general(raw),
       conditions = ObjectFacts.conditions(raw),
@@ -266,19 +268,22 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     )
   }
 
-  private suspend fun services(client: KubeClient, namespace: String?, podLabels: Map<String, String>): List<Link> {
-    if (namespace == null || podLabels.isEmpty()) return emptyList()
-    val list = runCatching { client.raw("/api/v1/namespaces/$namespace/services") }.getOrNull() ?: return emptyList()
-    val items = (list["items"] as? kotlinx.serialization.json.JsonArray).orEmpty()
-    return items.mapNotNull { item ->
-      val obj = item as? JsonObject ?: return@mapNotNull null
-      val selector = obj.path("spec", "selector")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-      val name = obj.path("metadata", "name")?.str() ?: return@mapNotNull null
-      if (selector.isNotEmpty() && selector.all { podLabels[it.key] == it.value }) Link("svc", name, ObjectKey("Service", namespace, name)) else null
-    }
-  }
-
   companion object {
+    /** The kinds whose page links the Services in front of their pods. */
+    private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
+    /** The Services of [list], a namespace's, whose selector matches [podLabels], as links. */
+    fun services(list: JsonObject?, namespace: String?, podLabels: Map<String, String>): List<Link> {
+      if (list == null || namespace == null || podLabels.isEmpty()) return emptyList()
+      val items = (list["items"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+      return items.mapNotNull { item ->
+        val obj = item as? JsonObject ?: return@mapNotNull null
+        val selector = obj.path("spec", "selector")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+        val name = obj.path("metadata", "name")?.str() ?: return@mapNotNull null
+        if (selector.isNotEmpty() && selector.all { podLabels[it.key] == it.value }) Link("svc", name, ObjectKey("Service", namespace, name)) else null
+      }
+    }
+
     /** Argo CD marks what it manages with a tracking annotation or the instance label. */
     fun argoApp(labels: Map<String, String>, annotations: Map<String, String>): String? =
       annotations["argocd.argoproj.io/tracking-id"]?.substringBefore(':')?.takeIf { it.isNotEmpty() }

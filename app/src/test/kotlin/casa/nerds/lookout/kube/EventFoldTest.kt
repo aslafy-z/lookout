@@ -24,6 +24,13 @@ class EventFoldTest {
     )
 
   @Test
+  fun keepsTheEventsOfOneObjectAmongThoseOfItsName() {
+    val events = listOf(event("a", "Killing", objectUid = "pod-0", last = "2026-12-04T12:00:00Z"), event("b", "Started", objectUid = "pod-1", last = "2026-12-04T13:00:00Z"))
+    assertEquals(listOf("b"), EventFold.about(events, "pod-1").map { it.metadata.name })
+    assertEquals(emptyList<KubeEvent>(), EventFold.about(events, ""))
+  }
+
+  @Test
   fun foldsSameReasonOnSameObjectAndAddsCounts() {
     val rows =
       EventFold.rows(

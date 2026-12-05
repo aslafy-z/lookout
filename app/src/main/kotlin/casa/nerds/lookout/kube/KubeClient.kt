@@ -67,10 +67,14 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
   suspend fun getPod(namespace: String, name: String): KubePod =
     get("/api/v1/namespaces/${enc(namespace)}/pods/${enc(name)}", KubePod.serializer())
 
-  /** Events about one object, newest last as the API returns them. */
-  suspend fun eventsFor(namespace: String?, uid: String): EventList {
+  /**
+   * Events about the objects of [kind] named [name], newest last as the API returns them. Asked
+   * by name, so the call needs nothing read from the object and can go out with its read;
+   * [EventFold.about] then keeps those of one object.
+   */
+  suspend fun eventsAbout(namespace: String?, kind: String, name: String): EventList {
     val base = if (namespace == null) "/api/v1/events" else "/api/v1/namespaces/${enc(namespace)}/events"
-    return get("$base?fieldSelector=" + enc("involvedObject.uid=$uid"), EventList.serializer())
+    return get("$base?fieldSelector=" + enc("involvedObject.kind=$kind,involvedObject.name=$name"), EventList.serializer())
   }
 
   /** Every pod as one `kubectl get pods` line, far lighter than [listPods] for a whole cluster. */

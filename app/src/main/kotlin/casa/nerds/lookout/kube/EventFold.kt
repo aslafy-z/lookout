@@ -18,6 +18,9 @@ data class EventRow(
 
 object EventFold {
 
+  /** The events about the object with [uid]: an earlier object of the same name had its own. */
+  fun about(events: Collection<KubeEvent>, uid: String): List<KubeEvent> = events.filter { it.involvedObject.uid == uid }
+
   /**
    * Turns raw events into rows, newest first. With [foldRepeats], events with the same reason
    * and type about the same object become one row whose count adds theirs up.
