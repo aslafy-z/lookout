@@ -98,7 +98,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             field = it
             viewModel.query.value = it.text
           },
-          placeholder = { Text(stringResource(R.string.search_placeholder)) },
+          // One line at any font size: the syntax is taught by the suggestion bar and the browse page.
+          placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           singleLine = true,
           colors =
             TextFieldDefaults.colors(

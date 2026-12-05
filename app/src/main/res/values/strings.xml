@@ -247,7 +247,7 @@
     <string name="logs_follow">Follow</string>
     <string name="logs_pause">Pause</string>
 
-    <string name="search_placeholder">Name, ns:, on:, kind/name, is:failing, or paste</string>
+    <string name="search_placeholder">Name, kind: or ns:</string>
     <string name="search_indexing">Indexing the objects of %1$s…</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
     <string name="search_recent">Recent</string>
