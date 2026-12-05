@@ -21,6 +21,7 @@ suspend fun <T> talosCall(block: suspend () -> T): T =
         "i/o timeout" in m -> "Talos API unreachable (i/o timeout)"
         "connection refused" in m -> "Talos API unreachable (connection refused)"
         "no route to host" in m -> "Talos API unreachable (no route to host)"
+        "Failed to connect" in m -> "Talos API unreachable (no connection to ${m.substringAfter("Failed to connect to ").trimStart('/').take(60)})"
         else -> "Talos API: ${m.substringAfterLast("desc = ").trim('"', ' ').ifEmpty { "unreachable" }.take(120)}"
       }
     )

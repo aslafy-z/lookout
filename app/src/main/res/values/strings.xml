@@ -79,6 +79,9 @@
     <string name="copy_value">Copy value</string>
     <string name="copy_key">Copy key</string>
     <string name="copy_pair">Copy key=value</string>
+    <string name="copy_id">Copy id</string>
+    <string name="copy_values">Copy values</string>
+    <string name="copy_yaml">Copy YAML</string>
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
     <string name="object_show_all">Show all %1$d lines</string>
@@ -282,6 +285,12 @@
     <string name="machine_no_disks">No physical disk reported.</string>
     <string name="machine_smart_note">Talos 1.14 does not report disk health (SMART); it shows here once Talos does.</string>
     <string name="machine_resources">Resources</string>
+    <string name="machine_talos_unknown">Talos</string>
+    <string name="machine_reading">Reading from the Talos API…</string>
+    <string name="machine_reading_services">Reading services…</string>
+    <string name="machine_not_read">Not read.</string>
+    <string name="machine_reading_disks">Reading disks…</string>
+    <string name="machine_reading_types">Reading resource types…</string>
     <string name="talos_all_types">All types (%1$d)</string>
     <plurals name="talos_sensitive_hidden">
         <item quantity="one">%1$d sensitive type hidden</item>
