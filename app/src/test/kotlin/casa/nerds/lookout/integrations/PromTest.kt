@@ -25,4 +25,20 @@ class PromTest {
   fun surfacesQueryErrors() {
     Prom.parse(RangeResponse(status = "error", error = "bad query"))
   }
+
+  @Test
+  fun oneHourKeepsTheFiveMinuteRate() {
+    val q = Prom.nodeCpu("a")
+    assertEquals(q, MetricWindow.HOUR.stretch(q))
+    // 6 h over 60 points is a 6 minute step, already wider than 5 minutes.
+    assertEquals(q.replace("[5m]", "[360s]"), MetricWindow.HOURS_6.stretch(q))
+  }
+
+  @Test
+  fun longWindowsRateOverTheStep() {
+    assertEquals(1440L, MetricWindow.DAY.step())
+    assertEquals("sum(rate(container_cpu_usage_seconds_total{id=\"/\",node=\"a\"}[10080s]))", MetricWindow.WEEK.stretch(Prom.nodeCpu("a")))
+    // Memory is a gauge: nothing to widen.
+    assertEquals(Prom.nodeMemory("a"), MetricWindow.WEEK.stretch(Prom.nodeMemory("a")))
+  }
 }

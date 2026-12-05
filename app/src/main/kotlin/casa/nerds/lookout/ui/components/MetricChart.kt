@@ -16,15 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Point
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /** One metric over time: title, current value, the range and a line. */
 @Composable
-fun MetricChart(title: String, points: List<Point>, format: (Double) -> String) {
+fun MetricChart(title: String, points: List<Point>, window: String, format: (Double) -> String) {
   val values = points.map { it.value }.filter { !it.isNaN() }
   val color = MaterialTheme.colorScheme.primary
   val grid = MaterialTheme.colorScheme.outlineVariant
@@ -35,15 +37,16 @@ fun MetricChart(title: String, points: List<Point>, format: (Double) -> String) 
         Text(values.lastOrNull()?.let(format) ?: "–", style = MaterialTheme.typography.titleMedium)
       }
       if (values.size < 2) {
-        Text("No data yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.metrics_no_data, window), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         return@Column
       }
       val max = values.max()
+      val described = stringResource(R.string.metrics_described, title, window, format(values.first()), format(values.last()), format(max))
       val min = values.min().coerceAtMost(0.0)
-      Text("max ${format(max)} · 1 h", style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+      Text(stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
       Canvas(
         Modifier.fillMaxWidth().height(72.dp).padding(top = 6.dp).semantics {
-          contentDescription = "$title over the last hour, from ${format(values.first())} to ${format(values.last())}, peak ${format(max)}"
+          contentDescription = described
         }
       ) {
         val span = (max - min).takeIf { it > 0 } ?: 1.0

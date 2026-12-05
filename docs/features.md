@@ -58,8 +58,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   Chips link the objects around it, and an "alerts N" chip opens Alerts while
   firing alerts name it; an alert card opens the pod, workload, claim or node
   it names.
-- **Metrics**: CPU and memory over the last hour for pods, workloads and
-  machines, from VictoriaMetrics or Prometheus (cAdvisor series).
+- **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
+  pods, workloads and machines, from VictoriaMetrics or Prometheus (cAdvisor
+  series). On windows past an hour each point's CPU rate covers its whole
+  step, so a peak shows as its average over that step.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
   start (Follow floats over the lines), times on the phone's clock, one chip row

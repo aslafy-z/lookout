@@ -17,13 +17,33 @@ data class Point(val time: Instant, val value: Double)
 
 data class Series(val labels: Map<String, String>, val points: List<Point>)
 
+/** How far back a chart looks; [label] is how the chart names it. */
+enum class MetricWindow(val label: String, val duration: Duration) {
+  HOUR("1 h", Duration.ofHours(1)),
+  HOURS_6("6 h", Duration.ofHours(6)),
+  DAY("24 h", Duration.ofDays(1)),
+  WEEK("7 d", Duration.ofDays(7));
+
+  /** Seconds between two points of a chart of [points] points, as [Prom.range] asks for them. */
+  fun step(points: Int = Prom.POINTS): Long = (duration.seconds / points).coerceAtLeast(15)
+
+  /**
+   * [query] with its 5 minute rate widened to the step on long windows, so each point
+   * averages the time it stands for instead of sampling 5 minutes of it.
+   */
+  fun stretch(query: String, points: Int = Prom.POINTS): String {
+    val step = step(points)
+    return if (step <= 300) query else query.replace("[5m]", "[${step}s]")
+  }
+}
+
 /**
  * Range queries against VictoriaMetrics or Prometheus through the API server proxy. Both
  * answer the Prometheus HTTP API, VictoriaMetrics cluster under /select/0/prometheus.
  */
 class Prom(private val kube: KubeClient, private val integration: Integration) {
 
-  suspend fun range(query: String, window: Duration = Duration.ofHours(1), points: Int = 60, timeoutMs: Long = TIMEOUT_MS): List<Series> {
+  suspend fun range(query: String, window: Duration = Duration.ofHours(1), points: Int = POINTS, timeoutMs: Long = TIMEOUT_MS): List<Series> {
     val end = Instant.now()
     val start = end.minus(window)
     val step = (window.seconds / points).coerceAtLeast(15)
@@ -49,6 +69,7 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
 
   companion object {
     const val TIMEOUT_MS = 20_000L
+    const val POINTS = 60
 
     fun parse(response: RangeResponse): List<Series> {
       if (response.status != "success") throw IllegalStateException(response.error ?: "query failed")
