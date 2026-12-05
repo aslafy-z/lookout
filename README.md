@@ -89,6 +89,23 @@ with a server-side dry run, needs the phone's screen lock or a fingerprint,
 and carries the field manager `lookout`. A phone without a screen lock cannot
 write. Everything else is read-only.
 
+A pod or workload page also opens a shell in a running container, from the
+Shell button or a tap on a container card. It is line mode: every line typed
+runs as a command of its own (`sh -c <line>`, `bash`, or a command of your
+choosing) over the API server's exec WebSocket, with no terminal, so `cd` and
+variables do not carry over, and Stop closes the connection without
+signalling the command, which may run on in the container. The connect sheet names the target, shows the
+exact argv, and checks what it can without running anything: the right to
+`create pods/exec` and the container's state. There is no dry run, and Argo CD
+neither sees nor reverts what a command does. The screen lock or a fingerprint
+unlocks one container's shell at a time, until 10 min pass without a command,
+the app lock engages, or the app spends more than 60 s in the background.
+Output stays on the screen and in memory only; each session leaves an
+encrypted record per cluster (target, command, every line with its exit code,
+never output), the last 200 kept. A cluster can be set read-only: the data
+layer then refuses every write and every shell before anything is sent, and
+the buttons are dimmed with the reason.
+
 ## Requirements
 
 - JDK 17 or newer
@@ -126,7 +143,9 @@ up; the Talos API still answers, and a `kind` cluster
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 minimal Argo CD and Rook CRDs, sample objects, an Alertmanager with two test
 alerts and a single-node VictoriaMetrics scraping cAdvisor, so the integration
-screens have data.
+screens have data. It also creates a `shell` namespace to try the shell in: a
+busybox Deployment with two replicas, and a `pause` pod, whose image has no
+shell.
 
 ## Tasks
 
@@ -202,7 +221,9 @@ store release would need a real key, which `mise run release` takes from
   the tab back stack (Navigation 3).
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
-  client with watches, and event folding.
+  client with watches, the few writes, exec over WebSocket, and event folding.
+- `data/`: what the screens read of a cluster, shared and queued, and the gate
+  every write and shell passes.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through
