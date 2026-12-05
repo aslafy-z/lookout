@@ -9,10 +9,13 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 ## State
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
-object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now, and
-the cluster pill on Now switches cluster. Every screen keeps its last data per
-cluster in memory: opened again it shows at once and refreshes behind, after
-30 s or when pulled down. Now and Machines fill in part by part as calls answer.
+object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now.
+The cluster pill on Now, or a tap on the Now tab while it shows, opens a sheet
+with the cluster's views (Argo CD apps, Ceph, Alerts, etcd, each with what it
+shows right now), its settings page, and the clusters to switch to. Every
+screen keeps its last data per cluster in memory: opened again it shows at
+once and refreshes behind, after 30 s or when pulled down. Now and Machines
+fill in part by part as calls answer.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 

@@ -20,7 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +90,8 @@ fun LookoutApp() {
     scope.launch { tabs.animateScrollToPage(tab.ordinal) }
   }
 
+  // The cluster sheet of Now, also opened by a tap on the Now tab while Now shows.
+  var clusterSheet by rememberSaveable { mutableStateOf(false) }
   val locked by app.lock.locked.collectAsStateWithLifecycle()
   val onboarding by app.onboarding.showing.collectAsStateWithLifecycle()
   Box(Modifier.fillMaxSize()) {
@@ -95,7 +100,7 @@ fun LookoutApp() {
         TopLevel.entries.forEach { tab ->
           item(
             selected = tab == current,
-            onClick = { open(tab) },
+            onClick = { if (tab == TopLevel.NOW && tab == current && backStack.size == 1) clusterSheet = true else open(tab) },
             icon = { Icon(painterResource(tab.icon), contentDescription = null) },
             label = { Text(stringResource(tab.label)) },
           )
@@ -118,7 +123,7 @@ fun LookoutApp() {
               entry<Tabs> {
                 HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
                   when (TopLevel.entries[page]) {
-                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate)
+                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
                     TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
                     TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)

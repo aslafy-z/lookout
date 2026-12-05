@@ -47,10 +47,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * A screen an integration adds to the app: where it opens and, when read, what it shows in a few
- * words. [warn] marks a status that wants a look.
+ * A screen to open from a list of views: where it leads and, when read, what it shows in a few
+ * words. [warn] marks a status that wants a look. [kind] is the integration that adds it, null
+ * for a screen of the app itself.
  */
-data class View(val kind: IntegrationKind, val title: String, val key: NavKey, val status: String? = null, val warn: Boolean = false)
+data class View(val title: String, val key: NavKey, val kind: IntegrationKind? = null, val status: String? = null, val warn: Boolean = false)
 
 /** What the shared lists hold for the status lines; null where nothing was read. */
 data class ViewFacts(val apps: List<ArgoApp>? = null, val ceph: List<CephCluster>? = null, val alerts: List<AmAlert>? = null, val etcdMembers: Int? = null)
@@ -73,17 +74,17 @@ object Views {
     return buildList {
       if (active(IntegrationKind.ARGO_CD)) {
         val line = facts.apps?.let(::apps)
-        add(View(IntegrationKind.ARGO_CD, "Argo CD apps", ArgoAppsKey, line?.let { "${it.synced}/${it.total} synced" }, line?.warn == true))
+        add(View("Argo CD apps", ArgoAppsKey, IntegrationKind.ARGO_CD, line?.let { "${it.synced}/${it.total} synced" }, line?.warn == true))
       }
       if (active(IntegrationKind.ROOK_CEPH)) {
         val line = facts.ceph?.let(::ceph)
-        add(View(IntegrationKind.ROOK_CEPH, "Ceph", CephKey, line?.let { l -> listOfNotNull(l.health, l.fill?.let { "$it% full" }).joinToString(" · ") }, line?.warn == true))
+        add(View("Ceph", CephKey, IntegrationKind.ROOK_CEPH, line?.let { l -> listOfNotNull(l.health, l.fill?.let { "$it% full" }).joinToString(" · ") }, line?.warn == true))
       }
       if (active(IntegrationKind.ALERTMANAGER)) {
         val firing = facts.alerts?.count { !it.silenced }
-        add(View(IntegrationKind.ALERTMANAGER, "Alerts", AlertsKey, firing?.let { "$it firing" }, (firing ?: 0) > 0))
+        add(View("Alerts", AlertsKey, IntegrationKind.ALERTMANAGER, firing?.let { "$it firing" }, (firing ?: 0) > 0))
       }
-      if (etcd != null) add(View(IntegrationKind.TALOS, "etcd", etcd, facts.etcdMembers?.let { if (it == 1) "1 member" else "$it members" }))
+      if (etcd != null) add(View("etcd", etcd, IntegrationKind.TALOS, facts.etcdMembers?.let { if (it == 1) "1 member" else "$it members" }))
     }
   }
 

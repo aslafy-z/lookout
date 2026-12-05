@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +60,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
@@ -66,18 +69,21 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.integrations.View
+import casa.nerds.lookout.ui.integrations.ViewRow
+import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 
+/** [sheet] says whether the cluster sheet is open: the pill opens it, and so does whoever holds it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
+fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Boolean, onSheet: (Boolean) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: NowViewModel = viewModel { NowViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
-  var switching by remember { mutableStateOf(false) }
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
 
@@ -101,28 +107,38 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
         is NowUiState.Ready -> {
           val pulling by viewModel.pulling.collectAsStateWithLifecycle()
           PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
-            NowContent(s, openTab, navigate, onSwitch = { switching = true })
+            NowContent(s, openTab, navigate, onSwitch = { onSheet(true) })
           }
         }
       }
     }
   }
-  if (switching) ClusterSheet(onDismiss = { switching = false }, onSettings = {
-    switching = false
-    navigate(SettingsKey)
-  })
+  if (sheet && state is NowUiState.Ready) ClusterSheet(onDismiss = { onSheet(false) }, navigate = navigate)
 }
 
-/** Switch cluster without leaving Now; Settings is one tap further. */
+/**
+ * The cluster in use without leaving Now: its views with what each shows, its settings page, then
+ * the clusters to switch to.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClusterSheet(onDismiss: () -> Unit, onSettings: () -> Unit) {
+private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val views = rememberViews()
+  val open: (NavKey) -> Unit = {
+    onDismiss()
+    navigate(it)
+  }
   ModalBottomSheet(onDismissRequest = onDismiss) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(stringResource(R.string.now_switch), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      selected?.let { cluster ->
+        Text(cluster.context, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+        views.forEach { view -> ViewRow(view) { open(view.key) } }
+        ViewRow(View(stringResource(R.string.now_cluster_settings), ClusterKey(cluster.key))) { open(ClusterKey(cluster.key)) }
+      }
+      Text(stringResource(R.string.now_switch), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
       clusters.filter { it.problem == null }.forEach { c ->
         Row(
           Modifier.fillMaxWidth().clickable {
@@ -141,7 +157,6 @@ private fun ClusterSheet(onDismiss: () -> Unit, onSettings: () -> Unit) {
           }
         }
       }
-      TextButton(onClick = onSettings) { Text(stringResource(R.string.now_manage)) }
     }
   }
 }
