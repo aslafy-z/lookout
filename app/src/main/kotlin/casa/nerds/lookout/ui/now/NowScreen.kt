@@ -107,7 +107,6 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit) {
         }
       }
     }
-    SearchBar { navigate(SearchKey()) }
   }
   if (switching) ClusterSheet(onDismiss = { switching = false }, onSettings = {
     switching = false
@@ -351,22 +350,6 @@ private fun SimpleCard(health: Health, title: String, detail: String, machine: B
         Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
       }
-    }
-  }
-}
-
-@Composable
-private fun SearchBar(onClick: () -> Unit) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(50),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp),
-  ) {
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(stringResource(R.string.now_search), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

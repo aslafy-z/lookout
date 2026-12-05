@@ -28,7 +28,6 @@
     <string name="now_open">Open</string>
     <string name="now_last_hour">Last hour</string>
     <string name="now_all_events">All events</string>
-    <string name="now_search">Find any object</string>
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
