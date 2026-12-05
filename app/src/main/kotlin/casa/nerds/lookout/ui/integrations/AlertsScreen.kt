@@ -30,19 +30,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.AmAlert
-import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ago
-import casa.nerds.lookout.ui.components.rememberLoad
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -51,17 +49,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm =
-    rememberLoad("alerts") {
-      val (_, client) = app.currentKube() ?: error("No cluster selected")
-      app.integrations.ready(client)
-      val am = app.integrations.active(IntegrationKind.ALERTMANAGER) ?: error("No Alertmanager found, or it is turned off")
-      am to Integrations.alerts(client, am)
-    }
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
+  val alerts = app.data(cluster).alerts
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.alerts_title), stringResource(R.string.alerts_subtitle), onBack)
-    LoadContent(vm) { (am, alerts) ->
+    LoadContent(alerts) { (am, alerts) ->
       val firing = alerts.filter { !it.silenced }
       val muted = alerts.filter { it.silenced }
       Column {

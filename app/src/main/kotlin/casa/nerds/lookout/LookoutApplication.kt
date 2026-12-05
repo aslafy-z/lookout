@@ -46,7 +46,7 @@ class LookoutApplication : Application() {
 
   /** The shared lists of [cluster], kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
-    clusterData.computeIfAbsent(cluster.key) { ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches) { kubeClient(cluster) } }
+    clusterData.computeIfAbsent(cluster.key) { ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations) { kubeClient(cluster) } }
 
   val nowSnapshots by lazy { Snapshots(this, "now", NowSnapshot.serializer()) }
 

@@ -26,11 +26,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -55,10 +55,11 @@ private fun ArgoApp.rank(): Int = when {
 @Composable
 fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm = rememberLoad("argo-apps") { Integrations.argoApps((app.currentKube() ?: error("No cluster selected")).second) }
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
+  val apps = app.data(cluster).argoApps
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.argo_title), null, onBack)
-    LoadContent(vm) { apps ->
+    LoadContent(apps) { apps ->
       val sorted = apps.sortedWith(compareBy<ArgoApp> { it.rank() }.thenBy { it.metadata.name })
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { Text(stringResource(R.string.argo_summary, apps.size, apps.count { it.rank() < 3 }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

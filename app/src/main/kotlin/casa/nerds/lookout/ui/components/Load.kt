@@ -16,6 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +31,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.Resource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,12 +105,45 @@ fun <T> rememberLoad(key: String, block: suspend () -> T): LoadViewModel<T> {
  * refresh leaves the value on screen with a note at the bottom. It fills the screen: inside a
  * scrolling list, use [LoadInline].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> LoadContent(vm: LoadViewModel<T>, content: @Composable (T) -> Unit) {
   val state by vm.state.collectAsStateWithLifecycle()
   val pulling by vm.pulling.collectAsStateWithLifecycle()
-  PullToRefreshBox(isRefreshing = pulling, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
+  LoadBody(state, pulling, { vm.refresh() }, content)
+}
+
+/**
+ * [LoadContent] for a list shared between screens: collecting it keeps it polled, and a pull
+ * reads it again ahead of background reads.
+ */
+@Composable
+fun <T> LoadContent(resource: Resource<T>, content: @Composable (T) -> Unit) {
+  val loaded by resource.state.collectAsStateWithLifecycle()
+  var pulling by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  val value = loaded.value
+  val error = loaded.error
+  val state = when {
+    value != null -> Load.Ready(value, error)
+    error != null -> Load.Failed(error)
+    else -> Load.Loading
+  }
+  LoadBody(state, pulling, {
+    pulling = true
+    scope.launch {
+      try {
+        resource.refresh(Priority.USER).await()
+      } finally {
+        pulling = false
+      }
+    }
+  }, content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> LoadBody(state: Load<T>, pulling: Boolean, onRefresh: () -> Unit, content: @Composable (T) -> Unit) {
+  PullToRefreshBox(isRefreshing = pulling, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     when (val s = state) {
       Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       // Scrollable so the pull gesture can retry.

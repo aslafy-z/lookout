@@ -1,0 +1,156 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.WatchEvent
+import casa.nerds.lookout.store.EventsSnapshot
+import casa.nerds.lookout.store.Snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+
+/** What is known of a cluster's events. */
+data class EventsFeedState(
+  /** Null until any event is known, from memory, disk or the API server. */
+  val events: List<KubeEvent>? = null,
+  /** The watch is running: [events] are current. */
+  val connected: Boolean = false,
+  val problem: String? = null,
+  /** [events] come from an earlier list and may miss what happened since. */
+  val stale: Boolean = false,
+  /** When the stale events were read (epoch milliseconds). */
+  val asOf: Long? = null,
+  /** The last refresh that finished, with a list or a failure; see [EventsFeed.refresh]. */
+  val generation: Int = 0,
+)
+
+/**
+ * The events of one cluster for every screen that shows them: those kept on disk at once, then a
+ * list, then a watch that runs while a screen collects [state]. Watch events are batched, so a
+ * busy cluster does not redraw screens on every one.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class EventsFeed(
+  scope: CoroutineScope,
+  private val queue: FetchQueue,
+  private val clusterKey: String,
+  private val snapshots: Snapshots<EventsSnapshot>,
+  private val client: suspend () -> KubeClient,
+) {
+  // Kept across restarts of the watch, so a screen opened again shows them at once.
+  private val events = LinkedHashMap<String, KubeEvent>()
+  private var listedAt: Long? = null
+  private val restarts = MutableStateFlow(0)
+
+  @Volatile private var nextPriority = Priority.VISIBLE
+
+  val state: SharedFlow<EventsFeedState> =
+    restarts
+      .flatMapLatest { generation -> follow(generation) }
+      // One thread for the map and its writers, off the main thread.
+      .flowOn(Dispatchers.Default.limitedParallelism(1))
+      .shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER), replay = 1)
+
+  /** Lists again ahead of background reads, and returns once that list answered or failed. */
+  suspend fun refresh(priority: Priority = Priority.USER) {
+    nextPriority = priority
+    val target = synchronized(restarts) { (restarts.value + 1).also { restarts.value = it } }
+    state.first { it.generation >= target }
+  }
+
+  private fun follow(generation: Int) = channelFlow {
+    if (events.isEmpty()) {
+      snapshots.read(clusterKey)?.let { saved ->
+        saved.events.forEach { events[it.metadata.uid] = it }
+        listedAt = saved.savedAt
+      }
+    }
+    var current = EventsFeedState(events.values.toList().takeIf { events.isNotEmpty() }, stale = true, asOf = listedAt, generation = generation - 1)
+    send(current)
+
+    var saving: Job? = null
+    var batching: Job? = null
+    fun publish(done: Boolean = false) {
+      current = current.copy(events = events.values.toList(), connected = true, problem = null, stale = false, asOf = null, generation = if (done) generation else current.generation)
+      trySend(current)
+      saving?.cancel()
+      saving =
+        launch {
+          delay(SAVE_DELAY)
+          snapshots.write(clusterKey, EventsSnapshot(events.values.toList(), listedAt ?: System.currentTimeMillis()))
+        }
+    }
+
+    var resourceVersion: String? = null
+    var backoff = 1_000L
+    while (true) {
+      try {
+        if (resourceVersion == null) {
+          val kube = client()
+          val list = queue.run(queue.ticket(nextPriority)) { kube.listEvents() }
+          nextPriority = Priority.VISIBLE
+          events.clear()
+          list.items.forEach { events[it.metadata.uid] = it }
+          resourceVersion = list.metadata.resourceVersion
+          listedAt = System.currentTimeMillis()
+        }
+        publish(done = true)
+        backoff = 1_000L
+        client().watchEvents(resourceVersion).collect { event ->
+          when (event) {
+            is WatchEvent.Added -> events[event.obj.metadata.uid] = event.obj
+            is WatchEvent.Modified -> events[event.obj.metadata.uid] = event.obj
+            is WatchEvent.Deleted -> events.remove(event.obj.metadata.uid)
+            is WatchEvent.Bookmark -> Unit
+            is WatchEvent.Error -> throw KubeApiException(event.code, event.message)
+          }
+          resourceVersion =
+            when (event) {
+              is WatchEvent.Added -> event.obj.metadata.resourceVersion
+              is WatchEvent.Modified -> event.obj.metadata.resourceVersion
+              is WatchEvent.Deleted -> event.obj.metadata.resourceVersion
+              is WatchEvent.Bookmark -> event.resourceVersion
+              is WatchEvent.Error -> null
+            } ?: resourceVersion
+          if (batching?.isActive != true) batching = launch { delay(BATCH) ; publish() }
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        batching?.cancel()
+        if (e is KubeApiException && e.code == 410) resourceVersion = null
+        current =
+          current.copy(
+            events = events.values.toList().takeIf { events.isNotEmpty() },
+            connected = false,
+            problem = e.message ?: e::class.simpleName.orEmpty(),
+            stale = resourceVersion == null,
+            asOf = listedAt,
+            generation = generation,
+          )
+        send(current)
+        delay(backoff)
+        backoff = (backoff * 2).coerceAtMost(30_000L)
+      }
+    }
+  }
+
+  private companion object {
+    const val STOP_AFTER = 5_000L
+    const val SAVE_DELAY = 5_000L
+    const val BATCH = 300L
+  }
+}

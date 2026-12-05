@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
@@ -16,6 +15,9 @@ import casa.nerds.lookout.store.NowSummary
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Resource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,7 +41,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface NowUiState {
   /** The stored clusters are still being read. */
@@ -72,7 +73,7 @@ sealed interface NowUiState {
   }
 }
 
-/** Polls the selected cluster and turns pods, nodes and events into what needs a person. */
+/** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
@@ -93,7 +94,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(NowUiState.NoCluster) }
         else
           channelFlow {
-            // The last state of this cluster shows at once; a fresh one waits for the next poll.
+            // The last state of this cluster shows at once while the shared lists fill it again.
             val cacheKey = "${cluster.key}|now"
             val cached = app.screens.get<NowUiState.Ready>(cacheKey)
             // Nothing in memory (a cold start): the snapshot saved on disk, while it reads again.
@@ -120,16 +121,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             send(current)
             val data = app.data(cluster)
             follow(data, { current }, ::update)
-            // Events and integrations are this screen's own; nodes and pods are shared.
-            var wait = cached?.let { (POLL - it.second).coerceAtLeast(0) } ?: 0
+            val shown = integrations(data, ::update)
+            // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
-              val pulled = withTimeoutOrNull(wait) { refreshRequests.receive() } != null
+              refreshRequests.receive()
               coroutineScope {
-                if (pulled) launch { data.refresh(data.nodes, data.pods) }
-                poll(::update)
+                launch { data.refresh(data.nodes, data.pods, *shown.await().toTypedArray()) }
+                launch { data.events.refresh() }
               }
               _pulling.value = false
-              wait = POLL
             }
           }
       }
@@ -150,6 +150,18 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     }
     launch {
       combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
+    }
+    launch {
+      // Warnings of the last hour, refolded as the watch brings more.
+      data.events.state.mapNotNull { it.events }.distinctUntilChanged { a, b -> a === b }.collectLatest { events ->
+        val (count, recent) =
+          withContext(Dispatchers.Default) {
+            val hourAgo = Instant.now().minus(Duration.ofHours(1))
+            val warnings = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(hourAgo) }
+            warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
+          }
+        update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
+      }
     }
     launch {
       data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { n ->
@@ -179,40 +191,47 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     }
   }
 
-  /** Events and integrations: every call starts at once and its part updates when it answers. */
-  private suspend fun poll(update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    val client = app.currentKube()?.second ?: return
-    coroutineScope {
+  /**
+   * Argo CD, Rook Ceph and Alertmanager when found and turned on, each from its shared list.
+   * Completes with the lists it follows, for a pull to read again.
+   */
+  private fun CoroutineScope.integrations(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit): Deferred<List<Resource<*>>> {
+    val result = CompletableDeferred<List<Resource<*>>>()
+    launch { result.complete(followIntegrations(data, update)) }
+    return result
+  }
+
+  /** Starts following each integration in use, and returns their lists at once. */
+  private suspend fun CoroutineScope.followIntegrations(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit): List<Resource<*>> {
+    // Without integrations the rest of Now still shows.
+    val client = app.currentKube()?.second ?: return emptyList()
+    if (runCatching { app.integrations.ready(client) }.isFailure) return emptyList()
+    val shown = mutableListOf<Resource<*>>()
+    if (app.integrations.active(IntegrationKind.ALERTMANAGER) != null) {
+      shown += data.alerts
       launch {
-        val events = runCatching { client.listEvents().items }.getOrNull() ?: return@launch
-        val (count, recent) =
-          withContext(Dispatchers.Default) {
-            val hourAgo = Instant.now().minus(Duration.ofHours(1))
-            val warnings = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(hourAgo) }
-            warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
-          }
-        update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
-      }
-      launch {
-        // Without integrations the rest of Now still shows.
-        if (runCatching { app.integrations.ready(client) }.isFailure) return@launch
-        launch {
-          val am = app.integrations.active(IntegrationKind.ALERTMANAGER)
-          val firing = am?.let { runCatching { Integrations.alerts(client, it).count { a -> !a.silenced } }.getOrNull() }
+        data.alerts.state.distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }.collect { l ->
+          val firing = l.value?.second?.count { !it.silenced }
           update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
         }
-        launch {
-          if (app.integrations.active(IntegrationKind.ARGO_CD) == null) return@launch
-          val apps = runCatching { Integrations.argoApps(client) }.getOrNull() ?: return@launch
+      }
+    }
+    if (app.integrations.active(IntegrationKind.ARGO_CD) != null) {
+      shown += data.argoApps
+      launch {
+        data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
           val items =
             apps
               .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
               .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) }
           update { it.copy(gitOps = items) }
         }
-        launch {
-          if (app.integrations.active(IntegrationKind.ROOK_CEPH) == null) return@launch
-          val clusters = runCatching { Integrations.cephClusters(client) }.getOrNull() ?: return@launch
+      }
+    }
+    if (app.integrations.active(IntegrationKind.ROOK_CEPH) != null) {
+      shown += data.cephClusters
+      launch {
+        data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->
           val items =
             clusters
               .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
@@ -221,6 +240,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         }
       }
     }
+    return shown
   }
 
   /**
@@ -238,7 +258,6 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   private companion object {
-    const val POLL = 30_000L
     const val SAVE_DELAY = 1_000L
 
     /** At most this many troubled pods are read whole each poll. */
