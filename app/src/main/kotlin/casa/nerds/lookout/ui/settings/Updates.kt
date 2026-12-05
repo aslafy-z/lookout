@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -122,9 +123,17 @@ fun UpdatesSettings() {
       when (state) {
         UpdateState.Idle, UpdateState.Checking ->
           FilledTonalButton(onClick = { scope.launch { app.updater.check() } }, enabled = state == UpdateState.Idle) { Text(stringResource(R.string.updates_check)) }
+        // Check now stays next to the action: the release found may have been replaced since.
         is UpdateState.Available ->
-          FilledTonalButton(onClick = { downloadAndInstall(app, activity) }) { Text(stringResource(R.string.updates_download)) }
-        is UpdateState.Ready -> FilledTonalButton(onClick = { activity?.installUpdate() }) { Text(stringResource(R.string.updates_install)) }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { downloadAndInstall(app, activity) }) { Text(stringResource(R.string.updates_download)) }
+            OutlinedButton(onClick = { scope.launch { app.updater.check() } }) { Text(stringResource(R.string.updates_check)) }
+          }
+        is UpdateState.Ready ->
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { activity?.installUpdate() }) { Text(stringResource(R.string.updates_install)) }
+            OutlinedButton(onClick = { scope.launch { app.updater.check() } }) { Text(stringResource(R.string.updates_check)) }
+          }
         is UpdateState.Downloading, is UpdateState.Installing -> Unit
       }
     }
