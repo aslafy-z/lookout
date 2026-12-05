@@ -1,7 +1,10 @@
 package casa.nerds.lookout
 
 import android.app.Application
+import android.os.SystemClock
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.ExecRecord
+import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integrations
@@ -25,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 import okhttp3.OkHttpClient
 
@@ -49,7 +53,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value })
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, execRecords)
     }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
@@ -61,6 +65,12 @@ class LookoutApplication : Application() {
   val nowSnapshots by lazy { Snapshots(this, "now", NowSnapshot.serializer()) }
 
   val eventSnapshots by lazy { Snapshots(this, "events", EventsSnapshot.serializer()) }
+
+  /** The records of the shell sessions opened in each cluster, encrypted like the snapshots. */
+  private val execRecords by lazy { Snapshots(this, "exec", ListSerializer(ExecRecord.serializer())) }
+
+  /** Which container's shell is unlocked now. */
+  val shell = ShellWindow(SystemClock::elapsedRealtime)
 
   lateinit var lock: AppLock
     private set
@@ -108,6 +118,7 @@ class LookoutApplication : Application() {
       onboarding.decide(hasClusters = clusters.clusters.value.isNotEmpty())
     }
     appScope.launch { talos.load() }
+    appScope.launch { lock.locked.collect { locked -> if (locked) shell.close() } }
   }
 
   /** The Talos context paired with [cluster], or null when there is none. */
@@ -128,6 +139,7 @@ class LookoutApplication : Application() {
     talos.forget(gone)
     nowSnapshots.forget(gone)
     eventSnapshots.forget(gone)
+    execRecords.forget(gone)
   }
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {

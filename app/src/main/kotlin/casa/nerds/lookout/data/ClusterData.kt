@@ -8,6 +8,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
@@ -52,6 +53,7 @@ class ClusterData(
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
   readOnly: () -> Boolean,
+  execRecords: Snapshots<List<ExecRecord>>,
 ) : Clients {
   private val connecting = Mutex()
   private var client: KubeClient? = null
@@ -64,6 +66,21 @@ class ClusterData(
 
   /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
   suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }
+
+  private val journal = ExecJournal({ execRecords.read(key).orEmpty() }, { execRecords.write(key, it) })
+  private val sessions = ExecSessions(key.substringAfter('/'), gate, journal, { kube().exec })
+
+  /**
+   * Opens a line-mode shell session in [target], each line run as `shell + line`. Its commands
+   * skip the queue: a person waits on each one. Refused on a read-only cluster.
+   */
+  suspend fun exec(target: ExecTarget, shell: List<String>): ExecSession = sessions.open(target, shell)
+
+  /** The shell sessions opened in this cluster, oldest first, at most [ExecJournal.CAP]: targets, commands and exit codes, never output. */
+  suspend fun execRecords(): List<ExecRecord> = journal.all()
+
+  /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
+  fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
 
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }

@@ -90,10 +90,12 @@ class MainActivity : FragmentActivity() {
   override fun onStart() {
     super.onStart()
     app.lock.onReturn()
+    app.shell.onReturn()
   }
 
   override fun onStop() {
     super.onStop()
     app.lock.onLeave()
+    app.shell.onLeave()
   }
 }

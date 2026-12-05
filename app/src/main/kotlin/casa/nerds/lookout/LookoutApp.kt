@@ -46,6 +46,7 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
+import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
@@ -67,6 +68,7 @@ import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.orbit.OrbitScreen
 import casa.nerds.lookout.ui.search.SearchScreen
 import casa.nerds.lookout.ui.settings.SettingsScreen
+import casa.nerds.lookout.ui.shell.ShellScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
 import casa.nerds.lookout.ui.settings.UpdatePrompt
 import kotlinx.coroutines.launch
@@ -129,6 +131,7 @@ fun LookoutApp() {
               entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
               entry<ObjectKey> { key -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open) }
               entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
+              entry<ShellKey> { key -> ShellScreen(key, onBack = back) }
               entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
               entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
               entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }

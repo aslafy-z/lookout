@@ -36,6 +36,10 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
       return WorkloadRef(owner.kind, ns, owner.name)
     }
 
+  /** The containers a command can run in right now. */
+  val runningContainers: List<String>
+    get() = status.containerStatuses.filter { it.state.running != null }.map { it.name }
+
   val startedAt: Instant?
     get() = (status.startTime ?: metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 

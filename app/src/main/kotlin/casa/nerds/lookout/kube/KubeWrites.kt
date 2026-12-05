@@ -22,8 +22,9 @@ sealed interface WriteAction {
 }
 
 /**
- * The only calls that change a cluster. Each one can run as a server-side dry run first,
- * and every change carries the field manager "lookout" so it shows up as such.
+ * The calls that change the objects of a cluster. Each one can run as a server-side dry run
+ * first, and every change carries the field manager "lookout" so it shows up as such. What a
+ * command does inside a container goes through [KubeExec], which has no dry run.
  */
 class KubeWrites(private val server: String, private val http: OkHttpClient) {
 

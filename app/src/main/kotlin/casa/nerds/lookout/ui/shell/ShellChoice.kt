@@ -1,0 +1,30 @@
+package casa.nerds.lookout.ui.shell
+
+import casa.nerds.lookout.kube.KubePod
+
+/** What the connect sheet starts on, and how it reads and shows a shell command. */
+object ShellChoice {
+  val SH = listOf("sh", "-c")
+  val BASH = listOf("bash", "-c")
+
+  /** The pod a workload's shell opens in unless another is picked: the first Running and Ready, else the first with a running container. */
+  fun pod(pods: List<KubePod>): KubePod? =
+    pods.firstOrNull { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready } }
+      ?: pods.firstOrNull { it.runningContainers.isNotEmpty() }
+      ?: pods.firstOrNull()
+
+  /** Every container of [pod], as its spec names them. */
+  fun containers(pod: KubePod): List<String> = pod.spec.containers.map { it.name }.ifEmpty { pod.status.containerStatuses.map { it.name } }
+
+  /** [wanted] when [pod] has it, else its first running container, else its first. */
+  fun container(pod: KubePod, wanted: String?): String? {
+    val names = containers(pod)
+    return wanted?.takeIf { it in names } ?: pod.runningContainers.firstOrNull() ?: names.firstOrNull()
+  }
+
+  /** A typed shell command as arguments, split on spaces. */
+  fun argv(typed: String): List<String> = typed.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+  /** The exact arguments a line runs with, [line] standing for what is typed. */
+  fun show(shell: List<String>, line: String): String = (shell + line).joinToString(", ", "[", "]") { "\"$it\"" }
+}
