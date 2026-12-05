@@ -1,0 +1,177 @@
+# Features in detail
+
+What each part of Lookout does today. The [README](../README.md) has the
+short list.
+
+## Screens
+
+Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
+object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now.
+The cluster pill on Now, or a tap on the Now tab while it shows, opens a sheet
+with the cluster's views (Argo CD apps, Ceph, Alerts, etcd, each with what it
+shows right now), its settings page, and the clusters to switch to. Every
+screen keeps its last data per cluster in memory: opened again it shows at
+once and refreshes behind, after 30 s or when pulled down. Now and Machines
+fill in part by part as calls answer.
+Now and Events also keep their last state on disk, encrypted, so a cold start
+opens on it, marked with the time it was read, while fresh data loads.
+
+- **Now**: what needs a person in the selected cluster, polled every 30 s:
+  failing workloads (with the last log line), NotReady nodes, pods the
+  scheduler cannot place, degraded Argo CD apps, Ceph health, cert-manager
+  Certificates that are not Ready, expired, or within 7 days of their end
+  with their renewal overdue, and CloudNativePG clusters without a primary
+  or short of ready instances. Tiles for nodes, pods and firing alerts (or
+  warnings when no Alertmanager is found), then one per integration in use,
+  each opening its view: Argo CD apps synced, Ceph health and fill, etcd
+  members.
+- **Search**: indexes object names of the common kinds with metadata-only
+  lists (pods whole, for their machine and problem), then matches as you type
+  (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
+  `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
+  bar above the keyboard. An empty search browses: the cluster's views
+  (Argo CD apps, Ceph, Alerts, etcd), every indexed kind and the busiest
+  namespaces with their counts; a kind alone lists its objects by
+  namespace. Every other kind the cluster serves, CRDs included, comes from
+  API discovery (two calls with aggregated discovery, however many CRDs):
+  typing `kind:` lists the matching kinds, and a custom kind's objects are
+  read only while a search shows them. Any kind opens, with a generic page
+  (its Ready condition or phase, labels, events, YAML) where Lookout has no
+  page of its own. Recent and pinned objects per cluster; pins also show on
+  Now.
+- **Objects**: a page per kind, with its numbers as tiles and its own list:
+  workloads (rollout, strategy, containers with images and resources), Pods,
+  Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
+  kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each
+  copyable), Secrets (keys and sizes; a value shows on Show and copies as
+  sensitive content), Ingresses and
+  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  Kinds of integrations that have no screen get one too, told apart by API
+  group: cert-manager Certificates (Ready, time to expiry and renewal, names,
+  issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
+  (primary, instances, last backup, WAL archiving) and Backups; Gateways
+  (listeners with their state, attached routes), GatewayClasses and what each
+  gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
+  groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
+  (Ready, revision, source). Every kind also shows age, owner, conditions,
+  labels and annotations; tabs for metrics, events and YAML, swiped between.
+  Chips link the objects around it, and an "alerts N" chip opens Alerts while
+  firing alerts name it; an alert card opens the pod, workload, claim or node
+  it names.
+- **Metrics**: CPU and memory over the last hour for pods, workloads and
+  machines, from VictoriaMetrics or Prometheus (cAdvisor series).
+- **Logs**: one view for pod logs, Talos service logs (tap a service on a
+  machine) and kernel messages: newest line at the bottom, followed from the
+  start (Follow floats over the lines), times on the phone's clock, one chip row
+  (previous run, pods, containers, errors only, Structured) and a filter with
+  Copy. Structured reads JSON and logfmt lines into level and message, the
+  fields folded to two lines until tapped. Pods: current or previous run, and a
+  workload's pods merged by time, each tagged and filterable.
+- **Events**: list then watch, paged, warnings and fold filters.
+- **Machines**: the machines grouped by site (zone label), a machine that is
+  down first; pod counts and capacity per machine, and with Talos its
+  version, unhealthy services, KubeSpan link and the etcd card. Tap a machine
+  for its troubled pods, its Node and its pods.
+- **Integrations**: found from nodes, API groups and services, reached through
+  the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
+  Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
+  (health, capacity, OSDs, pools, filesystems, object stores), plus
+  cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
+  of their own, and vmalert detection. An object of an integration opens on
+  the screen that knows it, from Search, Events or a link: an Argo CD
+  Application on its app, an ApplicationSet or AppProject on the apps, a Ceph
+  pool, filesystem or object store on Ceph, an Alertmanager or VMAlertmanager
+  on the alerts. The ones that add screens, tiles or panels (metrics,
+  Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
+  discovery is kept per cluster, so a failed read never shows as "nothing
+  found".
+- **Talos** (an integration): with a talosconfig paired to the cluster,
+  the Machines tab fills in through the Talos API, and etcd per member: quorum and
+  failures it survives, leader, database in use, raft progress, alarms, and
+  what to look at. A context with no endpoint is reached on the cluster's API
+  server host. Without Talos, Machines shows Kubernetes nodes only.
+- **Talos resources**: a machine's page ends with what `talosctl get` reads
+  (COSI resources). Shortcuts open the usual ones (machine status,
+  diagnostics, members, addresses, links, routes, volumes and more), and "All
+  types" lists every type the cluster defines, with a filter. A type opens its
+  resources on that machine: id, the columns `talosctl get` prints, and the
+  YAML behind a tap, read again every 30 s while shown. A talosconfig is
+  usually `os:admin` and the server would hand over secrets, so Lookout
+  refuses them itself: types marked sensitive, the `secrets` namespace and the
+  machine configuration are never requested or listed (one line counts them),
+  and the machine token SideroLink authenticates with is masked until shown.
+  Ids, column values and YAML each have a copy action. "Talos resources,
+  every machine" on the Machines tab reads one type across the fleet: the
+  type picker, then a header per machine with the same rows, one call per
+  machine (the first 12; a chip reads any other alone), read again every
+  5 minutes while shown and on a pull. A machine that is still answering or
+  cannot be reached takes one line under its header, after the ones that
+  answered. In thumb reach, chips narrow the view to one machine and a field
+  filters rows by value (id, columns and YAML; the id alone for the masked
+  token), with a count such as "2 of 6 machines match". Next: the same entry
+  from Search, live updates through Watch, and a page per resource.
+- **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
+  with an Android Keystore key. Importing a file with the same contexts
+  replaces it. Each cluster has its own page: its views (Argo CD apps, Ceph,
+  Alerts, etcd) with what each shows right now, its integrations with their
+  switches and Rescan, Talos, and Remove, which drops what was kept for the
+  cluster. A cluster that is not in use only offers to be used or removed.
+  A talosconfig is paired on import, by hand, or by name (`admin@lab` and
+  `lab`). App lock: fingerprint or screen lock when Lookout starts and when
+  it comes back after a chosen time away (right away to 15 min); turning it
+  on or off asks too.
+  Theme: Auto (the default) follows the phone, Light and Dark stay put. The
+  switch applies at once, logs and YAML included, and the splash screen
+  already wears the chosen theme on Android 12 and later.
+  About, at the bottom: the versions (Lookout, channel, commit, and for the
+  cluster in use Kubernetes and Talos), each copyable and all at once; Report
+  a problem, which opens a GitHub issue with those versions filled in and
+  nothing that names a cluster; credits and the open-source licenses of
+  every dependency, listed at build time by the AboutLibraries plugin.
+- **Introduction**: a first start with no cluster opens on a short sequence
+  (what Lookout is, add a kubeconfig and an optional talosconfig, the app
+  lock), every step skippable, ending on Now. Settings, About shows it again.
+- **Updates**: off by default; a switch in Settings makes Lookout follow the
+  GitHub releases of its own channel (see Releases). The card also shows the
+  installed build and channel, and checks, downloads and installs on request.
+
+## Writes and the shell
+
+Writes are few and guarded: restart, scale (Deployment, StatefulSet),
+deleting a pod its controller recreates, and what each integration's own tool
+does:
+
+- Argo CD, on the app's page: Refresh and Hard refresh (the
+  `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
+  server writes, with Prune, Dry run, Only out-of-sync and Force as options)
+  and Terminate while an operation runs.
+- Flux Kustomizations and HelmReleases: Reconcile (the
+  `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
+  HelmRelease upgrade), Suspend and Resume.
+- cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
+  on the status).
+- CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
+  primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
+  risky.
+
+Each one names its target, shows the exact request, is checked with a
+server-side dry run, needs the phone's screen lock or a fingerprint, and
+carries the field manager `lookout`. A phone without a screen lock cannot
+write. Everything else is read-only.
+
+A pod or workload page also opens a shell in a running container, from the
+Shell button or a tap on a container card. It is line mode: every line typed
+runs as a command of its own (`sh -c <line>`, `bash`, or a command of your
+choosing) over the API server's exec WebSocket, with no terminal, so `cd` and
+variables do not carry over, and Stop closes the connection without
+signalling the command, which may run on in the container. The connect sheet names the target, shows the
+exact argv, and checks what it can without running anything: the right to
+`create pods/exec` and the container's state. There is no dry run, and Argo CD
+neither sees nor reverts what a command does. The screen lock or a fingerprint
+unlocks one container's shell at a time, until 10 min pass without a command,
+the app lock engages, or the app spends more than 60 s in the background.
+Output stays on the screen and in memory only; each session leaves an
+encrypted record per cluster (target, command, every line with its exit code,
+never output), the last 200 kept. A cluster can be set read-only: the data
+layer then refuses every write and every shell before anything is sent, and
+the buttons are dimmed with the reason.

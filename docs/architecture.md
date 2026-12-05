@@ -1,0 +1,46 @@
+# Architecture
+
+Kotlin, Jetpack Compose, Material 3 and Navigation 3, in one module (`app`,
+package `casa.nerds.lookout`).
+
+## Rules
+
+- Every cluster read goes through `data/ClusterData.kt`: shared `Resource`s
+  (value, fetch time, error, refreshing), polled only while a screen collects
+  them, keyed reads for single screens, and a priority `FetchQueue`. Screens
+  never create Kubernetes or Talos clients; logs, watches and exec get theirs
+  from `ClusterData`.
+- Every write goes through `ClusterData.write` and
+  `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
+  screen, then the device unlock. `data/WriteGate.kt` refuses every write and
+  every shell on a cluster set read-only, before anything is sent.
+- Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
+  namespace and the machine configuration are never requested.
+- Derivation runs off the main thread, and streams (logs, watch events) are
+  batched (`data/Batching.kt`).
+- Colors come from theme tokens only (`MaterialTheme.colorScheme`,
+  `LookoutTheme.colors`). Light and dark both exist, and `ContrastTest` holds
+  both palettes to WCAG contrast.
+- Every value a person reads can be copied.
+
+## Layout
+
+- `app/src/main/kotlin/casa/nerds/lookout/LookoutApp.kt`: navigation suite and
+  the tab back stack (Navigation 3).
+- `navigation/Destinations.kt`: tab keys, labels and icons.
+- `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
+  client with watches, the few writes, exec over WebSocket, and event folding.
+- `data/`: what the screens read of a cluster, shared and queued, and the gate
+  every write and shell passes.
+- `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
+  Ed25519, which Android's TLS stack cannot sign with, so this connection uses
+  Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through
+  OkHttp. Message classes are generated from the protos in
+  `app/src/main/proto/`.
+- `store/`: encrypted storage of imported configs.
+- `update/`: self-update from GitHub releases: channel and `version.json`
+  rules, the download with its hash check, the install session and the daily
+  job.
+- `ui/`: screens per tab, shared components and the theme (a light and a
+  dark palette, their Material color schemes, bundled fonts; a unit test holds
+  both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`.
