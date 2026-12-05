@@ -86,12 +86,14 @@ class EventsFeed(
     fun publish(done: Boolean = false) {
       current = current.copy(events = events.values.toList(), connected = true, problem = null, stale = false, asOf = null, generation = if (done) generation else current.generation)
       trySend(current)
-      saving?.cancel()
-      saving =
-        launch {
-          delay(SAVE_DELAY)
-          snapshots.write(clusterKey, EventsSnapshot(events.values.toList(), listedAt ?: System.currentTimeMillis()))
-        }
+      // One write per SAVE_DELAY, of what is known by then: a busy cluster publishes without a pause to wait for.
+      if (saving?.isActive != true) {
+        saving =
+          launch {
+            delay(SAVE_DELAY)
+            snapshots.write(clusterKey, EventsSnapshot(events.values.toList(), listedAt ?: System.currentTimeMillis()))
+          }
+      }
     }
 
     var resourceVersion: String? = null
