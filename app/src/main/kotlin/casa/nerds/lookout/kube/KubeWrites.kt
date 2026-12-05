@@ -62,6 +62,9 @@ sealed interface WriteAction {
   data class Cordon(override val name: String, val cordon: Boolean) : WriteAction {
     override val namespace: String get() = ""
   }
+
+  /** Starts a Job named [job] from the CronJob's template now; the name is set when the person asks, see [WorkloadWrites.jobName]. */
+  data class RunCronJob(override val namespace: String, override val name: String, val job: String) : WriteAction
 }
 
 /** A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. */
@@ -103,6 +106,11 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.RenewCertificate -> send("PATCH", action.path + "/status", IntegrationWrites.renewCertificate(get(action.path), Instant.now()), MERGE, dryRun)
       is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
       is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
+      is WriteAction.RunCronJob -> {
+        require(action.job.isNotEmpty()) { "The Job to create has no name" }
+        val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
+        send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
+      }
     }
 
   /** The object a patch is built from. */
@@ -135,5 +143,6 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     val RESTARTABLE = setOf("Deployment", "StatefulSet", "DaemonSet")
     private const val STRATEGIC_MERGE = "application/strategic-merge-patch+json"
     private const val MERGE = "application/merge-patch+json"
+    private const val JSON = "application/json"
   }
 }

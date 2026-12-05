@@ -395,6 +395,12 @@
     <string name="write_uncordon_title">Uncordon this node?</string>
     <string name="write_cordon_effect">No new pod is scheduled on it, as kubectl cordon does. The pods already on it keep running; nothing is drained.</string>
     <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
+    <string name="write_run_now">Run now</string>
+    <string name="write_run_now_title">Run this CronJob now?</string>
+    <string name="write_run_now_effect">Creates a Job from its template, outside its schedule, as kubectl create job --from does. The Job is owned by the CronJob.</string>
+    <string name="write_run_now_job">Job %1$s</string>
+    <string name="write_job_created">Created Job %1$s</string>
+    <string name="write_open_job">Open Job</string>
 
     <string name="machine_endpoint">Talos endpoint</string>
     <string name="machine_talos">Talos %1$s</string>

@@ -100,6 +100,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
             }
           }
         }
+        is WriteAction.RunCronJob -> Text(stringResource(R.string.write_run_now_job, a.job), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
         else -> Unit
       }
       if (gitOpsOwner != null) {
@@ -167,6 +168,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.RenewCertificate -> R.string.write_renew
     is WriteAction.DatabasePromote -> R.string.write_promote
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon else R.string.write_uncordon
+    is WriteAction.RunCronJob -> R.string.write_run_now
   }
 
 /** Where the button that starts [a] sits among a page's actions. */
@@ -186,6 +188,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
     is WriteAction.DatabasePromote -> R.string.write_promote_title
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_title else R.string.write_uncordon_title
+    is WriteAction.RunCronJob -> R.string.write_run_now_title
   }
 
 private fun effectOf(a: WriteAction) =
@@ -202,4 +205,5 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect
     is WriteAction.DatabasePromote -> R.string.write_promote_effect
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_effect else R.string.write_uncordon_effect
+    is WriteAction.RunCronJob -> R.string.write_run_now_effect
   }

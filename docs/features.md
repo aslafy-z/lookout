@@ -170,11 +170,15 @@ opens on it, marked with the time it was read, while fresh data loads.
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
-deleting a pod its controller recreates, what kubectl does to a node, and
-what each integration's own tool does:
+deleting a pod its controller recreates, what kubectl does to a node and a
+CronJob, and what each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
+- CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
+  `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
+  CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
+  is created, the bar offers to open the new Job.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options)
