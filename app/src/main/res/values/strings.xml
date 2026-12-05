@@ -350,6 +350,7 @@
     <string name="shell_block">command and output</string>
     <string name="shell_locked">This shell is locked. It locks after 10 min without a command, with the app lock, or after 60 s in the background.</string>
     <string name="shell_unlock">Unlock</string>
+    <string name="actions_more">More actions</string>
     <string name="read_only_reason">This cluster is read-only in Lookout: no changes and no shell. Its settings turn that off.</string>
     <string name="write_request">The request</string>
     <string name="write_option_prune">Prune</string>
