@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -21,11 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +61,7 @@ import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
+import kotlinx.coroutines.launch
 
 /** One alert: what it says, since when, the objects it names, its silences, every label and annotation. */
 @Composable
@@ -63,9 +69,15 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
+  val readOnly = cluster.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
   val loaded by data.alerts.state.collectAsStateWithLifecycle()
   val alerts = loaded.value?.second.orEmpty()
+  val alertmanager = loaded.value?.first?.service?.toString().orEmpty()
   val alert = alerts.firstOrNull { it.fingerprint == key.fingerprint }
+  var silencing by remember { mutableStateOf(false) }
+  var expiring by remember { mutableStateOf<AmSilence?>(null) }
+  var notice by remember { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
   val uri = LocalUriHandler.current
   val open: (String) -> Unit = { url ->
     try {
@@ -85,7 +97,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
-              AlertContent(alert, navigate, open)
+              AlertContent(alert, readOnly, navigate, open) { expiring = it }
             }
           }
         }
@@ -96,17 +108,31 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             listOfNotNull(
               runbook?.let { PageAction(stringResource(R.string.alert_runbook), ActionRole.READ, primary = true) { open(it) } },
               source?.let { PageAction(stringResource(R.string.alert_source), ActionRole.READ) { open(it) } },
-            )
+              PageAction(stringResource(R.string.alerts_silence), ActionRole.CHANGE, enabled = !readOnly) { silencing = true },
+            ),
+            reason = if (readOnly) stringResource(R.string.read_only_reason) else null,
+            notice = notice,
           )
         }
       }
     }
   }
+  // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
+  val done = { message: String? ->
+    silencing = false
+    expiring = null
+    if (message != null) {
+      notice = message
+      scope.launch { data.refresh(data.alerts, data.silences) }
+    }
+  }
+  if (silencing && alert != null) SilenceSheet(alert.labels, alerts, alertmanager, cluster.context, data::alertWrite, done)
+  expiring?.let { ExpireSilenceSheet(it, alertmanager, cluster.context, data::alertWrite, done) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlertContent(alert: AmAlert, navigate: (NavKey) -> Unit, open: (String) -> Unit) {
+private fun AlertContent(alert: AmAlert, readOnly: Boolean, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
   val now = Instant.now()
   val objects = remember(alert) { AlertTargets.objects(alert) }
   val summary = alert.annotations["summary"]
@@ -130,7 +156,7 @@ private fun AlertContent(alert: AmAlert, navigate: (NavKey) -> Unit, open: (Stri
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { objects.forEach { link -> LinkChip(link) { navigate(link.target) } } }
       }
     }
-    if (alert.silenced) item(key = "silences") { SilencesOf(alert, now) }
+    if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onExpire) }
     item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open) }
     if (alert.annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), alert.annotations.toSortedMap(), open) }
     alert.generatorURL?.takeIf { it.isNotBlank() }?.let { url ->
@@ -141,7 +167,7 @@ private fun AlertContent(alert: AmAlert, navigate: (NavKey) -> Unit, open: (Stri
 
 /** The silences that hold [alert] back, read while they show. */
 @Composable
-private fun SilencesOf(alert: AmAlert, now: Instant) {
+private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire: (AmSilence) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val loaded by app.data(cluster).silences.state.collectAsStateWithLifecycle()
@@ -157,6 +183,7 @@ private fun SilencesOf(alert: AmAlert, now: Instant) {
           SilenceFacts(s, now)
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             CopyButton(stringResource(R.string.alert_silence_id)) { s.id }
+            OutlinedButton(onClick = { onExpire(s) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silence_expire)) }
           }
         }
       }

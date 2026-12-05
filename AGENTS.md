@@ -31,7 +31,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   `ClusterData`.
 - Every write goes through `ClusterData.write` and `ui/objects/ConfirmWrite.kt`:
   a server-side dry run, the exact request shown, then the device unlock. The
-  per-cluster read-only gate refuses writes and shells.
+  per-cluster read-only gate refuses writes and shells. Alertmanager silences
+  go through `ClusterData.alertWrite` and `ui/integrations/SilenceSheet.kt`,
+  behind the same gate and unlock, without a dry run: Alertmanager has none.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine

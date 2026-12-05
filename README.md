@@ -119,9 +119,11 @@ The full description of every screen is in
 
 - A short list of writes: restart, scale, delete a pod its controller
   recreates, Argo CD sync and refresh, Flux reconcile, suspend and resume,
-  cert-manager renew, CloudNativePG restart and switch primary.
+  cert-manager renew, CloudNativePG restart and switch primary, Alertmanager
+  silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
-  dry run and asks for the fingerprint or screen lock.
+  dry run and asks for the fingerprint or screen lock. Alertmanager has no
+  dry run: its sheet counts the firing alerts a silence covers instead.
 - A terminal in a running container (`vi`, `top` and `less` work), or a shell
   line by line, behind the same unlock. An image without a shell gets a debug
   container on request.

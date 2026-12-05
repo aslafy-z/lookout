@@ -66,7 +66,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   them, the silences that hold it back (comment, author, end, matchers),
   every label and annotation with its copy button, and the generator address.
   Runbook (`runbook_url`) and Generator open in the browser. Inhibited alerts
-  are left out.
+  are left out. Silence, on an alert or a group, and Expire, on a silence,
+  are described under Actions.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines, from VictoriaMetrics or Prometheus (cAdvisor
   series). On windows past an hour each point's CPU rate covers its whole
@@ -199,11 +200,25 @@ does:
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
   risky.
+- Alertmanager: Silence, from an alert (a matcher per label) or from a group
+  (a matcher per label its alerts share). A matcher can be removed or turned
+  into a regular expression, which starts as the escaped value and can then
+  be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
+  `3d`), needs a comment, and is created by `lookout`. Expire, on a silence
+  of an alert's page, ends it. Both go through the API server's service proxy
+  to Alertmanager's API v2 (`POST /api/v2/silences`,
+  `DELETE /api/v2/silence/{id}`), which vmalertmanager serves too.
 
 Each one names its target, shows the exact request, is checked with a
 server-side dry run, needs the phone's screen lock or a fingerprint, and
 carries the field manager `lookout`. A phone without a screen lock cannot
 write. Everything else is read-only.
+
+Alertmanager has no dry run, and the silence sheet says so. In its place it
+shows how many of the alerts firing now the matchers cover, counted on the
+phone from the alert list (regular expressions as Java reads them, which
+differs from Alertmanager's RE2 only in rare syntax). The silence starts when
+the sheet opened, so the request on screen is the request sent.
 
 A pod or workload page also opens a shell in a running container, from the
 Shell button or a tap on a container card, over the API server's exec

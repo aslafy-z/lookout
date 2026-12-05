@@ -10,7 +10,7 @@ it a list of `PageAction` and never lays out action buttons itself.
 - **Order.** Reads first (Logs, Shell, Kernel messages, Runbook, Refresh,
   Rescan),
   then changes (Restart, Scale, Sync, Reconcile, Suspend, Renew, Switch
-  primary, Use this cluster, Unpair), then removals (Delete pod, Remove
+  primary, Silence, Use this cluster, Unpair), then removals (Delete pod, Remove
   kubeconfig). The bar sorts by `ActionRole`, so a page cannot get it wrong.
 - **Look.**
   - Filled: the one action the page is most opened for (Logs on an object,
@@ -29,12 +29,14 @@ it a list of `PageAction` and never lays out action buttons itself.
 
 What stays out of the bar:
 
-- **Confirmation and connect sheets** (`ConfirmWrite`, `ShellConnect`) keep
+- **Confirmation and connect sheets** (`ConfirmWrite`, `SilenceSheet`,
+  `ShellConnect`) keep
   their own 56 dp full-width button at the bottom of the sheet, Cancel
   under it.
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a
   failing workload on Now, Machine, Node and Its pods on a machine card, File
-  and Paste on an "add a config" card). They act on that card, not on the
+  and Paste on an "add a config" card, Silence on a group of alerts, Expire
+  on a silence). They act on that card, not on the
   page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, and every copy button, which
