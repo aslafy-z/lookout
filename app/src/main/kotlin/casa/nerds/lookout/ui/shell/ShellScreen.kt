@@ -79,21 +79,22 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
-/** A shell in one container, as a terminal or in line mode, as [key] asks. */
+/** A shell in one container, as a terminal or in line mode, as [key] asks. Leaving a node shell first asks what becomes of its pod. */
 @Composable
 fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
-  if (key.terminal) TerminalScreen(key, onBack) else LineShellScreen(key, onBack)
+  val leave = leavingNodeShell(key, onBack)
+  if (key.terminal) TerminalScreen(key, leave) else LineShellScreen(key, leave)
 }
 
-/** The header of a shell screen: the pod, then in which [container] of which [cluster] the [shell] runs, and the screen's own actions. */
+/** The header of a shell screen: the pod, or the node of a node shell, then in which [container] of which [cluster] the [shell] runs, and the screen's own actions. */
 @Composable
 internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shell: List<String>, onBack: () -> Unit, actions: @Composable () -> Unit) {
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
     Column(Modifier.weight(1f)) {
-      Text(key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(key.node ?: key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       Text(
-        listOf(key.namespace, container, cluster, shell.joinToString(" ")).joinToString(" · "),
+        (if (key.node != null) listOf(stringResource(R.string.node_shell_header), cluster, shell.joinToString(" "), key.namespace, key.pod) else listOf(key.namespace, container, cluster, shell.joinToString(" "))).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,

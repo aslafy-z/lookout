@@ -287,11 +287,44 @@ instead of adding another, and the connect sheet offers it next to the pod's
 containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
 container's processes but not all of their files.
 
+A Node page opens a shell on the node itself, from Node shell in its bar,
+as `kubectl debug node/<name>` does: a pod named
+`lookout-node-<node>-<5 random characters>` (at most 63 characters) pinned to
+the node with `nodeName`, in the node's process, network and IPC namespaces
+(`hostPID`, `hostNetwork`, `hostIPC`), with one privileged container that
+mounts the node's root at `/host` and runs `sleep 3600`. It tolerates every
+taint (one toleration with `operator: Exists`), is never restarted, ends after
+an hour whether or not it started (`activeDeadlineSeconds: 3600`) and carries
+the label `lookout.casa.nerds/node-shell`. The sheet shows that Pod as it is
+sent. The namespace (`default`) and the image (`busybox:stable`) can be
+changed there and are remembered per cluster. This is full root on the
+machine: every process and every file of the node, those of the other pods
+included. Where the node has a shell of its own, `chroot /host` gives it;
+Talos has none, so there the shell is the busybox of the pod's image, with
+the node's files under `/host`. The namespace has to admit privileged pods:
+Talos enforces the `baseline` Pod Security Standard everywhere but
+`kube-system`.
+
+The pod is checked with a server-side dry run, so a refusal by RBAC, Pod
+Security or admission shows in the API server's words and the button stays
+disabled; then comes the screen lock, the pod is created, and the sheet waits
+for it to run, telling why when it does not (the node cannot pull the image,
+say) and offering to delete it. The shell then opens in it like in any
+container, as a terminal or line by line. A node shell pod that already runs
+on the node is used again instead of creating another. Leaving the shell asks
+what becomes of the pod: Delete goes through the confirmation of any removal
+(the request, a dry run, the screen lock), Keep leaves it running. A pod that
+was kept is listed under Safety on the cluster's page, with Delete, until it
+is gone. Lookout deletes a pod only after reading it and finding the label,
+and deletes that very pod (a UID precondition); a read-only cluster refuses
+the pod and its deletion.
+
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
 spends more than 60 s in the background. Output stays on the screen and in
 memory only; each session leaves an encrypted record per cluster (target,
-command, duration and exit code, in line mode every line with its exit code;
+the node for a node shell, command, duration and exit code, in line mode
+every line with its exit code;
 never what was typed into a terminal, never output), the last 200 kept. A
 cluster can be set read-only: the data layer then refuses every write and
 every shell before anything is sent, and the buttons are dimmed with the

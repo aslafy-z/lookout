@@ -133,6 +133,9 @@ The full description of every screen is in
 - A terminal in a running container (`vi`, `top` and `less` work), or a shell
   line by line, behind the same unlock. An image without a shell gets a debug
   container on request.
+- A shell on a node, as `kubectl debug node` gives: a privileged pod with the
+  node's root at `/host`, shown before it is created, deleted on leaving or
+  listed until it is.
 
 **Security and app lock**
 

@@ -43,7 +43,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.kube.NodeShellPod
+import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ClusterKey
@@ -93,6 +97,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       }
       item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
       item { ReadOnlyRow(app, cluster.key) }
+      if (inUse) item { NodeShellPods(app, cluster) }
       if (inUse) item { ShellSessions(app, cluster) }
     }
     ActionBar(
@@ -183,6 +188,46 @@ private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
   }
 }
 
+/**
+ * The node shell pods Lookout created on this cluster and that are still there: each is a
+ * privileged pod, so each is shown until it is gone, with Delete on its card.
+ */
+@Composable
+private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
+  val data = remember(cluster.key) { app.data(cluster) }
+  val pods by produceState(Loaded<List<NodeShellPod>>(), cluster.key) { data.nodeShellPods().state.collect { value = it } }
+  val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
+  var deleting by remember { mutableStateOf<NodeShellPod?>(null) }
+  val scope = rememberCoroutineScope()
+  val list = pods.value.orEmpty()
+  // A cluster that refuses the list is told only when nothing was read before: most clusters have no such pod.
+  val failed = pods.error?.takeIf { pods.value == null && it.isNotEmpty() }
+  if (list.isEmpty() && failed == null) return
+  Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Section(stringResource(R.string.cluster_node_shells, list.size))
+    failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+    if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+    list.forEach { pod ->
+      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text(pod.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            Text(listOfNotNull(pod.namespace, pod.node, pod.phase, pod.created).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          CopyButton(pod.name) { "${pod.namespace}/${pod.name}" }
+          TextButton(onClick = { deleting = pod }, enabled = cluster.key !in readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_delete), color = if (cluster.key in readOnly) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
+        }
+      }
+    }
+  }
+  deleting?.let { pod ->
+    ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), cluster.context, null, data::write) { done ->
+      deleting = null
+      if (done != null) scope.launch { runCatching { data.refresh(data.nodeShellPods()) } }
+    }
+  }
+}
+
 /** The shell sessions opened on this cluster, newest first: where, what was run, how it ended. Never output. */
 @Composable
 private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
@@ -204,7 +249,9 @@ private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
 /** One session as plain text, ready to paste. */
 private fun describe(r: ExecRecord): String = buildString {
   append(java.time.Instant.ofEpochMilli(r.startedAt).atZone(java.time.ZoneId.systemDefault()).format(SESSION_TIME))
-  append("  ").append(r.namespace).append('/').append(r.pod).append(" · ").append(r.container)
+  append("  ")
+  r.node?.let { append("node ").append(it).append(" · ") }
+  append(r.namespace).append('/').append(r.pod).append(" · ").append(r.container)
   append("\n").append(r.argv.joinToString(" ")).append(" · ").append(r.durationMs / 1000).append(" s")
   r.exit?.let { append(" · exit ").append(it) }
   r.drop?.let { append(" · ").append(it) }

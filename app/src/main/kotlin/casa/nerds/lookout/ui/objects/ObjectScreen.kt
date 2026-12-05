@@ -91,6 +91,7 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -107,6 +108,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
+  var nodeShell by remember { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
   LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
@@ -155,6 +157,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
           }
+          // A Node's charts and its shell are its whole machine, with or without Talos.
+          val node = key.kind == "Node" && key.group.isNullOrEmpty()
           val logPod = d.pod ?: d.pods.firstOrNull()
           val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
           val ns = key.namespace
@@ -187,7 +191,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
             ) +
               // On a page without logs, bringing a Flux object up to date is what it is opened for.
-              d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
+              d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) } +
+              // A change, not a read: it creates a privileged pod on the node.
+              listOfNotNull(if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null)
           val dimmed =
             when {
               readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
@@ -195,8 +201,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               else -> null
             }
           val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
-          // A Node's charts are its whole machine (the root cgroup), with or without Talos.
-          val node = key.kind == "Node" && key.group.isNullOrEmpty()
           val metrics = hasMetrics() && (node || (key.namespace != null && podNames.isNotEmpty()))
           val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
           // Tabs follow a swipe, and a tap on a tab slides to it.
@@ -225,6 +229,20 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = null
               opened?.let(navigate)
             }
+          }
+          if (nodeShell) {
+            NodeShellSheet(
+              key.name,
+              onOpen = {
+                nodeShell = false
+                navigate(it)
+              },
+              onDelete = {
+                nodeShell = false
+                pending = WriteAction.DeleteNodeShell(it.namespace, it.name)
+              },
+              onCancel = { nodeShell = false },
+            )
           }
           pending?.let { action ->
             ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->

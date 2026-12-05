@@ -135,7 +135,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     running =
       viewModelScope.launch {
         try {
-          val open = session ?: app.data(cluster).exec(at.target, argv).also { session = it }
+          val open = session ?: app.data(cluster).exec(at.target, argv, key.node).also { session = it }
           open.run(line).batched(BATCH_MS).collect { events ->
             app.shell.active()
             val lines = events.filterIsInstance<ShellEvent.Line>().map { ShellLine(it.text, it.stderr) }
