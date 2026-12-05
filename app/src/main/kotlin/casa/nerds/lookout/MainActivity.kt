@@ -1,7 +1,9 @@
 package casa.nerds.lookout
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -10,6 +12,13 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.update.Updater
 
@@ -21,15 +30,41 @@ class MainActivity : FragmentActivity() {
   private val allowInstalls =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (packageManager.canRequestPackageInstalls()) app.updater.install() }
 
+  /** Whether the app is drawn dark, which the system bar icons have to read on. */
+  private var darkBars = true
+
+  // enableEdgeToEdge keeps the styles of its first call and applies them again on every
+  // configuration change, so this one style asks for the theme each time.
+  private val barStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkBars }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    // The app is dark whatever the system theme, so system bar icons stay light.
-    enableEdgeToEdge(
-      statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-      navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-    )
-    setContent { LookoutTheme(dark = true) { LookoutApp() } }
+    val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    styleSystemBars(app.theme.mode.value.isDark(systemDark))
+    setContent {
+      val mode by app.theme.mode.collectAsStateWithLifecycle()
+      val dark = mode.isDark(isSystemInDarkTheme())
+      LookoutTheme(dark) {
+        val background = MaterialTheme.colorScheme.background.toArgb()
+        // The activity handles uiMode changes itself, so a theme switch restyles the window in
+        // place. A new configuration is a key too: enableEdgeToEdge styles the bars again on one.
+        DisposableEffect(dark, LocalConfiguration.current) {
+          styleSystemBars(dark)
+          window.setBackgroundDrawable(ColorDrawable(background))
+          onDispose {}
+        }
+        LookoutApp()
+      }
+    }
     if (savedInstanceState == null) open(intent)
+  }
+
+  /** Edge to edge behind clear bars, with bar icons that read on the app's theme. */
+  private fun styleSystemBars(dark: Boolean) {
+    darkBars = dark
+    enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+    // An auto style turns the scrim of the three-button bar on.
+    window.isNavigationBarContrastEnforced = false
   }
 
   override fun onNewIntent(intent: Intent) {
