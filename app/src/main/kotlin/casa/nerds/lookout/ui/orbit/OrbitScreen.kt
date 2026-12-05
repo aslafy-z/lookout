@@ -85,7 +85,8 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
         if (s.talos) item(key = "etcd") { EtcdCard(s.etcd) { navigate(EtcdKey(s.etcd?.node)) } }
         val machines = s.machines
         if (machines == null) {
-          item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          // The problem line above already says why nothing is shown; "reading" only while it is.
+          if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
           casa.nerds.lookout.kube.Fleet.sites(machines).forEach { site ->
             item(key = "site-${site.zone}") { SiteHeader(site, s.talos) }
