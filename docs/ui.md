@@ -7,11 +7,11 @@ page sit in one bar at its bottom**, right above the navigation bar, where the
 thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
-- **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Refresh,
-  Rescan), then changes (Restart, Scale, Roll back, Cordon, Run now, Sync,
-  Reconcile, Suspend, Renew, Switch primary, Use this cluster, Unpair), then
-  removals (Delete pod, Remove kubeconfig). The bar sorts by `ActionRole`, so
-  a page cannot get it wrong.
+- **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Runbook,
+  Refresh, Rescan), then changes (Restart, Scale, Roll back, Cordon, Run now,
+  Sync, Reconcile, Suspend, Renew, Switch primary, Silence, Use this cluster,
+  Unpair), then removals (Delete pod, Remove kubeconfig). The bar sorts by
+  `ActionRole`, so a page cannot get it wrong.
 - **Look.**
   - Filled: the one action the page is most opened for (Logs on an object,
     Sync on an Argo CD app, Reconcile on a Flux object without pods, Use
@@ -25,16 +25,18 @@ it a list of `PageAction` and never lays out action buttons itself.
   no running container) keeps its place, disabled, and one line above the
   buttons says why. What the last action did shows there too.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
-- **No bar** on a page without actions (Ceph, Alerts, a ConfigMap).
+- **No bar** on a page without actions (Ceph, the alert list, a ConfigMap).
 
 What stays out of the bar:
 
-- **Confirmation and connect sheets** (`ConfirmWrite`, `ShellConnect`) keep
+- **Confirmation and connect sheets** (`ConfirmWrite`, `SilenceSheet`,
+  `ShellConnect`) keep
   their own 56 dp full-width button at the bottom of the sheet, Cancel
   under it.
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a
   failing workload and Snooze on every card on Now, Machine, Node and Its
-  pods on a machine card, File and Paste on an "add a config" card). They act on that card, not on the
+  pods on a machine card, File and Paste on an "add a config" card, Silence
+  on a group of alerts, Expire on a silence). They act on that card, not on the
   page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, and every copy button, which

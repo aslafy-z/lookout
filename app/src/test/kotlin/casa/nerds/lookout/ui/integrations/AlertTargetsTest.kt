@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.integrations
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmStatus
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.objects.Link
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -54,5 +55,41 @@ class AlertTargetsTest {
       )
     assertEquals(2, AlertTargets.firingFor(alerts, ObjectKey("Pod", "media", "plex-0")))
     assertEquals(0, AlertTargets.firingFor(alerts, ObjectKey("Node", null, "plex-0")))
+  }
+
+  @Test
+  fun linksEveryObjectAnAlertNames() {
+    val links = AlertTargets.objects(alert("alertname" to "Crash", "namespace" to "media", "pod" to "plex-0", "deployment" to "plex", "node" to "wasabi", "job_name" to "backup-1", "severity" to "warning"))
+    assertEquals(
+      listOf(
+        Link("namespace", "media", ObjectKey("Namespace", null, "media")),
+        Link("deployment", "plex", ObjectKey("Deployment", "media", "plex")),
+        Link("job", "backup-1", ObjectKey("Job", "media", "backup-1")),
+        Link("pod", "plex-0", ObjectKey("Pod", "media", "plex-0")),
+        Link("node", "wasabi", ObjectKey("Node", null, "wasabi")),
+      ),
+      links,
+    )
+  }
+
+  @Test
+  fun aNamespacedObjectWithoutItsNamespaceHasNoLink() {
+    assertEquals(listOf(Link("node", "wasabi", ObjectKey("Node", null, "wasabi"))), AlertTargets.objects(alert("pod" to "plex-0", "node" to "wasabi")))
+    // The object's own labels come before the exporter's.
+    assertEquals(
+      listOf(Link("namespace", "media", ObjectKey("Namespace", null, "media")), Link("pod", "plex-0", ObjectKey("Pod", "media", "plex-0"))),
+      AlertTargets.objects(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")),
+    )
+  }
+
+  @Test
+  fun opensOnlyWebAddresses() {
+    assertEquals("https://runbooks.example.com/crash#fix", AlertTargets.webUrl(" https://runbooks.example.com/crash#fix "))
+    assertEquals("http://vmalert:8080/vmalert/alert?id=1", AlertTargets.webUrl("http://vmalert:8080/vmalert/alert?id=1"))
+    assertNull(AlertTargets.webUrl("intent://scan/#Intent;scheme=zxing;end"))
+    assertNull(AlertTargets.webUrl("file:///sdcard/x"))
+    assertNull(AlertTargets.webUrl("see https://example.com"))
+    assertNull(AlertTargets.webUrl("https://"))
+    assertNull(AlertTargets.webUrl(null))
   }
 }

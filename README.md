@@ -115,6 +115,9 @@ The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics or Prometheus
   (CPU and memory graphs), Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, Flux and Talos.
+- Alerts grouped by name, filtered by severity or silenced; an alert's page
+  has its labels and annotations, the runbook link, its silences and the
+  objects it names.
 - Every value on screen can be copied.
 
 **Actions and shell**
@@ -123,9 +126,10 @@ The full description of every screen is in
   previous revision, delete a pod its controller recreates, cordon and
   uncordon a node, run a CronJob now, suspend and resume it, Argo CD sync and
   refresh, Flux reconcile, suspend and resume, cert-manager renew,
-  CloudNativePG restart and switch primary.
+  CloudNativePG restart and switch primary, Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
-  dry run and asks for the fingerprint or screen lock.
+  dry run and asks for the fingerprint or screen lock. Alertmanager has no
+  dry run: its sheet counts the firing alerts a silence covers instead.
 - A terminal in a running container (`vi`, `top` and `less` work), or a shell
   line by line, behind the same unlock. An image without a shell gets a debug
   container on request.

@@ -6,7 +6,7 @@ short list.
 ## Screens
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
-object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now.
+object's tabs). Settings sits behind the gear on Now.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens a sheet
 with the cluster's views (Argo CD apps, Ceph, Alerts, etcd, each with what it
 shows right now), its settings page, and the clusters to switch to. Every
@@ -69,8 +69,18 @@ opens on it, marked with the time it was read, while fresh data loads.
   (Ready, revision, source). Every kind also shows age, owner, conditions,
   labels and annotations; tabs for metrics, events and YAML, swiped between.
   Chips link the objects around it, and an "alerts N" chip opens Alerts while
-  firing alerts name it; an alert card opens the pod, workload, claim or node
-  it names.
+  firing alerts name it.
+- **Alerts**: the active alerts of Alertmanager, grouped by name with their
+  count and severities, the group with the most severe alert first; a group
+  shows 3 alerts until opened whole. Chips filter firing or silenced, and by
+  severity. An alert opens on a page of its own: severity and state, summary
+  and description, since when (age and time), the objects it names
+  (namespace, pod, workload, CronJob, Job, claim, node) as chips that open
+  them, the silences that hold it back (comment, author, end, matchers),
+  every label and annotation with its copy button, and the generator address.
+  Runbook (`runbook_url`) and Generator open in the browser. Inhibited alerts
+  are left out. Silence, on an alert or a group, and Expire, on a silence,
+  are described under Actions.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics or Prometheus (cAdvisor
   series). On windows past an hour each point's CPU rate covers its whole
@@ -92,7 +102,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   machine for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
-  Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
+  Alertmanager (alerts, their silences), Argo CD (apps, resources, history),
+  Rook Ceph
   (health, capacity, OSDs, pools, filesystems, object stores), plus
   cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
@@ -214,11 +225,25 @@ CronJob and a Deployment, and what each integration's own tool does:
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
   risky.
+- Alertmanager: Silence, from an alert (a matcher per label) or from a group
+  (a matcher per label its alerts share). A matcher can be removed or turned
+  into a regular expression, which starts as the escaped value and can then
+  be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
+  `3d`), needs a comment, and is created by `lookout`. Expire, on a silence
+  of an alert's page, ends it. Both go through the API server's service proxy
+  to Alertmanager's API v2 (`POST /api/v2/silences`,
+  `DELETE /api/v2/silence/{id}`), which vmalertmanager serves too.
 
 Each one names its target, shows the exact request, is checked with a
 server-side dry run, needs the phone's screen lock or a fingerprint, and
 carries the field manager `lookout`. A phone without a screen lock cannot
 write. Everything else is read-only.
+
+Alertmanager has no dry run, and the silence sheet says so. In its place it
+shows how many of the alerts firing now the matchers cover, counted on the
+phone from the alert list (regular expressions as Java reads them, which
+differs from Alertmanager's RE2 only in rare syntax). The silence starts when
+the sheet opened, so the request on screen is the request sent.
 
 A pod or workload page also opens a shell in a running container, from the
 Shell button or a tap on a container card, over the API server's exec
@@ -273,7 +298,7 @@ every shell before anything is sent, and the buttons are dimmed with the
 reason.
 
 The actions of a page sit in one bar at its bottom, above the navigation bar,
-on every page that has some (objects, Argo CD apps, machines, etcd, a
-cluster's settings): reads first, then changes, removals apart at the end,
+on every page that has some (objects, Argo CD apps, an alert, machines, etcd,
+a cluster's settings): reads first, then changes, removals apart at the end,
 and a menu for those that do not fit. The rule, and what stays out of the
 bar, is in [`ui.md`](ui.md).

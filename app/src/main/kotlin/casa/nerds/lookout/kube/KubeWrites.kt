@@ -136,6 +136,17 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
     }
 
+  /**
+   * Sends [request] as it is to a service behind the API server's proxy: a service has no dry
+   * run and knows no field manager.
+   */
+  suspend fun toService(request: Sent): Sent =
+    withContext(Dispatchers.IO) {
+      val call = Request.Builder().url(server + request.path).header("Accept", "application/json").method(request.method, request.body?.toRequestBody(JSON.toMediaType())).build()
+      http.newCall(call).execute().use { response -> if (!response.isSuccessful) throw KubeApiException.from(response) }
+      request
+    }
+
   /** The object a patch is built from. */
   private suspend fun get(path: String): JsonObject =
     withContext(Dispatchers.IO) {

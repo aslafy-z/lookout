@@ -98,6 +98,9 @@ class Integrations(context: Context) {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
       client.get(am.service!!.proxyPath("/api/v2/alerts?active=true&silenced=true&inhibited=false"), ListSerializer(AmAlert.serializer()))
 
+    suspend fun silences(client: KubeClient, am: Integration): List<AmSilence> =
+      client.get(am.service!!.proxyPath("/api/v2/silences"), ListSerializer(AmSilence.serializer()))
+
     suspend fun argoApps(client: KubeClient): List<ArgoApp> = client.get("/apis/argoproj.io/v1alpha1/applications", ArgoAppList.serializer()).items
 
     suspend fun cephClusters(client: KubeClient): List<CephCluster> = client.get("/apis/ceph.rook.io/v1/cephclusters", CephClusterList.serializer()).items

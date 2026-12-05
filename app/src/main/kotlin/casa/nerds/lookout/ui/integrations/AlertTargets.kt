@@ -9,6 +9,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.objects.Link
 
 object AlertTargets {
 
@@ -30,6 +31,36 @@ object AlertTargets {
     if (!namespaced) return ObjectKey(kind, null, name)
     return alert.targetNamespace?.let { ObjectKey(kind, it, name) }
   }
+
+  /** The labels that name an object with a page, in the order their chips show, each with its chip's word. */
+  private val named =
+    listOf(
+      "namespace" to "namespace",
+      "persistentvolumeclaim" to "claim",
+      "deployment" to "deployment",
+      "statefulset" to "statefulset",
+      "daemonset" to "daemonset",
+      "cronjob" to "cronjob",
+      "job_name" to "job",
+      "pod" to "pod",
+      "node" to "node",
+    )
+
+  private val moreKinds = mapOf("namespace" to ("Namespace" to false), "cronjob" to ("CronJob" to true), "job_name" to ("Job" to true))
+
+  /** Every object [alert] names, as links to their pages; a namespaced one needs the alert's namespace. */
+  fun objects(alert: AmAlert): List<Link> =
+    named.mapNotNull { (label, word) ->
+      val name = alert.subject(label) ?: return@mapNotNull null
+      val (kind, namespaced) = kinds[label] ?: moreKinds.getValue(label)
+      val namespace = if (namespaced) alert.targetNamespace ?: return@mapNotNull null else null
+      Link(word, name, ObjectKey(kind, namespace, name))
+    }
+
+  /** [text] when it is a web address a browser opens, else null. */
+  fun webUrl(text: String?): String? = text?.trim()?.takeIf { WEB.matches(it) }
+
+  private val WEB = Regex("""https?://[^\s/]\S*""", RegexOption.IGNORE_CASE)
 
   /** How many of [alerts] fire, unsilenced, about the object at [key]. */
   fun firingFor(alerts: List<AmAlert>, key: ObjectKey): Int =

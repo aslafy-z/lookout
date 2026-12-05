@@ -1,0 +1,145 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.Sent
+import java.time.Duration
+import java.time.Instant
+import kotlinx.serialization.json.JsonPrimitive
+
+/** A change asked of an Alertmanager, described so the confirmation sheet can show it. */
+sealed interface AlertWrite {
+  /** A new silence from [startsAt] to [endsAt]; Alertmanager starts it at once when [startsAt] is past. */
+  data class Silence(val matchers: List<AmMatcher>, val startsAt: Instant, val endsAt: Instant, val comment: String) : AlertWrite
+
+  /** Ends the silence [id] now. */
+  data class Expire(val id: String) : AlertWrite
+}
+
+/** Why a silence cannot be sent as it stands. */
+enum class SilenceProblem {
+  NO_MATCHER,
+
+  /** A value that is not a regular expression. */
+  BAD_REGEX,
+
+  /** Every matcher matches an absent label, which Alertmanager refuses: it would silence everything. */
+  MATCHES_EMPTY,
+  BAD_DURATION,
+  NO_COMMENT,
+}
+
+/**
+ * Silences as the Alertmanager API v2 takes them (vmalertmanager serves the same API). Built
+ * here, apart from the sending, so they can be read and tested.
+ */
+object Silences {
+
+  const val CREATED_BY = "lookout"
+
+  /** One equality matcher per label, `alertname` first, the others by name: the silence of exactly that alert. */
+  fun matchersOf(labels: Map<String, String>): List<AmMatcher> =
+    labels.entries.sortedWith(compareBy<Map.Entry<String, String>> { it.key != "alertname" }.thenBy { it.key }).map { AmMatcher(it.key, it.value) }
+
+  /** The labels every one of [alerts] carries with the same value: what a silence of the group starts from. */
+  fun commonLabels(alerts: List<AmAlert>): Map<String, String> {
+    val first = alerts.firstOrNull()?.labels ?: return emptyMap()
+    return first.filter { (name, value) -> alerts.all { it.labels[name] == value } }
+  }
+
+  /** [value] as a regular expression that matches it alone, escaped as Go's `regexp.QuoteMeta` does. */
+  fun escape(value: String): String = buildString {
+    value.forEach { c ->
+      if (c in META) append('\\')
+      append(c)
+    }
+  }
+
+  /**
+   * [m] switched between equality and regular expression, matching the same alerts: the value
+   * is escaped on the way to a regular expression, and unescaped on the way back when it is
+   * nothing but an escaped text.
+   */
+  fun toggleRegex(m: AmMatcher): AmMatcher =
+    if (!m.isRegex) {
+      m.copy(isRegex = true, value = escape(m.value))
+    } else {
+      val plain = UNESCAPE.replace(m.value) { Regex.escapeReplacement(it.groupValues[1]) }
+      m.copy(isRegex = false, value = if (escape(plain) == m.value) plain else m.value)
+    }
+
+  /**
+   * Whether [m] matches an alert with [labels], as Alertmanager decides it: an absent label is
+   * an empty value, and a regular expression must match the whole value. Null when the value is
+   * not a regular expression. Alertmanager reads RE2 and this reads Java's syntax; label values
+   * rarely need what the two read differently.
+   */
+  fun matches(m: AmMatcher, labels: Map<String, String>): Boolean? {
+    val value = labels[m.name].orEmpty()
+    val hit = if (m.isRegex) (runCatching { Regex(m.value) }.getOrNull() ?: return null).matches(value) else m.value == value
+    return hit == m.isEqual
+  }
+
+  /** How many of [alerts] every one of [matchers] matches; null when a matcher cannot be read. */
+  fun coverage(matchers: List<AmMatcher>, alerts: List<AmAlert>): Int? {
+    if (matchers.any { matches(it, emptyMap()) == null }) return null
+    return alerts.count { a -> matchers.all { matches(it, a.labels) == true } }
+  }
+
+  /** What keeps a silence of [matchers] for [duration] with [comment] from being sent, the first of them. */
+  fun problem(matchers: List<AmMatcher>, duration: Duration?, comment: String): SilenceProblem? {
+    val onNoLabel = matchers.map { matches(it, emptyMap()) }
+    return when {
+      matchers.isEmpty() -> SilenceProblem.NO_MATCHER
+      onNoLabel.any { it == null } -> SilenceProblem.BAD_REGEX
+      onNoLabel.all { it == true } -> SilenceProblem.MATCHES_EMPTY
+      duration == null || duration <= Duration.ZERO -> SilenceProblem.BAD_DURATION
+      comment.isBlank() -> SilenceProblem.NO_COMMENT
+      else -> null
+    }
+  }
+
+  /** A duration typed as Alertmanager writes them: `90m`, `2h30m`, `3d`, `1w`. Null when it is not one. */
+  fun parseDuration(text: String): Duration? {
+    val t = text.lowercase().filterNot { it.isWhitespace() }
+    if (!DURATION.matches(t)) return null
+    var total = Duration.ZERO
+    for (part in PART.findAll(t)) {
+      val n = part.groupValues[1].toLongOrNull()?.takeIf { it <= MAX.toMinutes() } ?: return null
+      total += Duration.ofMinutes(n * UNIT_MINUTES.getValue(part.groupValues[2]))
+    }
+    return total.takeIf { it > Duration.ZERO && it <= MAX }
+  }
+
+  /**
+   * The body of `POST /api/v2/silences`, as it is shown and sent: a matcher per line, so it
+   * reads on a phone. Every field of a matcher is written, the API requires them all.
+   */
+  fun body(silence: AlertWrite.Silence): String {
+    val matchers = silence.matchers.joinToString(",\n") { m -> "    {\"name\": ${JsonPrimitive(m.name)}, \"value\": ${JsonPrimitive(m.value)}, \"isRegex\": ${m.isRegex}, \"isEqual\": ${m.isEqual}}" }
+    val fields = listOf("startsAt" to silence.startsAt.toString(), "endsAt" to silence.endsAt.toString(), "createdBy" to CREATED_BY, "comment" to silence.comment.trim())
+    return "{\n  \"matchers\": [\n$matchers\n  ],\n" + fields.joinToString(",\n") { (name, value) -> "  \"$name\": ${JsonPrimitive(value)}" } + "\n}"
+  }
+
+  /** The request [write] is, to the Alertmanager [am] through the API server's service proxy. */
+  fun request(am: Integration, write: AlertWrite): Sent {
+    val service = am.service ?: error("This Alertmanager has no service to reach it by")
+    return when (write) {
+      is AlertWrite.Silence -> Sent("POST", service.proxyPath("/api/v2/silences"), body(write))
+      is AlertWrite.Expire -> {
+        require(ID.matches(write.id)) { "Not a silence id: ${write.id}" }
+        Sent("DELETE", service.proxyPath("/api/v2/silence/${write.id}"), null)
+      }
+    }
+  }
+
+  private const val META = "\\.+*?()|[]{}^$"
+  private val UNESCAPE = Regex("""\\([\\.+*?()|\[\]{}^$])""")
+  private val DURATION = Regex("""(\d+[mhdw])+""")
+  private val PART = Regex("""(\d+)([mhdw])""")
+  private val UNIT_MINUTES = mapOf("m" to 1L, "h" to 60L, "d" to 24 * 60L, "w" to 7 * 24 * 60L)
+
+  /** A year: longer is a typo. */
+  private val MAX: Duration = Duration.ofDays(366)
+
+  /** Silence ids are UUIDs; nothing else may end up in a path. */
+  private val ID = Regex("""[0-9a-fA-F-]{1,64}""")
+}

@@ -1,12 +1,15 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.AlertWrite
 import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.AmSilence
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.Prom
+import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
@@ -22,6 +25,7 @@ import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
@@ -162,9 +166,32 @@ class ClusterData(
   val alerts: Resource<Pair<Integration, List<AmAlert>>> =
     Resource(scope, queue) {
       val kube = kube()
-      integrations.ready(kube)
-      val am = integrations.active(IntegrationKind.ALERTMANAGER) ?: error("No Alertmanager found, or it is turned off")
+      val am = alertmanager(kube)
       am to Integrations.alerts(kube, am)
+    }
+
+  /** Every silence the Alertmanager in use keeps, expired ones included until it forgets them. */
+  val silences: Resource<List<AmSilence>> =
+    Resource(scope, queue) {
+      val kube = kube()
+      Integrations.silences(kube, alertmanager(kube))
+    }
+
+  private suspend fun alertmanager(kube: KubeClient): Integration {
+    integrations.ready(kube)
+    return integrations.active(IntegrationKind.ALERTMANAGER) ?: error("No Alertmanager found, or it is turned off")
+  }
+
+  /**
+   * The request [write] is to the Alertmanager in use, sent when [send]: Alertmanager has no
+   * dry run, so the other case only builds it to be shown. Passes the same gate as [write]:
+   * refused, shown or sent, on a read-only cluster.
+   */
+  suspend fun alertWrite(write: AlertWrite, send: Boolean): Sent =
+    gate.pass {
+      val kube = kube()
+      val request = Silences.request(alertmanager(kube), write)
+      if (send) kube.writes.toService(request) else request
     }
 
   /**

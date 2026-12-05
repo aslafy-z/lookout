@@ -1,0 +1,276 @@
+package casa.nerds.lookout.ui.integrations
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.AlertWrite
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.AmMatcher
+import casa.nerds.lookout.integrations.AmSilence
+import casa.nerds.lookout.integrations.SilenceProblem
+import casa.nerds.lookout.integrations.Silences
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.ui.components.clock
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.theme.Mono
+import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
+
+/** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
+typealias AlertSend = suspend (AlertWrite, send: Boolean) -> Sent
+
+private val DURATIONS = listOf(R.string.silence_1h to Duration.ofHours(1), R.string.silence_4h to Duration.ofHours(4), R.string.silence_24h to Duration.ofHours(24))
+
+/**
+ * Builds a silence from [labels], one matcher each: matchers can be removed or turned into
+ * regular expressions, the duration picked, a comment given. It shows the exact request and how
+ * many of the firing [alerts] it covers, then asks for the screen lock before sending it.
+ * [onDone] gets a message to show, or null when cancelled.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanager: String, cluster: String, write: AlertSend, onDone: (String?) -> Unit) {
+  var matchers by remember { mutableStateOf(Silences.matchersOf(labels)) }
+  var preset by remember { mutableStateOf<Duration?>(DURATIONS.first().second) }
+  var custom by remember { mutableStateOf("") }
+  var comment by remember { mutableStateOf("") }
+  // The silence starts when the sheet opened, so the request shown is the request sent.
+  val startsAt = remember { Instant.now().truncatedTo(ChronoUnit.SECONDS) }
+  val duration = preset ?: Silences.parseDuration(custom)
+  val problem = Silences.problem(matchers, duration, comment)
+  val action = remember(matchers, duration, comment, problem) { if (problem == null && duration != null) AlertWrite.Silence(matchers, startsAt, startsAt + duration, comment) else null }
+  val firing = remember(alerts) { alerts.filter { !it.silenced } }
+  val covered = remember(matchers, firing) { Silences.coverage(matchers, firing) }
+  val hint =
+    when (problem) {
+      SilenceProblem.NO_MATCHER -> R.string.silence_problem_no_matcher
+      SilenceProblem.BAD_REGEX -> R.string.silence_problem_regex
+      SilenceProblem.MATCHES_EMPTY -> R.string.silence_problem_empty
+      SilenceProblem.BAD_DURATION -> R.string.silence_problem_duration
+      SilenceProblem.NO_COMMENT -> R.string.silence_problem_comment
+      null -> null
+    }
+  val until = duration?.let { clock(startsAt + it) }
+  AlertWriteSheet(
+    title = stringResource(R.string.silence_title),
+    alertmanager = alertmanager,
+    cluster = cluster,
+    action = action,
+    hint = hint?.let { stringResource(it) },
+    done = stringResource(R.string.silence_done, until.orEmpty()),
+    write = write,
+    onDone = onDone,
+  ) {
+    Text(stringResource(R.string.silence_effect), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.silence_matchers), style = MaterialTheme.typography.labelLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      matchers.forEach { m ->
+        key(m.name) {
+          MatcherRow(m, bad = Silences.matches(m, emptyMap()) == null, onChange = { changed -> matchers = matchers.map { if (it.name == m.name) changed else it } }, onRemove = { matchers = matchers.filter { it.name != m.name } })
+        }
+      }
+    }
+    Text(
+      if (covered == null) stringResource(R.string.silence_coverage_unknown) else stringResource(R.string.silence_coverage, covered, firing.size),
+      style = MaterialTheme.typography.bodyMedium,
+      color = if (covered == 0 || covered == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    )
+    Text(stringResource(R.string.silence_duration), style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      DURATIONS.forEach { (label, d) -> FilterChip(selected = preset == d, onClick = { preset = d }, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+      FilterChip(selected = preset == null, onClick = { preset = null }, label = { Text(stringResource(R.string.silence_custom)) }, modifier = Modifier.heightIn(min = 48.dp))
+    }
+    if (preset == null) {
+      OutlinedTextField(
+        value = custom,
+        onValueChange = { custom = it },
+        label = { Text(stringResource(R.string.silence_custom_label)) },
+        singleLine = true,
+        isError = custom.isNotEmpty() && duration == null,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+    until?.let { Text(stringResource(R.string.silence_until, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    OutlinedTextField(value = comment, onValueChange = { comment = it }, label = { Text(stringResource(R.string.silence_comment)) }, modifier = Modifier.fillMaxWidth())
+  }
+}
+
+/** Ends [silence] now, after showing what it holds back and the exact request. */
+@Composable
+fun ExpireSilenceSheet(silence: AmSilence, alertmanager: String, cluster: String, write: AlertSend, onDone: (String?) -> Unit) {
+  AlertWriteSheet(
+    title = stringResource(R.string.silence_expire_title),
+    alertmanager = alertmanager,
+    cluster = cluster,
+    action = remember(silence.id) { AlertWrite.Expire(silence.id) },
+    hint = null,
+    done = stringResource(R.string.silence_expire_done),
+    write = write,
+    onDone = onDone,
+  ) {
+    Text(stringResource(R.string.silence_expire_effect), style = MaterialTheme.typography.bodyMedium)
+    SilenceFacts(silence, Instant.now())
+  }
+}
+
+@Composable
+private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit, onRemove: () -> Unit) {
+  Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (m.isRegex) {
+          // Only a regular expression is worth typing: an exact value comes from the alert.
+          Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
+            val label = stringResource(R.string.silence_regex_of, m.name)
+            BasicTextField(
+              value = m.value,
+              onValueChange = { onChange(m.copy(value = it)) },
+              singleLine = true,
+              textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = MaterialTheme.colorScheme.onSurface),
+              cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp).semantics { contentDescription = label },
+            )
+          }
+        } else {
+          Text(m.value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+        }
+      }
+      val mode = stringResource(if (m.isRegex) R.string.silence_mode_regex else R.string.silence_mode_equal, m.name)
+      FilledTonalButton(onClick = { onChange(Silences.toggleRegex(m)) }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { contentDescription = mode }) {
+        Text(if (m.isRegex) "=~" else "=", fontFamily = Mono)
+      }
+      TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silence_remove)) }
+    }
+  }
+}
+
+/**
+ * The frame of a change to the Alertmanager, after [casa.nerds.lookout.ui.objects.ConfirmWrite]:
+ * its target, [content], the exact request of [action] (null while it cannot be sent, [hint]
+ * saying why), then the screen lock before sending.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlertWriteSheet(
+  title: String,
+  alertmanager: String,
+  cluster: String,
+  action: AlertWrite?,
+  hint: String?,
+  done: String,
+  write: AlertSend,
+  onDone: (String?) -> Unit,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var request by remember { mutableStateOf<Pair<AlertWrite, Sent>?>(null) }
+  var busy by remember { mutableStateOf(false) }
+  var error by remember { mutableStateOf<String?>(null) }
+
+  LaunchedEffect(action) {
+    error = null
+    if (action != null) runCatching { write(action, false) }.onSuccess { request = action to it }.onFailure { error = it.message }
+  }
+  // Only the request of the silence as it stands now is shown and can be sent.
+  val shown = request?.takeIf { it.first == action }?.second
+
+  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      Text(title, style = MaterialTheme.typography.headlineSmall)
+      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+          Text(alertmanager, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+          Text(stringResource(R.string.write_target, "Alertmanager", cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+      content()
+      shown?.let { sent ->
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          }
+        }
+      }
+      Text(stringResource(R.string.silence_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      Button(
+        enabled = !busy && action != null && shown != null,
+        onClick = {
+          val confirmed = action ?: return@Button
+          busy = true
+          error = null
+          scope.launch {
+            try {
+              requireUnlock(context, title, "$alertmanager · $cluster")
+              write(confirmed, true)
+              onDone(done)
+            } catch (e: Exception) {
+              error = e.message
+            } finally {
+              busy = false
+            }
+          }
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      ) {
+        Text(stringResource(R.string.write_confirm))
+      }
+      TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+    }
+  }
+}
