@@ -7,7 +7,8 @@ page sit in one bar at its bottom**, right above the navigation bar, where the
 thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
-- **Order.** Reads first (Logs, Shell, Kernel messages, Refresh, Rescan),
+- **Order.** Reads first (Logs, Shell, Kernel messages, Runbook, Refresh,
+  Rescan),
   then changes (Restart, Scale, Sync, Reconcile, Suspend, Renew, Switch
   primary, Use this cluster, Unpair), then removals (Delete pod, Remove
   kubeconfig). The bar sorts by `ActionRole`, so a page cannot get it wrong.
@@ -24,7 +25,7 @@ it a list of `PageAction` and never lays out action buttons itself.
   no running container) keeps its place, disabled, and one line above the
   buttons says why. What the last action did shows there too.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
-- **No bar** on a page without actions (Ceph, Alerts, a ConfigMap).
+- **No bar** on a page without actions (Ceph, the alert list, a ConfigMap).
 
 What stays out of the bar:
 

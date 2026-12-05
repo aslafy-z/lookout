@@ -51,6 +51,9 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 
 @Serializable data object AlertsKey : NavKey
 
+/** One alert of the Alertmanager in use, named by its fingerprint. */
+@Serializable data class AlertKey(val fingerprint: String) : NavKey
+
 @Serializable data object ArgoAppsKey : NavKey
 
 @Serializable data class ArgoAppKey(val namespace: String, val name: String) : NavKey

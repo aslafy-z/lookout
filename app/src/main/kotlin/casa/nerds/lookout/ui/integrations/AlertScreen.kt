@@ -1,0 +1,210 @@
+package casa.nerds.lookout.ui.integrations
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.AlertGroups
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.AmSilence
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.CopyMenu
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.LoadContent
+import casa.nerds.lookout.ui.components.PageAction
+import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.StatusPill
+import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.clock
+import casa.nerds.lookout.ui.objects.LinkChip
+import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
+
+/** One alert: what it says, since when, the objects it names, its silences, every label and annotation. */
+@Composable
+fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
+  val data = app.data(cluster)
+  val loaded by data.alerts.state.collectAsStateWithLifecycle()
+  val alerts = loaded.value?.second.orEmpty()
+  val alert = alerts.firstOrNull { it.fingerprint == key.fingerprint }
+  val uri = LocalUriHandler.current
+  val open: (String) -> Unit = { url ->
+    try {
+      uri.openUri(url)
+    } catch (_: IllegalArgumentException) {
+      // No app on this phone opens web addresses: the address stays on the page to copy.
+    }
+  }
+
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    ScreenHeader(alert?.name ?: stringResource(R.string.alert_title), stringResource(R.string.alert_subtitle), onBack)
+    WhenOn(IntegrationKind.ALERTMANAGER) {
+      Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+          LoadContent(data.alerts) {
+            if (alert == null) {
+              // Scrollable so the pull gesture can read again.
+              LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            } else {
+              AlertContent(alert, navigate, open)
+            }
+          }
+        }
+        if (alert != null) {
+          val runbook = AlertTargets.webUrl(alert.annotations["runbook_url"])
+          val source = AlertTargets.webUrl(alert.generatorURL)
+          ActionBar(
+            listOfNotNull(
+              runbook?.let { PageAction(stringResource(R.string.alert_runbook), ActionRole.READ, primary = true) { open(it) } },
+              source?.let { PageAction(stringResource(R.string.alert_source), ActionRole.READ) { open(it) } },
+            )
+          )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AlertContent(alert: AmAlert, navigate: (NavKey) -> Unit, open: (String) -> Unit) {
+  val now = Instant.now()
+  val objects = remember(alert) { AlertTargets.objects(alert) }
+  val summary = alert.annotations["summary"]
+  val description = alert.annotations["description"] ?: alert.annotations["message"]
+  val started = alert.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    item(key = "state") {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
+        StatusPill(stringResource(if (alert.silenced) R.string.alert_state_silenced else R.string.alert_state_firing), if (alert.silenced) Health.PENDING else Health.WARN)
+        if (alert.status.inhibitedBy.isNotEmpty()) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
+      }
+    }
+    if (summary != null) item(key = "summary") { Text(summary, style = MaterialTheme.typography.titleMedium) }
+    if (description != null) item(key = "description") { Text(description, style = MaterialTheme.typography.bodyMedium) }
+    if (started != null) {
+      item(key = "since") { Text(stringResource(R.string.alert_since, agoPhrase(started, now), clock(started)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    if (objects.isNotEmpty()) {
+      item(key = "objects") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { objects.forEach { link -> LinkChip(link) { navigate(link.target) } } }
+      }
+    }
+    if (alert.silenced) item(key = "silences") { SilencesOf(alert, now) }
+    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open) }
+    if (alert.annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), alert.annotations.toSortedMap(), open) }
+    alert.generatorURL?.takeIf { it.isNotBlank() }?.let { url ->
+      item(key = "source") { Pairs(stringResource(R.string.alert_source_title), mapOf(stringResource(R.string.alert_generator) to url), open) }
+    }
+  }
+}
+
+/** The silences that hold [alert] back, read while they show. */
+@Composable
+private fun SilencesOf(alert: AmAlert, now: Instant) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
+  val loaded by app.data(cluster).silences.state.collectAsStateWithLifecycle()
+  val silences = loaded.value.orEmpty().filter { it.id in alert.status.silencedBy }
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    if (silences.isEmpty()) {
+      Text(loaded.error ?: stringResource(if (loaded.value == null) R.string.alert_silences_reading else R.string.alert_silences_gone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    silences.forEach { s ->
+      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+          SilenceFacts(s, now)
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            CopyButton(stringResource(R.string.alert_silence_id)) { s.id }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** The matchers of [silence], who made it, until when and why. */
+@Composable
+fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier) {
+  val ends = silence.endsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(silence.comment, style = MaterialTheme.typography.bodyMedium)
+    Text(
+      listOfNotNull(stringResource(R.string.silence_by, silence.createdBy), ends?.let { stringResource(R.string.silence_until_left, clock(it), ago(now, it)) }).joinToString(" · "),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(silence.matchers.joinToString("\n") { it.text }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+  }
+}
+
+/** [pairs] under [title], each value with its copies; a web address opens in the browser. */
+@Composable
+private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit) {
+  val openLabel = stringResource(R.string.alert_open_link)
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        pairs.entries.forEachIndexed { i, (name, value) ->
+          if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(end = 12.dp))
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+              Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              val url = AlertTargets.webUrl(value)
+              Text(
+                value,
+                fontFamily = Mono,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (url != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = if (url != null) Modifier.clickable(onClickLabel = openLabel) { open(url) } else Modifier,
+              )
+            }
+            CopyMenu(name, listOf(stringResource(R.string.copy_value) to { value }, stringResource(R.string.copy_key) to { name }, stringResource(R.string.copy_pair) to { "$name=$value" }))
+          }
+        }
+      }
+    }
+  }
+}

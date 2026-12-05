@@ -110,6 +110,9 @@ The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics or Prometheus
   (CPU and memory graphs), Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, Flux and Talos.
+- Alerts grouped by name, filtered by severity or silenced; an alert's page
+  has its labels and annotations, the runbook link, its silences and the
+  objects it names.
 - Every value on screen can be copied.
 
 **Actions and shell**

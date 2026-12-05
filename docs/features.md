@@ -6,7 +6,7 @@ short list.
 ## Screens
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
-object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now.
+object's tabs). Settings sits behind the gear on Now.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens a sheet
 with the cluster's views (Argo CD apps, Ceph, Alerts, etcd, each with what it
 shows right now), its settings page, and the clusters to switch to. Every
@@ -56,8 +56,17 @@ opens on it, marked with the time it was read, while fresh data loads.
   (Ready, revision, source). Every kind also shows age, owner, conditions,
   labels and annotations; tabs for metrics, events and YAML, swiped between.
   Chips link the objects around it, and an "alerts N" chip opens Alerts while
-  firing alerts name it; an alert card opens the pod, workload, claim or node
-  it names.
+  firing alerts name it.
+- **Alerts**: the active alerts of Alertmanager, grouped by name with their
+  count and severities, the group with the most severe alert first; a group
+  shows 3 alerts until opened whole. Chips filter firing or silenced, and by
+  severity. An alert opens on a page of its own: severity and state, summary
+  and description, since when (age and time), the objects it names
+  (namespace, pod, workload, CronJob, Job, claim, node) as chips that open
+  them, the silences that hold it back (comment, author, end, matchers),
+  every label and annotation with its copy button, and the generator address.
+  Runbook (`runbook_url`) and Generator open in the browser. Inhibited alerts
+  are left out.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines, from VictoriaMetrics or Prometheus (cAdvisor
   series). On windows past an hour each point's CPU rate covers its whole
@@ -79,7 +88,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   machine for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
-  Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
+  Alertmanager (alerts, their silences), Argo CD (apps, resources, history),
+  Rook Ceph
   (health, capacity, OSDs, pools, filesystems, object stores), plus
   cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
@@ -247,7 +257,7 @@ every shell before anything is sent, and the buttons are dimmed with the
 reason.
 
 The actions of a page sit in one bar at its bottom, above the navigation bar,
-on every page that has some (objects, Argo CD apps, machines, etcd, a
-cluster's settings): reads first, then changes, removals apart at the end,
+on every page that has some (objects, Argo CD apps, an alert, machines, etcd,
+a cluster's settings): reads first, then changes, removals apart at the end,
 and a menu for those that do not fit. The rule, and what stays out of the
 bar, is in [`ui.md`](ui.md).

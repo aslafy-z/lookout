@@ -229,7 +229,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
 @Composable
-private fun LinkChip(link: Link, onClick: () -> Unit) {
+fun LinkChip(link: Link, onClick: () -> Unit) {
   val colors = LookoutTheme.colors
   Surface(
     onClick = onClick,

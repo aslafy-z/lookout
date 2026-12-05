@@ -44,6 +44,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -68,6 +69,7 @@ import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.ui.events.EventsScreen
+import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
@@ -169,6 +171,7 @@ fun LookoutApp() {
               entry<ShellKey> { key -> ShellScreen(key, onBack = back) }
               entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
               entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
+              entry<AlertKey> { key -> AlertScreen(key, onBack = back, navigate = navigate) }
               entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
               entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
               entry<CephKey> { CephScreen(onBack = back) }
