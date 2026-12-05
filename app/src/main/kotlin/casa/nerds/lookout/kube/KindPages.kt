@@ -12,8 +12,8 @@ import kotlinx.serialization.json.contentOrNull
 /** A big number of a kind page, like the tiles of Now. */
 data class Stat(val value: String, val label: String, val warn: Boolean = false)
 
-/** An object another one points at, to open it. */
-data class Ref(val kind: String, val namespace: String?, val name: String)
+/** An object another one points at, to open it. [group] tells kinds of the same name apart (null for built-in kinds). */
+data class Ref(val kind: String, val namespace: String?, val name: String, val group: String? = null)
 
 /**
  * One line of a kind's own list: a container, a key, a rule, a job. [value] is shown under it
@@ -21,8 +21,20 @@ data class Ref(val kind: String, val namespace: String?, val name: String)
  */
 data class Entry(val title: String, val detail: String? = null, val ok: Boolean? = null, val target: Ref? = null, val value: String? = null, val hidden: Boolean = false)
 
-/** The designed top of an object's overview: what matters for its kind, read from its JSON. */
-data class KindPage(val stats: List<Stat> = emptyList(), val rows: List<Pair<String, String>> = emptyList(), val listTitle: String? = null, val entries: List<Entry> = emptyList())
+/**
+ * The designed top of an object's overview: what matters for its kind, read from its JSON.
+ * [headline] and [problem] are the state in a few words and what is wrong with it, when the page
+ * works them out itself; [links] are the objects it points at, each with the label of its chip.
+ */
+data class KindPage(
+  val stats: List<Stat> = emptyList(),
+  val rows: List<Pair<String, String>> = emptyList(),
+  val listTitle: String? = null,
+  val entries: List<Entry> = emptyList(),
+  val headline: String? = null,
+  val problem: String? = null,
+  val links: List<Pair<String, Ref>> = emptyList(),
+)
 
 object KindPages {
 
@@ -171,34 +183,6 @@ object KindPages {
         }
       }
     return KindPage(listOf(Stat("${entries.size}", "routes"), Stat(if (tls.isEmpty()) "no" else "yes", "TLS")), rows, "Routes", entries)
-  }
-
-  /** A Gateway API HTTPRoute: hostnames, the gateways that took it, and each rule to its backends. */
-  fun httpRoute(obj: JsonObject): KindPage {
-    val ns = obj.at("metadata", "namespace")?.text()
-    val hostnames = (obj.at("spec", "hostnames") as? JsonArray).orEmpty().mapNotNull { it.text() }
-    val parents =
-      (obj.at("status", "parents") as? JsonArray).orEmpty().map { p ->
-        val name = p.at("parentRef", "name")?.text().orEmpty()
-        val accepted = (p.at("conditions") as? JsonArray).orEmpty().firstOrNull { it.at("type")?.text() == "Accepted" }?.at("status")?.text()
-        "$name: ${if (accepted == "True") "accepted" else "not accepted"}" to (accepted == "True")
-      }
-    val entries =
-      (obj.at("spec", "rules") as? JsonArray).orEmpty().flatMap { rule ->
-        val match = (rule.at("matches") as? JsonArray).orEmpty().joinToString(", ") { m -> listOfNotNull(m.at("method")?.text(), m.at("path", "value")?.text()).joinToString(" ") }.ifEmpty { "/" }
-        (rule.at("backendRefs") as? JsonArray).orEmpty().mapNotNull { b ->
-          val name = b.at("name")?.text() ?: return@mapNotNull null
-          val kind = b.at("kind")?.text() ?: "Service"
-          val weight = b.at("weight")?.text()?.let { " · weight $it" }.orEmpty()
-          Entry(match, "→ $name${b.at("port")?.text()?.let { ":$it" }.orEmpty()}$weight", target = Ref(kind, b.at("namespace")?.text() ?: ns, name))
-        }
-      }
-    return KindPage(
-      listOf(Stat("${entries.size}", "backends"), Stat("${parents.count { it.second }}/${parents.size}", "gateways accepted", parents.any { !it.second })),
-      listOfNotNull(hostnames.takeIf { it.isNotEmpty() }?.let { "Hostnames" to it.joinToString() }) + parents.map { "Gateway" to it.first },
-      "Rules",
-      entries,
-    )
   }
 
   /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */

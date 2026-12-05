@@ -26,10 +26,13 @@ opens on it, marked with the time it was read, while fresh data loads.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line), NotReady nodes, pods the
-  scheduler cannot place, degraded Argo CD apps and Ceph health. Tiles for
-  nodes, pods and firing alerts (or warnings when no Alertmanager is found),
-  then one per integration in use, each opening its view: Argo CD apps
-  synced, Ceph health and fill, etcd members.
+  scheduler cannot place, degraded Argo CD apps, Ceph health, cert-manager
+  Certificates that are not Ready, expired, or within 7 days of their end
+  with their renewal overdue, and CloudNativePG clusters without a primary
+  or short of ready instances. Tiles for nodes, pods and firing alerts (or
+  warnings when no Alertmanager is found), then one per integration in use,
+  each opening its view: Argo CD apps synced, Ceph health and fill, etcd
+  members.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
@@ -51,10 +54,18 @@ opens on it, marked with the time it was read, while fresh data loads.
   copyable), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
-  Every kind also shows age, owner, conditions, labels and annotations; tabs
-  for metrics, events and YAML, swiped between. Chips link the objects around
-  it, and an "alerts N" chip opens Alerts while firing alerts name it; an
-  alert card opens the pod, workload, claim or node it names.
+  Kinds of integrations that have no screen get one too, told apart by API
+  group: cert-manager Certificates (Ready, time to expiry and renewal, names,
+  issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
+  (primary, instances, last backup, WAL archiving) and Backups; Gateways
+  (listeners with their state, attached routes), GatewayClasses and what each
+  gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
+  groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
+  (Ready, revision, source). Every kind also shows age, owner, conditions,
+  labels and annotations; tabs for metrics, events and YAML, swiped between.
+  Chips link the objects around it, and an "alerts N" chip opens Alerts while
+  firing alerts name it; an alert card opens the pod, workload, claim or node
+  it names.
 - **Metrics**: CPU and memory over the last hour for pods, workloads and
   machines, from VictoriaMetrics or Prometheus (cAdvisor series).
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
@@ -72,11 +83,16 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
   Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
-  (health, capacity, OSDs, pools), plus Flux, vmalert, cert-manager,
-  CloudNativePG and Gateway API detection. The ones that add screens, tiles
-  or panels (metrics, Alertmanager, Argo CD, Rook Ceph) can be turned off
-  per cluster. The last discovery is kept per cluster, so a failed read
-  never shows as "nothing found".
+  (health, capacity, OSDs, pools, filesystems, object stores), plus
+  cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
+  of their own, and vmalert detection. An object of an integration opens on
+  the screen that knows it, from Search, Events or a link: an Argo CD
+  Application on its app, an ApplicationSet or AppProject on the apps, a Ceph
+  pool, filesystem or object store on Ceph, an Alertmanager or VMAlertmanager
+  on the alerts. The ones that add screens, tiles or panels (metrics,
+  Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
+  discovery is kept per cluster, so a failed read never shows as "nothing
+  found".
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
@@ -127,10 +143,26 @@ opens on it, marked with the time it was read, while fresh data loads.
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
 
-Writes are few and guarded: restart, scale (Deployment, StatefulSet) and
-deleting a pod its controller recreates. Each one names its target, is checked
-with a server-side dry run, needs the phone's screen lock or a fingerprint,
-and carries the field manager `lookout`. A phone without a screen lock cannot
+Writes are few and guarded: restart, scale (Deployment, StatefulSet),
+deleting a pod its controller recreates, and what each integration's own tool
+does:
+
+- Argo CD, on the app's page: Refresh and Hard refresh (the
+  `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
+  server writes, with Prune, Dry run, Only out-of-sync and Force as options)
+  and Terminate while an operation runs.
+- Flux Kustomizations and HelmReleases: Reconcile (the
+  `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
+  HelmRelease upgrade), Suspend and Resume.
+- cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
+  on the status).
+- CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
+  primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
+  risky.
+
+Each one names its target, shows the exact request, is checked with a
+server-side dry run, needs the phone's screen lock or a fingerprint, and
+carries the field manager `lookout`. A phone without a screen lock cannot
 write. Everything else is read-only.
 
 A pod or workload page also opens a shell in a running container, from the
@@ -185,11 +217,14 @@ up; the Talos API still answers, and a `kind` cluster
 `/sdcard/Download/` with `adb push`, and add them from Settings.
 
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
-minimal Argo CD and Rook CRDs, sample objects, an Alertmanager with two test
-alerts and a single-node VictoriaMetrics scraping cAdvisor, so the integration
-screens have data. It also creates a `shell` namespace to try the shell in: a
-busybox Deployment with two replicas, and a `pause` pod, whose image has no
-shell.
+schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
+cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
+operators, Flux) in good and bad states, an Alertmanager with two test alerts
+and a single-node VictoriaMetrics scraping cAdvisor, so every integration
+screen, kind page and Now item has data. No operator runs: the objects carry
+the status a real one would write, with dates set relative to the load. It
+also creates a `shell` namespace to try the shell in: a busybox Deployment
+with two replicas, and a `pause` pod, whose image has no shell.
 
 ## Tasks
 

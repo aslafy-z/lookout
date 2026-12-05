@@ -40,6 +40,8 @@ data class NowSnapshot(
   val summary: NowSummary,
   /** Epoch milliseconds of the poll it comes from. */
   val savedAt: Long,
+  val certificates: List<AttentionItem> = emptyList(),
+  val databases: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */

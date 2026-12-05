@@ -9,7 +9,10 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ExecAccess
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.PodSummary
@@ -26,8 +29,10 @@ import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.talosCall
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -36,6 +41,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 /** The clients a read may use. Reads never queue further calls from inside themselves. */
 interface Clients {
@@ -112,6 +120,22 @@ class ClusterData(
   val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { Integrations.argoApps(kube()) }
 
   val cephClusters: Resource<List<CephCluster>> = Resource(scope, queue) { Integrations.cephClusters(kube()) }
+
+  /** The cert-manager Certificates that need a person. Certificates change slowly, so they are read seldom. */
+  val certificateTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val list = kube().raw("/apis/${IntegrationPages.CERT_MANAGER}/v1/certificates")
+      withContext(Dispatchers.Default) { Attention.certificates(items(list), Instant.now()) }
+    }
+
+  /** The CloudNativePG clusters that need a person. */
+  val databaseTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue) {
+      val list = kube().raw("/apis/${IntegrationPages.CNPG}/v1/clusters")
+      withContext(Dispatchers.Default) { Attention.databases(items(list), Instant.now()) }
+    }
+
+  private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
   /** Active alerts, silenced ones included, of the Alertmanager in use. */
   val alerts: Resource<Pair<Integration, List<AmAlert>>> =

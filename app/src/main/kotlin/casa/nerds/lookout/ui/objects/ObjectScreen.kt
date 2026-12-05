@@ -190,6 +190,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 shell = null
                 opened?.let(navigate)
               }
+              d.actions.forEach { a -> OutlinedButton(onClick = { pending = a }) { Text(stringResource(labelOf(a))) } }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
             val action = pending
@@ -360,7 +361,7 @@ private fun Stats(stats: List<Stat>) {
 private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
   var shown by rememberSaveable(e.title) { mutableStateOf(!e.hidden) }
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
-  val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name) }
+  val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
   val value = e.value
   val oneLine = value != null && '\n' !in value.trimEnd() && value.length <= INLINE_CHARS
   Surface(

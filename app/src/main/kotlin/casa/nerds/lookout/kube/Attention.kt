@@ -3,6 +3,9 @@ package casa.nerds.lookout.kube
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** Something on the cluster that needs a person, most urgent first. */
 @Serializable
@@ -42,6 +45,20 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
   }
+
+  /** A cert-manager Certificate that is not Ready, expired, or close to its end and not renewed. */
+  @Serializable
+  data class Certificate(val namespace: String, val name: String, val message: String, val failing: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
+  /** A CloudNativePG cluster without a primary, or with instances that are not ready. */
+  @Serializable
+  data class Database(val namespace: String, val name: String, val message: String, val failing: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
 }
 
 enum class Severity {
@@ -72,4 +89,21 @@ object Attention {
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
     return failing + notReady + unschedulable
   }
+
+  /** The cert-manager Certificates of a list answer (its `items`) that need a person, failing first. */
+  fun certificates(items: List<JsonObject>, now: Instant): List<AttentionItem> =
+    troubled(items) { IntegrationPages.certificateTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Certificate(namespace, name, t.message, t.failing) }
+
+  /** The CloudNativePG Clusters of a list answer (its `items`) that need a person, failing first. */
+  fun databases(items: List<JsonObject>, now: Instant): List<AttentionItem> =
+    troubled(items) { IntegrationPages.databaseTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Database(namespace, name, t.message, t.failing) }
+
+  private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
+    items
+      .mapNotNull { o ->
+        val meta = o["metadata"] as? JsonObject
+        fun field(key: String) = (meta?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+        trouble(o)?.let { Triple(field("namespace"), field("name"), it) }
+      }
+      .sortedWith(compareBy({ !it.third.failing }, { it.first }, { it.second }))
 }

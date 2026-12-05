@@ -1,0 +1,160 @@
+package casa.nerds.lookout.kube
+
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+/**
+ * The changes Lookout makes to objects of integrations, each as the patch its own tool sends:
+ * the Argo CD server, and the flux, cmctl and kubectl-cnpg command lines. Bodies are built here,
+ * apart from the sending, so they can be read and tested.
+ */
+object IntegrationWrites {
+
+  fun argoPath(namespace: String, name: String) = "/apis/argoproj.io/v1alpha1/namespaces/$namespace/applications/$name"
+
+  /** What a person can do to the object of [kind] in [group] served at [path], given its state. */
+  fun actions(group: String, kind: String, obj: JsonObject, path: String): List<WriteAction> {
+    val namespace = obj.text("metadata", "namespace") ?: return emptyList()
+    val name = obj.text("metadata", "name") ?: return emptyList()
+    return when (group to kind) {
+      IntegrationPages.FLUX_KUSTOMIZE to "Kustomization", IntegrationPages.FLUX_HELM to "HelmRelease" -> {
+        val suspended = obj.text("spec", "suspend") == "true"
+        // A suspended object ignores a reconcile request: resuming it is what reconciles it.
+        listOfNotNull(
+          if (suspended) null else WriteAction.FluxReconcile(path, namespace, name, helm = kind == "HelmRelease"),
+          WriteAction.FluxSuspend(path, namespace, name, suspend = !suspended),
+        )
+      }
+      IntegrationPages.CERT_MANAGER to "Certificate" -> listOf(WriteAction.RenewCertificate(path, namespace, name))
+      IntegrationPages.CNPG to "Cluster" -> {
+        if (obj.text("metadata", "annotations", "cnpg.io/hibernation") == "on") return emptyList()
+        val primary = obj.text("status", "currentPrimary").orEmpty()
+        val settled = primary.isNotEmpty() && obj.text("status", "targetPrimary") == primary
+        val healthy = (obj.at("status", "instancesStatus", "healthy") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        // Only a healthy replica can take over, and only while no other change of primary is under way.
+        val candidates = if (settled) healthy - primary else emptyList()
+        listOfNotNull(
+          WriteAction.DatabaseRestart(path, namespace, name),
+          candidates.firstOrNull()?.let { WriteAction.DatabasePromote(path, namespace, name, primary, candidates, it) },
+        )
+      }
+      else -> emptyList()
+    }
+  }
+
+  /** What the Argo CD UI sends for Refresh: the controller compares again and removes the annotation. */
+  fun argoRefresh(hard: Boolean): String = annotations("argocd.argoproj.io/refresh" to if (hard) "hard" else "normal")
+
+  /**
+   * The operation the Argo CD server writes for `argocd app sync`, on [current], the Application
+   * as it is now: refused while another operation is on it, as the server does.
+   */
+  fun argoSync(action: WriteAction.ArgoSync, current: JsonObject): String {
+    check(current["operation"] == null) { "Another operation is already in progress on this application" }
+    val options = (action.appOptions + listOfNotNull(if (action.outOfSyncOnly) "ApplyOutOfSyncOnly=true" else null)).distinct()
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("operation") {
+        putJsonObject("initiatedBy") { put("username", "lookout") }
+        putJsonObject("sync") {
+          action.revision?.let { put("revision", it) }
+          if (action.prune) put("prune", true)
+          if (action.preview) put("dryRun", true)
+          putJsonObject("syncStrategy") { putJsonObject("hook") { if (action.force) put("force", true) } }
+          if (options.isNotEmpty()) put("syncOptions", JsonArray(options.map { JsonPrimitive(it) }))
+        }
+      }
+    }.toString()
+  }
+
+  /** What `argocd app terminate-op` makes the server write: the running operation's phase set to Terminating. */
+  fun argoTerminate(current: JsonObject): String {
+    check(current["operation"] != null && current.at("status", "operationState") != null) { "No operation is in progress on this application" }
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("status") { putJsonObject("operationState") { put("phase", "Terminating") } }
+    }.toString()
+  }
+
+  /** What `flux reconcile` sends; [force] adds the HelmRelease force request, which must carry the same time. */
+  fun fluxReconcile(force: Boolean, now: Instant): String =
+    annotations(*listOfNotNull("reconcile.fluxcd.io/requestedAt" to now.toString(), if (force) "reconcile.fluxcd.io/forceAt" to now.toString() else null).toTypedArray())
+
+  /** What `flux suspend` and `flux resume` change. */
+  fun fluxSuspend(suspend: Boolean): String = buildJsonObject { putJsonObject("spec") { put("suspend", suspend) } }.toString()
+
+  /** What `kubectl cnpg restart` sends: the operator restarts the instances one by one, the primary last. */
+  fun databaseRestart(now: Instant): String = annotations("kubectl.kubernetes.io/restartedAt" to now.truncatedTo(ChronoUnit.SECONDS).toString())
+
+  /**
+   * What `cmctl renew` writes to the status of [current], the Certificate as it is now: an
+   * Issuing condition, which cert-manager answers by issuing again. A JSON merge patch replaces
+   * the whole list, so the other conditions are sent back as they are.
+   */
+  fun renewCertificate(current: JsonObject, now: Instant): String {
+    val conditions = (current.at("status", "conditions") as? JsonArray).orEmpty()
+    val issuing = conditions.firstOrNull { (it as? JsonObject)?.text("type") == "Issuing" } as? JsonObject
+    val condition = buildJsonObject {
+      put("type", "Issuing")
+      put("status", "True")
+      put("reason", "ManuallyTriggered")
+      put("message", "Certificate re-issuance manually triggered")
+      // The time the status last changed: kept when the condition was True already.
+      put("lastTransitionTime", issuing?.takeIf { it.text("status") == "True" }?.text("lastTransitionTime") ?: now.truncatedTo(ChronoUnit.SECONDS).toString())
+      current.at("metadata", "generation")?.let { put("observedGeneration", it) }
+    }
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("status") { put("conditions", JsonArray(conditions.filter { it !== issuing } + condition)) }
+    }.toString()
+  }
+
+  /**
+   * What `kubectl cnpg promote` writes to the status of [current], the Cluster as it is now: the
+   * operator then switches the primary over to [instance].
+   */
+  fun databasePromote(current: JsonObject, instance: String, now: Instant): String {
+    val primary = current.text("status", "currentPrimary")
+    check(primary != instance) { "$instance is already the primary" }
+    check(current.text("status", "targetPrimary") == primary) { "The primary is already changing; wait for it to settle" }
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("status") {
+        put("targetPrimary", instance)
+        put("targetPrimaryTimestamp", MICROS.format(now))
+        put("phase", "Switchover in progress")
+        put("phaseReason", "Switching over to $instance")
+      }
+    }.toString()
+  }
+
+  /** The time format CloudNativePG writes its timestamps in. */
+  private val MICROS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'").withZone(ZoneOffset.UTC)
+
+  private fun annotations(vararg pairs: Pair<String, String>): String =
+    buildJsonObject { putJsonObject("metadata") { putJsonObject("annotations") { pairs.forEach { (k, v) -> put(k, v) } } } }.toString()
+
+  /** Makes the patch apply only to the version of the object it was built from. */
+  private fun JsonObjectBuilder.lock(current: JsonObject) {
+    current.text("metadata", "resourceVersion")?.let { version -> putJsonObject("metadata") { put("resourceVersion", version) } }
+  }
+
+  private fun JsonElement.at(vararg keys: String): JsonElement? {
+    var current: JsonElement = this
+    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+    return current
+  }
+
+  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.contentOrNull
+}

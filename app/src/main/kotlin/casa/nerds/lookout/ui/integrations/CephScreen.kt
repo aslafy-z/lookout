@@ -41,7 +41,7 @@ import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
-private data class CephView(val cluster: CephCluster, val pools: List<CephPool>, val osds: List<KubePod>)
+private data class CephView(val cluster: CephCluster, val pools: List<CephPool>, val filesystems: List<CephPool>, val objectStores: List<CephPool>, val osds: List<KubePod>)
 
 @Composable
 fun CephScreen(onBack: () -> Unit) {
@@ -50,8 +50,10 @@ fun CephScreen(onBack: () -> Unit) {
       val client = kube()
       val cluster = Integrations.cephClusters(client).firstOrNull() ?: error("No CephCluster in this cluster")
       val pools = runCatching { Integrations.cephPools(client) }.getOrDefault(emptyList())
+      val filesystems = runCatching { Integrations.cephPools(client, "cephfilesystems") }.getOrDefault(emptyList())
+      val objectStores = runCatching { Integrations.cephPools(client, "cephobjectstores") }.getOrDefault(emptyList())
       val osds = runCatching { client.listPods(cluster.metadata.namespace, "app=rook-ceph-osd").items }.getOrDefault(emptyList())
-      CephView(cluster, pools, osds)
+      CephView(cluster, pools, filesystems, objectStores, osds)
     }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("Ceph", stringResource(R.string.ceph_subtitle), onBack)
@@ -103,9 +105,10 @@ fun CephScreen(onBack: () -> Unit) {
             }
           }
         }
-        if (v.pools.isNotEmpty()) {
-          item { Text(stringResource(R.string.ceph_pools), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-          items(v.pools, key = { "pool-" + it.metadata.name }) { p ->
+        listOf(R.string.ceph_pools to v.pools, R.string.ceph_filesystems to v.filesystems, R.string.ceph_object_stores to v.objectStores).forEach { (title, list) ->
+          if (list.isEmpty()) return@forEach
+          item(key = "title-$title") { Text(stringResource(title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+          items(list, key = { "$title-" + it.metadata.name }) { p ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
               HealthGlyph(healthOf(p.status?.phase))
               Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

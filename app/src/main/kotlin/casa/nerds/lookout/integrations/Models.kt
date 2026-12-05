@@ -52,7 +52,17 @@ data class AmStatus(val state: String = "", val silencedBy: List<String> = empty
 @Serializable data class ArgoAppList(val items: List<ArgoApp> = emptyList())
 
 @Serializable
-data class ArgoApp(val metadata: ArgoMeta = ArgoMeta(), val spec: ArgoSpec = ArgoSpec(), val status: ArgoStatus = ArgoStatus()) {
+data class ArgoApp(
+  val metadata: ArgoMeta = ArgoMeta(),
+  val spec: ArgoSpec = ArgoSpec(),
+  val status: ArgoStatus = ArgoStatus(),
+  /** The operation asked of the controller, there until it is done. */
+  val operation: kotlinx.serialization.json.JsonObject? = null,
+) {
+  /** An operation is asked for or running: no other can start. */
+  val busy: Boolean
+    get() = operation != null || status.operationState?.phase in setOf("Running", "Terminating")
+
   val sync: String
     get() = status.sync.status ?: "Unknown"
 
@@ -70,7 +80,7 @@ data class ArgoSpec(val project: String = "", val source: ArgoSource? = null, va
 
 @Serializable data class ArgoSource(val repoURL: String = "", val path: String? = null, val targetRevision: String? = null, val chart: String? = null)
 
-@Serializable data class ArgoSyncPolicy(val automated: kotlinx.serialization.json.JsonObject? = null)
+@Serializable data class ArgoSyncPolicy(val automated: kotlinx.serialization.json.JsonObject? = null, val syncOptions: List<String> = emptyList())
 
 @Serializable
 data class ArgoStatus(

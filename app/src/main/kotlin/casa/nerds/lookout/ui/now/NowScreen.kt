@@ -58,6 +58,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -255,6 +256,14 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
             }
           is AttentionItem.Storage ->
             SimpleCard(if (item.severity == casa.nerds.lookout.kube.Severity.FAIL) Health.FAIL else Health.WARN, "Ceph ${item.health}", item.message ?: "") { navigate(CephKey) }
+          is AttentionItem.Certificate ->
+            SimpleCard(if (item.failing) Health.FAIL else Health.WARN, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message)) {
+              navigate(ObjectKey("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER))
+            }
+          is AttentionItem.Database ->
+            SimpleCard(if (item.failing) Health.FAIL else Health.WARN, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message)) {
+              navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
+            }
           is AttentionItem.Unschedulable ->
             SimpleCard(Health.WARN, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}") {
               navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
@@ -295,6 +304,8 @@ private fun key(item: AttentionItem): String =
     is AttentionItem.Unschedulable -> "pending/${item.workload}"
     is AttentionItem.GitOpsApp -> "argo/${item.namespace}/${item.name}"
     is AttentionItem.Storage -> "ceph"
+    is AttentionItem.Certificate -> "cert/${item.namespace}/${item.name}"
+    is AttentionItem.Database -> "pg/${item.namespace}/${item.name}"
   }
 
 @Composable

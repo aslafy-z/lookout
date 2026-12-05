@@ -76,4 +76,41 @@ class AttentionTest {
       }
     assertEquals("Error", p.problem)
   }
+
+  private fun json(s: String) = kotlinx.serialization.json.Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject
+
+  @Test
+  fun certificatesThatNeedAPersonFailingFirst() {
+    fun cert(name: String, ready: String, notAfter: String, renewal: String) =
+      json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-01-01T00:00:00Z"},"status":{"notAfter":"$notAfter","renewalTime":"$renewal","conditions":[{"type":"Ready","status":"$ready","message":"issuer not found"}]}}""")
+    val items =
+      Attention.certificates(
+        listOf(
+          cert("fine", "True", "2027-02-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+          cert("expiring", "True", "2026-12-07T14:06:00Z", "2026-11-07T00:00:00Z"),
+          cert("broken", "False", "2027-02-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+        ),
+        now,
+      )
+    assertEquals(
+      listOf(AttentionItem.Certificate("media", "broken", "issuer not found", failing = true), AttentionItem.Certificate("media", "expiring", "Expires in 3 d, not renewed", failing = false)),
+      items,
+    )
+    assertEquals(listOf(Severity.FAIL, Severity.WARN), items.map { it.severity })
+  }
+
+  @Test
+  fun databasesWithoutAPrimaryOrShortOfInstances() {
+    fun pg(name: String, status: String) = json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"instances":3},"status":$status}""")
+    val items =
+      Attention.databases(
+        listOf(
+          pg("ok", """{"readyInstances":3,"currentPrimary":"ok-1","targetPrimary":"ok-1"}"""),
+          pg("short", """{"readyInstances":2,"currentPrimary":"short-1","targetPrimary":"short-1"}"""),
+          pg("headless", """{"readyInstances":0}"""),
+        ),
+        now,
+      )
+    assertEquals(listOf(AttentionItem.Database("media", "headless", "No primary", failing = true), AttentionItem.Database("media", "short", "2 of 3 instances ready", failing = false)), items)
+  }
 }

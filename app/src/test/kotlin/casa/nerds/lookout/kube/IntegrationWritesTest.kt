@@ -1,0 +1,166 @@
+package casa.nerds.lookout.kube
+
+import java.time.Instant
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class IntegrationWritesTest {
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private val now = Instant.parse("2026-12-05T12:00:00.123456789Z")
+
+  private val server = MockWebServer()
+
+  @Before fun start() = server.start()
+
+  @After fun stop() = server.close()
+
+  private fun writes() = KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient())
+
+  @Test
+  fun argoRefreshSetsTheAnnotationTheControllerWatches() {
+    assertEquals("""{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"}}}""", IntegrationWrites.argoRefresh(hard = false))
+    assertEquals("""{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"}}}""", IntegrationWrites.argoRefresh(hard = true))
+  }
+
+  @Test
+  fun aPlainArgoSyncAsksForTheTargetRevision() {
+    val body = IntegrationWrites.argoSync(WriteAction.ArgoSync("argo-system", "media", "main"), json("""{"metadata":{"resourceVersion":"812"}}"""))
+    assertEquals("""{"metadata":{"resourceVersion":"812"},"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revision":"main","syncStrategy":{"hook":{}}}}}""", body)
+  }
+
+  @Test
+  fun anArgoSyncWithEveryOptionKeepsTheAppsOwnOptions() {
+    val action = WriteAction.ArgoSync("argo-system", "media", null, appOptions = listOf("CreateNamespace=true"), prune = true, preview = true, outOfSyncOnly = true, force = true)
+    assertEquals(
+      """{"operation":{"initiatedBy":{"username":"lookout"},"sync":{"prune":true,"dryRun":true,"syncStrategy":{"hook":{"force":true}},"syncOptions":["CreateNamespace=true","ApplyOutOfSyncOnly=true"]}}}""",
+      IntegrationWrites.argoSync(action, json("{}")),
+    )
+  }
+
+  @Test
+  fun argoSyncIsRefusedWhileAnOperationRuns() {
+    val error = runCatching { IntegrationWrites.argoSync(WriteAction.ArgoSync("a", "b", "main"), json("""{"operation":{"sync":{}}}""")) }.exceptionOrNull()
+    assertEquals("Another operation is already in progress on this application", error?.message)
+  }
+
+  @Test
+  fun argoTerminateMarksTheRunningOperation() {
+    val running = json("""{"metadata":{"resourceVersion":"9"},"operation":{"sync":{}},"status":{"operationState":{"phase":"Running"}}}""")
+    assertEquals("""{"metadata":{"resourceVersion":"9"},"status":{"operationState":{"phase":"Terminating"}}}""", IntegrationWrites.argoTerminate(running))
+    val error = runCatching { IntegrationWrites.argoTerminate(json("""{"status":{"operationState":{"phase":"Succeeded"}}}""")) }.exceptionOrNull()
+    assertEquals("No operation is in progress on this application", error?.message)
+  }
+
+  @Test
+  fun fluxReconcileAndForceCarryTheSameTime() {
+    assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z"}}}""", IntegrationWrites.fluxReconcile(force = false, now))
+    assertEquals(
+      """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z","reconcile.fluxcd.io/forceAt":"2026-12-05T12:00:00.123456789Z"}}}""",
+      IntegrationWrites.fluxReconcile(force = true, now),
+    )
+    assertEquals("""{"spec":{"suspend":true}}""", IntegrationWrites.fluxSuspend(true))
+    assertEquals("""{"spec":{"suspend":false}}""", IntegrationWrites.fluxSuspend(false))
+  }
+
+  @Test
+  fun renewAddsAnIssuingConditionAndKeepsTheOthers() {
+    val cert =
+      json(
+        """{"metadata":{"resourceVersion":"41","generation":3},"status":{"conditions":[
+        {"type":"Ready","status":"True","reason":"Ready"},{"type":"Issuing","status":"False","reason":"Failed","lastTransitionTime":"2026-12-01T00:00:00Z"}]}}"""
+      )
+    assertEquals(
+      """{"metadata":{"resourceVersion":"41"},"status":{"conditions":[{"type":"Ready","status":"True","reason":"Ready"},""" +
+        """{"type":"Issuing","status":"True","reason":"ManuallyTriggered","message":"Certificate re-issuance manually triggered","lastTransitionTime":"2026-12-05T12:00:00Z","observedGeneration":3}]}}""",
+      IntegrationWrites.renewCertificate(cert, now),
+    )
+  }
+
+  @Test
+  fun renewKeepsTheTimeOfAnIssuanceAlreadyUnderWay() {
+    val cert = json("""{"status":{"conditions":[{"type":"Issuing","status":"True","lastTransitionTime":"2026-12-05T11:59:00Z"}]}}""")
+    assertTrue(IntegrationWrites.renewCertificate(cert, now).contains(""""lastTransitionTime":"2026-12-05T11:59:00Z""""))
+  }
+
+  @Test
+  fun databaseRestartAndPromote() {
+    assertEquals("""{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-05T12:00:00Z"}}}""", IntegrationWrites.databaseRestart(now))
+    val cluster = json("""{"metadata":{"resourceVersion":"77"},"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-1"}}""")
+    assertEquals(
+      """{"metadata":{"resourceVersion":"77"},"status":{"targetPrimary":"pg-app-2","targetPrimaryTimestamp":"2026-12-05T12:00:00.123456Z","phase":"Switchover in progress","phaseReason":"Switching over to pg-app-2"}}""",
+      IntegrationWrites.databasePromote(cluster, "pg-app-2", now),
+    )
+    assertEquals("pg-app-1 is already the primary", runCatching { IntegrationWrites.databasePromote(cluster, "pg-app-1", now) }.exceptionOrNull()?.message)
+    val moving = json("""{"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-2"}}""")
+    assertEquals("The primary is already changing; wait for it to settle", runCatching { IntegrationWrites.databasePromote(moving, "pg-app-3", now) }.exceptionOrNull()?.message)
+  }
+
+  @Test
+  fun actionsFollowTheStateOfTheObject() {
+    val path = "/apis/x/v1/namespaces/media/things/a"
+    fun meta(extra: String = "") = """"metadata":{"namespace":"media","name":"a"$extra}"""
+    assertEquals(
+      listOf(WriteAction.FluxReconcile(path, "media", "a", helm = true), WriteAction.FluxSuspend(path, "media", "a", suspend = true)),
+      IntegrationWrites.actions("helm.toolkit.fluxcd.io", "HelmRelease", json("""{${meta()},"spec":{}}"""), path),
+    )
+    assertEquals(
+      listOf(WriteAction.FluxSuspend(path, "media", "a", suspend = false)),
+      IntegrationWrites.actions("kustomize.toolkit.fluxcd.io", "Kustomization", json("""{${meta()},"spec":{"suspend":true}}"""), path),
+    )
+    assertEquals(listOf(WriteAction.RenewCertificate(path, "media", "a")), IntegrationWrites.actions("cert-manager.io", "Certificate", json("""{${meta()}}"""), path))
+    val healthy = """{${meta()},"status":{"currentPrimary":"a-1","targetPrimary":"a-1","instancesStatus":{"healthy":["a-1","a-2","a-3"],"failed":["a-4"]}}}"""
+    assertEquals(
+      listOf(WriteAction.DatabaseRestart(path, "media", "a"), WriteAction.DatabasePromote(path, "media", "a", "a-1", listOf("a-2", "a-3"), "a-2")),
+      IntegrationWrites.actions("postgresql.cnpg.io", "Cluster", json(healthy), path),
+    )
+    val failingOver = """{${meta()},"status":{"currentPrimary":"a-1","targetPrimary":"pending","instancesStatus":{"healthy":["a-2"]}}}"""
+    assertEquals(listOf(WriteAction.DatabaseRestart(path, "media", "a")), IntegrationWrites.actions("postgresql.cnpg.io", "Cluster", json(failingOver), path))
+    val asleep = """{${meta(""","annotations":{"cnpg.io/hibernation":"on"}""")},"status":{"currentPrimary":"a-1","targetPrimary":"a-1"}}"""
+    assertTrue(IntegrationWrites.actions("postgresql.cnpg.io", "Cluster", json(asleep), path).isEmpty())
+    assertTrue(IntegrationWrites.actions("cluster.x-k8s.io", "Cluster", json(healthy), path).isEmpty())
+  }
+
+  @Test
+  fun renewReadsTheCertificateThenPatchesItsStatus() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"41"},"status":{"conditions":[]}}"""))
+    server.enqueue(MockResponse(body = "{}"))
+    val sent = writes().apply(WriteAction.RenewCertificate("/apis/cert-manager.io/v1/namespaces/media/certificates/tv", "media", "tv"), dryRun = true)
+    assertEquals("GET", server.takeRequest().method)
+    val patch = server.takeRequest()
+    assertEquals("PATCH", patch.method)
+    assertEquals("/apis/cert-manager.io/v1/namespaces/media/certificates/tv/status?fieldManager=lookout&dryRun=All", patch.target)
+    assertEquals("application/merge-patch+json; charset=utf-8", patch.headers["Content-Type"])
+    assertEquals(sent.body, patch.body!!.utf8())
+    assertTrue(sent.body!!.contains("ManuallyTriggered"))
+  }
+
+  @Test
+  fun argoSyncPatchesTheApplicationItRead() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"5"}}"""))
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.ArgoSync("argo-system", "media", "main", prune = true), dryRun = false)
+    assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argo-system/applications/media", server.takeRequest().target)
+    val patch = server.takeRequest()
+    assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argo-system/applications/media?fieldManager=lookout", patch.target)
+    assertEquals("""{"metadata":{"resourceVersion":"5"},"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revision":"main","prune":true,"syncStrategy":{"hook":{}}}}}""", patch.body!!.utf8())
+  }
+
+  @Test
+  fun aSyncRefusedBeforeSendingNeverPatches() = runTest {
+    server.enqueue(MockResponse(body = """{"operation":{"sync":{}}}"""))
+    val error = runCatching { writes().apply(WriteAction.ArgoSync("argo-system", "media", "main"), dryRun = false) }.exceptionOrNull()
+    assertTrue(error is IllegalStateException)
+    assertEquals(1, server.requestCount)
+  }
+}

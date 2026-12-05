@@ -1,0 +1,417 @@
+# Sample objects of the integrations Lookout has pages for, in good and bad states. Their status
+# mimics what the real operators write; nothing here runs a controller.
+# Dates written @+3d@ or @-10h@ are replaced by apply.sh with times relative to now.
+apiVersion: v1
+kind: Namespace
+metadata: {name: media}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: edge}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: flux-system}
+---
+# Rook Ceph: what the Ceph screen lists next to the block pools.
+apiVersion: ceph.rook.io/v1
+kind: CephFilesystem
+metadata: {name: shared, namespace: rook-ceph}
+status: {phase: Ready}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephObjectStore
+metadata: {name: objects, namespace: rook-ceph}
+status: {phase: Failure}
+---
+# Argo CD: kinds that open the list of applications.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: tenants, namespace: argo-system}
+spec:
+  generators: [{list: {elements: [{name: media}, {name: platform}]}}]
+  template: {metadata: {name: "{{name}}"}, spec: {project: default}}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: default, namespace: argo-system}
+spec: {sourceRepos: ["*"], destinations: [{namespace: "*", server: "*"}]}
+---
+# Alertmanager objects of both operators: they open the alerts.
+apiVersion: monitoring.coreos.com/v1
+kind: Alertmanager
+metadata: {name: main, namespace: monitoring}
+spec: {replicas: 1}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAlertmanager
+metadata: {name: main, namespace: monitoring}
+spec: {replicaCount: 1}
+---
+# cert-manager.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: letsencrypt}
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ops@example.com
+    privateKeySecretRef: {name: letsencrypt-account}
+    solvers:
+    - dns01: {cloudflare: {apiTokenSecretRef: {name: cloudflare, key: token}}}
+    - http01: {ingress: {ingressClassName: nginx}}
+status:
+  acme: {uri: "https://acme-v02.api.letsencrypt.org/acme/acct/1234567"}
+  conditions:
+  - {type: Ready, status: "True", reason: ACMEAccountRegistered, message: The ACME account was registered with the ACME server}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: internal-ca, namespace: media}
+spec:
+  ca: {secretName: internal-root-ca}
+status:
+  conditions:
+  - {type: Ready, status: "False", reason: ErrGetKeyPair, message: "Error getting keypair for CA issuer: secret \"internal-root-ca\" not found"}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: tv-tls, namespace: media}
+# Opaque, as the values are not PEM.
+type: Opaque
+stringData: {tls.crt: "sample certificate", tls.key: "sample key"}
+---
+apiVersion: cert-manager.io/v1
+kind: CertificateRequest
+metadata:
+  name: tv-1
+  namespace: media
+spec:
+  issuerRef: {name: letsencrypt, kind: ClusterIssuer, group: cert-manager.io}
+  username: system:serviceaccount:cert-manager:cert-manager
+  duration: 2160h
+  usages: [digital signature, key encipherment]
+status:
+  conditions:
+  - {type: Approved, status: "True", reason: cert-manager.io, message: Certificate request has been approved by cert-manager.io}
+  - {type: Ready, status: "True", reason: Issued, message: Certificate fetched from issuer successfully}
+---
+apiVersion: cert-manager.io/v1
+kind: CertificateRequest
+metadata: {name: photos-1, namespace: media}
+spec:
+  issuerRef: {name: internal-ca, kind: Issuer, group: cert-manager.io}
+  username: system:serviceaccount:cert-manager:cert-manager
+status:
+  conditions:
+  - {type: Denied, status: "True", reason: policy.cert-manager.io, message: "No policy approved this request: wildcard names are not allowed"}
+  - {type: Ready, status: "False", reason: Denied, message: The CertificateRequest was denied by an approval controller}
+---
+# CloudNativePG: the instances of the healthy cluster exist as pods, so their rows open.
+apiVersion: v1
+kind: Pod
+metadata: {name: pg-app-1, namespace: media, labels: {cnpg.io/cluster: pg-app}}
+spec: {terminationGracePeriodSeconds: 1, containers: [{name: postgres, image: "busybox:1.36", command: [sleep, "1000000"]}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: pg-app-2, namespace: media, labels: {cnpg.io/cluster: pg-app}}
+spec: {terminationGracePeriodSeconds: 1, containers: [{name: postgres, image: "busybox:1.36", command: [sleep, "1000000"]}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pg-app-rw, namespace: media}
+spec: {selector: {cnpg.io/cluster: pg-app}, ports: [{port: 5432}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pg-app-ro, namespace: media}
+spec: {selector: {cnpg.io/cluster: pg-app}, ports: [{port: 5432}]}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata: {name: pg-app-nightly, namespace: media}
+spec: {cluster: {name: pg-app}, method: barmanObjectStore}
+status:
+  phase: completed
+  method: barmanObjectStore
+  startedAt: "@-10h@"
+  stoppedAt: "@-590m@"
+  backupId: 20261205T020000
+  destinationPath: s3://backups/pg-app
+  beginWal: 000000010000000A00000031
+  endWal: 000000010000000A00000033
+  instanceID: {podName: pg-app-2}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata: {name: pg-wiki-nightly, namespace: media}
+spec: {cluster: {name: pg-wiki}, method: barmanObjectStore}
+status:
+  phase: failed
+  method: barmanObjectStore
+  startedAt: "@-9h@"
+  stoppedAt: "@-538m@"
+  error: "exit status 4: barman-cloud-backup: connection to the object store timed out"
+---
+# Gateway API.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: cilium}
+spec: {controllerName: io.cilium/gateway-controller, description: Cilium data plane}
+status:
+  conditions:
+  - {type: Accepted, status: "True", reason: Accepted, message: Valid GatewayClass}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: orphan}
+spec: {controllerName: example.com/no-such-controller}
+status:
+  conditions:
+  - {type: Accepted, status: Unknown, reason: Pending, message: Waiting for controller}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: main, namespace: edge}
+spec:
+  gatewayClassName: cilium
+  listeners:
+  - {name: http, port: 80, protocol: HTTP}
+  - name: https
+    port: 443
+    protocol: HTTPS
+    hostname: "*.lab.example.com"
+    tls: {certificateRefs: [{name: tv-tls, namespace: media}]}
+  - name: admin
+    port: 8443
+    protocol: HTTPS
+    hostname: admin.lab.example.com
+    tls: {certificateRefs: [{name: admin-tls}]}
+status:
+  addresses: [{type: IPAddress, value: 192.168.0.240}]
+  conditions:
+  - {type: Accepted, status: "True", reason: Accepted, message: Gateway successfully scheduled}
+  - {type: Programmed, status: "True", reason: Programmed, message: Gateway successfully reconciled}
+  listeners:
+  - name: http
+    attachedRoutes: 3
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "True", reason: Programmed}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
+  - name: https
+    attachedRoutes: 2
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "True", reason: Programmed}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
+  - name: admin
+    attachedRoutes: 0
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "False", reason: Invalid, message: Invalid CertificateRef}
+    - {type: ResolvedRefs, status: "False", reason: InvalidCertificateRef, message: Secret edge/admin-tls does not exist}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: forgotten, namespace: edge}
+spec:
+  gatewayClassName: orphan
+  listeners:
+  - {name: http, port: 80, protocol: HTTP}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: jellyfin, namespace: media}
+spec: {selector: {app: jellyfin}, ports: [{port: 8096}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: tv, namespace: media}
+spec:
+  hostnames: [tv.lab.example.com]
+  parentRefs:
+  - {name: main, namespace: edge, sectionName: https}
+  rules:
+  - matches: [{path: {type: PathPrefix, value: /}}]
+    backendRefs: [{name: jellyfin, port: 8096}]
+status:
+  parents:
+  - parentRef: {name: main, namespace: edge, sectionName: https}
+    controllerName: io.cilium/gateway-controller
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted, message: Accepted HTTPRoute}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs, message: Service reference is valid}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: photos, namespace: media}
+spec:
+  hostnames: [photos.lab.example.com]
+  parentRefs:
+  - {name: main, namespace: edge, sectionName: https}
+  rules:
+  - matches: [{path: {type: PathPrefix, value: /}}]
+    backendRefs: [{name: immich-server, port: 2283}]
+status:
+  parents:
+  - parentRef: {name: main, namespace: edge, sectionName: https}
+    controllerName: io.cilium/gateway-controller
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted, message: Accepted HTTPRoute}
+    - {type: ResolvedRefs, status: "False", reason: BackendNotFound, message: "services \"immich-server\" not found"}
+---
+# VictoriaMetrics operator. The VMSingle matches the vmsingle-lookout Deployment of metrics.yaml.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMSingle
+metadata: {name: lookout, namespace: monitoring}
+spec:
+  retentionPeriod: 1d
+  image: {tag: v1.139.0}
+  storage: {resources: {requests: {storage: 10Gi}}, storageClassName: standard}
+status: {updateStatus: operational}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMCluster
+metadata: {name: longterm, namespace: monitoring}
+spec:
+  retentionPeriod: "12"
+  replicationFactor: 2
+  vmstorage:
+    replicaCount: 3
+    image: {tag: v1.139.0-cluster}
+    storage: {volumeClaimTemplate: {spec: {resources: {requests: {storage: 50Gi}}}}}
+  vmselect: {replicaCount: 2, image: {tag: v1.139.0-cluster}}
+  vminsert: {replicaCount: 2, image: {tag: v1.139.0-cluster}}
+status: {updateStatus: expanding}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAgent
+metadata: {name: main, namespace: monitoring}
+spec:
+  scrapeInterval: 30s
+  externalLabels: {cluster: lookout}
+  remoteWrite:
+  - {url: "http://vmsingle-lookout.monitoring.svc:8429/api/v1/write"}
+status:
+  updateStatus: failed
+  reason: "cannot build scrape config: VMServiceScrape media/jellyfin: unknown relabel action \"keepp\""
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAlert
+metadata: {name: main, namespace: monitoring}
+spec:
+  evaluationInterval: 30s
+  datasource: {url: "http://vmsingle-lookout.monitoring.svc:8429"}
+  notifiers: [{url: "http://alertmanager-operated.monitoring.svc:9093"}]
+  remoteWrite: {url: "http://vmsingle-lookout.monitoring.svc:8429"}
+status: {updateStatus: operational}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata: {name: kubernetes-apps, namespace: monitoring}
+spec:
+  groups:
+  - name: kubernetes-apps
+    interval: 30s
+    rules:
+    - {alert: KubePodCrashLooping, expr: "max_over_time(kube_pod_container_status_waiting_reason{reason=\"CrashLoopBackOff\"}[5m]) >= 1", for: 15m, labels: {severity: warning}}
+    - {alert: KubePodNotReady, expr: "kube_pod_status_phase{phase=~\"Pending|Unknown\"} > 0", for: 15m, labels: {severity: warning}}
+    - {alert: KubeDeploymentReplicasMismatch, expr: "kube_deployment_spec_replicas > kube_deployment_status_replicas_available", for: 15m, labels: {severity: critical}}
+  - name: recordings
+    rules:
+    - {record: "namespace:container_cpu_usage:sum", expr: "sum by (namespace) (rate(container_cpu_usage_seconds_total[5m]))"}
+status: {updateStatus: operational}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: node-rules, namespace: monitoring}
+spec:
+  groups:
+  - name: node
+    rules:
+    - {alert: NodeFilesystemAlmostOutOfSpace, expr: "node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.05", for: 30m, labels: {severity: critical}}
+    - {alert: NodeMemoryHighUtilization, expr: "node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1", for: 15m, labels: {severity: warning}}
+---
+# Flux.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata: {name: homelab, namespace: flux-system}
+spec: {url: "https://github.com/example/homelab.git", interval: 5m, ref: {branch: main}}
+status:
+  artifact: {revision: "main@sha1:4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"}
+  conditions:
+  - {type: Ready, status: "True", reason: Succeeded, message: "stored artifact for revision 'main@sha1:4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334'"}
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata: {name: charts, namespace: flux-system}
+spec: {url: "https://charts.example.com", interval: 1h}
+status:
+  conditions:
+  - {type: Ready, status: "True", reason: Succeeded, message: stored artifact}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: infra, namespace: flux-system}
+spec:
+  interval: 10m
+  path: ./infra
+  prune: true
+  sourceRef: {kind: GitRepository, name: homelab}
+status:
+  lastAppliedRevision: "main@sha1:4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"
+  lastAttemptedRevision: "main@sha1:4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"
+  inventory:
+    entries:
+    - {id: "_cert-manager__Namespace", v: v1}
+    - {id: "cert-manager_cert-manager_apps_Deployment", v: v1}
+    - {id: "edge_main_gateway.networking.k8s.io_Gateway", v: v1}
+  conditions:
+  - {type: Ready, status: "True", reason: ReconciliationSucceeded, message: "Applied revision: main@sha1:4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"}
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: apps, namespace: flux-system}
+spec:
+  interval: 10m
+  path: ./apps
+  prune: true
+  sourceRef: {kind: GitRepository, name: homelab}
+  dependsOn: [{name: infra}]
+status:
+  lastAppliedRevision: "main@sha1:77d02b1aa5c3e9f0011223344be1a7f0c2d9e1aa"
+  lastAttemptedRevision: "main@sha1:4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"
+  inventory:
+    entries:
+    - {id: "media_jellyfin_apps_Deployment", v: v1}
+  conditions:
+  - {type: Ready, status: "False", reason: BuildFailed, message: "kustomize build failed: accumulating resources: accumulation err='accumulating resources from 'media': no such file or directory'"}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: victoria-metrics, namespace: monitoring}
+spec:
+  interval: 30m
+  chart: {spec: {chart: victoria-metrics-k8s-stack, version: 0.60.x, sourceRef: {kind: HelmRepository, name: charts, namespace: flux-system}}}
+status:
+  lastAttemptedRevision: 0.60.1
+  history:
+  - {name: victoria-metrics, namespace: monitoring, version: 12, chartName: victoria-metrics-k8s-stack, chartVersion: 0.60.1, appVersion: v1.139.0, status: deployed}
+  conditions:
+  - {type: Ready, status: "True", reason: UpgradeSucceeded, message: "Helm upgrade succeeded for release monitoring/victoria-metrics.v12 with chart victoria-metrics-k8s-stack@0.60.1"}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: jellyfin, namespace: media}
+spec:
+  interval: 30m
+  chart: {spec: {chart: jellyfin, version: 2.x, sourceRef: {kind: HelmRepository, name: charts, namespace: flux-system}}}
+status:
+  lastAttemptedRevision: 2.4.0
+  upgradeFailures: 3
+  history:
+  - {name: jellyfin, namespace: media, version: 7, chartName: jellyfin, chartVersion: 2.3.1, appVersion: 10.10.3, status: deployed}
+  conditions:
+  - {type: Ready, status: "False", reason: UpgradeFailed, message: "Helm upgrade failed for release media/jellyfin with chart jellyfin@2.4.0: timed out waiting for the condition"}

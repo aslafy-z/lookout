@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -19,7 +20,47 @@ sealed interface WriteAction {
 
   /** Deleting a pod its controller recreates: a restart of one pod. */
   data class DeletePod(override val namespace: String, override val name: String) : WriteAction
+
+  /** Argo CD compares the application with its source again; [hard] also drops its cached manifests. */
+  data class ArgoRefresh(override val namespace: String, override val name: String, val hard: Boolean) : WriteAction
+
+  /**
+   * An Argo CD sync to [revision] (the app's target revision; null leaves it to Argo CD), with
+   * [appOptions], the sync options of the app's own policy. [preview] is Argo CD's dry run: it
+   * works out the sync without applying anything.
+   */
+  data class ArgoSync(
+    override val namespace: String,
+    override val name: String,
+    val revision: String?,
+    val appOptions: List<String> = emptyList(),
+    val prune: Boolean = false,
+    val preview: Boolean = false,
+    val outOfSyncOnly: Boolean = false,
+    val force: Boolean = false,
+  ) : WriteAction
+
+  /** Stops the operation running on an Argo CD application. */
+  data class ArgoTerminate(override val namespace: String, override val name: String) : WriteAction
+
+  /** Asks Flux to reconcile the object at [path] now; [force] makes a HelmRelease ([helm]) upgrade even when nothing changed. */
+  data class FluxReconcile(val path: String, override val namespace: String, override val name: String, val helm: Boolean, val force: Boolean = false) : WriteAction
+
+  /** Suspends the Flux object at [path], or resumes it. */
+  data class FluxSuspend(val path: String, override val namespace: String, override val name: String, val suspend: Boolean) : WriteAction
+
+  /** Has cert-manager issue the Certificate at [path] again. */
+  data class RenewCertificate(val path: String, override val namespace: String, override val name: String) : WriteAction
+
+  /** A rolling restart of the CloudNativePG cluster at [path]. */
+  data class DatabaseRestart(val path: String, override val namespace: String, override val name: String) : WriteAction
+
+  /** A switchover of the CloudNativePG cluster at [path] from [primary] to [instance], one of [candidates]. */
+  data class DatabasePromote(val path: String, override val namespace: String, override val name: String, val primary: String, val candidates: List<String>, val instance: String) : WriteAction
 }
+
+/** A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. */
+data class Sent(val method: String, val path: String, val body: String?)
 
 /**
  * The calls that change the objects of a cluster. Each one can run as a server-side dry run
@@ -28,7 +69,7 @@ sealed interface WriteAction {
  */
 class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
-  suspend fun apply(action: WriteAction, dryRun: Boolean) {
+  suspend fun apply(action: WriteAction, dryRun: Boolean): Sent =
     when (action) {
       is WriteAction.Restart -> {
         val type = type(action.kind)
@@ -41,15 +82,38 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         send("PATCH", type.path(action.namespace, action.name) + "/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
       }
       is WriteAction.DeletePod -> send("DELETE", ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name), null, null, dryRun)
+      is WriteAction.ArgoRefresh -> send("PATCH", IntegrationWrites.argoPath(action.namespace, action.name), IntegrationWrites.argoRefresh(action.hard), MERGE, dryRun)
+      is WriteAction.ArgoSync -> {
+        val path = IntegrationWrites.argoPath(action.namespace, action.name)
+        send("PATCH", path, IntegrationWrites.argoSync(action, get(path)), MERGE, dryRun)
+      }
+      is WriteAction.ArgoTerminate -> {
+        val path = IntegrationWrites.argoPath(action.namespace, action.name)
+        send("PATCH", path, IntegrationWrites.argoTerminate(get(path)), MERGE, dryRun)
+      }
+      is WriteAction.FluxReconcile -> send("PATCH", action.path, IntegrationWrites.fluxReconcile(action.force, Instant.now()), MERGE, dryRun)
+      is WriteAction.FluxSuspend -> send("PATCH", action.path, IntegrationWrites.fluxSuspend(action.suspend), MERGE, dryRun)
+      is WriteAction.DatabaseRestart -> send("PATCH", action.path, IntegrationWrites.databaseRestart(Instant.now()), MERGE, dryRun)
+      // cert-manager and CloudNativePG keep their status behind the status subresource.
+      is WriteAction.RenewCertificate -> send("PATCH", action.path + "/status", IntegrationWrites.renewCertificate(get(action.path), Instant.now()), MERGE, dryRun)
+      is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
     }
-  }
+
+  /** The object a patch is built from. */
+  private suspend fun get(path: String): JsonObject =
+    withContext(Dispatchers.IO) {
+      http.newCall(Request.Builder().url(server + path).header("Accept", "application/json").build()).execute().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        KubeClient.json.decodeFromString(JsonObject.serializer(), response.body.string())
+      }
+    }
 
   private fun type(kind: String): ResourceType {
     require(kind in RESTARTABLE) { "$kind cannot be restarted or scaled" }
     return ResourceTypes.forKind(kind)!!
   }
 
-  private suspend fun send(method: String, path: String, body: String?, contentType: String?, dryRun: Boolean) =
+  private suspend fun send(method: String, path: String, body: String?, contentType: String?, dryRun: Boolean): Sent =
     withContext(Dispatchers.IO) {
       val query = buildString {
         append("?fieldManager=lookout")
@@ -58,6 +122,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       val requestBody = body?.toRequestBody(contentType!!.toMediaType())
       val request = Request.Builder().url(server + path + query).header("Accept", "application/json").method(method, requestBody).build()
       http.newCall(request).execute().use { response -> if (!response.isSuccessful) throw KubeApiException.from(response) }
+      Sent(method, path, body)
     }
 
   companion object {

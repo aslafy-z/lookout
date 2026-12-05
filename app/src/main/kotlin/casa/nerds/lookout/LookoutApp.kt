@@ -151,6 +151,8 @@ fun LookoutApp() {
                 when (val screen = integrationScreen(key)) {
                   is ArgoAppKey -> ArgoAppScreen(screen, onBack = back, navigate = navigate)
                   CephKey -> CephScreen(onBack = back)
+                  ArgoAppsKey -> ArgoAppsScreen(onBack = back, navigate = navigate)
+                  AlertsKey -> AlertsScreen(onBack = back, navigate = navigate)
                   else -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
                 }
               }
