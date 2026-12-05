@@ -213,7 +213,7 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
         when (item) {
           is AttentionItem.FailingWorkload -> FailingCard(item, if (item == s.items?.first()) s.firstFailureLog else null, navigate)
           is AttentionItem.NodeNotReady ->
-            SimpleCard(Health.WARN, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true) { openTab(TopLevel.ORBIT) }
+            SimpleCard(Health.WARN, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
           is AttentionItem.GitOpsApp ->
             SimpleCard(if (item.severity == casa.nerds.lookout.kube.Severity.FAIL) Health.FAIL else Health.WARN, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync)) {
               navigate(ArgoAppKey(item.namespace, item.name))

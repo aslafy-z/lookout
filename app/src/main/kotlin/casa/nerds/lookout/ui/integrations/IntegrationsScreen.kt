@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,15 +71,16 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       list.groupBy { it.kind.section }.forEach { (section, items) ->
         item(key = "s-$section") { Text(section, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
         items(items, key = { it.id }) { integration ->
-          Row1(integration, enabled = integration.id !in disabled, onToggle = { app.integrations.setEnabled(integration, it) }) {
+          // Only integrations with a screen of their own open; the rest are found and switched only.
+          val screen =
             when (integration.kind) {
-              IntegrationKind.ALERTMANAGER, IntegrationKind.VMALERT -> navigate(AlertsKey)
-              IntegrationKind.ARGO_CD -> navigate(ArgoAppsKey)
-              IntegrationKind.ROOK_CEPH -> navigate(CephKey)
-              IntegrationKind.TALOS -> navigate(TalosKey)
-              else -> Unit
+              IntegrationKind.ALERTMANAGER, IntegrationKind.VMALERT -> AlertsKey
+              IntegrationKind.ARGO_CD -> ArgoAppsKey
+              IntegrationKind.ROOK_CEPH -> CephKey
+              IntegrationKind.TALOS -> TalosKey
+              else -> null
             }
-          }
+          Row1(integration, enabled = integration.id !in disabled, onToggle = { app.integrations.setEnabled(integration, it) }, onOpen = screen?.let { { navigate(it) } })
         }
       }
       item { Text(stringResource(R.string.integrations_generic), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
@@ -87,8 +89,8 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 }
 
 @Composable
-private fun Row1(integration: Integration, enabled: Boolean, onToggle: (Boolean) -> Unit, onOpen: () -> Unit) {
-  Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+private fun Row1(integration: Integration, enabled: Boolean, onToggle: (Boolean) -> Unit, onOpen: (() -> Unit)?) {
+  Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(integration.kind.title, style = MaterialTheme.typography.titleMedium)

@@ -8,7 +8,7 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 
 ## State
 
-Tabs: Now, Orbit, Events, Search, swiped between like every tabbed view (an
+Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now, and
 the cluster pill on Now switches cluster. Every screen keeps its last data per
 cluster in memory: opened again it shows at once and refreshes behind, after
@@ -23,8 +23,16 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
-  `kubectl` line). `ns:` and `on:` complete from the cluster. Recent and
-  pinned objects per cluster; pins also show on Now.
+  `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
+  bar above the keyboard. An empty search browses: every indexed kind and the
+  busiest namespaces with their counts; a kind alone lists its objects by
+  namespace. Every other kind the cluster serves, CRDs included, comes from
+  API discovery (two calls with aggregated discovery, however many CRDs):
+  typing `kind:` lists the matching kinds, and a custom kind's objects are
+  read only while a search shows them. Any kind opens, with a generic page
+  (its Ready condition or phase, labels, events, YAML) where Lookout has no
+  page of its own. Recent and pinned objects per cluster; pins also show on
+  Now.
 - **Objects**: a page per kind, with its numbers as tiles and its own list:
   workloads (rollout, strategy, containers with images and resources), Pods,
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
@@ -44,9 +52,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   fields folded to two lines until tapped. Pods: current or previous run, and a
   workload's pods merged by time, each tagged and filterable.
 - **Events**: list then watch, paged, warnings and fold filters.
-- **Orbit**: the cluster as a map, control planes at the center and machines
-  on an orbit with their pods as dots (pods read as table lines, light on a
-  slow link); tap one for its troubled pods and its Node.
+- **Machines**: the machines grouped by site (zone label), a machine that is
+  down first; pod counts and capacity per machine, and with Talos its
+  version, unhealthy services, KubeSpan link and the etcd card. Tap a machine
+  for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
   Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
@@ -54,10 +63,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   Gateway API detection. Each can be turned off. The last discovery is kept
   per cluster, so a failed read never shows as "nothing found".
 - **Talos** (an integration): with a talosconfig paired to the cluster,
-  Machines and Sites through the Talos API, and etcd per member: quorum and
+  the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
-  server host. Without Talos, Orbit shows Kubernetes nodes only.
+  server host. Without Talos, Machines shows Kubernetes nodes only.
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
   replaces it; removing a cluster drops what was kept for it. A talosconfig is

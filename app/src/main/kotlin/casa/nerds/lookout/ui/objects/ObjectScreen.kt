@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -95,7 +96,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var tab by rememberSaveable { mutableIntStateOf(0) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
-  LaunchedEffect(key) { app.recents.opened(key) }
+  // Only what opened is worth finding again.
+  LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = key in pins
 
@@ -133,7 +135,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // Links on one line that scrolls sideways: the tabs below need the height.
             if (d.links.isNotEmpty()) {
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(d.links) { link -> LinkChip(link) { if (link.target != null) navigate(link.target) else openTab(TopLevel.ORBIT) } }
+                items(d.links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }
             val logPod = d.pod ?: d.pods.firstOrNull()

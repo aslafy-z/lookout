@@ -18,6 +18,9 @@ import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlView
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,7 +38,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
-data class Link(val label: String, val name: String, val target: ObjectKey?, val machine: Boolean = false)
+data class Link(val label: String, val name: String, val target: NavKey, val machine: Boolean = false)
 
 data class ObjectDetail(
   val key: ObjectKey,
@@ -96,7 +99,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
           val type = data.kindOf(key.kind, key.group)?.type ?: throw IllegalArgumentException("This cluster serves no ${key.kind}${key.group?.let { " in $it" }.orEmpty()}")
-          ObjectUiState.Ready(data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } })
+          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
+          // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
+          val apps = data.argoApps.state.value.value
+          ObjectUiState.Ready(
+            detail.copy(links = detail.links.map { l -> if (l.label != "app") l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ArgoAppKey(a.metadata.namespace, a.metadata.name)) } ?: l })
+          )
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -133,7 +141,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = "$ready of ${p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size)} containers ready"
         val w = p.workload
         if (w.kind != "Pod") links += Link(w.kind.lowercase(), w.name, ObjectKey(w.kind, w.namespace, w.name))
-        p.spec.nodeName?.let { links += Link("on", it, null, machine = true) }
+        p.spec.nodeName?.let { links += Link("on", it, ObjectKey("Node", null, it), machine = true) }
         p.spec.volumes.forEach { v ->
           v.persistentVolumeClaim?.let { links += Link("pvc", it.claimName, ObjectKey("PersistentVolumeClaim", ns, it.claimName)) }
           v.configMap?.let { if (!it.name.startsWith("kube-root-ca")) links += Link("cm", it.name, ObjectKey("ConfigMap", ns, it.name)) }
@@ -204,7 +212,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }
       }
     }
-    gitOps?.let { links += Link("app", it, null) }
+    gitOps?.let { links += Link("app", it, ArgoAppsKey) }
 
     ObjectDetail(
       key = key,
