@@ -192,7 +192,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               else -> null
             }
           val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
-          val metrics = hasMetrics() && key.namespace != null && podNames.isNotEmpty()
+          // A Node's charts are its whole machine (the root cgroup), with or without Talos.
+          val node = key.kind == "Node" && key.group.isNullOrEmpty()
+          val metrics = hasMetrics() && (node || (key.namespace != null && podNames.isNotEmpty()))
           val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
           // Tabs follow a swipe, and a tap on a tab slides to it.
           val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
@@ -204,8 +206,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
             when (tabs[page]) {
               stringResource(R.string.object_metrics) -> {
-                val matcher = Prom.podMatcher(podNames)
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher)) }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                  if (node) MetricsPanel("node-${key.name}", Prom.nodeCpu(key.name), Prom.nodeMemory(key.name))
+                  else Prom.podMatcher(podNames).let { matcher -> MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher)) }
+                }
               }
               stringResource(R.string.object_yaml) -> Yaml(d.yaml)
               stringResource(R.string.object_overview) -> Overview(d, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
