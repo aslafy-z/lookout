@@ -19,6 +19,10 @@
     <string name="now_tile_warnings">warnings, 1 h</string>
     <string name="now_node_not_ready">Node NotReady</string>
     <string name="now_tile_alerts">alerts firing</string>
+    <string name="now_tile_apps">apps synced</string>
+    <string name="now_tile_ceph">Ceph</string>
+    <string name="now_tile_ceph_fill">Ceph, %1$d%% full</string>
+    <string name="now_tile_etcd">etcd members</string>
     <string name="now_argo_detail">Argo CD app · %1$s · %2$s</string>
     <plurals name="now_failing_detail">
         <item quantity="one">%1$s · %2$d restart · %3$s in %4$s</item>

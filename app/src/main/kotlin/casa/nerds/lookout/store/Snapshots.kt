@@ -20,6 +20,14 @@ data class NowSummary(
   val warningsLastHour: Int? = null,
   /** Null when no Alertmanager is found or it is turned off, or until it answers. */
   val firingAlerts: Int? = null,
+  /** Argo CD applications, and whether one is degraded, missing or out of sync; null until read. */
+  val appsSynced: Int? = null,
+  val apps: Int? = null,
+  val appsWarn: Boolean = false,
+  /** Ceph's health without its `HEALTH_` prefix, and how full it is in percent; null until read. */
+  val cephHealth: String? = null,
+  val cephFill: Int? = null,
+  val etcdMembers: Int? = null,
 )
 
 /** What Now last showed for a cluster, so a cold start opens on it while it reads again. */

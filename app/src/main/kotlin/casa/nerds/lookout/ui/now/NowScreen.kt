@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +60,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.LogsKey
@@ -210,6 +212,24 @@ private fun NowContent(s: NowUiState.Ready, openTab: (TopLevel) -> Unit, navigat
         }
       }
     }
+    // One tile per integration in use, each a third of the row like the tiles above.
+    val more = listOf(s.argo, s.ceph, s.etcd != null).count { it }
+    if (more > 0) {
+      item {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          val m = s.summary
+          if (s.argo) Tile(fraction(m.appsSynced, m.apps), stringResource(R.string.now_tile_apps), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) }
+          if (s.ceph) {
+            val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
+            Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") {
+              navigate(CephKey)
+            }
+          }
+          s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, stringResource(R.string.now_tile_etcd), Modifier.weight(1f)) { navigate(key) } }
+          repeat(3 - more) { Spacer(Modifier.weight(1f)) }
+        }
+      }
+    }
     if (pins.isNotEmpty()) {
       item {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,8 +329,8 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     modifier = modifier.heightIn(min = 64.dp),
   ) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-      Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = casa.nerds.lookout.ui.theme.SpaceGrotesk), color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
-      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = casa.nerds.lookout.ui.theme.SpaceGrotesk), color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
   }
 }

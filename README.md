@@ -22,7 +22,9 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line), NotReady nodes, pods the
   scheduler cannot place, degraded Argo CD apps and Ceph health. Tiles for
-  nodes, pods and firing alerts (or warnings when no Alertmanager is found).
+  nodes, pods and firing alerts (or warnings when no Alertmanager is found),
+  then one per integration in use, each opening its view: Argo CD apps
+  synced, Ceph health and fill, etcd members.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted

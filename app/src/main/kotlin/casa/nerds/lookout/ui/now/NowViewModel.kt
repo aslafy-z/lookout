@@ -10,8 +10,10 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.ui.integrations.Views
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
@@ -36,6 +38,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -68,6 +71,10 @@ sealed interface NowUiState {
     val problem: String? = null,
     /** Set while the screen shows a snapshot saved by an earlier run: when it was taken. */
     val savedAt: Long? = null,
+    /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
+    val argo: Boolean = false,
+    val ceph: Boolean = false,
+    val etcd: EtcdKey? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
       get() = core?.let { (it + storage + gitOps).sortedBy { i -> i.severity.ordinal } }
@@ -125,13 +132,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val data = app.data(cluster)
             follow(data, { current }, ::update)
             var followed = emptyList<Resource<*>>()
+            var etcd: Resource<*>? = null
             integrations(data, { followed = it }, ::update)
+            launch { followEtcd(data, { etcd = it }, ::update) }
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, *followed.toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, *(followed + listOfNotNull(etcd)).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -215,7 +224,24 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           val argo = IntegrationKind.ARGO_CD in inUse
           val ceph = IntegrationKind.ROOK_CEPH in inUse
           followed(listOfNotNull(data.alerts.takeIf { alerts }, data.argoApps.takeIf { argo }, data.cephClusters.takeIf { ceph }))
-          update { it.copy(summary = if (alerts) it.summary else it.summary.copy(firingAlerts = null), gitOps = if (argo) it.gitOps else emptyList(), storage = if (ceph) it.storage else emptyList()) }
+          update {
+            val m = it.summary
+            it.copy(
+              summary =
+                m.copy(
+                  firingAlerts = m.firingAlerts.takeIf { alerts },
+                  appsSynced = m.appsSynced.takeIf { argo },
+                  apps = m.apps.takeIf { argo },
+                  appsWarn = m.appsWarn && argo,
+                  cephHealth = m.cephHealth.takeIf { ceph },
+                  cephFill = m.cephFill.takeIf { ceph },
+                ),
+              gitOps = if (argo) it.gitOps else emptyList(),
+              storage = if (ceph) it.storage else emptyList(),
+              argo = argo,
+              ceph = ceph,
+            )
+          }
           coroutineScope {
             if (alerts) launch { followAlerts(data, update) }
             if (argo) launch { followArgo(data, update) }
@@ -239,11 +265,13 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private suspend fun followArgo(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
-      val items =
-        apps
-          .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
-          .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) }
-      update { it.copy(gitOps = items) }
+      val (items, line) =
+        withContext(Dispatchers.Default) {
+          apps
+            .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
+            .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) } to Views.apps(apps)
+        }
+      update { it.copy(gitOps = items, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn)) }
     }
   }
 
@@ -253,8 +281,22 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         clusters
           .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
           .map { c -> AttentionItem.Storage(c.status.ceph.health!!, c.status.ceph.details.values.firstOrNull()?.message) }
-      update { it.copy(storage = items) }
+      val line = Views.ceph(clusters)
+      update { it.copy(storage = items, summary = it.summary.copy(cephHealth = line?.health, cephFill = line?.fill)) }
     }
+  }
+
+  /**
+   * etcd's member count, with a talosconfig paired and a control plane among the nodes: the read
+   * the Machines tab shows too. [followed] is told that read, for a pull to make it again.
+   */
+  private suspend fun followEtcd(data: ClusterData, followed: (Resource<*>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    val key = if (data.hasTalos()) Views.etcdKey(true, data.nodes.state.mapNotNull { it.value }.first()) else null
+    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null) else it.summary) }
+    if (key == null) return
+    val members = data.etcdMembers(key.node)
+    followed(members)
+    members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { list -> update { it.copy(summary = it.summary.copy(etcdMembers = list.size)) } }
   }
 
   /**
