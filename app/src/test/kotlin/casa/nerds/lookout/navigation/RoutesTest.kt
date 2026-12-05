@@ -26,4 +26,33 @@ class RoutesTest {
   fun builtInKindsStayGeneric() {
     assertNull(integrationScreen(ObjectKey("Deployment", "media", "jellyfin")))
   }
+
+  @Test
+  fun cephPoolsFilesystemsAndObjectStoresOpenTheCephScreen() {
+    for (kind in listOf("CephBlockPool", "CephFilesystem", "CephObjectStore")) {
+      assertEquals(kind, CephKey, integrationScreen(ObjectKey(kind, "rook-ceph", "safe-fast", "ceph.rook.io")))
+      assertEquals(kind, CephKey, integrationScreen(ObjectKey(kind, "rook-ceph", "safe-fast")))
+    }
+  }
+
+  @Test
+  fun argoApplicationSetsAndProjectsOpenTheAppList() {
+    assertEquals(ArgoAppsKey, integrationScreen(ObjectKey("ApplicationSet", "argo-system", "tenants", "argoproj.io")))
+    assertEquals(ArgoAppsKey, integrationScreen(ObjectKey("AppProject", "argo-system", "default", "argoproj.io")))
+    assertEquals(ArgoAppsKey, integrationScreen(ObjectKey("AppProject", "argo-system", "default")))
+  }
+
+  @Test
+  fun alertmanagersOpenTheAlerts() {
+    assertEquals(AlertsKey, integrationScreen(ObjectKey("Alertmanager", "monitoring", "main", "monitoring.coreos.com")))
+    assertEquals(AlertsKey, integrationScreen(ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
+    assertEquals(AlertsKey, integrationScreen(ObjectKey("VMAlertmanager", "monitoring", "main")))
+  }
+
+  @Test
+  fun kindsOfTheSameNameInAnotherGroupStayGeneric() {
+    assertNull(integrationScreen(ObjectKey("Alertmanager", "monitoring", "main", "operator.victoriametrics.com")))
+    assertNull(integrationScreen(ObjectKey("AppProject", "default", "x", "example.com")))
+    assertNull(integrationScreen(ObjectKey("CephBlockPool", "default", "x", "example.com")))
+  }
 }

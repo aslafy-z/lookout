@@ -261,6 +261,8 @@
     <string name="ceph_osds">OSDs by machine</string>
     <string name="ceph_osd_count">%1$d of %2$d up</string>
     <string name="ceph_pools">Block pools</string>
+    <string name="ceph_filesystems">Filesystems</string>
+    <string name="ceph_object_stores">Object stores</string>
 
     <string name="write_restart">Restart</string>
     <string name="write_scale">Scale</string>
