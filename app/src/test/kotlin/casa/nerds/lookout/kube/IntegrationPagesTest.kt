@@ -307,6 +307,18 @@ class IntegrationPagesTest {
   }
 
   @Test
+  fun vmWorkloadNamesFollowTheOperatorsNaming() {
+    fun targets(spec: String, kind: String) =
+      IntegrationPages.metricsComponent(json("""{"metadata":{"namespace":"m","name":"lab"},"spec":$spec}"""), kind).let { p -> p.links.map { it.second.name } + p.entries.mapNotNull { it.target?.name } }
+    assertEquals(listOf("vmsingle-lab", "vmsingle-lab"), targets("{}", "VMSingle"))
+    assertEquals(listOf("lab", "lab"), targets("""{"useLegacyNaming":true}""", "VMSingle"))
+    assertEquals(listOf("vmselect-lab"), targets("""{"vmselect":{}}""", "VMCluster"))
+    assertEquals(listOf("lab-vmselect"), targets("""{"useLegacyNaming":true,"vmselect":{}}""", "VMCluster"))
+    assertEquals(listOf("vmalert-lab"), targets("{}", "VMAlert"))
+    assertEquals(listOf("lab"), targets("""{"useLegacyNaming":true}""", "VMAgent"))
+  }
+
+  @Test
   fun ruleKindsCountTheirGroupsAndRules() {
     val page =
       IntegrationPages.rules(

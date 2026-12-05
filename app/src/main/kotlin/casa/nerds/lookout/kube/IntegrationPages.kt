@@ -533,6 +533,11 @@ object IntegrationPages {
     var entries = emptyList<Entry>()
     state?.let { stats += Stat(if (it == "operational") "ok" else it, "status", failed) }
     spec?.at("image", "tag")?.text()?.let { rows += "Version" to it }
+    // The operator names workloads "vmsingle-<name>", "vmselect-<name>" and so on, or with
+    // spec.useLegacyNaming "<name>" and "<name>-vmselect".
+    val legacy = spec?.at("useLegacyNaming")?.text() == "true"
+    fun own(prefix: String) = if (legacy) name else "$prefix-$name"
+    fun part(component: String) = if (legacy) "$name-$component" else "$component-$name"
     when (kind) {
       "VMSingle" -> {
         spec?.at("retentionPeriod")?.text()?.let { stats += Stat(it, "retention") }
@@ -541,8 +546,8 @@ object IntegrationPages {
           stats += Stat(size, "storage")
           rows += "Storage" to listOfNotNull(size, storage.at("storageClassName")?.text()).joinToString(" · ")
         }
-        links += "deployment" to Ref("Deployment", ns, "vmsingle-$name")
-        links += "svc" to Ref("Service", ns, "vmsingle-$name")
+        links += "deployment" to Ref("Deployment", ns, own("vmsingle"))
+        links += "svc" to Ref("Service", ns, own("vmsingle"))
       }
       "VMCluster" -> {
         spec?.at("retentionPeriod")?.text()?.let { stats += Stat(it, "retention") }
@@ -553,7 +558,7 @@ object IntegrationPages {
             val c = spec?.at(component) ?: return@mapNotNull null
             val replicas = c.int("replicaCount") ?: 1
             val size = c.at("storage", "volumeClaimTemplate", "spec", "resources", "requests", "storage")?.text()
-            Entry(component, listOfNotNull(if (replicas == 1) "1 replica" else "$replicas replicas", c.at("image", "tag")?.text(), size).joinToString(" · "), target = Ref(workload, ns, "$component-$name"))
+            Entry(component, listOfNotNull(if (replicas == 1) "1 replica" else "$replicas replicas", c.at("image", "tag")?.text(), size).joinToString(" · "), target = Ref(workload, ns, part(component)))
           }
       }
       "VMAgent" -> {
@@ -569,7 +574,7 @@ object IntegrationPages {
         // Shards each get a workload of their own, named after their number.
         if (shards == null) {
           val workload = if (spec?.at("statefulMode")?.text() == "true") "StatefulSet" else if (spec?.at("daemonSetMode")?.text() == "true") "DaemonSet" else "Deployment"
-          links += workload.lowercase() to Ref(workload, ns, "vmagent-$name")
+          links += workload.lowercase() to Ref(workload, ns, own("vmagent"))
         }
       }
       "VMAlert" -> {
@@ -579,7 +584,7 @@ object IntegrationPages {
         (listOfNotNull(spec?.at("notifier", "url")?.text()) + spec.list("notifiers").mapNotNull { it.at("url")?.text() }).takeIf { it.isNotEmpty() }?.let { rows += "Notifiers" to it.joinToString("\n") }
         spec?.at("remoteWrite", "url")?.text()?.let { rows += "Remote write" to it }
         spec?.at("remoteRead", "url")?.text()?.let { rows += "Remote read" to it }
-        links += "deployment" to Ref("Deployment", ns, "vmalert-$name")
+        links += "deployment" to Ref("Deployment", ns, own("vmalert"))
       }
     }
     return KindPage(
