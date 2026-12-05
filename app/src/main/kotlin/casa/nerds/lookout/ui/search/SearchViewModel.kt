@@ -47,6 +47,8 @@ data class SearchUiState(
   val namespaces: List<Pair<String, Int>> = emptyList(),
   /** How many kinds beyond the indexed ones the cluster serves (CRDs, mostly). */
   val otherKinds: Int = 0,
+  /** Whether a talosconfig is paired: browsing offers the Talos resources of every machine. */
+  val talos: Boolean = false,
   /** While `kind:` is being typed: the kinds that match, to pick one. */
   val kindChoices: List<KindChoice> = emptyList(),
   val problem: String? = null,
@@ -123,7 +125,9 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       }
       .flowOn(Dispatchers.Default)
 
-  private val extras = combine(catalog, custom) { c, l -> c to l }
+  private val talos: Flow<Boolean> = clusterData.map { it?.hasTalos() == true }.distinctUntilChanged()
+
+  private val extras = combine(catalog, custom, talos) { c, l, t -> Triple(c, l, t) }
 
   /** How many matches to show, for the query they were asked for. */
   private val shown = MutableStateFlow("" to PAGE)
@@ -134,7 +138,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   val state: StateFlow<SearchUiState> =
-    combine(index, query, kindFilter, shown, extras) { (idx, p), q, kind, (shownFor, count), (cat, customList) ->
+    combine(index, query, kindFilter, shown, extras) { (idx, p), q, kind, (shownFor, count), (cat, customList, talos) ->
         val parsed = Search.parse(q)
         val completing = Search.completing(q)
         val kindChoices =
@@ -179,6 +183,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
           kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
           namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(NAMESPACES) else emptyList(),
           otherKinds = if (blank) cat?.kinds?.count { !it.builtIn } ?: 0 else 0,
+          talos = talos,
           kindChoices = kindChoices,
           problem = own?.error ?: p,
         )

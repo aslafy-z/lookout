@@ -65,6 +65,7 @@ import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.ui.theme.Mono
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
@@ -143,6 +144,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
           if (state.otherKinds > 0) item {
             AssistChip(onClick = { viewModel.query.value = "kind:" }, label = { Text(stringResource(R.string.search_other_kinds, state.otherKinds)) })
+          }
+          // Talos resources live on the machines, not in the API server: they open the fleet view.
+          if (state.talos) item {
+            AssistChip(onClick = { navigate(TalosFleetTypesKey) }, label = { Text(stringResource(R.string.fleet_talos_resources)) })
           }
         }
         if (state.namespaces.isNotEmpty()) {
