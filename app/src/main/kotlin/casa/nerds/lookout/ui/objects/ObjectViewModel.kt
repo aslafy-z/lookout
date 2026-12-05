@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
@@ -85,10 +86,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     viewModelScope.launch {
       _state.value =
         try {
-          val (selected, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
-          cluster = selected.context
-          writes = client.writes
-          ObjectUiState.Ready(load(client))
+          val data = app.currentData() ?: throw IllegalStateException("No cluster selected")
+          cluster = app.clusters.selected.value?.context
+          writes = data.kube().writes
+          // Opened or pulled by a person: read ahead of background lists.
+          ObjectUiState.Ready(data.call(Priority.USER) { load(it) })
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {

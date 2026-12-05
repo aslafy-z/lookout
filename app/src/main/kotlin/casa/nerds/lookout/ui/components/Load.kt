@@ -25,18 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 sealed interface Load<out T> {
@@ -49,95 +43,58 @@ sealed interface Load<out T> {
 }
 
 /**
- * Runs one suspending read and keeps its result in [cache] under [cacheKey]: a screen opened
- * again shows the cached value at once and reads again behind it only when that value is stale.
+ * The read kept under [key] for the selected cluster (see [casa.nerds.lookout.data.ClusterData.read]),
+ * or null when no cluster is selected.
  */
-class LoadViewModel<T>(private val cache: ScreenCache, private val cacheKey: String, private val block: suspend () -> T) : ViewModel() {
-  private val _state = MutableStateFlow<Load<T>>(Load.Loading)
-  val state: StateFlow<Load<T>> = _state.asStateFlow()
-  private val _pulling = MutableStateFlow(false)
-
-  /** A refresh the user asked for (pull or button) is running. */
-  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
-  private var job: Job? = null
-
-  init {
-    val cached = cache.get<T>(cacheKey)
-    if (cached != null) _state.value = Load.Ready(cached.first)
-    if (cached == null || cached.second > ScreenCache.FRESH_MS) refresh(byUser = false)
-  }
-
-  /** Reads again; [byUser] shows the pull indicator until it answers. */
-  fun refresh(byUser: Boolean = true) {
-    if (job?.isActive == true) {
-      if (byUser) _pulling.value = true
-      return
-    }
-    if (byUser) _pulling.value = true
-    job =
-      viewModelScope.launch {
-        try {
-          val value = block()
-          cache.put(cacheKey, value)
-          _state.value = Load.Ready(value)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          val message = e.message ?: e::class.simpleName.orEmpty()
-          _state.value = (_state.value as? Load.Ready)?.copy(problem = message) ?: Load.Failed(message)
-        } finally {
-          _pulling.value = false
-        }
-      }
-  }
-}
-
-/** A [LoadViewModel] whose cached value belongs to the selected cluster. */
 @Composable
-fun <T> rememberLoad(key: String, block: suspend () -> T): LoadViewModel<T> {
+fun <T> rememberRead(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T>? {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val cacheKey = "${app.clusters.selected.value?.key}|$key"
-  return viewModel(key = cacheKey) { LoadViewModel(app.screens, cacheKey, block) }
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  return remember(cluster.key, key) { app.data(cluster).read(key, poll, fetch) }
 }
 
-/**
- * Shows a spinner, the error, or [content] for a loaded value, under pull to refresh. A failed
- * refresh leaves the value on screen with a note at the bottom. It fills the screen: inside a
- * scrolling list, use [LoadInline].
- */
+/** A refresh of [resource] that a person asked for, ahead of background reads. */
 @Composable
-fun <T> LoadContent(vm: LoadViewModel<T>, content: @Composable (T) -> Unit) {
-  val state by vm.state.collectAsStateWithLifecycle()
-  val pulling by vm.pulling.collectAsStateWithLifecycle()
-  LoadBody(state, pulling, { vm.refresh() }, content)
-}
-
-/**
- * [LoadContent] for a list shared between screens: collecting it keeps it polled, and a pull
- * reads it again ahead of background reads.
- */
-@Composable
-fun <T> LoadContent(resource: Resource<T>, content: @Composable (T) -> Unit) {
-  val loaded by resource.state.collectAsStateWithLifecycle()
+fun rememberPull(resource: Resource<*>?): Pair<Boolean, () -> Unit> {
   var pulling by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
+  return pulling to {
+    if (resource != null) {
+      pulling = true
+      scope.launch {
+        try {
+          resource.refresh(Priority.USER).await()
+        } finally {
+          pulling = false
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun <T> loadOf(resource: Resource<T>?): Load<T> {
+  if (resource == null) return Load.Failed(stringResource(R.string.load_no_cluster))
+  val loaded by resource.state.collectAsStateWithLifecycle()
   val value = loaded.value
   val error = loaded.error
-  val state = when {
+  return when {
     value != null -> Load.Ready(value, error)
     error != null -> Load.Failed(error)
     else -> Load.Loading
   }
-  LoadBody(state, pulling, {
-    pulling = true
-    scope.launch {
-      try {
-        resource.refresh(Priority.USER).await()
-      } finally {
-        pulling = false
-      }
-    }
-  }, content)
+}
+
+/**
+ * Shows a spinner, the error, or [content] for a read, under pull to refresh, which reads it
+ * again ahead of background reads. Collecting it keeps it polled. A failed refresh leaves the
+ * value on screen with a note at the bottom. It fills the screen: inside a scrolling list, use
+ * [LoadInline].
+ */
+@Composable
+fun <T> LoadContent(resource: Resource<T>?, content: @Composable (T) -> Unit) {
+  val (pulling, pull) = rememberPull(resource)
+  LoadBody(loadOf(resource), pulling, pull, content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,9 +123,8 @@ private fun <T> LoadBody(state: Load<T>, pulling: Boolean, onRefresh: () -> Unit
  * pull to refresh and no full-height box, which a scrolling parent cannot measure.
  */
 @Composable
-fun <T> LoadInline(vm: LoadViewModel<T>, content: @Composable (T) -> Unit) {
-  val state by vm.state.collectAsStateWithLifecycle()
-  when (val s = state) {
+fun <T> LoadInline(resource: Resource<T>?, content: @Composable (T) -> Unit) {
+  when (val s = loadOf(resource)) {
     Load.Loading -> CircularProgressIndicator(Modifier.padding(16.dp))
     is Load.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
     is Load.Ready ->

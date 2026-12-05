@@ -86,8 +86,8 @@ class Resource<T>(
     }
   }
 
-  private companion object {
+  companion object {
     const val POLL = 30_000L
-    const val MIN_GAP = 1_000L
+    private const val MIN_GAP = 1_000L
   }
 }

@@ -6,50 +6,112 @@ import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.talos.ResolvedTalosContext
+import casa.nerds.lookout.talos.TalosClient
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** The lists of one cluster that several screens show, each read once for all of them. */
+/** The clients a read may use. Reads never queue further calls from inside themselves. */
+interface Clients {
+  suspend fun kube(): KubeClient
+
+  /** Fails when no talosconfig is paired with the cluster. */
+  suspend fun talos(): TalosClient
+}
+
+/** Search's index of every kind but pods, and the kinds the cluster refused. */
+data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>)
+
+/**
+ * Every read of one cluster goes through here: the lists several screens show, each read once
+ * for all of them, and the reads one screen asks for, kept under a key. All of them wait their
+ * turn in the shared [FetchQueue], so what a person asked for comes first.
+ */
 class ClusterData(
   private val scope: CoroutineScope,
-  queue: FetchQueue,
+  private val queue: FetchQueue,
   key: String,
   eventSnapshots: Snapshots<EventsSnapshot>,
-  integrations: Integrations,
+  private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
-) {
+  private val talosContext: suspend () -> ResolvedTalosContext?,
+) : Clients {
   private val connecting = Mutex()
   private var client: KubeClient? = null
+  private var talosClient: Pair<ResolvedTalosContext, TalosClient>? = null
 
-  private suspend fun client(): KubeClient = connecting.withLock { client ?: connect().also { client = it } }
+  /** The API server's client, for streams and writes; reads go through [call] or [read]. */
+  override suspend fun kube(): KubeClient = connecting.withLock { client ?: connect().also { client = it } }
 
-  val nodes: Resource<List<KubeNode>> = Resource(scope, queue) { client().listNodes().items }
+  override suspend fun talos(): TalosClient {
+    val context = talosContext() ?: throw IllegalStateException("Add a talosconfig for this cluster in Settings, Talos")
+    return connecting.withLock { talosClient?.takeIf { it.first == context }?.second ?: TalosClient(context).also { talosClient = context to it } }
+  }
+
+  /** Whether a talosconfig is paired with the cluster. */
+  suspend fun hasTalos(): Boolean = talosContext() != null
+
+  val nodes: Resource<List<KubeNode>> = Resource(scope, queue) { kube().listNodes().items }
 
   /** Every pod as a table line: light enough to read whole on a slow link. */
-  val pods: Resource<List<PodSummary>> = Resource(scope, queue) { client().podSummaries() }
+  val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().podSummaries() }
 
-  val events = EventsFeed(scope, queue, key, eventSnapshots, ::client)
+  val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
 
-  val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { Integrations.argoApps(client()) }
+  val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { Integrations.argoApps(kube()) }
 
-  val cephClusters: Resource<List<CephCluster>> = Resource(scope, queue) { Integrations.cephClusters(client()) }
+  val cephClusters: Resource<List<CephCluster>> = Resource(scope, queue) { Integrations.cephClusters(kube()) }
 
   /** Active alerts, silenced ones included, of the Alertmanager in use. */
   val alerts: Resource<Pair<Integration, List<AmAlert>>> =
     Resource(scope, queue) {
-      val kube = client()
+      val kube = kube()
       integrations.ready(kube)
       val am = integrations.active(IntegrationKind.ALERTMANAGER) ?: error("No Alertmanager found, or it is turned off")
       am to Integrations.alerts(kube, am)
     }
+
+  /** Names and labels of every searchable kind but pods, which come from [pods]. */
+  val metadata: Resource<MetadataIndex> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" }
+      val results = coroutineScope { kinds.map { type -> async { runCatching { kube.listMetadata(type) } } }.awaitAll() }
+      val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
+      // Kinds the cluster does not serve (no Gateway API, say) are skipped; all refused is a failure.
+      if (refused.size == kinds.size) throw results.first().exceptionOrNull()!!
+      MetadataIndex(results.flatMap { it.getOrDefault(emptyList()) }, refused)
+    }
+
+  private val reads = ConcurrentHashMap<String, Resource<*>>()
+
+  /**
+   * The read kept under [key], for every screen that asks for it: a screen opened again shows
+   * its last value at once, and it is read again every [poll] ms while shown. [fetch] must give
+   * the same answer for the same key.
+   */
+  @Suppress("UNCHECKED_CAST")
+  fun <T> read(key: String, poll: Long = Resource.POLL, fetch: suspend Clients.() -> T): Resource<T> =
+    reads.computeIfAbsent(key) { Resource(scope, queue, poll) { fetch(this) } } as Resource<T>
+
+  /** One read that nothing else shares, in its turn. */
+  suspend fun <T> call(priority: Priority = Priority.VISIBLE, block: suspend (KubeClient) -> T): T {
+    val kube = kube()
+    return queue.run(queue.ticket(priority)) { block(kube) }
+  }
 
   /** Reads [parts] again ahead of any background read, and returns once they all answered. */
   suspend fun refresh(vararg parts: Resource<*>, priority: Priority = Priority.USER) {
@@ -57,4 +119,9 @@ class ClusterData(
   }
 
   fun close() = scope.cancel()
+
+  companion object {
+    /** For lists that rarely change or cost a call per machine. */
+    const val SLOW_POLL = 5 * 60_000L
+  }
 }

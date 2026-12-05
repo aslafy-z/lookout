@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -55,7 +56,7 @@ fun IntegrationsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.integrations_title), cluster?.let { stringResource(R.string.integrations_subtitle, it.context) }, onBack) {
-      TextButton(onClick = { scope.launch { app.currentKube()?.let { (_, c) -> runCatching { app.integrations.discover(c) } } } }) { Text(stringResource(R.string.integrations_rescan)) }
+      TextButton(onClick = { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }) { Text(stringResource(R.string.integrations_rescan)) }
     }
     problem?.let { Text(stringResource(R.string.integrations_problem, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
     val list = found

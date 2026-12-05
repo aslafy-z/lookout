@@ -3,6 +3,7 @@ package casa.nerds.lookout
 import android.app.Application
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FetchQueue
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
@@ -15,8 +16,6 @@ import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.talos.ResolvedTalosContext
-import casa.nerds.lookout.talos.TalosClient
-import casa.nerds.lookout.ui.components.ScreenCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -38,15 +37,21 @@ class LookoutApplication : Application() {
   lateinit var integrations: Integrations
     private set
 
-  val screens = ScreenCache()
-
   /** Every list call of every cluster waits its turn here. */
   private val fetches = FetchQueue()
   private val clusterData = ConcurrentHashMap<String, ClusterData>()
 
-  /** The shared lists of [cluster], kept for the life of the process. */
+  /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
-    clusterData.computeIfAbsent(cluster.key) { ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations) { kubeClient(cluster) } }
+    clusterData.computeIfAbsent(cluster.key) {
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) })
+    }
+
+  /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
+  suspend fun currentData(): ClusterData? {
+    clusters.awaitLoaded()
+    return clusters.selected.value?.let(::data)
+  }
 
   val nowSnapshots by lazy { Snapshots(this, "now", NowSnapshot.serializer()) }
 
@@ -70,30 +75,18 @@ class LookoutApplication : Application() {
         val id = selected?.key
         recents.use(id)
         integrations.use(id)
-        if (selected != null) runCatching { integrations.discover(kubeClient(selected)) }
+        if (selected != null) runCatching { data(selected).call(Priority.BACKGROUND) { integrations.discover(it) } }
       }
     }
     appScope.launch { clusters.load() }
     appScope.launch { talos.load() }
   }
 
-  /** The selected cluster's client, or null when none is selected. */
-  suspend fun currentKube(): Pair<StoredCluster, KubeClient>? {
-    clusters.awaitLoaded()
-    return clusters.selected.value?.let { it to kubeClient(it) }
-  }
-
-  /** The Talos context paired with the selected cluster, or null when there is none. */
-  suspend fun currentTalosContext(): ResolvedTalosContext? {
-    clusters.awaitLoaded()
+  /** The Talos context paired with [cluster], or null when there is none. */
+  private suspend fun talosContext(cluster: StoredCluster): ResolvedTalosContext? {
     talos.awaitLoaded()
-    val cluster = clusters.selected.value ?: return null
     return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
   }
-
-  /** The Talos API client of the selected cluster; fails when it has no talosconfig paired. */
-  suspend fun currentTalos(): TalosClient =
-    TalosClient(currentTalosContext() ?: throw IllegalStateException("Add a talosconfig for this cluster in Settings, Talos"))
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {
@@ -106,7 +99,7 @@ class LookoutApplication : Application() {
     eventSnapshots.forget(gone)
   }
 
-  suspend fun kubeClient(cluster: StoredCluster): KubeClient {
+  private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     val context = clusters.resolve(cluster)
     return KubeClient(context.server, KubeTls.client(context, baseHttp))
   }

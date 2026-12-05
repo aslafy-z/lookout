@@ -164,6 +164,7 @@
 
     <string name="integrations_title">Integrations</string>
     <string name="integrations_subtitle">%1$s · found from API groups and services</string>
+    <string name="load_no_cluster">No cluster selected.</string>
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan</string>

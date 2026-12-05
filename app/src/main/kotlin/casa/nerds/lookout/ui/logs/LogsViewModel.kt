@@ -3,6 +3,9 @@ package casa.nerds.lookout.ui.logs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.batched
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
@@ -154,16 +157,18 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private val _state = MutableStateFlow(LogsUiState(container = key.container, previous = key.previous, follow = !key.previous))
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
   private var followJob: Job? = null
-  private var client: KubeClient? = null
+  private var data: ClusterData? = null
 
   init {
     viewModelScope.launch {
       try {
-        val (_, c) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
-        client = c
+        val d = app.currentData() ?: throw IllegalStateException("No cluster selected")
+        data = d
         val pods =
-          if (key.kind == "Pod") listOf(c.getPod(key.namespace, key.name))
-          else c.listPods(key.namespace).items.filter { it.workload == WorkloadRef(key.kind, key.namespace, key.name) && it.status.phase != "Succeeded" }
+          d.call(Priority.USER) { c ->
+            if (key.kind == "Pod") listOf(c.getPod(key.namespace, key.name))
+            else c.listPods(key.namespace).items.filter { it.workload == WorkloadRef(key.kind, key.namespace, key.name) && it.status.phase != "Succeeded" }
+          }
         if (pods.isEmpty()) throw IllegalStateException(NO_PODS)
         val names = pods.first().spec.containers.map { it.name }
         val pick = key.container ?: pods.flatMap { it.status.containerStatuses }.maxByOrNull { it.restartCount }?.name ?: names.firstOrNull()
@@ -199,7 +204,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   private fun reload() {
     followJob?.cancel()
-    val c = client ?: return
+    val d = data ?: return
     val s = _state.value
     _state.update { it.copy(loading = true, error = null) }
     viewModelScope.launch {
@@ -211,7 +216,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
             s.pods.map { pod ->
               async {
                 runCatching {
-                  val text = c.logs(key.namespace, pod, s.container, s.previous, tail)
+                  val text = d.call(Priority.USER) { c -> c.logs(key.namespace, pod, s.container, s.previous, tail) }
                   if (text.startsWith("unable to retrieve container logs")) throw IllegalStateException(UNAVAILABLE)
                   text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod.takeIf { tagged }) }.toList()
                 }
@@ -231,10 +236,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   private fun startFollow() {
     followJob?.cancel()
-    val c = client ?: return
+    val d = data ?: return
     val s = _state.value
     followJob =
       viewModelScope.launch {
+        // A followed stream holds its connection open, so it does not take a turn in the queue.
+        val c = d.kube()
         try {
           val tagged = s.pods.size > 1
           // Resume each pod from its last line shown, so nothing written since the load is lost.
@@ -246,7 +253,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
               c.followLogs(key.namespace, pod, s.container, tailLines = 0, since = since).map { raw -> LogLine.parse(raw, pod.takeIf { tagged }) }.filter { it !in seen }
             }
             .merge()
-            .collect { line -> _state.update { it.copy(lines = LogLine.insert(it.lines, line).takeLast(MAX_LINES)) } }
+            .batched(BATCH_MS)
+            .collect { batch -> _state.update { s -> s.copy(lines = batch.fold(s.lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(MAX_LINES)) } }
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
@@ -257,6 +265,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   private companion object {
     const val TAIL = 500
+    const val BATCH_MS = 150L
     const val MAX_LINES = 2_000
     const val SEEN = 500
     const val UNAVAILABLE = "This run's log is no longer kept by the kubelet."

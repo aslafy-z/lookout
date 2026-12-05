@@ -23,10 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPool
@@ -38,7 +36,7 @@ import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.healthOf
-import casa.nerds.lookout.ui.components.rememberLoad
+import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -46,10 +44,9 @@ private data class CephView(val cluster: CephCluster, val pools: List<CephPool>,
 
 @Composable
 fun CephScreen(onBack: () -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm =
-    rememberLoad("ceph") {
-      val client = (app.currentKube() ?: error("No cluster selected")).second
+  val ceph =
+    rememberRead("ceph") {
+      val client = kube()
       val cluster = Integrations.cephClusters(client).firstOrNull() ?: error("No CephCluster in this cluster")
       val pools = runCatching { Integrations.cephPools(client) }.getOrDefault(emptyList())
       val osds = runCatching { client.listPods(cluster.metadata.namespace, "app=rook-ceph-osd").items }.getOrDefault(emptyList())
@@ -57,7 +54,7 @@ fun CephScreen(onBack: () -> Unit) {
     }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("Ceph", stringResource(R.string.ceph_subtitle), onBack)
-    LoadContent(vm) { v ->
+    LoadContent(ceph) { v ->
       val status = v.cluster.status
       val cap = status.ceph.capacity
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

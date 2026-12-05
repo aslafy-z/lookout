@@ -15,6 +15,7 @@ import casa.nerds.lookout.store.NowSummary
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -78,6 +79,9 @@ sealed interface NowUiState {
 class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+
+  /** What the screen last showed, for the moment it is shown again. */
+  private var last: NowUiState.Ready? = null
   private val _pulling = MutableStateFlow(false)
 
   /** A refresh the user pulled for is running. */
@@ -95,19 +99,18 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         else
           channelFlow {
             // The last state of this cluster shows at once while the shared lists fill it again.
-            val cacheKey = "${cluster.key}|now"
-            val cached = app.screens.get<NowUiState.Ready>(cacheKey)
+            val shown = last?.takeIf { it.cluster == cluster.context && it.server == cluster.server }
             // Nothing in memory (a cold start): the snapshot saved on disk, while it reads again.
-            val saved = if (cached == null) app.nowSnapshots.read(cluster.key) else null
+            val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
-              cached?.first
+              shown
                 ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt) }
                 ?: NowUiState.Ready(cluster.context, cluster.server)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
               current = change(current)
-              app.screens.put(cacheKey, current)
+              last = current
               trySend(current)
               // Saved a moment after the last change, as soon as there is something worth opening on.
               val fresh = current.takeIf { it.core != null && it.savedAt == null } ?: return
@@ -121,12 +124,12 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             send(current)
             val data = app.data(cluster)
             follow(data, { current }, ::update)
-            val shown = integrations(data, ::update)
+            val followed = integrations(data, ::update)
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
               coroutineScope {
-                launch { data.refresh(data.nodes, data.pods, *shown.await().toTypedArray()) }
+                launch { data.refresh(data.nodes, data.pods, *followed.await().toTypedArray()) }
                 launch { data.events.refresh() }
               }
               _pulling.value = false
@@ -176,16 +179,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         pods = light
         update { it.copy(summary = it.summary.copy(podsRunning = light.count { pod -> pod.status.phase == "Running" || pod.status.phase == "Succeeded" }, pods = light.size)) }
         reassess()
-        val client = app.currentKube()?.second ?: return@collectLatest
         // The few pods that need a person are read whole: container names, the scheduler's message.
         val troubled = light.filter { it.problem != null || it.isUnschedulable }.take(DETAILED)
         if (troubled.isEmpty()) return@collectLatest
-        val whole = coroutineScope { troubled.map { t -> async { runCatching { client.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
+        val whole = coroutineScope { troubled.map { t -> async { runCatching { data.call { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
         pods = light.map { whole[it.metadata.name to it.metadata.namespace] ?: it }
         reassess()
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         val container = firstFailing.status.containerStatuses.maxByOrNull { it.restartCount }?.name?.takeIf { it.isNotEmpty() }
-        val log = runCatching { lastLogLine(client, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, container, previous = firstFailing.restarts > 0) }.getOrNull()
+        val log = runCatching { lastLogLine(data, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, container, previous = firstFailing.restarts > 0) }.getOrNull()
         update { it.copy(firstFailureLog = log) }
       }
     }
@@ -204,8 +206,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   /** Starts following each integration in use, and returns their lists at once. */
   private suspend fun CoroutineScope.followIntegrations(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit): List<Resource<*>> {
     // Without integrations the rest of Now still shows.
-    val client = app.currentKube()?.second ?: return emptyList()
-    if (runCatching { app.integrations.ready(client) }.isFailure) return emptyList()
+    if (runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } }.isFailure) return emptyList()
     val shown = mutableListOf<Resource<*>>()
     if (app.integrations.active(IntegrationKind.ALERTMANAGER) != null) {
       shown += data.alerts
@@ -247,9 +248,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
    * The kubelet answers 200 with "unable to retrieve container logs ..." once a previous run's
    * log is gone, so that text counts as no log and the current run is read instead.
    */
-  private suspend fun lastLogLine(client: casa.nerds.lookout.kube.KubeClient, ns: String, pod: String, container: String?, previous: Boolean): String? {
+  private suspend fun lastLogLine(data: ClusterData, ns: String, pod: String, container: String?, previous: Boolean): String? {
     for (prev in listOf(previous, false).distinct()) {
-      val text = runCatching { client.logs(ns, pod, container, prev, tailLines = 3) }.getOrNull()?.trim().orEmpty()
+      val text = runCatching { data.call { it.logs(ns, pod, container, prev, tailLines = 3) } }.getOrNull()?.trim().orEmpty()
       if (text.isNotEmpty() && !text.startsWith("unable to retrieve container logs")) {
         return casa.nerds.lookout.ui.logs.LogLine.parse(text.lines().last()).text
       }

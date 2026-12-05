@@ -18,15 +18,15 @@ import casa.nerds.lookout.ui.theme.Mono
 @Composable
 fun MetricsPanel(key: String, cpuQuery: String, memoryQuery: String) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm =
-    rememberLoad("metrics-$key") {
-      val client = (app.currentKube() ?: error("No cluster selected")).second
+  val metrics =
+    rememberRead("metrics|$key|$cpuQuery|$memoryQuery") {
+      val client = kube()
       app.integrations.ready(client)
       val source = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error("No metrics found, or they are turned off")
       val prom = Prom(client, source)
       Triple(source.service.toString(), prom.range(cpuQuery).firstOrNull()?.points.orEmpty(), prom.range(memoryQuery).firstOrNull()?.points.orEmpty())
     }
-  LoadInline(vm) { (source, cpu, memory) ->
+  LoadInline(metrics) { (source, cpu, memory) ->
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       MetricChart("CPU", cpu, ::cores)
       MetricChart("Memory", memory, ::bytes)

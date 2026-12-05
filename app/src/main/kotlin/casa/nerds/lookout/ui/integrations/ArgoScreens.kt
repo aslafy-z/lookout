@@ -41,7 +41,7 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.healthOf
-import casa.nerds.lookout.ui.components.rememberLoad
+import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 
@@ -79,15 +79,13 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
 @Composable
 fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm =
-    rememberLoad("argo-$key") {
-      val client = (app.currentKube() ?: error("No cluster selected")).second
-      client.get("/apis/argoproj.io/v1alpha1/namespaces/${key.namespace}/applications/${key.name}", ArgoApp.serializer())
+  val argoApp =
+    rememberRead("argo-app|${key.namespace}/${key.name}") {
+      kube().get("/apis/argoproj.io/v1alpha1/namespaces/${key.namespace}/applications/${key.name}", ArgoApp.serializer())
     }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, stringResource(R.string.argo_app_subtitle), onBack)
-    LoadContent(vm) { a ->
+    LoadContent(argoApp) { a ->
       val now = Instant.now()
       val source = a.spec.source ?: a.spec.sources.firstOrNull()
       val resources = a.status.resources.sortedBy { r -> healthOf(r.health?.status).let { if (it == Health.OK) 2 else if (r.status == "OutOfSync") 1 else 0 } }

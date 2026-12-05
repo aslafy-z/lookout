@@ -21,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +41,7 @@ import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.MetricsPanel
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.hasMetrics
-import casa.nerds.lookout.ui.components.rememberLoad
+import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -51,9 +50,9 @@ private data class MachineView(val info: TalosNodeInfo, val disks: List<DiskSpec
 @Composable
 fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm =
-    rememberLoad("machine-$key") {
-      val client = app.currentTalos()
+  val machine =
+    rememberRead("machine|${key.node}") {
+      val client = talos()
       val info = client.node(key.node)
       val disks = runCatching { client.list(CosiType.DISKS, key.node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } }
       MachineView(info, disks.getOrDefault(emptyList()), disks.exceptionOrNull()?.message)
@@ -63,7 +62,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack)
-    LoadContent(vm) { v ->
+    LoadContent(machine) { v ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
           Surface(shape = RoundedCornerShape(24.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {

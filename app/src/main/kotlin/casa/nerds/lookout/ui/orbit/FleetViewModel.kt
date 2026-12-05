@@ -9,17 +9,14 @@ import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
-import casa.nerds.lookout.talos.TalosClient
 import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Resource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +65,9 @@ sealed interface FleetUiState {
 class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+
+  /** What the screen last showed, for the moment it is shown again. */
+  private var last: FleetUiState.Ready? = null
   private val _pulling = MutableStateFlow(false)
   val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
@@ -82,27 +82,23 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
           channelFlow {
-            val cacheKey = "${cluster.key}|fleet"
-            val cached = app.screens.get<FleetUiState.Ready>(cacheKey)
-            var current = cached?.first ?: FleetUiState.Ready(cluster.context)
+            var current = last?.takeIf { it.cluster == cluster.context } ?: FleetUiState.Ready(cluster.context)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current)
-              app.screens.put(cacheKey, current)
+              last = current
               trySend(current)
             }
             send(current)
             val data = app.data(cluster)
             follow(data, ::update)
-            // The Talos API once the machines are known, then again on each pull.
-            data.nodes.state.first { it.value != null }
-            talos({ current }, ::update)
+            val followed = mutableListOf<Resource<*>>(data.nodes, data.pods)
+            val talos = data.hasTalos()
+            update { it.copy(talos = talos, etcd = it.etcd.takeIf { talos }) }
+            if (talos) followTalos(data, followed, ::update)
             while (true) {
               refreshRequests.receive()
-              coroutineScope {
-                launch { data.refresh(data.nodes, data.pods) }
-                launch { talos({ current }, ::update) }
-              }
+              data.refresh(*followed.toTypedArray())
               _pulling.value = false
             }
           }
@@ -131,53 +127,79 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
     }
   }
 
-  private suspend fun talos(current: () -> FleetUiState.Ready, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
-    val context = app.currentTalosContext()
-    if (context == null) {
-      update { it.copy(talos = false, etcd = null) }
-      return
-    }
-    update { it.copy(talos = true) }
-    val talos = TalosClient(context)
-    fun change(name: String, f: (FleetMachine) -> FleetMachine) = update { s -> s.copy(machines = s.machines?.map { if (it.name == name) f(it) else it }) }
-    coroutineScope {
-      // KubeSpan peers as the endpoint machine sees them: one call for every link.
-      launch {
-        val peers = runCatching { withTimeout(TIMEOUT) { talos.list(CosiType.KUBESPAN_PEERS, null).map { it.spec(KubeSpanPeerSpec.serializer()) } } }.getOrNull() ?: return@launch
-        val byName = peers.associateBy { it.label }
+  /**
+   * The Talos API fills the rows and the etcd card: KubeSpan links in one call, etcd through a
+   * control plane, then one call per machine. Each is read again every few minutes while shown,
+   * and on a pull, as they cost a call per machine. Adds what it follows to [followed].
+   */
+  private fun CoroutineScope.followTalos(data: ClusterData, followed: MutableList<Resource<*>>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
+    val peers = data.read("talos|kubespan-peers", ClusterData.SLOW_POLL) { talosCall { talos().list(CosiType.KUBESPAN_PEERS, null).map { it.spec(KubeSpanPeerSpec.serializer()) } } }
+    followed += peers
+    launch {
+      peers.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { list ->
+        val byName = list.associateBy { it.label }
         update { s ->
           s.copy(machines = s.machines?.map { m -> byName[m.name]?.let { p -> m.copy(link = p.state, linkHandshake = p.lastHandshakeTime?.let { t -> runCatching { Instant.parse(t) }.getOrNull() }) } ?: m })
         }
       }
-      launch {
-        val cp = current().machines?.firstOrNull { it.controlPlane }?.address
-        val etcd = runCatching { withTimeout(TIMEOUT) { talos.etcdMembers(cp) } }
-        update { it.copy(etcd = EtcdLine(etcd.getOrNull()?.size, cp, etcd.exceptionOrNull()?.let { e -> if (e is TimeoutCancellationException) "no answer in ${TIMEOUT / 1000} s" else e.message ?: e::class.simpleName })) }
+    }
+    launch {
+      // etcd answers through a control plane, known once the nodes are.
+      val now = Instant.now()
+      val cp = data.nodes.state.mapNotNull { it.value }.first().map { Fleet.machine(it, now) }.firstOrNull { it.controlPlane }?.address
+      val etcd = data.read("talos|etcd-members|$cp", ClusterData.SLOW_POLL) { talosCall { talos().etcdMembers(cp) } }
+      followed += etcd
+      etcd.state.collect { l ->
+        if (l.value != null || l.error != null) update { it.copy(etcd = EtcdLine(l.value?.size, cp, l.error)) }
       }
-      current().machines.orEmpty().filter { it.runsTalos }.map { m ->
-        async {
-          runCatching { withTimeout(TIMEOUT) { talos.node(m.address) } }
-            .onSuccess { info ->
-              val unhealthy = info.services.filter { it.healthy == false || it.state !in setOf("Running", "Finished") }.map { it.id }
-              change(m.name) { it.copy(talosVersion = info.version, unhealthyServices = unhealthy, talosError = null) }
+    }
+    launch {
+      // One read per machine running Talos, started as machines appear.
+      val started = mutableSetOf<String>()
+      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
+        val now = Instant.now()
+        nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos && started.add(it.address.orEmpty()) }.forEach { m ->
+          val node = data.read("talos|node|${m.address}", ClusterData.SLOW_POLL) { talosCall { talos().node(m.address) } }
+          followed += node
+          launch {
+            node.state.collect { l ->
+              val info = l.value
+              when {
+                l.error != null -> change(update, m.name) { it.copy(talosError = l.error) }
+                info != null -> {
+                  val unhealthy = info.services.filter { it.healthy == false || it.state !in setOf("Running", "Finished") }.map { it.id }
+                  change(update, m.name) { it.copy(talosVersion = info.version, unhealthyServices = unhealthy, talosError = null) }
+                }
+              }
             }
-            .onFailure { e -> change(m.name) { it.copy(talosError = talosProblem(e)) } }
+          }
         }
-      }.awaitAll()
+      }
     }
   }
 
-  /** A failed Talos call in a few words: gRPC dial errors are long and say little more. */
-  private fun talosProblem(e: Throwable): String {
-    val m = e.message.orEmpty()
-    return when {
-      e is TimeoutCancellationException -> "Talos API: no answer in ${TIMEOUT / 1000} s"
-      "i/o timeout" in m -> "Talos API unreachable (i/o timeout)"
-      "connection refused" in m -> "Talos API unreachable (connection refused)"
-      "no route to host" in m -> "Talos API unreachable (no route to host)"
-      else -> "Talos API: ${m.substringAfterLast("desc = ").trim('"', ' ').ifEmpty { "unreachable" }.take(120)}"
+  private fun change(update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit, name: String, f: (FleetMachine) -> FleetMachine) =
+    update { s -> s.copy(machines = s.machines?.map { if (it.name == name) f(it) else it }) }
+
+  /** A Talos call with a deadline; a failure comes back in a few words, as gRPC dial errors are long. */
+  private suspend fun <T> talosCall(block: suspend () -> T): T =
+    try {
+      withTimeout(TIMEOUT) { block() }
+    } catch (e: TimeoutCancellationException) {
+      throw IllegalStateException("Talos API: no answer in ${TIMEOUT / 1000} s")
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      val m = e.message.orEmpty()
+      throw IllegalStateException(
+        when {
+          "i/o timeout" in m -> "Talos API unreachable (i/o timeout)"
+          "connection refused" in m -> "Talos API unreachable (connection refused)"
+          "no route to host" in m -> "Talos API unreachable (no route to host)"
+          else -> "Talos API: ${m.substringAfterLast("desc = ").trim('"', ' ').ifEmpty { "unreachable" }.take(120)}"
+        }
+      )
     }
-  }
 
   private companion object {
     const val TIMEOUT = 10_000L

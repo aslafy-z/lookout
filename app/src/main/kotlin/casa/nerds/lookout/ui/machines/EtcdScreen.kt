@@ -23,10 +23,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.talos.Etcd
@@ -36,7 +34,8 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.bytes
-import casa.nerds.lookout.ui.components.rememberLoad
+import casa.nerds.lookout.ui.components.rememberPull
+import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.async
@@ -46,10 +45,9 @@ import kotlinx.coroutines.coroutineScope
 /** etcd as each member reports it through the Talos API: quorum, leader, database and raft. */
 @Composable
 fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val vm =
-    rememberLoad("etcd-${key.node}") {
-      val talos = app.currentTalos()
+  val etcd =
+    rememberRead("etcd|${key.node}") {
+      val talos = talos()
       val members = talos.etcdMembers(key.node)
       val views =
         coroutineScope {
@@ -64,9 +62,11 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
       Etcd.read(views)
     }
 
+  val (_, pull) = rememberPull(etcd)
+
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader("etcd", stringResource(R.string.etcd_subtitle), onBack) { TextButton(onClick = vm::refresh) { Text(stringResource(R.string.machines_refresh)) } }
-    LoadContent(vm) { r ->
+    ScreenHeader("etcd", stringResource(R.string.etcd_subtitle), onBack) { TextButton(onClick = pull) { Text(stringResource(R.string.machines_refresh)) } }
+    LoadContent(etcd) { r ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
           Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
