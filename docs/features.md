@@ -170,8 +170,8 @@ opens on it, marked with the time it was read, while fresh data loads.
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
-deleting a pod its controller recreates, what kubectl does to a node and a
-CronJob, and what each integration's own tool does:
+deleting a pod its controller recreates, what kubectl does to a node, a
+CronJob and a Deployment, and what each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
@@ -180,6 +180,11 @@ CronJob, and what each integration's own tool does:
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
   is created, the bar offers to open the new Job.
 - CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
+- Deployments: Roll back to the previous revision, as `kubectl rollout undo`
+  (the pod template of the ReplicaSet it owns with the highest revision below
+  the current one, less the `pod-template-hash` label). The sheet names both
+  revisions and their images. A Deployment without an earlier revision has no
+  such action.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options)

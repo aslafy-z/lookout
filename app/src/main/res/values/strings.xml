@@ -405,6 +405,13 @@
     <string name="write_cron_resume_title">Resume this CronJob?</string>
     <string name="write_cron_suspend_effect">It starts no Job at its schedule until it is resumed. Jobs already running go on.</string>
     <string name="write_cron_resume_effect">It starts Jobs at its schedule again.</string>
+    <string name="write_rollback">Roll back</string>
+    <string name="write_rollback_title">Roll back this Deployment?</string>
+    <string name="write_rollback_effect">Puts back the pod template of the previous revision and replaces the pods one at a time, as kubectl rollout undo does. Replicas and strategy stay the same.</string>
+    <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
+    <string name="write_rollback_now">Now, revision %1$d</string>
+    <string name="write_rollback_after">After, revision %1$d</string>
+    <string name="write_rollback_no_image">no image</string>
 
     <string name="machine_endpoint">Talos endpoint</string>
     <string name="machine_talos">Talos %1$s</string>

@@ -148,6 +148,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var facts: List<Pair<String, String>> = emptyList()
     var endpoints: List<Endpoint>? = null
     var page: KindPage? = null
+    var replicaSets: List<JsonObject> = emptyList()
 
     when (key.kind) {
       "Pod" -> {
@@ -180,6 +181,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = "$ready of $want ready"
         problem = pods.firstNotNullOfOrNull { it.problem }
         page = if (key.kind == "Job") KindPages.job(raw) else KindPages.workload(raw, key.kind)
+        // The revisions a Deployment can go back to.
+        if (key.kind == "Deployment" && ns != null) {
+          replicaSets = runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets") }.getOrNull()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
+        }
       }
       "Node" -> {
         val onIt = runCatching { client.podSummaries("spec.nodeName=${key.name}") }.getOrNull()?.filter { it.state != PodState.DONE }
@@ -257,7 +262,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
       page = page,
-      actions = WorkloadWrites.actions(type.group, key.kind, raw) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
+      actions = WorkloadWrites.actions(type.group, key.kind, raw, replicaSets) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
     )
   }
 

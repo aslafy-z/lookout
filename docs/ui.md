@@ -8,10 +8,10 @@ thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
 - **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Refresh,
-  Rescan), then changes (Restart, Scale, Cordon, Run now, Sync, Reconcile,
-  Suspend, Renew, Switch primary, Use this cluster, Unpair), then removals
-  (Delete pod, Remove kubeconfig). The bar sorts by `ActionRole`, so a page
-  cannot get it wrong.
+  Rescan), then changes (Restart, Scale, Roll back, Cordon, Run now, Sync,
+  Reconcile, Suspend, Renew, Switch primary, Use this cluster, Unpair), then
+  removals (Delete pod, Remove kubeconfig). The bar sorts by `ActionRole`, so
+  a page cannot get it wrong.
 - **Look.**
   - Filled: the one action the page is most opened for (Logs on an object,
     Sync on an Argo CD app, Reconcile on a Flux object without pods, Use
