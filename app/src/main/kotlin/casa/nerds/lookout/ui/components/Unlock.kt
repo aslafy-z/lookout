@@ -23,9 +23,20 @@ fun canUnlock(context: Context): Boolean = BiometricManager.from(context).canAut
 /** Shows the system prompt (fingerprint, face or screen lock); true when the owner confirmed. */
 suspend fun authenticate(context: Context, title: String, subtitle: String?): Boolean {
   val activity = context.findActivity() ?: return false
-  // The screen-lock prompt is another screen: coming back from it must not lock the app.
-  (activity.application as? LookoutApplication)?.lock?.ownTrip()
-  return suspendCancellableCoroutine { cont ->
+  // The screen-lock prompt can be another screen: coming back from it must not lock the app.
+  val lock = (activity.application as? LookoutApplication)?.lock
+  lock?.ownTrip()
+  var confirmed = false
+  try {
+    confirmed = showPrompt(activity, title, subtitle)
+  } finally {
+    lock?.tripOver(confirmed)
+  }
+  return confirmed
+}
+
+private suspend fun showPrompt(activity: FragmentActivity, title: String, subtitle: String?): Boolean =
+  suspendCancellableCoroutine { cont ->
     val prompt =
       BiometricPrompt(
         activity,
@@ -43,7 +54,6 @@ suspend fun authenticate(context: Context, title: String, subtitle: String?): Bo
     prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).apply { subtitle?.let(::setSubtitle) }.setAllowedAuthenticators(ALLOWED).build())
     cont.invokeOnCancellation { prompt.cancelAuthentication() }
   }
-}
 
 /**
  * Asks for a fingerprint or the screen lock before a write. A phone without a screen lock
