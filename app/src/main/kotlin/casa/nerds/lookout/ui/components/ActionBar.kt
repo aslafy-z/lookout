@@ -80,12 +80,7 @@ private fun ActionRow(actions: List<PageAction>) {
   SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
     val gap = GAP.roundToPx()
     val buttons = subcompose(Slot.BUTTONS) { actions.forEach { ActionButton(it) } }.map { it.measure(Constraints()) }
-    var fitting = buttons.size
-    if (buttons.sumOf { it.width } + gap * (buttons.size - 1) > constraints.maxWidth) {
-      var used = TARGET.roundToPx()
-      fitting = 0
-      while (fitting < buttons.size && used + gap + buttons[fitting].width <= constraints.maxWidth) used += gap + buttons[fitting++].width
-    }
+    val fitting = buttonsThatFit(buttons.map { it.width }, gap, TARGET.roundToPx(), constraints.maxWidth)
     val more = if (fitting < buttons.size) subcompose(Slot.MORE) { MoreActions(actions.drop(fitting)) }.first().measure(Constraints()) else null
     val height = (buttons.take(fitting) + listOfNotNull(more)).maxOf { it.height }
     layout(constraints.maxWidth, height) {
@@ -112,6 +107,18 @@ private fun ActionRow(actions: List<PageAction>) {
 }
 
 private enum class Slot { BUTTONS, MORE }
+
+/**
+ * How many buttons of [widths], from the first, fit in [max] with [gap] between them. When not
+ * all do, the ones that stay leave room for the menu, [more] wide.
+ */
+internal fun buttonsThatFit(widths: List<Int>, gap: Int, more: Int, max: Int): Int {
+  if (widths.sum() + gap * (widths.size - 1) <= max) return widths.size
+  var used = more
+  var count = 0
+  while (count < widths.size && used + gap + widths[count] <= max) used += gap + widths[count++]
+  return count
+}
 
 @Composable
 private fun ActionButton(action: PageAction) {
