@@ -80,6 +80,24 @@ class KubeClientTest {
   }
 
   @Test
+  fun anEventItCannotReadIsSkippedWithItsResourceVersion() = runTest {
+    val body =
+      """{"type":"MODIFIED","object":{"metadata":{"name":"e2","uid":"u2","resourceVersion":"57"},"count":"many"}}""" + "\n" +
+        """{"type":"RENAMED","object":{"metadata":{"resourceVersion":"58"}}}""" + "\n" +
+        "not json\n" +
+        """{"type":"ADDED","object":$eventJson}""" + "\n"
+    server.enqueue(MockResponse(body = body))
+    val events = client().watchEvents("42").toList()
+    assertEquals(listOf(WatchEvent.Skipped("57"), WatchEvent.Skipped("58"), WatchEvent.Skipped(null)), events.take(3))
+    assertTrue(events[3] is WatchEvent.Added)
+  }
+
+  @Test
+  fun anErrorItCannotReadStillEndsTheWatch() {
+    assertEquals(WatchEvent.Error(0, "watch error"), KubeClient.decodeWatchLine("""{"type":"ERROR","object":{"code":"gone"}}""", KubeEvent.serializer()))
+  }
+
+  @Test
   fun reportsApiErrorsWithTheServerMessage() = runTest {
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"events is forbidden"}"""))
     val error = runCatching { client().listEvents() }.exceptionOrNull() as KubeApiException

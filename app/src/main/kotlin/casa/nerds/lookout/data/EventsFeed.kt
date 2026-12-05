@@ -35,6 +35,8 @@ data class EventsFeedState(
   val asOf: Long? = null,
   /** The last refresh that finished, with a list or a failure; see [EventsFeed.refresh]. */
   val generation: Int = 0,
+  /** Watch events the app could not read and passed over, since the process started. */
+  val skipped: Int = 0,
 )
 
 /**
@@ -53,6 +55,7 @@ class EventsFeed(
   // Kept across restarts of the watch, so a screen opened again shows them at once.
   private val events = LinkedHashMap<String, KubeEvent>()
   private var listedAt: Long? = null
+  private var skipped = 0
   private val restarts = MutableStateFlow(0)
 
   @Volatile private var nextPriority = Priority.VISIBLE
@@ -78,13 +81,13 @@ class EventsFeed(
         listedAt = saved.savedAt
       }
     }
-    var current = EventsFeedState(events.values.toList().takeIf { events.isNotEmpty() }, stale = true, asOf = listedAt, generation = generation - 1)
+    var current = EventsFeedState(events.values.toList().takeIf { events.isNotEmpty() }, stale = true, asOf = listedAt, generation = generation - 1, skipped = skipped)
     send(current)
 
     var saving: Job? = null
     var batching: Job? = null
     fun publish(done: Boolean = false) {
-      current = current.copy(events = events.values.toList(), connected = true, problem = null, stale = false, asOf = null, generation = if (done) generation else current.generation)
+      current = current.copy(events = events.values.toList(), connected = true, problem = null, stale = false, asOf = null, generation = if (done) generation else current.generation, skipped = skipped)
       trySend(current)
       // One write per SAVE_DELAY, of what is known by then: a busy cluster publishes without a pause to wait for.
       if (saving?.isActive != true) {
@@ -117,6 +120,7 @@ class EventsFeed(
             is WatchEvent.Modified -> events[event.obj.metadata.uid] = event.obj
             is WatchEvent.Deleted -> events.remove(event.obj.metadata.uid)
             is WatchEvent.Bookmark -> Unit
+            is WatchEvent.Skipped -> skipped++
             is WatchEvent.Error -> throw KubeApiException(event.code, event.message)
           }
           resourceVersion =
@@ -125,6 +129,7 @@ class EventsFeed(
               is WatchEvent.Modified -> event.obj.metadata.resourceVersion
               is WatchEvent.Deleted -> event.obj.metadata.resourceVersion
               is WatchEvent.Bookmark -> event.resourceVersion
+              is WatchEvent.Skipped -> event.resourceVersion
               is WatchEvent.Error -> null
             } ?: resourceVersion
           if (batching?.isActive != true) batching = launch { delay(BATCH) ; publish() }
@@ -142,6 +147,7 @@ class EventsFeed(
             stale = resourceVersion == null,
             asOf = listedAt,
             generation = generation,
+            skipped = skipped,
           )
         send(current)
         delay(backoff)
