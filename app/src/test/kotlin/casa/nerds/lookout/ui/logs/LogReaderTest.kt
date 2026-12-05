@@ -1,0 +1,76 @@
+package casa.nerds.lookout.ui.logs
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LogReaderTest {
+  private fun json(level: String, msg: String) = LogLine("10:00:00", """{"level":"$level","msg":"$msg","member":"polaris"}""")
+
+  @Test
+  fun readsStructuredLinesApart() {
+    val lines = listOf(json("info", "started"), json("error", "lost leader"))
+    val view = LogReader().view(lines, filter = "", raw = false, errorsOnly = false)
+    assertTrue(view.structured)
+    assertEquals(listOf("started", "lost leader"), view.shown.map { it.text })
+    assertEquals(listOf("info", "error"), view.shown.map { it.level })
+    assertEquals(1, view.errors)
+    assertSame(lines, view.source)
+  }
+
+  @Test
+  fun rawKeepsTheLinesAsWrittenAndStillOffersStructure() {
+    val lines = listOf(json("info", "started"))
+    val view = LogReader().view(lines, filter = "", raw = true, errorsOnly = false)
+    assertTrue(view.structured)
+    assertSame(lines[0], view.shown.single())
+  }
+
+  @Test
+  fun plainLinesAreShownAsTheyAre() {
+    val lines = listOf(LogLine(null, "CUDA error: no kernel image is available"), LogLine(null, "retrying"))
+    val view = LogReader().view(lines, filter = "", raw = false, errorsOnly = false)
+    assertFalse(view.structured)
+    assertSame(lines, view.shown)
+    assertEquals(1, view.errors)
+  }
+
+  @Test
+  fun filtersOnMessageAndFieldsThenKeepsErrorsOnly() {
+    val lines = listOf(json("info", "started"), json("error", "lost leader"), json("error", "disk full"), LogLine(null, "plain"))
+    val reader = LogReader()
+    val byField = reader.view(lines, filter = "polaris", raw = false, errorsOnly = false)
+    assertEquals(3, byField.shown.size)
+    assertEquals(2, byField.errors)
+    val errors = reader.view(lines, filter = "leader", raw = false, errorsOnly = true)
+    assertEquals(listOf("lost leader"), errors.shown.map { it.text })
+    assertEquals(1, errors.errors)
+  }
+
+  @Test
+  fun aFollowedLogReadsEachLineOnce() {
+    val reader = LogReader()
+    val first = listOf(json("info", "one"), json("info", "two"))
+    val before = reader.view(first, filter = "", raw = false, errorsOnly = false).shown
+    // The next batch drops the oldest line and adds one: the line kept is not read again.
+    val after = reader.view(first.drop(1) + json("warn", "three"), filter = "", raw = false, errorsOnly = false).shown
+    assertSame(before[1], after[0])
+    assertEquals(listOf("two", "three"), after.map { it.text })
+  }
+
+  @Test
+  fun equalLinesKeepTheirOwnPlace() {
+    val twice = json("info", "tick")
+    val lines = listOf(twice, twice.copy(), twice)
+    assertEquals(3, LogReader().view(lines, filter = "", raw = false, errorsOnly = false).shown.size)
+  }
+
+  @Test
+  fun theNewestLinesTellTheFormat() {
+    val banner = List(250) { LogLine(null, "booting $it") }
+    assertFalse(LogReader().view(listOf(json("info", "old")) + banner, filter = "", raw = false, errorsOnly = false).structured)
+    assertTrue(LogReader().view(banner + json("info", "new"), filter = "", raw = false, errorsOnly = false).structured)
+  }
+}

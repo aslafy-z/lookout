@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +48,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** How a source (a pod of a workload) is tagged on its lines. */
 class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
@@ -76,11 +79,15 @@ fun LogPane(
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
   // JSON and logfmt lines are read into level, message and fields unless the reader asks for raw.
   var raw by rememberSaveable { mutableStateOf(false) }
-  val structured = remember(lines) { lines.takeLast(200).any { StructuredLog.parse(it.text) != null } }
-  val readable = remember(lines, raw, structured) { if (structured && !raw) lines.map(StructuredLog::apply) else lines }
-  val matching = LogLine.filter(readable, filter)
-  val errors = matching.count { it.isError }
-  val shown = if (errorsOnly) matching.filter { it.isError } else matching
+  // Reading the lines apart, filtering and counting run off the main thread; the pane shows the
+  // last result until the next one is there.
+  val reader = remember { LogReader() }
+  val view by produceState(LogView.EMPTY, lines, filter, raw, errorsOnly) { value = withContext(Dispatchers.Default) { reader.view(lines, filter, raw, errorsOnly) } }
+  val structured = view.structured
+  val errors = view.errors
+  val shown = view.shown
+  // Lines that are there but not worked out yet are still loading, not an empty log.
+  val pending = view.source !== lines && lines.isNotEmpty()
   val newestFirst = shown.asReversed()
   val list = rememberLazyListState()
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
@@ -129,7 +136,7 @@ fun LogPane(
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when {
         error != null && shown.isEmpty() -> Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
-        loading && shown.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        (loading || pending) && shown.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
         shown.isEmpty() -> Text(stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         else ->
           LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
