@@ -32,6 +32,12 @@ internal val HealthOk = Color(0xFF5EC2D8)
 /** Tells series apart (pods in merged logs) without borrowing a health meaning. */
 internal val Series = listOf(Color(0xFF8AB4FF), Color(0xFFB69CFF), Color(0xFFE6C79C), Color(0xFFF2A0C8), Color(0xFFA8D88A), Color(0xFFC8CED4))
 internal val HealthWarn = Color(0xFFF2B544)
+
+// Fill and label of a status pill.
+internal val HealthOkContainer = Color(0xFF13303A)
+internal val HealthOkOnContainer = Color(0xFFA8E3F0)
+internal val HealthWarnContainer = Color(0xFF3A2E14)
+internal val HealthWarnOnContainer = Color(0xFFFFE0A3)
 internal val HealthFail = Color(0xFFFF7A45)
 internal val HealthFailOn = Color(0xFF2A1206)
 internal val HealthFailContainer = Color(0xFF3A2018)
