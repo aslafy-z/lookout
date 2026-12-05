@@ -57,6 +57,11 @@ sealed interface WriteAction {
 
   /** A switchover of the CloudNativePG cluster at [path] from [primary] to [instance], one of [candidates]. */
   data class DatabasePromote(val path: String, override val namespace: String, override val name: String, val primary: String, val candidates: List<String>, val instance: String) : WriteAction
+
+  /** Marks the node [name] unschedulable, or schedulable again. Pods already on it stay. */
+  data class Cordon(override val name: String, val cordon: Boolean) : WriteAction {
+    override val namespace: String get() = ""
+  }
 }
 
 /** A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. */
@@ -97,6 +102,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       // cert-manager and CloudNativePG keep their status behind the status subresource.
       is WriteAction.RenewCertificate -> send("PATCH", action.path + "/status", IntegrationWrites.renewCertificate(get(action.path), Instant.now()), MERGE, dryRun)
       is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
+      is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
     }
 
   /** The object a patch is built from. */

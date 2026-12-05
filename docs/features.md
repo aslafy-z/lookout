@@ -170,9 +170,11 @@ opens on it, marked with the time it was read, while fresh data loads.
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
-deleting a pod its controller recreates, and what each integration's own tool
-does:
+deleting a pod its controller recreates, what kubectl does to a node, and
+what each integration's own tool does:
 
+- Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
+  `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options)

@@ -72,7 +72,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
           Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-          Text(stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
       Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
@@ -124,7 +124,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           val confirmed = action
           scope.launch {
             try {
-              requireUnlock(context, context.getString(titleOf(confirmed)), "${confirmed.namespace}/${confirmed.name} · $cluster")
+              requireUnlock(context, context.getString(titleOf(confirmed)), "${listOf(confirmed.namespace, confirmed.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
               write(confirmed, false)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
@@ -166,6 +166,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.RenewCertificate -> R.string.write_renew
     is WriteAction.DatabasePromote -> R.string.write_promote
+    is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon else R.string.write_uncordon
   }
 
 /** Where the button that starts [a] sits among a page's actions. */
@@ -184,6 +185,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.RenewCertificate -> R.string.write_renew_title
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
     is WriteAction.DatabasePromote -> R.string.write_promote_title
+    is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_title else R.string.write_uncordon_title
   }
 
 private fun effectOf(a: WriteAction) =
@@ -199,4 +201,5 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.RenewCertificate -> R.string.write_renew_effect
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect
     is WriteAction.DatabasePromote -> R.string.write_promote_effect
+    is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_effect else R.string.write_uncordon_effect
   }

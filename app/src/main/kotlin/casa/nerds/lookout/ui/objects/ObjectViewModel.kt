@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodState
@@ -256,7 +257,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
       page = page,
-      actions = IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
+      actions = WorkloadWrites.actions(type.group, key.kind, raw) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
     )
   }
 

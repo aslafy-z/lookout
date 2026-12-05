@@ -388,6 +388,13 @@
     <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica, as kubectl cnpg promote does.</string>
     <string name="write_promote_risk">Risky: writes stop during the switch, open connections are cut, and a replica that lags loses the transactions it has not received.</string>
     <string name="write_promote_pick">Primary now: %1$s. New primary:</string>
+    <string name="write_target_cluster">cluster %1$s</string>
+    <string name="write_cordon">Cordon</string>
+    <string name="write_uncordon">Uncordon</string>
+    <string name="write_cordon_title">Cordon this node?</string>
+    <string name="write_uncordon_title">Uncordon this node?</string>
+    <string name="write_cordon_effect">No new pod is scheduled on it, as kubectl cordon does. The pods already on it keep running; nothing is drained.</string>
+    <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
 
     <string name="machine_endpoint">Talos endpoint</string>
     <string name="machine_talos">Talos %1$s</string>
