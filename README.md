@@ -63,8 +63,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   replaces it; removing a cluster drops what was kept for it. A talosconfig is
   paired on import, by hand, or by name (`admin@lab` and `lab`). App lock:
   fingerprint or screen lock when Lookout starts and when it comes back after a
-  chosen time away (right away to 15 min); turning it on or off asks too. Now
-  suggests it once a cluster is added.
+  chosen time away (right away to 15 min); turning it on or off asks too.
+- **Introduction**: a first start with no cluster opens on a short sequence
+  (what Lookout is, add a kubeconfig and an optional talosconfig, the app
+  lock), every step skippable, ending on Now. Settings, About shows it again.
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet) and
 deleting a pod its controller recreates. Each one names its target, is checked

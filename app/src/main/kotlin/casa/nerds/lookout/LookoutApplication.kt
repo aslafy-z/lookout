@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.store.ClusterStore
+import casa.nerds.lookout.store.Onboarding
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.Snapshots
@@ -55,6 +56,9 @@ class LookoutApplication : Application() {
   lateinit var lock: AppLock
     private set
 
+  lateinit var onboarding: Onboarding
+    private set
+
   /** Shared connection pool and dispatcher; each cluster derives its own TLS settings from it. */
   private val baseHttp = OkHttpClient()
 
@@ -65,6 +69,7 @@ class LookoutApplication : Application() {
     recents = RecentStore(this)
     integrations = Integrations(this)
     lock = AppLock(this)
+    onboarding = Onboarding.of(this)
     appScope.launch {
       clusters.selected.collect { selected ->
         val id = selected?.key
@@ -73,7 +78,10 @@ class LookoutApplication : Application() {
         if (selected != null) runCatching { integrations.discover(kubeClient(selected)) }
       }
     }
-    appScope.launch { clusters.load() }
+    appScope.launch {
+      clusters.load()
+      onboarding.decide(hasClusters = clusters.clusters.value.isNotEmpty())
+    }
     appScope.launch { talos.load() }
   }
 

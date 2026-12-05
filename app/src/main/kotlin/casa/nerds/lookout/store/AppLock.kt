@@ -19,11 +19,6 @@ class AppLock(context: Context) {
   private val _delayMs = MutableStateFlow(prefs.getLong(KEY_DELAY, DEFAULT_DELAY))
   val delayMs: StateFlow<Long> = _delayMs.asStateFlow()
 
-  private val _suggestionDismissed = MutableStateFlow(prefs.getBoolean(KEY_DISMISSED, false))
-
-  /** Whether Now still suggests turning the lock on. */
-  val suggestionDismissed: StateFlow<Boolean> = _suggestionDismissed.asStateFlow()
-
   // A new process (a cold start, the phone rebooted) starts locked.
   private val _locked = MutableStateFlow(_enabled.value)
   val locked: StateFlow<Boolean> = _locked.asStateFlow()
@@ -40,11 +35,6 @@ class AppLock(context: Context) {
   fun setDelay(ms: Long) {
     prefs.edit().putLong(KEY_DELAY, ms).apply()
     _delayMs.value = ms
-  }
-
-  fun dismissSuggestion() {
-    prefs.edit().putBoolean(KEY_DISMISSED, true).apply()
-    _suggestionDismissed.value = true
   }
 
   /** The app is about to leave for a screen of its own (a picker, a prompt): no lock on return. */
@@ -73,7 +63,6 @@ class AppLock(context: Context) {
   companion object {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_DELAY = "delay"
-    private const val KEY_DISMISSED = "suggestion-dismissed"
     const val DEFAULT_DELAY = 60_000L
     val DELAYS = listOf(0L, 60_000L, 300_000L, 900_000L)
   }
