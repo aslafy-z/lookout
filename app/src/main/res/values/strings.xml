@@ -212,10 +212,13 @@
     <string name="search_pinned">Pinned</string>
     <string name="object_pin">Pin</string>
     <string name="object_unpin">Unpin</string>
-    <string name="search_narrow">Narrow as you type</string>
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
     <string name="search_none">No object matches.</string>
+    <string name="search_browse">Browse</string>
+    <string name="search_namespaces">Namespaces</string>
+    <string name="search_cluster_wide">cluster-wide</string>
+    <string name="search_more">Show more (%1$d left)</string>
 
     <string name="integrations_title">Integrations</string>
     <string name="integrations_subtitle">%1$s · found from API groups and services</string>

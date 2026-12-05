@@ -49,9 +49,12 @@ object Search {
 
   fun kindFor(alias: String): String? = aliases[alias.lowercase()]
 
+  /** The short name a kind is shown and typed as: `deploy`, `svc`, `pvc`. */
+  fun short(kind: String): String = SHORT[kind] ?: kind.lowercase()
+
   /**
-   * When the last word is an unfinished `ns:` or `on:`, the prefix and what was typed after it,
-   * so the screen can offer the namespaces or machines that complete it.
+   * When the last word is an unfinished `ns:`, `on:` or `kind:`, the prefix and what was typed
+   * after it, so the screen can offer the namespaces, machines or kinds that complete it.
    */
   fun completing(input: String): Pair<String, String>? {
     if (input.endsWith(" ")) return null
@@ -99,7 +102,8 @@ object Search {
     return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing)
   }
 
-  fun search(index: List<IndexedObject>, query: SearchQuery, limit: Int = 50): List<SearchHit> {
+  /** Every match, best first. With no text, the order is by namespace, then kind, then name, for browsing. */
+  fun search(index: List<IndexedObject>, query: SearchQuery): List<SearchHit> {
     val hits =
       index
         .asSequence()
@@ -112,7 +116,8 @@ object Search {
         .toList()
     // Letters-in-order matches only help when nothing contains the text itself.
     val kept = if (hits.any { it.score >= SUBSTRING }) hits.filter { it.score >= SUBSTRING } else hits
-    return kept.sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.obj.name.length }.thenBy { it.obj.name }).take(limit)
+    if (query.text.isEmpty()) return kept.sortedWith(compareBy<SearchHit> { it.obj.namespace.orEmpty() }.thenBy { it.obj.kind }.thenBy { it.obj.name })
+    return kept.sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.obj.name.length }.thenBy { it.obj.name })
   }
 
   /** Higher is better: exact, then prefix, then substring, then letters in order. */
@@ -134,7 +139,13 @@ object Search {
 
   private const val SUBSTRING = 300
 
-  private val COMPLETABLE = listOf("ns:", "on:")
+  private val COMPLETABLE = listOf("ns:", "on:", "kind:")
+
+  private val SHORT =
+    mapOf(
+      "Namespace" to "ns", "Deployment" to "deploy", "StatefulSet" to "sts", "DaemonSet" to "ds", "Service" to "svc", "ConfigMap" to "cm",
+      "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "CronJob" to "cronjob",
+    )
 
   private val KUBECTL_VERBS = setOf("get", "describe", "logs", "edit", "delete", "exec", "rollout", "restart", "top", "port-forward")
 }

@@ -86,4 +86,18 @@ class SearchTest {
     assertEquals("is:failing on:jupiter ", Search.complete("is:failing on:jup", "on:jupiter"))
     assertEquals("ns:media ", Search.complete("ns:me", "ns:media"))
   }
+
+  @Test
+  fun completesKindsByTheirShortName() {
+    assertEquals("kind:" to "de", Search.completing("kind:de"))
+    assertEquals("deploy", Search.short("Deployment"))
+    assertEquals("pod", Search.short("Pod"))
+    assertEquals("Deployment", Search.parse("kind:deploy ").kind)
+  }
+
+  @Test
+  fun aKindAloneListsEverythingByNamespaceThenName() {
+    val hits = Search.search(index, Search.parse("kind:deploy "))
+    assertEquals(listOf("media/jellyfin", "media/jellyseerr", "staging/jellyfin"), hits.map { "${it.obj.namespace}/${it.obj.name}" })
+  }
 }

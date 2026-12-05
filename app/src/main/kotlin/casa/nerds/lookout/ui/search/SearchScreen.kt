@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -28,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -61,6 +62,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
+import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -74,13 +76,14 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val focus = remember { FocusRequester() }
   // Text set by a chip or handed over by another screen puts the cursor at its end.
+  var typing by remember { mutableStateOf(false) }
   var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
   LaunchedEffect(state.query) { if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length)) }
   // As a tab, the field takes the keyboard only once the swipe has settled on Search.
   val focusManager = LocalFocusManager.current
   LaunchedEffect(active) { if (active) focus.requestFocus() else focusManager.clearFocus() }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
@@ -100,7 +103,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
               focusedIndicatorColor = Color.Transparent,
               unfocusedIndicatorColor = Color.Transparent,
             ),
-          modifier = Modifier.weight(1f).focusRequester(focus),
+          modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { typing = it.isFocused },
         )
       }
     }
@@ -108,7 +111,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {
-      LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item {
           Text(
             if (state.indexing) stringResource(R.string.search_indexing, state.cluster.orEmpty())
@@ -119,26 +122,26 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
         if (pins.isNotEmpty()) item { Text(stringResource(R.string.search_pinned), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        if (state.kinds.isNotEmpty()) {
+          item { Text(stringResource(R.string.search_browse), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+          item { BrowseChips(state.kinds) { kind ->
+            // Browsing reads the list, so the keyboard steps aside.
+            focusManager.clearFocus()
+            viewModel.query.value = "kind:${Search.short(kind)} "
+          } }
+        }
+        if (state.namespaces.isNotEmpty()) {
+          item { Text(stringResource(R.string.search_namespaces), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+          item { BrowseChips(state.namespaces) { ns ->
+            focusManager.clearFocus()
+            viewModel.query.value = "ns:$ns "
+          } }
+        }
         if (recents.isNotEmpty()) item { Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
         items(recents.filter { it !in pins }, key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
-        item { Text(stringResource(R.string.search_narrow), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp)) }
-        item {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("is:failing", "on:", "ns:", "deploy/", "pod/", "svc/", "app=", "kind:").forEach { token ->
-              AssistChip(onClick = { viewModel.query.value = token }, label = { Text(token, fontFamily = Mono) })
-            }
-          }
-        }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
-      if (state.completions.isNotEmpty()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(state.completions, key = { "c-$it" }) { token ->
-            AssistChip(onClick = { viewModel.query.value = Search.complete(state.query, token) }, label = { Text(token, fontFamily = Mono) })
-          }
-        }
-      }
       if (state.kindCounts.size > 1) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           item { FilterChip(selected = state.kindFilter == null, onClick = { viewModel.kindFilter.value = null }, label = { Text(stringResource(R.string.search_all, state.kindCounts.sumOf { it.second })) }) }
@@ -147,12 +150,67 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           }
         }
       }
-      LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      val cluster = stringResource(R.string.search_cluster_wide)
+      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!state.indexing && state.hits.isEmpty()) item { Text(stringResource(R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(state.hits, key = { "${it.obj.kind}/${it.obj.namespace}/${it.obj.name}" }) { hit ->
-          Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace, hit) { navigate(ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name)) }
+        state.hits.forEachIndexed { i, hit ->
+          // While browsing, a header starts each namespace (or kind) the list moves into.
+          val group =
+            when (state.groupBy) {
+              Grouping.NAMESPACE -> hit.obj.namespace ?: cluster
+              Grouping.KIND -> hit.obj.kind
+              null -> null
+            }
+          val before = state.hits.getOrNull(i - 1)?.obj
+          val changed = i == 0 || (if (state.groupBy == Grouping.KIND) before?.kind != hit.obj.kind else before?.namespace != hit.obj.namespace)
+          if (group != null && changed) {
+            item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
+          }
+          item(key = "${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
+            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit) { navigate(ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name)) }
+          }
         }
+        if (state.more > 0) item(key = "more") { TextButton(onClick = viewModel::showMore) { Text(stringResource(R.string.search_more, state.more)) } }
       }
+    }
+    // On top of the keyboard while typing: what completes the word, or the filters to start one.
+    if (typing) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query } }) { token ->
+      viewModel.query.value =
+        if (token in TOKENS) state.query.let { q -> if (q.isEmpty() || q.endsWith(" ")) q + token else "$q $token" }
+        else Search.complete(state.query, token)
+    }
+  }
+}
+
+/** Filters a query can start with. */
+private val TOKENS = listOf("kind:", "ns:", "on:", "is:failing", "app=")
+
+@Composable
+private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
+  Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      items(tokens, key = { it }) { token -> AssistChip(onClick = { onPick(token) }, label = { Text(token, fontFamily = Mono) }) }
+    }
+  }
+}
+
+/** One chip per entry with its count; a tap browses it. */
+@Composable
+private fun BrowseChips(entries: List<Pair<String, Int>>, onPick: (String) -> Unit) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    entries.forEach { (name, count) ->
+      AssistChip(
+        onClick = { onPick(name) },
+        label = {
+          Text(
+            buildAnnotatedString {
+              append(Search.short(name).takeIf { name.first().isUpperCase() } ?: name)
+              withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("  $count") }
+            },
+            fontFamily = Mono,
+          )
+        },
+      )
     }
   }
 }
@@ -171,9 +229,9 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(SHORT[kind] ?: kind.lowercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(52.dp))
+  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(Search.short(kind), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(52.dp))
       Column(Modifier.weight(1f)) {
         Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         val where = listOfNotNull(namespace, hit?.obj?.node?.let { "on $it" }).joinToString(" · ")
@@ -183,6 +241,3 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     }
   }
 }
-
-private val SHORT =
-  mapOf("Namespace" to "ns", "Deployment" to "deploy", "StatefulSet" to "sts", "DaemonSet" to "ds", "Service" to "svc", "ConfigMap" to "cm", "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "CronJob" to "cronjob")

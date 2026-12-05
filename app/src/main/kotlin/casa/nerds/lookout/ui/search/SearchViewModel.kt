@@ -29,9 +29,21 @@ data class SearchUiState(
   val kindFilter: String? = null,
   val kindCounts: List<Pair<String, Int>> = emptyList(),
   val hits: List<SearchHit> = emptyList(),
+  /** Matches past [hits], shown on request. */
+  val more: Int = 0,
+  /** How [hits] are grouped under headers while browsing; null for a ranked list. */
+  val groupBy: Grouping? = null,
   val completions: List<String> = emptyList(),
+  /** Every indexed kind and the namespaces holding the most objects, for browsing with an empty query. */
+  val kinds: List<Pair<String, Int>> = emptyList(),
+  val namespaces: List<Pair<String, Int>> = emptyList(),
   val problem: String? = null,
 )
+
+enum class Grouping {
+  NAMESPACE,
+  KIND,
+}
 
 /**
  * Searches the selected cluster's object names as the user types. The index is built from the
@@ -55,15 +67,31 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   val query = MutableStateFlow("")
   val kindFilter = MutableStateFlow<String?>(null)
 
+  /** How many matches to show, for the query they were asked for. */
+  private val shown = MutableStateFlow("" to PAGE)
+
+  fun showMore() {
+    val q = query.value
+    shown.value = q to ((shown.value.takeIf { it.first == q }?.second ?: PAGE) + PAGE * 2)
+  }
+
   val state: StateFlow<SearchUiState> =
-    combine(index, query, kindFilter) { (idx, p), q, kind ->
+    combine(index, query, kindFilter, shown) { (idx, p), q, kind, (shownFor, count) ->
         val parsed = Search.parse(q)
         val completions =
           Search.completing(q)?.let { (prefix, typed) ->
-            val kind = if (prefix == "on:") "Node" else "Namespace"
-            idx.orEmpty().filter { it.kind == kind && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
+            when (prefix) {
+              "kind:" -> idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed) }.sorted().map { prefix + it }
+              else -> {
+                val target = if (prefix == "on:") "Node" else "Namespace"
+                idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
+              }
+            }
           }.orEmpty()
-        val all = if (idx == null || parsed.isEmpty) emptyList() else Search.search(idx, parsed, limit = 200)
+        val all = if (idx == null || parsed.isEmpty) emptyList() else Search.search(idx, parsed)
+        val filtered = all.filter { kind == null || it.obj.kind == kind }
+        val limit = if (shownFor == q) count else PAGE
+        val blank = q.isBlank() && idx != null
         SearchUiState(
           cluster = app.clusters.selected.value?.context,
           indexing = idx == null,
@@ -71,8 +99,18 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
           query = q,
           kindFilter = kind,
           kindCounts = all.groupingBy { it.obj.kind }.eachCount().toList().sortedByDescending { it.second },
-          hits = all.filter { kind == null || it.obj.kind == kind }.take(50),
+          hits = filtered.take(limit),
+          more = (filtered.size - limit).coerceAtLeast(0),
+          groupBy =
+            when {
+              parsed.text.isNotEmpty() -> null
+              parsed.kind != null && parsed.namespace == null -> Grouping.NAMESPACE
+              parsed.namespace != null && parsed.kind == null -> Grouping.KIND
+              else -> null
+            },
           completions = completions,
+          kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
+          namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(NAMESPACES) else emptyList(),
           problem = p,
         )
       }
@@ -93,5 +131,10 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
     return pods.map { p ->
       IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid])
     } + workloads
+  }
+
+  private companion object {
+    const val PAGE = 50
+    const val NAMESPACES = 12
   }
 }
