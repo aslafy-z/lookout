@@ -61,7 +61,12 @@ class Updater(
   private val client: UpdateClient,
 ) {
   private val prefs = context.getSharedPreferences(UpdateSettings.PREFS, Context.MODE_PRIVATE)
-  private val dir = File(context.noBackupFilesDir, "updates")
+  /**
+   * The release found and its downloaded APK are cache: clearing the app's cache forgets them,
+   * and Android may reclaim the space (the next check finds and downloads it again).
+   */
+  private val dir = File(context.cacheDir, "updates")
+  private val releaseFile = File(dir, "release.json")
   private val notifications = context.getSystemService(NotificationManager::class.java)
   private val installed = settings.installed
 
@@ -175,12 +180,15 @@ class Updater(
   /** Picks up the release found by an earlier process, unless it is the one now running. */
   private fun restore() {
     val channel = installed.channel
-    val release = prefs.getString(KEY_RELEASE, null)?.let { text -> channel?.let { runCatching { ReleaseManifest.parse(text, it) }.getOrNull() } }
+    // A release in the settings or an APK in private files is never read: both are removed.
+    prefs.edit().remove(KEY_RELEASE).apply()
+    File(context.noBackupFilesDir, "updates").deleteRecursively()
+    val release = runCatching { releaseFile.readText() }.getOrNull()?.let { text -> channel?.let { runCatching { ReleaseManifest.parse(text, it) }.getOrNull() } }
     if (release != null && release.isNewerThan(installed.versionCode)) settle(release) else forget()
   }
 
   private fun forget() {
-    prefs.edit().remove(KEY_RELEASE).remove(KEY_NOTIFIED).apply()
+    prefs.edit().remove(KEY_NOTIFIED).apply()
     dir.deleteRecursively()
     notifications.cancel(NOTIFY_READY)
     _state.value = UpdateState.Idle
@@ -198,8 +206,9 @@ class Updater(
     try {
       val release = client.latest(channel)
       if (release != null && release.isNewerThan(installed.versionCode)) {
-        prefs.edit().putString(KEY_RELEASE, release.encode()).apply()
-        dir.listFiles()?.filter { it != apkOf(release) }?.forEach(File::delete)
+        dir.mkdirs()
+        releaseFile.writeText(release.encode())
+        dir.listFiles()?.filter { it != apkOf(release) && it != releaseFile }?.forEach(File::delete)
         settle(release)
       } else {
         forget()
