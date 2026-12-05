@@ -103,6 +103,9 @@ class ClusterData(
   /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster. */
   suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession = sessions.terminal(target, argv)
 
+  /** Debug containers, for a shell next to a container whose image has none; adding one passes the same gate as [write]. */
+  val debug = DebugContainers(gate) { kube().debug }
+
   /** The shell sessions opened in this cluster, oldest first, at most [ExecJournal.CAP]: targets, commands and exit codes, never output. */
   suspend fun execRecords(): List<ExecRecord> = journal.all()
 

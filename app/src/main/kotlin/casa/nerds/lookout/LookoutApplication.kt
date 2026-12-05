@@ -144,6 +144,7 @@ class LookoutApplication : Application() {
     nowSnapshots.forget(gone)
     eventSnapshots.forget(gone)
     execRecords.forget(gone)
+    shellSettings.forget(gone)
   }
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {

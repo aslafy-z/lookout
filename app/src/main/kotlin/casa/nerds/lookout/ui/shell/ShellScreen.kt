@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.copyToClipboard
@@ -84,15 +85,15 @@ fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
   if (key.terminal) TerminalScreen(key, onBack) else LineShellScreen(key, onBack)
 }
 
-/** The header of a shell screen: the pod, then where it is and what runs, and the screen's own actions. */
+/** The header of a shell screen: the pod, then in which [container] of which [cluster] the [shell] runs, and the screen's own actions. */
 @Composable
-internal fun ShellHeader(key: ShellKey, cluster: String, onBack: () -> Unit, actions: @Composable () -> Unit) {
+internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shell: List<String>, onBack: () -> Unit, actions: @Composable () -> Unit) {
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
     Column(Modifier.weight(1f)) {
       Text(key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       Text(
-        listOf(key.namespace, key.container, cluster, key.shell.joinToString(" ")).joinToString(" · "),
+        listOf(key.namespace, container, cluster, shell.joinToString(" ")).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
@@ -118,11 +119,12 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   val scope = rememberCoroutineScope()
   var input by remember { mutableStateOf(TextFieldValue("")) }
   var unlockError by remember { mutableStateOf<String?>(null) }
+  var debugSheet by remember { mutableStateOf(false) }
   val list = rememberLazyListState()
   val focus = remember { FocusRequester() }
   ResizeForKeyboard()
-  // The keyboard comes up with the screen, and again after an unlock: this screen is for typing.
-  LaunchedEffect(state.unlocked) { if (state.unlocked) focus.requestFocus() }
+  // The keyboard comes up with the input: with the screen, after an unlock, and once a debug container gives a shell.
+  LaunchedEffect(state.unlocked, state.noShell) { if (state.unlocked && !state.noShell) focus.requestFocus() }
   val rows = remember(state.blocks) { rowsOf(state.blocks).asReversed() }
   val send = {
     if (input.text.isNotBlank() && !state.running) {
@@ -133,7 +135,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    ShellHeader(key, state.cluster, onBack) {
+    ShellHeader(key, state.cluster, state.container, state.shell, onBack) {
       val session = stringResource(R.string.shell_session)
       TextButton(onClick = { copyToClipboard(context, session, state.blocks.joinToString("\n\n") { textOf(context, it) }) }, enabled = state.blocks.isNotEmpty()) {
         Text(stringResource(R.string.shell_copy_all))
@@ -158,7 +160,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
             unlockError = null
             scope.launch {
               try {
-                requireUnlock(context, title, "${key.namespace}/${key.pod} · ${key.container} · ${state.cluster}")
+                requireUnlock(context, title, "${key.namespace}/${key.pod} · ${state.container} · ${state.cluster}")
                 viewModel.unlock()
               } catch (e: Exception) {
                 unlockError = e.message
@@ -170,6 +172,8 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
           Text(stringResource(R.string.shell_unlock))
         }
       }
+    } else if (state.noShell) {
+      NoShellNotice(onAdd = { debugSheet = true })
     } else {
       val earlier = remember(state.blocks) { state.blocks.map { it.command }.asReversed().distinct() }
       if (earlier.isNotEmpty()) {
@@ -213,6 +217,21 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
         }
       }
     }
+  }
+  if (debugSheet) {
+    DebugContainerSheet(ExecTarget(key.namespace, key.pod, key.container)) { name ->
+      debugSheet = false
+      name?.let(viewModel::useDebugContainer)
+    }
+  }
+}
+
+/** What a shell screen shows in the place of its input when the image has no shell: the way to a debug container. */
+@Composable
+internal fun NoShellNotice(onAdd: () -> Unit) {
+  Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(stringResource(R.string.shell_no_shell), style = MaterialTheme.typography.bodyMedium)
+    Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.debug_title)) }
   }
 }
 

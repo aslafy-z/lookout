@@ -30,8 +30,14 @@ data class TerminalUiState(
   val cluster: String,
   /** Whether this container's shell is unlocked; a session lives only while it is. */
   val unlocked: Boolean,
+  /** The container the shell is in: the one the screen opened for, or the debug container added next to it. */
+  val container: String,
+  /** What runs in the terminal. */
+  val shell: List<String>,
   /** Whether a session is open: typing reaches the container. */
   val live: Boolean = false,
+  /** Whether the last session ended because the container's image has no such shell. */
+  val noShell: Boolean = false,
 )
 
 /**
@@ -41,14 +47,16 @@ data class TerminalUiState(
  */
 class TerminalViewModel(private val app: LookoutApplication, private val key: ShellKey) : ViewModel() {
   private val cluster = app.clusters.selected.value
-  private val place = cluster?.let { ShellPlace(it.key, ExecTarget(key.namespace, key.pod, key.container)) }
+  private var place = cluster?.let { ShellPlace(it.key, ExecTarget(key.namespace, key.pod, key.container)) }
+  private var shell = key.shell
 
   val terminal: Terminal = Terminals.create()
 
-  private val _state = MutableStateFlow(TerminalUiState(cluster?.context.orEmpty(), unlocked = place != null && app.shell.covers(place)))
+  private val _state = MutableStateFlow(TerminalUiState(cluster?.context.orEmpty(), unlocked = place?.let(app.shell::covers) == true, container = key.container, shell = key.shell))
   val state: StateFlow<TerminalUiState> = _state.asStateFlow()
 
   private var session: TerminalSession? = null
+  private var typed = false
   private var running: Job? = null
   private var size: Pair<Int, Int>? = null
   private var resizing: Job? = null
@@ -93,18 +101,36 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
     place?.let(app.shell::unlock)
   }
 
+  /**
+   * Moves this screen to the debug container [name] of the same pod and opens a shell there.
+   * The owner has just confirmed for it, by adding it or by asking for it again.
+   */
+  fun useDebugContainer(name: String) {
+    val from = place ?: return
+    stop(null, null)
+    val next = from.copy(target = from.target.copy(container = name))
+    place = next
+    shell = DEBUG_SHELL
+    app.shell.unlock(next)
+    _state.update { it.copy(unlocked = true, container = name, shell = DEBUG_SHELL, noShell = false) }
+    connect()
+  }
+
   /** Opens a new shell under the scrollback, unless one is open or the window is closed. */
   fun connect() {
-    if (cluster == null || place == null || running?.isActive == true || !app.shell.covers(place)) return
+    val at = place
+    if (cluster == null || at == null || running?.isActive == true || !app.shell.covers(at)) return
+    val argv = shell
     app.shell.active()
-    _state.update { it.copy(live = true) }
+    typed = false
+    _state.update { it.copy(live = true, noShell = false) }
     running =
       sessions.launch {
         val started = SystemClock.elapsedRealtime()
         var open: TerminalSession? = null
         val end =
           try {
-            val opened = app.data(cluster).terminal(place.target, key.shell)
+            val opened = app.data(cluster).terminal(at.target, argv)
             open = opened
             session = opened
             size?.let { (columns, rows) -> opened.resize(columns, rows) }
@@ -135,7 +161,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
         session = null
         val took = ShellBlocks.duration(SystemClock.elapsedRealtime() - started)
         separate(if (end.exit != null) app.getString(R.string.shell_term_exit, end.exit, took) else app.getString(R.string.shell_term_dropped, end.problem.orEmpty(), took))
-        _state.update { it.copy(live = false) }
+        _state.update { it.copy(live = false, noShell = NoShell.terminal(end.exit, end.problem, typed)) }
       }
   }
 
@@ -143,7 +169,10 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
   fun send(bytes: ByteArray) {
     val open = session ?: return
     try {
-      if (open.write(bytes)) app.shell.active()
+      if (open.write(bytes)) {
+        typed = true
+        app.shell.active()
+      }
     } catch (e: ReadOnlyException) {
       stop(e.message, e.message)
     }
@@ -190,6 +219,9 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
   private companion object {
     const val TICK_MS = 5_000L
     const val RESIZE_SETTLE_MS = 150L
+
+    /** What runs in a debug container: its image is one Lookout chose for its shell. */
+    val DEBUG_SHELL = listOf("sh")
 
     /** Back to the main screen, with the cursor where it was when the program left it. */
     const val LEAVE_ALT_SCREEN = "\u001b[?1049l"

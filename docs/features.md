@@ -217,6 +217,21 @@ Line by line is the other mode: every line typed runs as a command of its own
 and Stop closes the connection without signalling the command, which may run
 on in the container.
 
+When the image has no shell (the runtime answers "executable file not found",
+or the command ends at once with 126 or 127), the screen says so and offers a
+debug container: an ephemeral container added to the pod through
+`pods/ephemeralcontainers`, next to the container and sharing its processes.
+It runs `busybox:stable` (the image can be changed on the sheet and is
+remembered per cluster) as `sleep 3600`, as user 65534 with no privilege
+escalation, no capabilities and the runtime's seccomp profile, which passes
+the `restricted` Pod Security Standard. The sheet shows the exact request,
+checks it with a server-side dry run, so a refusal by RBAC or admission shows
+in the API server's words before anything is added, then asks for the screen
+lock. Kubernetes cannot remove an ephemeral container: it stops after 1 hour
+and stays listed until the pod is replaced. One that still runs is used again
+instead of adding another. As it does not run as root, it sees the other
+container's processes but not all of their files.
+
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
 spends more than 60 s in the background. Output stays on the screen and in

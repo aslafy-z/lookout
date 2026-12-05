@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import casa.nerds.lookout.R
@@ -113,10 +114,14 @@ internal class TermlibTerminal : Terminal {
     val focus = remember { FocusRequester() }
     // Each new session takes the keys: left where it was, the focus would sit on a button of
     // the screen, and Space or Enter from a hardware keyboard would press it.
+    val softKeyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(typing) {
       if (typing) {
         keyboard = true
         focus.requestFocus()
+      } else {
+        // Nothing can be typed: the keyboard would only cover the scrollback and the button under it.
+        softKeyboard?.hide()
       }
     }
     DisposableEffect(Unit) { onDispose { selection = null } }

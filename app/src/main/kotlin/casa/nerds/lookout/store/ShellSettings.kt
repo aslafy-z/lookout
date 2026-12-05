@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** What the owner set for the shell: the size of the terminal's text. */
+/** What the owner set for the shell: the size of the terminal's text, and per cluster the image of its debug containers. */
 class ShellSettings(context: Context) {
   private val prefs = context.getSharedPreferences("shell", Context.MODE_PRIVATE)
 
@@ -21,10 +21,23 @@ class ShellSettings(context: Context) {
     _fontSize.value = size
   }
 
+  /** The image the debug containers of [cluster] were last added with, if one was. */
+  fun debugImage(cluster: String): String? = prefs.getString(KEY_DEBUG_IMAGE + cluster, null)
+
+  fun setDebugImage(cluster: String, image: String) = prefs.edit().putString(KEY_DEBUG_IMAGE + cluster, image).apply()
+
+  /** Drops what was kept for [clusters], which are gone. */
+  fun forget(clusters: Collection<String>) {
+    val editor = prefs.edit()
+    clusters.forEach { editor.remove(KEY_DEBUG_IMAGE + it) }
+    editor.apply()
+  }
+
   companion object {
     const val MIN_FONT = 8
     const val MAX_FONT = 24
     private const val DEFAULT_FONT = 12
     private const val KEY_FONT = "font_size"
+    private const val KEY_DEBUG_IMAGE = "debug_image|"
   }
 }

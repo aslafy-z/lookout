@@ -351,6 +351,16 @@
     <string name="shell_locked">This shell is locked. It locks after 10 min without a command, with the app lock, or after 60 s in the background.</string>
     <string name="shell_unlock">Unlock</string>
     <string name="actions_more">More actions</string>
+    <string name="shell_no_shell">No shell in this image</string>
+    <string name="debug_title">Add a debug container</string>
+    <string name="debug_title_running">Open the debug container</string>
+    <string name="debug_next_to">Next to container %1$s, sharing its processes</string>
+    <string name="debug_warning">Adds a container to this pod. It cannot be removed; it stops after 1 hour and stays listed until the pod is replaced.</string>
+    <string name="debug_image">Image</string>
+    <string name="debug_image_missing">Name an image for the debug container.</string>
+    <string name="debug_unlock_add">Unlock and add</string>
+    <string name="debug_starting">Added as %1$s. Waiting for it to start…</string>
+    <string name="debug_running">The debug container %1$s already runs here. Its shell opens again; nothing is added.</string>
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
     <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work.</string>

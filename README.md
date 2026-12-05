@@ -119,7 +119,8 @@ The full description of every screen is in
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock.
 - A terminal in a running container (`vi`, `top` and `less` work), or a shell
-  line by line, behind the same unlock.
+  line by line, behind the same unlock. An image without a shell gets a debug
+  container on request.
 
 **Security and app lock**
 

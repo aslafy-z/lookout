@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.store.ShellSettings
 import casa.nerds.lookout.ui.components.keyboardPadding
@@ -54,10 +55,11 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
   val scope = rememberCoroutineScope()
   val terminal = viewModel.terminal
   var unlockError by remember { mutableStateOf<String?>(null) }
+  var debugSheet by remember { mutableStateOf(false) }
   ResizeForKeyboard()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    ShellHeader(key, state.cluster, onBack) {
+    ShellHeader(key, state.cluster, state.container, state.shell, onBack) {
       val smaller = stringResource(R.string.shell_font_smaller)
       val larger = stringResource(R.string.shell_font_larger)
       IconButton(onClick = { app.shellSettings.changeFontSize(-1) }, enabled = fontSize > ShellSettings.MIN_FONT, modifier = Modifier.semantics { contentDescription = smaller }) {
@@ -80,6 +82,8 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
         onCursor = terminal::cursor,
         onPaste = { clipboardText(context)?.let(terminal::paste) },
       )
+    } else if (state.noShell && state.unlocked) {
+      NoShellNotice(onAdd = { debugSheet = true })
     } else {
       Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!state.unlocked) Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -91,7 +95,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
             scope.launch {
               try {
                 if (!state.unlocked) {
-                  requireUnlock(context, title, "${key.namespace}/${key.pod} · ${key.container} · ${state.cluster}")
+                  requireUnlock(context, title, "${key.namespace}/${key.pod} · ${state.container} · ${state.cluster}")
                   viewModel.unlock()
                 }
                 viewModel.connect()
@@ -105,6 +109,12 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
           Text(stringResource(if (state.unlocked) R.string.shell_reconnect else R.string.shell_unlock_reconnect))
         }
       }
+    }
+  }
+  if (debugSheet) {
+    DebugContainerSheet(ExecTarget(key.namespace, key.pod, key.container)) { name ->
+      debugSheet = false
+      name?.let(viewModel::useDebugContainer)
     }
   }
 }

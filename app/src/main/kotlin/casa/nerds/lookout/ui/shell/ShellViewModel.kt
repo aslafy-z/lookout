@@ -57,8 +57,14 @@ data class ShellUiState(
   val cluster: String,
   /** Whether this container's shell is unlocked; commands run only while it is. */
   val unlocked: Boolean,
+  /** The container the lines run in: the one the screen opened for, or the debug container added next to it. */
+  val container: String,
+  /** What each line is the last argument of. */
+  val shell: List<String>,
   val blocks: List<ShellBlock> = emptyList(),
   val running: Boolean = false,
+  /** Whether the last line could not start because the container's image has no such shell. */
+  val noShell: Boolean = false,
 )
 
 /**
@@ -67,9 +73,10 @@ data class ShellUiState(
  */
 class ShellViewModel(private val app: LookoutApplication, private val key: ShellKey) : ViewModel() {
   private val cluster = app.clusters.selected.value
-  private val place = cluster?.let { ShellPlace(it.key, ExecTarget(key.namespace, key.pod, key.container)) }
+  private var place = cluster?.let { ShellPlace(it.key, ExecTarget(key.namespace, key.pod, key.container)) }
+  private var shell = key.shell
 
-  private val _state = MutableStateFlow(ShellUiState(cluster?.context.orEmpty(), unlocked = place != null && app.shell.covers(place)))
+  private val _state = MutableStateFlow(ShellUiState(cluster?.context.orEmpty(), unlocked = place?.let(app.shell::covers) == true, container = key.container, shell = key.shell))
   val state: StateFlow<ShellUiState> = _state.asStateFlow()
 
   private var session: ExecSession? = null
@@ -101,8 +108,25 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     place?.let(app.shell::unlock)
   }
 
+  /**
+   * Moves this screen to the debug container [name] of the same pod, where the next lines run.
+   * The owner has just confirmed for it, by adding it or by asking for it again.
+   */
+  fun useDebugContainer(name: String) {
+    val from = place ?: return
+    running?.cancel()
+    endSession(null)
+    val next = from.copy(target = from.target.copy(container = name))
+    place = next
+    shell = DEBUG_SHELL
+    app.shell.unlock(next)
+    _state.update { it.copy(unlocked = true, container = name, shell = DEBUG_SHELL, noShell = false) }
+  }
+
   fun run(line: String) {
-    if (cluster == null || place == null || line.isBlank() || running?.isActive == true || !app.shell.covers(place)) return
+    val at = place
+    if (cluster == null || at == null || line.isBlank() || running?.isActive == true || !app.shell.covers(at)) return
+    val argv = shell
     val id = nextId++
     val started = SystemClock.elapsedRealtime()
     fun end(exit: Int?, problem: String?, stopped: Boolean) = ShellEnd(exit, problem, stopped, SystemClock.elapsedRealtime() - started)
@@ -111,7 +135,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     running =
       viewModelScope.launch {
         try {
-          val open = session ?: app.data(cluster).exec(place.target, key.shell).also { session = it }
+          val open = session ?: app.data(cluster).exec(at.target, argv).also { session = it }
           open.run(line).batched(BATCH_MS).collect { events ->
             app.shell.active()
             val lines = events.filterIsInstance<ShellEvent.Line>().map { ShellLine(it.text, it.stderr) }
@@ -135,7 +159,8 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     running?.cancel()
   }
 
-  private fun finish(id: Int, end: ShellEnd) = _state.update { s -> s.copy(blocks = s.blocks.map { if (it.id == id && it.end == null) it.copy(end = end) else it }) }
+  private fun finish(id: Int, end: ShellEnd) =
+    _state.update { s -> s.copy(blocks = s.blocks.map { if (it.id == id && it.end == null) it.copy(end = end) else it }, noShell = NoShell.missing(end.problem)) }
 
   // On the app's scope: the record is completed even though this screen is going away.
   private fun endSession(drop: String?) {
@@ -149,5 +174,8 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
   private companion object {
     const val BATCH_MS = 150L
     const val TICK_MS = 5_000L
+
+    /** What each line runs with in a debug container: its image is one Lookout chose for its shell. */
+    val DEBUG_SHELL = listOf("sh", "-c")
   }
 }
