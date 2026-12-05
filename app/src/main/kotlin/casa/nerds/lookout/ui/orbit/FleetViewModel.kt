@@ -9,13 +9,13 @@ import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
+import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 
 /** etcd as the card at the top of the tab tells it: members, and the control plane asked. */
@@ -184,28 +183,4 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private fun change(update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit, name: String, f: (FleetMachine) -> FleetMachine) =
     update { s -> s.copy(machines = s.machines?.map { if (it.name == name) f(it) else it }) }
-
-  /** A Talos call with a deadline; a failure comes back in a few words, as gRPC dial errors are long. */
-  private suspend fun <T> talosCall(block: suspend () -> T): T =
-    try {
-      withTimeout(TIMEOUT) { block() }
-    } catch (e: TimeoutCancellationException) {
-      throw IllegalStateException("Talos API: no answer in ${TIMEOUT / 1000} s")
-    } catch (e: kotlinx.coroutines.CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      val m = e.message.orEmpty()
-      throw IllegalStateException(
-        when {
-          "i/o timeout" in m -> "Talos API unreachable (i/o timeout)"
-          "connection refused" in m -> "Talos API unreachable (connection refused)"
-          "no route to host" in m -> "Talos API unreachable (no route to host)"
-          else -> "Talos API: ${m.substringAfterLast("desc = ").trim('"', ' ').ifEmpty { "unreachable" }.take(120)}"
-        }
-      )
-    }
-
-  private companion object {
-    const val TIMEOUT = 10_000L
-  }
 }

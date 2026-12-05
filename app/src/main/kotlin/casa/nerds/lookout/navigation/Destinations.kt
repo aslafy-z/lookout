@@ -56,3 +56,8 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 /** etcd, its member list asked of [node] (a control plane; null for the endpoint itself). */
 @Serializable data class EtcdKey(val node: String?) : NavKey
 
+/** Every resource type Lookout reads on the Talos machine reached through [node]. */
+@Serializable data class TalosTypesKey(val node: String?, val machine: String) : NavKey
+
+/** The resources of [type] (an id such as `Members.cluster.talos.dev`) on that machine. */
+@Serializable data class TalosResourcesKey(val node: String?, val machine: String, val type: String) : NavKey

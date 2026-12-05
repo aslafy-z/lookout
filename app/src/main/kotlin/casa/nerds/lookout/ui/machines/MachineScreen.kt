@@ -16,66 +16,104 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.navigation.TalosResourcesKey
+import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
-import casa.nerds.lookout.talos.TalosNodeInfo
+import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.MetricsPanel
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 
-private data class MachineView(val info: TalosNodeInfo, val disks: List<DiskSpec>, val disksError: String?)
-
+/**
+ * A Talos machine. The page shows at once with what the Kubernetes node already told; the Talos
+ * API then fills services, disks and resource types, each on its own read and its own line of
+ * state, so a machine that does not answer never holds the page back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val machine =
-    rememberRead("machine|${key.node}") {
-      val client = talos()
-      val info = client.node(key.node)
-      val disks = runCatching { client.list(CosiType.DISKS, key.node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } }
-      MachineView(info, disks.getOrDefault(emptyList()), disks.exceptionOrNull()?.message)
-    }
+  val data = rememberClusterData()
+  val infoRead = rememberRead("machine|info|${key.node}") { talosCall { talos().node(key.node) } }
+  val disksRead = rememberRead("machine|disks|${key.node}") { talosCall { talos().list(CosiType.DISKS, key.node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
+  val catalogRead = data?.talosCatalog
+  val info = loaded(infoRead)
+  val disks = loaded(disksRead)
+  val catalog = loaded(catalogRead)
+  val kubeNode = loaded(data?.nodes).value?.firstOrNull { it.metadata.name == key.name }
   // Node metrics are keyed by the Kubernetes node name, which Talos sets to the hostname.
   val metrics = hasMetrics() && app.clusters.selected.value != null
 
+  var pulling by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  val pull: () -> Unit = {
+    pulling = true
+    scope.launch {
+      try {
+        listOfNotNull(infoRead, disksRead, catalogRead).map { it.refresh(Priority.USER) }.awaitAll()
+      } finally {
+        pulling = false
+      }
+    }
+  }
+
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack)
-    LoadContent(machine) { v ->
-      LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
+          val controlPlane = kubeNode?.isControlPlane ?: info.value?.runsEtcd
+          val role = controlPlane?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
           Surface(shape = RoundedCornerShape(24.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(stringResource(R.string.machine_talos, v.info.version.orEmpty()), style = MaterialTheme.typography.titleLarge, color = LookoutTheme.colors.onMachineContainer)
-              Text(listOfNotNull(v.info.arch, v.info.platform, if (v.info.runsEtcd) stringResource(R.string.machine_control_plane) else stringResource(R.string.machine_worker)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
+              Text(info.value?.version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), style = MaterialTheme.typography.titleLarge, color = LookoutTheme.colors.onMachineContainer)
+              Text(listOfNotNull(info.value?.arch, info.value?.platform, role).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
             }
           }
         }
+        // Says nothing once the Talos API answered.
+        if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading)) }
         item { TextButton(onClick = { navigate(TalosLogKey(key.node, key.name, null)) }) { Text(stringResource(R.string.machine_dmesg)) } }
         if (metrics) item { MetricsPanel("node-${key.name}", Prom.nodeCpu(key.name), Prom.nodeMemory(key.name)) }
         item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
-        items(v.info.services, key = { "svc-" + it.id }) { s ->
+        // Why the services are missing is on the line under the header.
+        if (info.value == null) item { Note(stringResource(if (info.error == null) R.string.machine_reading_services else R.string.machine_not_read)) }
+        items(info.value?.services.orEmpty(), key = { "svc-" + it.id }) { s ->
           val ok = s.healthy != false && s.state in setOf("Running", "Finished")
           // A service row opens its log.
           Row(
@@ -92,9 +130,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
         }
         item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-        if (v.disksError != null) item { Text(v.disksError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (v.disks.isEmpty() && v.disksError == null) item { Text(stringResource(R.string.machine_no_disks), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
-        items(v.disks, key = { "disk-" + it.devPath }) { d ->
+        if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks)) }
+        if (disks.value?.isEmpty() == true) item { Note(stringResource(R.string.machine_no_disks)) }
+        items(disks.value.orEmpty(), key = { "disk-" + it.devPath }) { d ->
           Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
               Text("${d.devPath.removePrefix("/dev/")} · ${d.prettySize}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
@@ -102,8 +140,29 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           }
         }
-        item { Text(stringResource(R.string.machine_smart_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+        item { Note(stringResource(R.string.machine_smart_note), Modifier.padding(top = 8.dp)) }
+        item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+        if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types)) }
+        catalog.value?.let { c ->
+          item { ResourceShortcuts(c, onType = { navigate(TalosResourcesKey(key.node, key.name, it.type)) }, onAll = { navigate(TalosTypesKey(key.node, key.name)) }) }
+        }
       }
     }
   }
+}
+
+/** What a read last told, or an empty state when there is no cluster to read from. */
+@Composable
+private fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsStateWithLifecycle()?.value ?: Loaded()
+
+/** The state of one read on one line: why it failed, or [reading] while it has not answered. */
+@Composable
+private fun StateLine(state: Loaded<*>, reading: String) {
+  val error = state.error
+  if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) else Note(reading)
+}
+
+@Composable
+private fun Note(text: String, modifier: Modifier = Modifier) {
+  Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
