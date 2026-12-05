@@ -124,9 +124,12 @@ up; the Talos API still answers, and a `kind` cluster
 `/sdcard/Download/` with `adb push`, and add them from Settings.
 
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
-minimal Argo CD and Rook CRDs, sample objects, an Alertmanager with two test
-alerts and a single-node VictoriaMetrics scraping cAdvisor, so the integration
-screens have data.
+schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
+cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
+operators, Flux) in good and bad states, an Alertmanager with two test alerts
+and a single-node VictoriaMetrics scraping cAdvisor, so every integration
+screen, kind page and Now item has data. No operator runs: the objects carry
+the status a real one would write, with dates set relative to the load.
 
 ## Tasks
 
