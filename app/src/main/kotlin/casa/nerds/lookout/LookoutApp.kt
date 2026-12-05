@@ -20,7 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,8 +42,9 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
-import casa.nerds.lookout.navigation.IntegrationsKey
+import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -58,7 +62,6 @@ import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
 import casa.nerds.lookout.ui.integrations.CephScreen
-import casa.nerds.lookout.ui.integrations.IntegrationsScreen
 import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
@@ -71,6 +74,8 @@ import casa.nerds.lookout.ui.onboarding.OnboardingScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.orbit.OrbitScreen
 import casa.nerds.lookout.ui.search.SearchScreen
+import casa.nerds.lookout.ui.settings.ClusterScreen
+import casa.nerds.lookout.ui.settings.LicensesScreen
 import casa.nerds.lookout.ui.settings.SettingsScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
 import casa.nerds.lookout.ui.settings.UpdatePrompt
@@ -92,6 +97,8 @@ fun LookoutApp() {
     scope.launch { tabs.animateScrollToPage(tab.ordinal) }
   }
 
+  // The cluster sheet of Now, also opened by a tap on the Now tab while Now shows.
+  var clusterSheet by rememberSaveable { mutableStateOf(false) }
   val locked by app.lock.locked.collectAsStateWithLifecycle()
   val onboarding by app.onboarding.showing.collectAsStateWithLifecycle()
   Box(Modifier.fillMaxSize()) {
@@ -100,7 +107,7 @@ fun LookoutApp() {
         TopLevel.entries.forEach { tab ->
           item(
             selected = tab == current,
-            onClick = { open(tab) },
+            onClick = { if (tab == TopLevel.NOW && tab == current && backStack.size == 1) clusterSheet = true else open(tab) },
             icon = { Icon(painterResource(tab.icon), contentDescription = null) },
             label = { Text(stringResource(tab.label)) },
           )
@@ -123,7 +130,7 @@ fun LookoutApp() {
               entry<Tabs> {
                 HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
                   when (TopLevel.entries[page]) {
-                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate)
+                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
                     TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
                     TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
@@ -131,6 +138,8 @@ fun LookoutApp() {
                 }
               }
               entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
+              entry<ClusterKey> { key -> ClusterScreen(key, onBack = back, navigate = navigate) }
+              entry<LicensesKey> { LicensesScreen(onBack = back) }
               entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
               entry<ObjectKey> { key ->
                 when (val screen = integrationScreen(key)) {
@@ -141,7 +150,6 @@ fun LookoutApp() {
               }
               entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
               entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
-              entry<IntegrationsKey> { IntegrationsScreen(onBack = back, navigate = navigate) }
               entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
               entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
               entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }

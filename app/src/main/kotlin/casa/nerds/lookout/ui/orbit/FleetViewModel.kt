@@ -150,7 +150,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       // etcd answers through a control plane, known once the nodes are.
       val now = Instant.now()
       val cp = data.nodes.state.mapNotNull { it.value }.first().map { Fleet.machine(it, now) }.firstOrNull { it.controlPlane }?.address
-      val etcd = data.read("talos|etcd-members|$cp", ClusterData.SLOW_POLL) { talosCall { talos().etcdMembers(cp) } }
+      val etcd = data.etcdMembers(cp)
       followed += etcd
       etcd.state.collect { l ->
         if (l.value != null || l.error != null) update { it.copy(etcd = EtcdLine(l.value?.size, cp, l.error)) }
@@ -162,7 +162,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
         val now = Instant.now()
         nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos && started.add(it.address.orEmpty()) }.forEach { m ->
-          val node = data.read("talos|node|${m.address}", ClusterData.SLOW_POLL) { talosCall { talos().node(m.address) } }
+          val node = data.talosNode(m.address)
           followed += node
           launch {
             node.state.collect { l ->

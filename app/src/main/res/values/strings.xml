@@ -19,6 +19,10 @@
     <string name="now_tile_warnings">warnings, 1 h</string>
     <string name="now_node_not_ready">Node NotReady</string>
     <string name="now_tile_alerts">alerts firing</string>
+    <string name="now_tile_apps">apps synced</string>
+    <string name="now_tile_ceph">Ceph</string>
+    <string name="now_tile_ceph_fill">Ceph, %1$d%% full</string>
+    <string name="now_tile_etcd">etcd members</string>
     <string name="now_argo_detail">Argo CD app · %1$s · %2$s</string>
     <plurals name="now_failing_detail">
         <item quantity="one">%1$s · %2$d restart · %3$s in %4$s</item>
@@ -109,10 +113,15 @@
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="config_add_talos_text">Optional, for a Talos cluster: machines, services, disks and etcd.</string>
     <string name="config_add_talos_needs_cluster">Optional, for a Talos cluster. Add its kubeconfig first.</string>
-    <string name="settings_cluster_in_use">Cluster in use</string>
+    <string name="cluster_in_use">In use</string>
+    <string name="cluster_use">Use this cluster</string>
+    <string name="cluster_views">Views</string>
+    <string name="cluster_integration_found">found</string>
+    <string name="cluster_not_in_use">Its views, integrations and Talos appear once this cluster is in use.</string>
+    <string name="cluster_remove">Remove this kubeconfig</string>
+    <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="settings_introduction">Introduction</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
-    <string name="settings_integrations_none">None found</string>
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
     <string name="updates_setting">Automatic updates</string>
@@ -143,10 +152,27 @@
     <string name="updates_notify_ready_text">Tap to install.</string>
     <string name="updates_notify_done">Lookout was updated to %1$s</string>
     <string name="settings_about">About</string>
-    <string name="settings_about_text">Lookout %1$s. Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
+    <string name="about_versions">Versions</string>
+    <string name="about_copy_all">Copy all</string>
+    <string name="about_version">Lookout</string>
+    <string name="about_channel">Channel</string>
+    <string name="about_channel_local">local build</string>
+    <string name="about_commit">Commit</string>
+    <string name="about_report">Report a problem</string>
+    <string name="about_report_text">Please report what goes wrong on GitHub: the versions are filled in, nothing names a cluster.</string>
+    <string name="about_credits">Credits</string>
+    <string name="about_made_by">Made by aslafy-z</string>
+    <string name="about_licenses">Open-source licenses</string>
+    <plurals name="about_libraries">
+        <item quantity="one">%1$d library</item>
+        <item quantity="other">%1$d libraries</item>
+    </plurals>
+    <string name="about_license_unknown">license not stated</string>
+    <string name="about_built_on">Built on Kotlin, Jetpack Compose, Material 3, OkHttp, kotlinx.serialization, kaml, and for the Talos API protobuf and Bouncy Castle, with gRPC spoken over OkHttp.</string>
+    <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="settings_replay_onboarding">Show it again</string>
     <string name="now_switch">Switch cluster</string>
-    <string name="now_manage">Manage clusters</string>
+    <string name="now_cluster_settings">Cluster settings</string>
     <string name="tab_search">Search</string>
     <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
     <string name="talos_api">Talos API</string>
@@ -232,8 +258,6 @@
     <string name="search_cluster_wide">cluster-wide</string>
     <string name="search_more">Show more (%1$d left)</string>
 
-    <string name="integrations_title">Integrations</string>
-    <string name="integrations_subtitle">%1$s · found from API groups and services</string>
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_unreachable">Metrics unreachable: %1$s</string>
     <string name="metrics_stale">Charts may be old: %1$s</string>
@@ -243,7 +267,8 @@
     <string name="integrations_rescan">Rescan</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
-    <string name="integrations_generic">Each one only adds screens and panels; turning it off removes them. Reached through the API server proxy, nothing is installed in the cluster.</string>
+    <string name="integrations_generic">A switch turns off the screens, tiles and panels its integration adds; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
+    <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
     <string name="alerts_title">Alerts</string>
     <string name="alerts_subtitle">Read-only · Lookout never pages</string>

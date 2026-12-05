@@ -24,6 +24,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +36,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.AmAlert
-import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
@@ -85,9 +85,7 @@ private fun severityRank(s: String?) = when (s) { "critical" -> 0; "warning" -> 
 
 @Composable
 private fun AlertCard(a: AmAlert, now: Instant, navigate: (NavKey) -> Unit) {
-  val pod = a.labels["pod"]
-  val ns = a.labels["namespace"]
-  val target = if (pod != null && ns != null) ObjectKey("Pod", ns, pod) else a.labels["node"]?.let { ObjectKey("Node", null, it) }
+  val target = remember(a) { AlertTargets.keyOf(a) }
   Surface(
     onClick = { target?.let(navigate) },
     enabled = target != null,
@@ -101,7 +99,7 @@ private fun AlertCard(a: AmAlert, now: Instant, navigate: (NavKey) -> Unit) {
         Text(a.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         Text(ago(a.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
       }
-      a.target?.let { Text(listOfNotNull(it, ns).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+      a.target?.let { Text(listOfNotNull(it, a.targetNamespace).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
       a.summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4) }
     }
   }

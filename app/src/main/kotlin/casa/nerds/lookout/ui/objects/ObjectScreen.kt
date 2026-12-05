@@ -73,6 +73,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
@@ -84,6 +85,7 @@ import casa.nerds.lookout.ui.components.MetricsPanel
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
+import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.SpaceGrotesk
@@ -135,8 +137,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             Text(d.headline, style = MaterialTheme.typography.headlineSmall)
             if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             // Links on one line that scrolls sideways: the tabs below need the height.
-            if (d.links.isNotEmpty()) {
+            val alerts = rememberFiringAlerts(key)
+            if (d.links.isNotEmpty() || alerts > 0) {
               LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (alerts > 0) item { LinkChip(Link("alerts", "$alerts", AlertsKey)) { navigate(AlertsKey) } }
                 items(d.links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }

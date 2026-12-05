@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPool
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.ui.components.Health
@@ -54,7 +55,7 @@ fun CephScreen(onBack: () -> Unit) {
     }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("Ceph", stringResource(R.string.ceph_subtitle), onBack)
-    LoadContent(ceph) { v ->
+    WhenOn(IntegrationKind.ROOK_CEPH) { LoadContent(ceph) { v ->
       val status = v.cluster.status
       val cap = status.ceph.capacity
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,7 +114,7 @@ fun CephScreen(onBack: () -> Unit) {
           }
         }
       }
-    }
+    } }
   }
 }
 

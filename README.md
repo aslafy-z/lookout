@@ -9,23 +9,29 @@ Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 ## State
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
-object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now, and
-the cluster pill on Now switches cluster. Every screen keeps its last data per
-cluster in memory: opened again it shows at once and refreshes behind, after
-30 s or when pulled down. Now and Machines fill in part by part as calls answer.
+object's tabs, Firing and Silenced alerts). Settings sits behind the gear on Now.
+The cluster pill on Now, or a tap on the Now tab while it shows, opens a sheet
+with the cluster's views (Argo CD apps, Ceph, Alerts, etcd, each with what it
+shows right now), its settings page, and the clusters to switch to. Every
+screen keeps its last data per cluster in memory: opened again it shows at
+once and refreshes behind, after 30 s or when pulled down. Now and Machines
+fill in part by part as calls answer.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line), NotReady nodes, pods the
   scheduler cannot place, degraded Argo CD apps and Ceph health. Tiles for
-  nodes, pods and firing alerts (or warnings when no Alertmanager is found).
+  nodes, pods and firing alerts (or warnings when no Alertmanager is found),
+  then one per integration in use, each opening its view: Argo CD apps
+  synced, Ceph health and fill, etcd members.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
   `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
-  bar above the keyboard. An empty search browses: every indexed kind and the
-  busiest namespaces with their counts; a kind alone lists its objects by
+  bar above the keyboard. An empty search browses: the cluster's views
+  (Argo CD apps, Ceph, Alerts, etcd), every indexed kind and the busiest
+  namespaces with their counts; a kind alone lists its objects by
   namespace. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
   typing `kind:` lists the matching kinds, and a custom kind's objects are
@@ -41,7 +47,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
   Every kind also shows age, owner, conditions, labels and annotations; tabs
-  for metrics, events and YAML, swiped between.
+  for metrics, events and YAML, swiped between. Chips link the objects around
+  it, and an "alerts N" chip opens Alerts while firing alerts name it; an
+  alert card opens the pod, workload, claim or node it names.
 - **Metrics**: CPU and memory over the last hour for pods, workloads and
   machines, from VictoriaMetrics or Prometheus (cAdvisor series).
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
@@ -59,9 +67,11 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
   Alertmanager (alerts screen), Argo CD (apps, resources, history), Rook Ceph
-  (health, capacity, OSDs, pools), plus cert-manager, CloudNativePG and
-  Gateway API detection. Each can be turned off. The last discovery is kept
-  per cluster, so a failed read never shows as "nothing found".
+  (health, capacity, OSDs, pools), plus Flux, vmalert, cert-manager,
+  CloudNativePG and Gateway API detection. The ones that add screens, tiles
+  or panels (metrics, Alertmanager, Argo CD, Rook Ceph) can be turned off
+  per cluster. The last discovery is kept per cluster, so a failed read
+  never shows as "nothing found".
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
@@ -82,13 +92,22 @@ opens on it, marked with the time it was read, while fresh data loads.
   resource.
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
-  replaces it; removing a cluster drops what was kept for it. A talosconfig is
-  paired on import, by hand, or by name (`admin@lab` and `lab`). App lock:
-  fingerprint or screen lock when Lookout starts and when it comes back after a
-  chosen time away (right away to 15 min); turning it on or off asks too.
+  replaces it. Each cluster has its own page: its views (Argo CD apps, Ceph,
+  Alerts, etcd) with what each shows right now, its integrations with their
+  switches and Rescan, Talos, and Remove, which drops what was kept for the
+  cluster. A cluster that is not in use only offers to be used or removed.
+  A talosconfig is paired on import, by hand, or by name (`admin@lab` and
+  `lab`). App lock: fingerprint or screen lock when Lookout starts and when
+  it comes back after a chosen time away (right away to 15 min); turning it
+  on or off asks too.
   Theme: Auto (the default) follows the phone, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.
+  About, at the bottom: the versions (Lookout, channel, commit, and for the
+  cluster in use Kubernetes and Talos), each copyable and all at once; Report
+  a problem, which opens a GitHub issue with those versions filled in and
+  nothing that names a cluster; credits and the open-source licenses of
+  every dependency, listed at build time by the AboutLibraries plugin.
 - **Introduction**: a first start with no cluster opens on a short sequence
   (what Lookout is, add a kubeconfig and an optional talosconfig, the app
   lock), every step skippable, ending on Now. Settings, About shows it again.

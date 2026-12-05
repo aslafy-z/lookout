@@ -17,8 +17,14 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
   SEARCH(R.string.tab_search, R.drawable.ic_search),
 }
 
-/** Clusters and, for the one in use, its integrations. */
+/** The stored clusters and the app's own settings. */
 @Serializable data object SettingsKey : NavKey
+
+/** The dependencies of the build and their licenses. */
+@Serializable data object LicensesKey : NavKey
+
+/** One stored cluster, named by its [casa.nerds.lookout.store.StoredCluster.key]. */
+@Serializable data class ClusterKey(val clusterKey: String) : NavKey
 
 /** The Talos integration of the cluster in use: detection, talosconfig pairing. */
 @Serializable data object TalosKey : NavKey
@@ -36,8 +42,6 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 
 /** Search, opened with [query] already typed when a screen hands one over. */
 @Serializable data class SearchKey(val query: String = "") : NavKey
-
-@Serializable data object IntegrationsKey : NavKey
 
 @Serializable data object AlertsKey : NavKey
 

@@ -1,0 +1,184 @@
+package casa.nerds.lookout.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.integrations.Integration
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.navigation.ClusterKey
+import casa.nerds.lookout.navigation.TalosKey
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.StatusPill
+import casa.nerds.lookout.ui.integrations.ViewRow
+import casa.nerds.lookout.ui.integrations.rememberViews
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.launch
+
+/**
+ * One stored cluster. In use, it lists its views, its integrations and Talos; any cluster can
+ * be put in use or removed from here.
+ */
+@Composable
+fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val cluster = clusters.firstOrNull { it.key == key.clusterKey }
+  val inUse = cluster != null && cluster == selected
+  var removing by remember { mutableStateOf(false) }
+
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), cluster?.server, onBack) {
+      if (inUse) Box(Modifier.padding(end = 8.dp)) { StatusPill(stringResource(R.string.cluster_in_use), Health.OK) }
+    }
+    if (cluster == null) {
+      Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
+      return@Column
+    }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      cluster.problem?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) } }
+      if (inUse) {
+        item { Views(navigate) }
+        item { IntegrationsHeader(app) }
+        item { IntegrationList(app) }
+        item { Box(Modifier.padding(top = 16.dp)) { TalosRow(app) { navigate(TalosKey) } } }
+      } else {
+        item { Button(onClick = { app.clusters.select(cluster) }, enabled = cluster.problem == null) { Text(stringResource(R.string.cluster_use)) } }
+        item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+      }
+      item {
+        TextButton(onClick = { removing = true }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.cluster_remove), color = MaterialTheme.colorScheme.error) }
+      }
+    }
+  }
+
+  if (removing && cluster != null) {
+    val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
+    AlertDialog(
+      onDismissRequest = { removing = false },
+      title = { Text(stringResource(R.string.fleet_remove_title, cluster.context)) },
+      text = { Text(pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
+      confirmButton = {
+        TextButton(onClick = {
+          removing = false
+          // On the application's scope: this screen closes before the files are gone.
+          app.appScope.launch { app.removeKubeconfig(cluster.fileId) }
+          onBack()
+        }) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.error) }
+      },
+      dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.write_cancel)) } },
+    )
+  }
+}
+
+@Composable
+private fun Views(navigate: (NavKey) -> Unit) {
+  val views = rememberViews()
+  if (views.isEmpty()) return
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Section(stringResource(R.string.cluster_views))
+    views.forEach { view -> ViewRow(view) { navigate(view.key) } }
+  }
+}
+
+@Composable
+private fun IntegrationsHeader(app: LookoutApplication) {
+  val scope = rememberCoroutineScope()
+  Row(verticalAlignment = Alignment.Bottom) {
+    Box(Modifier.weight(1f)) { Section(stringResource(R.string.fleet_integrations)) }
+    TextButton(onClick = { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }) { Text(stringResource(R.string.integrations_rescan)) }
+  }
+}
+
+/** What discovery found, Talos aside: a switch where turning it off changes the app, "found" otherwise. */
+@Composable
+private fun IntegrationList(app: LookoutApplication) {
+  val found by app.integrations.found.collectAsStateWithLifecycle()
+  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
+  val problem by app.integrations.problem.collectAsStateWithLifecycle()
+  val list = found?.filter { it.kind != IntegrationKind.TALOS }
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    problem?.let { Text(stringResource(R.string.integrations_problem, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
+    when {
+      list == null -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      list.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      else -> {
+        list.forEach { integration -> IntegrationRow(integration, enabled = integration.id !in disabled) { app.integrations.setEnabled(integration, it) } }
+        Text(stringResource(R.string.integrations_generic), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp))
+      }
+    }
+  }
+}
+
+@Composable
+private fun IntegrationRow(integration: Integration, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.weight(1f)) {
+        Text(integration.kind.title, style = MaterialTheme.typography.titleSmall)
+        Text(integration.service?.toString() ?: integration.detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      }
+      if (integration.kind.switchable) Switch(checked = enabled, onCheckedChange = onToggle)
+      else Text(stringResource(R.string.cluster_integration_found), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
+    }
+  }
+}
+
+@Composable
+private fun TalosRow(app: LookoutApplication, onClick: () -> Unit) {
+  val cluster by app.clusters.selected.collectAsStateWithLifecycle()
+  val found by app.integrations.found.collectAsStateWithLifecycle()
+  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
+  val configs by app.talos.configs.collectAsStateWithLifecycle()
+  val paired = configs.firstOrNull { it.key == pairs[cluster?.key] }
+  NavRow(
+    "Talos",
+    when {
+      paired != null -> stringResource(R.string.fleet_talos_paired, paired.context)
+      found.orEmpty().any { it.kind == IntegrationKind.TALOS } -> stringResource(R.string.settings_talos_unpaired)
+      found == null -> stringResource(R.string.settings_integrations_looking)
+      else -> stringResource(R.string.talos_not_detected)
+    },
+    machine = true,
+    onClick = onClick,
+  )
+}

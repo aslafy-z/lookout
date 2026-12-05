@@ -74,6 +74,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: SearchViewModel = viewModel { SearchViewModel(app).apply { query.value = initial } }
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val views by viewModel.views.collectAsStateWithLifecycle()
   val recents by app.recents.recents.collectAsStateWithLifecycle()
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val focus = remember { FocusRequester() }
@@ -124,6 +125,14 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
         if (pins.isNotEmpty()) item { Text(stringResource(R.string.search_pinned), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        if (views.isNotEmpty()) {
+          item { Text(stringResource(R.string.cluster_views), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+          item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              views.forEach { view -> AssistChip(onClick = { navigate(view.key) }, label = { Text(view.title) }) }
+            }
+          }
+        }
         if (state.kinds.isNotEmpty()) {
           item { Text(stringResource(R.string.search_browse), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
           item { BrowseChips(state.kinds) { kind ->
