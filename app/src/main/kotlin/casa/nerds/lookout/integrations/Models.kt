@@ -24,10 +24,25 @@ data class AmAlert(
   val summary: String?
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]
 
-  /** The object the alert names, in the label order that alerting rules usually use. */
+  /**
+   * The label that names what the alert is about. A claim or a workload comes before `pod` and
+   * `node`, which are often the exporter's own (kube-state-metrics, the kubelet).
+   */
+  val targetLabel: String?
+    get() = TARGET_LABELS.firstOrNull { subject(it) != null }
+
+  /** The object the alert names. */
   val target: String?
-    get() = listOf("pod", "deployment", "statefulset", "daemonset", "node", "instance", "service", "persistentvolumeclaim", "job_name").firstNotNullOfOrNull { labels[it] }
+    get() = targetLabel?.let(::subject)
+
+  val targetNamespace: String?
+    get() = subject("namespace")
+
+  /** A scrape that keeps the exporter's labels next to the object's prefixes the latter with `exported_`. */
+  private fun subject(label: String): String? = labels["exported_$label"] ?: labels[label]
 }
+
+private val TARGET_LABELS = listOf("persistentvolumeclaim", "deployment", "statefulset", "daemonset", "pod", "node", "instance", "service", "job_name")
 
 @Serializable
 data class AmStatus(val state: String = "", val silencedBy: List<String> = emptyList(), val inhibitedBy: List<String> = emptyList())

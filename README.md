@@ -46,7 +46,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
   Every kind also shows age, owner, conditions, labels and annotations; tabs
-  for metrics, events and YAML, swiped between.
+  for metrics, events and YAML, swiped between. Chips link the objects around
+  it, and an "alerts N" chip opens Alerts while firing alerts name it; an
+  alert card opens the pod, workload, claim or node it names.
 - **Metrics**: CPU and memory over the last hour for pods, workloads and
   machines, from VictoriaMetrics or Prometheus (cAdvisor series).
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
