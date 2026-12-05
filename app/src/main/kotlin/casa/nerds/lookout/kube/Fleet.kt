@@ -76,6 +76,10 @@ object Fleet {
     )
   }
 
+  /** The machines that run Talos and have an address the Talos API can forward to, by name. */
+  fun talosMachines(nodes: List<KubeNode>, now: Instant = Instant.now()): List<FleetMachine> =
+    nodes.map { machine(it, now) }.filter { it.runsTalos && it.address != null }.sortedBy { it.name }
+
   /** [machine] with the counts of [pods] that run on it (finished pods left out). */
   fun withPods(machine: FleetMachine, pods: List<PodSummary>): FleetMachine {
     val mine = pods.filter { it.node == machine.name && it.state != PodState.DONE }
