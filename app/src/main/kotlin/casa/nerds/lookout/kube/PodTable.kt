@@ -34,12 +34,21 @@ data class PodSummary(
   val restarts: Int,
   /** The pod's IP, as the IP column prints it; null before one is assigned. */
   val ip: String? = null,
+  /** How long ago a container last restarted, as recent servers print it ("3 (2m ago)"); null when not printed. */
+  val lastRestart: java.time.Duration? = null,
   /** Labels, owners and creation time, which the Table sends along each row. */
   val meta: PodMeta = PodMeta(),
 ) {
+  /**
+   * Between two crashes a crash-looping container runs for a moment and the line reads Running:
+   * restarts that keep coming count as the loop they are, so the pod does not drop off and back.
+   */
+  val crashLooping: Boolean
+    get() = status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
+
   val state: PodState
     get() {
-      val reason = status.removePrefix("Init:")
+      val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
       return when {
         status == "Completed" || status == "Evicted" -> PodState.DONE
         reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
@@ -60,7 +69,7 @@ data class PodSummary(
    * scheduler's message are not in the line: read the whole pod where they matter.
    */
   fun asPod(): KubePod {
-    val reason = status.removePrefix("Init:")
+    val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
     val phase =
       when {
         status == "Completed" -> "Succeeded"
@@ -79,13 +88,34 @@ data class PodSummary(
     return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, podIP = ip, containerStatuses = statuses, conditions = scheduling))
   }
 
-  private companion object {
-    val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing", "Terminating")
+  companion object {
+    private val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing", "Terminating")
+    private const val CRASH_LOOP = "CrashLoopBackOff"
+    const val LOOP_RESTARTS = 3
+    val LOOP_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(10)
   }
 }
 
 object PodTable {
   private val json = Json { ignoreUnknownKeys = true }
+  private val AGE_PART = Regex("(\\d+)([dhms])")
+
+  /** The age in "3 (2m45s ago)", the Restarts cell of recent servers; null without one. */
+  fun restartAge(cell: String): java.time.Duration? {
+    val inside = cell.substringAfter('(', "").substringBefore(" ago)", "").ifEmpty { return null }
+    val parts = AGE_PART.findAll(inside).toList().ifEmpty { return null }
+    return parts.fold(java.time.Duration.ZERO) { total, m ->
+      val n = m.groupValues[1].toLong()
+      total.plus(
+        when (m.groupValues[2]) {
+          "d" -> java.time.Duration.ofDays(n)
+          "h" -> java.time.Duration.ofHours(n)
+          "m" -> java.time.Duration.ofMinutes(n)
+          else -> java.time.Duration.ofSeconds(n)
+        }
+      )
+    }
+  }
 
   /** Accept header that asks the API server for a Table instead of the objects. */
   const val ACCEPT = "application/json;as=Table;v=v1;g=meta.k8s.io,application/json"
@@ -109,6 +139,7 @@ object PodTable {
         containers = ready.getOrNull(1)?.toIntOrNull() ?: 0,
         // Recent servers print "3 (2m ago)" where older ones print 3.
         restarts = cell(cells, "Restarts")?.let { it.intOrNull ?: it.contentOrNull?.substringBefore(' ')?.toIntOrNull() } ?: 0,
+        lastRestart = cell(cells, "Restarts")?.contentOrNull?.let(::restartAge),
         meta = meta?.let { runCatching { json.decodeFromJsonElement(PodMeta.serializer(), it) }.getOrNull() } ?: PodMeta(),
       )
     }

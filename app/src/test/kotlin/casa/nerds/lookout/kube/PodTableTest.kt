@@ -48,4 +48,24 @@ class PodTableTest {
     assertEquals("Succeeded", pods[4].status.phase)
     assertEquals(null, pods[3].problem)
   }
+
+  @Test
+  fun restartAgeReadsTheParenthesis() {
+    assertEquals(java.time.Duration.ofSeconds(5 * 60 + 49), PodTable.restartAge("157 (5m49s ago)"))
+    assertEquals(java.time.Duration.ofHours(6).plusMinutes(22), PodTable.restartAge("1 (6h22m ago)"))
+    assertEquals(java.time.Duration.ofDays(2).plusHours(3), PodTable.restartAge("4 (2d3h ago)"))
+    assertEquals(null, PodTable.restartAge("0"))
+  }
+
+  @Test
+  fun aRunningPodThatKeepsRestartingStaysACrashLoop() {
+    fun running(restarts: Int, ago: java.time.Duration?) = PodSummary("ns", "p", "n", "Running", 1, 1, restarts, lastRestart = ago)
+    val looping = running(7, java.time.Duration.ofSeconds(40))
+    assertEquals(PodState.FAIL, looping.state)
+    assertEquals("CrashLoopBackOff", looping.asPod().problem)
+    // An old restart, or only one or two, is a pod that recovered.
+    assertEquals(PodState.OK, running(7, java.time.Duration.ofMinutes(30)).state)
+    assertEquals(PodState.OK, running(2, java.time.Duration.ofSeconds(40)).state)
+    assertEquals(PodState.OK, running(7, null).state)
+  }
 }
