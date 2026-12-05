@@ -9,8 +9,6 @@ integrations (metrics, alerts, GitOps, Rook Ceph) instead of asking for them.
 > AI agent, with little human review. Expect bugs, rough edges and breaking
 > changes, and be careful pointing it at a cluster you care about.
 
-Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
-
 ## State
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
