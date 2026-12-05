@@ -66,6 +66,8 @@
     <string name="onboarding_pick">Every context is kept. Pick the one Lookout opens on.</string>
     <string name="onboarding_lock_title">Lock Lookout?</string>
     <string name="onboarding_lock_text">Recommended. A kubeconfig opens the cluster to whoever holds this phone.</string>
+    <string name="onboarding_updates_title">Stay up to date?</string>
+    <string name="onboarding_updates_text">Lookout can follow its GitHub releases and install new builds itself. It stays off unless you turn it on; Settings changes it later.</string>
     <string name="onboarding_done_title">Ready</string>
     <string name="onboarding_done_text">Clusters, Talos and the app lock can be changed in Settings. This introduction can be shown again from there.</string>
     <string name="onboarding_done_cluster">Cluster</string>

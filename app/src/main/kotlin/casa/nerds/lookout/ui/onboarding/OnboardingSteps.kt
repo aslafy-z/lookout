@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,8 @@ import casa.nerds.lookout.ui.settings.AddConfigCard
 import casa.nerds.lookout.ui.settings.ClusterRow
 import casa.nerds.lookout.ui.settings.ImportNotice
 import casa.nerds.lookout.ui.settings.rememberConfigImports
+import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
+import casa.nerds.lookout.ui.settings.updatesSummary
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -125,6 +128,31 @@ private val Lock =
     StepPage(stringResource(R.string.onboarding_lock_title), stringResource(R.string.onboarding_lock_text)) { LockSettings() }
   }
 
+/** Offered only to a build installed outside an app store, which has a release channel to follow. */
+private val Updates =
+  OnboardingStep(
+    forward = {
+      val app = LocalContext.current.applicationContext as LookoutApplication
+      val enabled by app.updates.enabled.collectAsStateWithLifecycle()
+      if (enabled) Forward(R.string.onboarding_next) else Forward(R.string.lock_not_now, skips = true)
+    }
+  ) {
+    val app = LocalContext.current.applicationContext as LookoutApplication
+    val enabled by app.updates.enabled.collectAsStateWithLifecycle()
+    val toggle = rememberUpdatesToggle()
+    StepPage(stringResource(R.string.onboarding_updates_title), stringResource(R.string.onboarding_updates_text)) {
+      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.updates_setting), style = MaterialTheme.typography.titleMedium)
+            app.updates.installed.channel?.let { Text(updatesSummary(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          }
+          Switch(checked = enabled, onCheckedChange = toggle)
+        }
+      }
+    }
+  }
+
 private val Done =
   OnboardingStep(forward = { Forward(R.string.onboarding_open) }) {
     val app = LocalContext.current.applicationContext as LookoutApplication
@@ -132,6 +160,7 @@ private val Done =
     val pairs by app.talos.pairs.collectAsStateWithLifecycle()
     val talosConfigs by app.talos.configs.collectAsStateWithLifecycle()
     val locked by app.lock.enabled.collectAsStateWithLifecycle()
+    val updates by app.updates.enabled.collectAsStateWithLifecycle()
     val paired = talosConfigs.firstOrNull { it.key == pairs[selected?.key] }
 
     StepPage(stringResource(R.string.onboarding_done_title), stringResource(R.string.onboarding_done_text)) {
@@ -140,6 +169,7 @@ private val Done =
           Fact(stringResource(R.string.onboarding_done_cluster), selected?.context ?: stringResource(R.string.onboarding_none), mono = selected != null)
           Fact(stringResource(R.string.onboarding_done_talos), paired?.context ?: stringResource(R.string.onboarding_none), mono = paired != null)
           Fact(stringResource(R.string.lock_setting), stringResource(if (locked) R.string.onboarding_on else R.string.onboarding_off))
+          if (app.updates.available) Fact(stringResource(R.string.updates_setting), stringResource(if (updates) R.string.onboarding_on else R.string.onboarding_off))
         }
       }
     }
@@ -154,5 +184,8 @@ private fun Fact(label: String, value: String, mono: Boolean = false) {
   }
 }
 
-/** The introduction in order. A new step is one more entry here: the pager, the dots and Back follow the list. */
-val OnboardingSteps: List<OnboardingStep> = listOf(Welcome, Cluster, Lock, Done)
+/**
+ * The introduction in order, with the Updates step only when [updates] are available. A new step
+ * is one more entry here: the pager, the dots and Back follow the list.
+ */
+fun onboardingSteps(updates: Boolean): List<OnboardingStep> = listOfNotNull(Welcome, Cluster, Lock, Updates.takeIf { updates }, Done)

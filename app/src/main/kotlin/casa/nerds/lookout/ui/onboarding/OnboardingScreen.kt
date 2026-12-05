@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import casa.nerds.lookout.LookoutApplication
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -49,7 +51,7 @@ import kotlinx.coroutines.launch
  * close the introduction (a replay); without it, Back there leaves the app.
  */
 @Composable
-fun OnboardingScreen(onDone: () -> Unit, onCancel: (() -> Unit)?, steps: List<OnboardingStep> = OnboardingSteps) {
+fun OnboardingScreen(onDone: () -> Unit, onCancel: (() -> Unit)?, steps: List<OnboardingStep> = onboardingSteps((LocalContext.current.applicationContext as LookoutApplication).updates.available)) {
   val pager = rememberPagerState { steps.size }
   val scope = rememberCoroutineScope()
   val page = pager.currentPage
