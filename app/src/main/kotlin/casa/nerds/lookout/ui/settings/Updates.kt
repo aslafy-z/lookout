@@ -135,7 +135,8 @@ fun UpdatesSettings() {
 private fun downloadAndInstall(app: LookoutApplication, activity: MainActivity?) {
   app.appScope.launch {
     app.updater.download()
-    if (app.updater.state.value is UpdateState.Ready) activity?.runOnUiThread { activity.installUpdate() }
+    // An activity destroyed during the download cannot ask for the install; the prompt of the next one offers it.
+    if (app.updater.state.value is UpdateState.Ready) activity?.runOnUiThread { if (!activity.isDestroyed) activity.installUpdate() }
   }
 }
 

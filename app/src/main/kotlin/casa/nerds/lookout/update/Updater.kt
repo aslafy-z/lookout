@@ -16,7 +16,6 @@ import androidx.core.content.IntentCompat
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -207,7 +206,9 @@ class Updater(
       }
     } catch (e: UpdateException) {
       _error.value = e.message
-      _state.value = before
+    } finally {
+      // A check that failed or was cancelled (its screen was left) leaves what was known before it.
+      if (_state.value == UpdateState.Checking) _state.value = before
     }
   }
 
@@ -249,9 +250,8 @@ class Updater(
           // Mutable: Android adds the session's status to it.
           session.commit(PendingIntent.getBroadcast(context, id, result, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE).intentSender)
         }
-      } catch (e: IOException) {
-        installFailed(release, e.message)
-      } catch (e: SecurityException) {
+      } catch (e: Exception) {
+        // The installer refuses with more than I/O errors (a session limit, a bad size).
         installFailed(release, e.message)
       }
     }

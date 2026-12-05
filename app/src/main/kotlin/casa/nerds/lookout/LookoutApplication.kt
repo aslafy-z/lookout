@@ -88,11 +88,14 @@ class LookoutApplication : Application() {
     updater = Updater(this, appScope, updates, UpdateClient(baseHttp))
     updater.start()
     appScope.launch {
+      var discovery: Job? = null
       clusters.selected.collect { selected ->
         val id = selected?.key
         recents.use(id)
         integrations.use(id)
-        if (selected != null) runCatching { data(selected).call(Priority.BACKGROUND) { integrations.discover(it) } }
+        // On its own, and dropped on a switch: a discovery still waiting on the cluster just left must not hold back the next one.
+        discovery?.cancel()
+        discovery = selected?.let { launch { runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
       }
     }
     appScope.launch {
@@ -107,6 +110,9 @@ class LookoutApplication : Application() {
     talos.awaitLoaded()
     return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
   }
+
+  /** Stores a kubeconfig and returns its contexts. A file imported again brings new credentials, so every cluster connects anew. */
+  suspend fun importKubeconfig(text: String): List<String> = clusters.import(text).also { clusterData.values.forEach { it.reconnect() } }
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {

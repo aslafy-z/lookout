@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** The last value read, when it was read, and how the latest read went. */
@@ -64,10 +65,12 @@ class Resource<T>(
             triedAt = System.currentTimeMillis()
             val value = queue.run(t) { fetch() }
             _state.value = Loaded(value, System.currentTimeMillis())
-          } catch (e: CancellationException) {
-            _state.update { it.copy(refreshing = false) }
-            throw e
           } catch (e: Exception) {
+            // A timeout or a cancelled call inside the read is a failed read; only the read itself being cancelled ends it.
+            if (e is CancellationException && !isActive) {
+              _state.update { it.copy(refreshing = false) }
+              throw e
+            }
             _state.update { it.copy(error = e.message ?: e::class.simpleName, refreshing = false) }
           }
         }

@@ -24,7 +24,7 @@ class AppLock(context: Context) {
   val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
   private var leftAt: Long? = null
-  private var ownTrip = false
+  private val trips = OwnTrips()
 
   fun setEnabled(on: Boolean) {
     prefs.edit().putBoolean(KEY_ENABLED, on).apply()
@@ -38,21 +38,20 @@ class AppLock(context: Context) {
   }
 
   /** The app is about to leave for a screen of its own (a picker, a prompt): no lock on return. */
-  fun ownTrip() {
-    ownTrip = true
-  }
+  fun ownTrip() = trips.announce()
+
+  /** The prompt announced with [ownTrip] answered; [confirmed] when the owner proved to be there. */
+  fun tripOver(confirmed: Boolean) = trips.over(confirmed)
 
   fun onLeave() {
     leftAt = SystemClock.elapsedRealtime()
+    trips.onLeave()
   }
 
   fun onReturn() {
     val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
     leftAt = null
-    if (ownTrip) {
-      ownTrip = false
-      return
-    }
+    if (trips.onReturn()) return
     if (_enabled.value && away != null && away >= _delayMs.value) _locked.value = true
   }
 
@@ -66,4 +65,32 @@ class AppLock(context: Context) {
     const val DEFAULT_DELAY = 60_000L
     val DELAYS = listOf(0L, 60_000L, 300_000L, 900_000L)
   }
+}
+
+/**
+ * The trips the app makes itself. One is announced before it starts and excuses the absence
+ * that follows, once. A prompt the system draws over the app never takes the app off the
+ * screen: it ends with [over], so it excuses no later absence.
+ */
+internal class OwnTrips {
+  private var announced = false
+  private var away = false
+
+  fun announce() {
+    announced = true
+  }
+
+  /** The prompt answered. Unless [confirmed], an absence that began under it is not excused: the owner left. */
+  fun over(confirmed: Boolean) {
+    announced = false
+    if (!confirmed) away = false
+  }
+
+  fun onLeave() {
+    away = announced
+    announced = false
+  }
+
+  /** Whether the absence that just ended was a trip of the app's own. */
+  fun onReturn(): Boolean = away.also { away = false }
 }

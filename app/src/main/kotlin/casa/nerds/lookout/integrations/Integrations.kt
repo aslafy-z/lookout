@@ -26,10 +26,10 @@ class Integrations(context: Context) {
 
   /** Why the last discovery could not read the API groups or the services. */
   val problem: StateFlow<String?> = _problem.asStateFlow()
-  private var seen = Seen()
+  @Volatile private var seen = Seen()
   private val _disabled = MutableStateFlow<Set<String>>(emptySet())
   val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
-  private var cluster: String? = null
+  @Volatile private var cluster: String? = null
 
   /** Drops the choices kept for clusters that are gone. */
   fun forget(clusters: Collection<String>) {
@@ -66,6 +66,7 @@ class Integrations(context: Context) {
    * a flaky link never turns into "nothing found"; it fails only when neither read ever worked.
    */
   suspend fun discover(client: KubeClient): List<Integration> = coroutineScope {
+    val target = cluster
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups.map { it.name }.toSet() } }
     val services =
       async { runCatching { client.get("/api/v1/services", ServiceList.serializer()).items.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }) } } }
@@ -73,6 +74,9 @@ class Integrations(context: Context) {
     val g = groups.await()
     val s = services.await()
     val n = nodes.await()
+    // Another cluster was selected meanwhile: what was read is not about it. A discovery begun
+    // before the first cluster was put in use (null) can only be about that one.
+    check(target == null || cluster == target) { "The cluster changed during discovery" }
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull()
     _problem.value = failure?.let { it.message ?: it::class.simpleName }
     seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs)

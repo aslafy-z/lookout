@@ -128,11 +128,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
-              coroutineScope {
-                launch { data.refresh(data.nodes, data.pods, *followed.await().toTypedArray()) }
-                launch { data.events.refresh() }
+              try {
+                coroutineScope {
+                  launch { data.refresh(data.nodes, data.pods, *followed.await().toTypedArray()) }
+                  launch { data.events.refresh() }
+                }
+              } finally {
+                // Also when another cluster is selected in the middle of the pull.
+                _pulling.value = false
               }
-              _pulling.value = false
             }
           }
       }

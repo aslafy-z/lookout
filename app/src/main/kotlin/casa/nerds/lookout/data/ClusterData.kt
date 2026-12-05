@@ -56,6 +56,9 @@ class ClusterData(
   /** The API server's client, for streams and writes; reads go through [call] or [read]. */
   override suspend fun kube(): KubeClient = connecting.withLock { client ?: connect().also { client = it } }
 
+  /** Drops the API server's client: the next call connects with the credentials stored by then. */
+  suspend fun reconnect() = connecting.withLock { client = null }
+
   override suspend fun talos(): TalosClient {
     val context = talosContext() ?: throw IllegalStateException("Add a talosconfig for this cluster in Settings, Talos")
     return connecting.withLock { talosClient?.takeIf { it.first == context }?.second ?: TalosClient(context).also { talosClient = context to it } }
