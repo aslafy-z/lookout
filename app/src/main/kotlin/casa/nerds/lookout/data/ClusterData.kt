@@ -6,15 +6,20 @@ import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
-import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.NodeMetricsList
+import casa.nerds.lookout.kube.NodeUsageParse
+import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.WriteAction
@@ -26,16 +31,16 @@ import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosClient
-import casa.nerds.lookout.talos.TalosGate
-import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosFileGate
+import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.talos.TalosMachine
 import casa.nerds.lookout.talos.TalosMount
+import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.talos.TalosProcess
 import casa.nerds.lookout.talos.TalosSocket
-import casa.nerds.lookout.talos.TalosNodeInfo
+import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -46,11 +51,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** The clients a read may use. Reads never queue further calls from inside themselves. */
 interface Clients {
@@ -157,6 +162,32 @@ class ClusterData(
       integrations.ready(kube)
       val am = integrations.active(IntegrationKind.ALERTMANAGER) ?: error("No Alertmanager found, or it is turned off")
       am to Integrations.alerts(kube, am)
+    }
+
+  /**
+   * What each machine uses now: metrics-server when the cluster serves it (one light call), else
+   * the root cgroup of every node from VictoriaMetrics or Prometheus.
+   */
+  val nodeUsage: Resource<NodeUsages> =
+    Resource(scope, queue) {
+      val kube = kube()
+      val served =
+        try {
+          kube.get("/apis/metrics.k8s.io/v1beta1/nodes", NodeMetricsList.serializer())
+        } catch (e: KubeApiException) {
+          if (e.code != 404 && e.code != 503) throw e
+          null
+        }
+      if (served != null) return@Resource NodeUsages("metrics-server", NodeUsageParse.fromMetricsServer(served))
+      integrations.ready(kube)
+      val source = integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error("No metrics-server and no metrics integration")
+      val prom = Prom(kube, source)
+      val window = java.time.Duration.ofMinutes(5)
+      coroutineScope {
+        val cpu = async { prom.range(NodeUsageParse.Queries.CPU, window, points = 5) }
+        val memory = async { prom.range(NodeUsageParse.Queries.MEMORY, window, points = 5) }
+        NodeUsages(source.kind.title, NodeUsageParse.fromSeries(cpu.await(), memory.await()))
+      }
     }
 
   /** Names and labels of every searchable kind but pods, which come from [pods]. */

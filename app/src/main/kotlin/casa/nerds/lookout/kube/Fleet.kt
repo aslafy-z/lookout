@@ -18,6 +18,9 @@ data class FleetMachine(
   val cordoned: Boolean,
   val cpu: String?,
   val memory: String?,
+  /** Allocatable CPU in cores and memory in bytes, to put [usage] in proportion. */
+  val cpuCores: Double? = null,
+  val memoryBytes: Double? = null,
   val maxPods: Int?,
   val kubelet: String,
   val runsTalos: Boolean,
@@ -33,7 +36,15 @@ data class FleetMachine(
   val link: String? = null,
   val linkHandshake: Instant? = null,
   val talosError: String? = null,
+  /** What it uses now, from metrics-server or the metrics integration; null until read. */
+  val usage: NodeUsage? = null,
 ) {
+  val cpuPercent: Int?
+    get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
+
+  val memoryPercent: Int?
+    get() = NodeUsageParse.percent(usage?.memoryBytes, memoryBytes)
+
   /** Something about the machine itself, not what runs on it. */
   val down: Boolean
     get() = !ready || cordoned || unhealthyServices.isNotEmpty() || (link != null && link != "up")
@@ -70,6 +81,8 @@ object Fleet {
       cordoned = n.spec.unschedulable,
       cpu = n.status.allocatable["cpu"]?.let(KindPages::cores),
       memory = n.status.allocatable["memory"]?.let(KindPages::bytes),
+      cpuCores = n.status.allocatable["cpu"]?.let(NodeUsageParse::cores),
+      memoryBytes = n.status.allocatable["memory"]?.let(NodeUsageParse::bytes),
       maxPods = n.status.allocatable["pods"]?.toIntOrNull(),
       kubelet = n.status.nodeInfo.kubeletVersion,
       runsTalos = n.runsTalos,

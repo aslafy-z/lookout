@@ -9,6 +9,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSummary
+import casa.nerds.lookout.kube.NodeUsage
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
@@ -59,6 +60,10 @@ sealed interface FleetUiState {
     /** Null while the CephCluster is read, or when it has no health yet. */
     val ceph: CephLine? = null,
     val cephError: String? = null,
+    /** Where machine usage was read, shown once under the list. */
+    val usageSource: String? = null,
+    /** The last usage read, by node name, for rows painted after it arrived. */
+    val usageByNode: Map<String, NodeUsage> = emptyMap(),
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let { Fleet.summary(it, pods) }
@@ -102,7 +107,8 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             val data = app.data(cluster)
             follow(data, ::update)
             followCeph(data, ::update)
-            val followed = mutableListOf<Resource<*>>(data.nodes, data.pods)
+            followUsage(data, ::update)
+            val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             val talos = data.hasTalos()
             update { it.copy(talos = talos, etcd = it.etcd.takeIf { talos }) }
             if (talos) followTalos(data, followed, ::update)
@@ -129,7 +135,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         val fresh = withContext(Dispatchers.Default) { Instant.now().let { now -> nodes.map { Fleet.machine(it, now) } } }
         update { s ->
           val before = s.machines.orEmpty().associateBy { it.name }
-          val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError) } ?: m }
+          val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError) } ?: m }.map { m -> m.copy(usage = s.usageByNode[m.name]) }
           s.copy(machines = s.pods?.let { pods -> rows.map { Fleet.withPods(it, pods) } } ?: rows)
         }
       }
@@ -137,6 +143,15 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
     launch {
       data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
         update { s -> s.copy(pods = pods, machines = s.machines?.map { Fleet.withPods(it, pods) }) }
+      }
+    }
+  }
+
+  /** Each machine's CPU and memory in use; without a source the rows keep their capacity alone. */
+  private fun CoroutineScope.followUsage(data: ClusterData, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
+    launch {
+      data.nodeUsage.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+        update { s -> s.copy(machines = s.machines?.map { m -> m.copy(usage = read.byNode[m.name]) }, usageSource = read.source, usageByNode = read.byNode) }
       }
     }
   }

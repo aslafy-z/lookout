@@ -102,6 +102,9 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
             items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
           }
         }
+        s.usageSource?.takeIf { s.machines != null }?.let { source ->
+          item(key = "usage-source") { Text(stringResource(R.string.fleet_usage_source, source), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp)) }
+        }
         // A Talos cluster without a talosconfig: say what pairing one adds.
         if (!s.talos && talosDetected) {
           item(key = "pair") { TextButton(onClick = { navigate(TalosKey) }) { Text(stringResource(R.string.fleet_pair_talos)) } }
@@ -249,6 +252,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
         )
       }
       Counts(m)
+      Usage(m)
       Text(
         listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
@@ -295,6 +299,30 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */
+/** CPU and memory in use against what the machine offers; warns from 85 %. */
+@Composable
+private fun Usage(m: FleetMachine) {
+  val cpu = m.cpuPercent
+  val memory = m.memoryPercent
+  if (cpu == null && memory == null) return
+  val parts =
+    listOfNotNull(
+      cpu?.let { stringResource(R.string.fleet_usage_cpu, it, m.cpu.orEmpty()) },
+      memory?.let { stringResource(R.string.fleet_usage_memory, it, m.memory.orEmpty()) },
+    )
+  val high = (cpu ?: 0) >= USAGE_WARN || (memory ?: 0) >= USAGE_WARN
+  Text(
+    parts.joinToString(" · "),
+    style = MaterialTheme.typography.bodySmall,
+    color = if (high) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
+  )
+}
+
+private const val USAGE_WARN = 85
+
 @Composable
 private fun Counts(m: FleetMachine) {
   val colors = LookoutTheme.colors
@@ -307,7 +335,7 @@ private fun Counts(m: FleetMachine) {
     if (m.failing > 0) Text(stringResource(R.string.fleet_failing, m.failing), style = MaterialTheme.typography.bodySmall, color = colors.healthFail)
     if (m.pending > 0) Text(stringResource(R.string.fleet_pending, m.pending), style = MaterialTheme.typography.bodySmall, color = colors.healthPending)
     if (m.degraded > 0) Text(stringResource(R.string.fleet_degraded, m.degraded), style = MaterialTheme.typography.bodySmall, color = colors.healthWarn)
-    Text(listOfNotNull(m.cpu, m.memory).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    if (m.usage == null) Text(listOfNotNull(m.cpu, m.memory).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
   }
 }
 

@@ -69,7 +69,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   workload's pods merged by time, each tagged and filterable.
 - **Events**: list then watch, paged, warnings and fold filters.
 - **Machines**: the machines grouped by site (zone label), a machine that is
-  down first; pod counts and capacity per machine, and with Talos its
+  down first; pod counts and capacity per machine, the CPU and memory it
+  uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned
+  from 85 %), and with Talos its
   version, unhealthy services, KubeSpan link and the etcd card. With Rook
   Ceph, a card with its health and how full it is opens the Ceph view. Tap a
   machine for its troubled pods, its Node and its pods.

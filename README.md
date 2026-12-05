@@ -72,7 +72,8 @@ The full description of every screen is in
 **Machines and Talos**
 
 - Machines grouped by zone, a machine that is down first, with pod counts and
-  capacity, and Ceph health and fill when Rook Ceph runs.
+  capacity, CPU and memory in use, and Ceph health and fill when Rook Ceph
+  runs.
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service
   logs and kernel messages, and etcd per member (quorum, leader, database
   size, alarms).
