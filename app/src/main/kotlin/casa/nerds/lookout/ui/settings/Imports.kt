@@ -43,7 +43,7 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
 
   suspend fun read(uri: Uri) = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
 
-  suspend fun importKube(text: String) = app.clusters.import(text).let { context.resources.getQuantityString(R.plurals.fleet_imported, it.size, it.size) }
+  suspend fun importKube(text: String) = app.importKubeconfig(text).let { context.resources.getQuantityString(R.plurals.fleet_imported, it.size, it.size) }
 
   suspend fun importTalos(text: String, cluster: String?) =
     app.talos.import(text, cluster ?: app.clusters.selected.value?.key).let { context.resources.getQuantityString(R.plurals.fleet_talos_imported, it.size, it.size) }

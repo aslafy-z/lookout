@@ -111,6 +111,9 @@ class LookoutApplication : Application() {
     return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
   }
 
+  /** Stores a kubeconfig and returns its contexts. A file imported again brings new credentials, so every cluster connects anew. */
+  suspend fun importKubeconfig(text: String): List<String> = clusters.import(text).also { clusterData.values.forEach { it.reconnect() } }
+
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {
     val gone = clusters.remove(fileId)
