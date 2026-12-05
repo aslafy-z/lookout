@@ -103,6 +103,11 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       item { Section(stringResource(R.string.lock_section)) }
       item { LockSettings() }
 
+      if (app.updates.sideloaded) {
+        item { Section(stringResource(R.string.updates_section)) }
+        item { UpdatesSettings() }
+      }
+
       item { Section(stringResource(R.string.settings_about)) }
       item { NavRow(stringResource(R.string.settings_introduction), stringResource(R.string.settings_replay_onboarding), onClick = app.onboarding::replay) }
       item {
