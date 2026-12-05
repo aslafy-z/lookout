@@ -100,6 +100,9 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         }
       }
 
+      item { Section(stringResource(R.string.theme_section)) }
+      item { ThemeSettings() }
+
       item { Section(stringResource(R.string.lock_section)) }
       item { LockSettings() }
 

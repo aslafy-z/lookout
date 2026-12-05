@@ -41,6 +41,12 @@
     <string name="lock_text">Your fingerprint or screen lock opens it.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_confirm">Confirm it is you</string>
+    <string name="theme_section">Appearance</string>
+    <string name="theme_setting">Theme</string>
+    <string name="theme_setting_text">Auto follows the phone</string>
+    <string name="theme_auto">Auto</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="lock_section">Security</string>
     <string name="lock_setting">App lock</string>
     <string name="lock_setting_text">Ask for your fingerprint or screen lock when Lookout opens and when you come back to it.</string>
