@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
@@ -212,7 +213,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }
       }
     }
-    gitOps?.let { links += Link("app", it, ArgoAppsKey) }
+    // The banner names the owner either way; the link needs the Argo CD screens.
+    if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link("app", it, ArgoAppsKey) }
 
     ObjectDetail(
       key = key,

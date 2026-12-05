@@ -241,6 +241,7 @@
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integrations_generic">A switch turns off the screens, tiles and panels its integration adds; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
+    <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
     <string name="alerts_title">Alerts</string>
     <string name="alerts_subtitle">Read-only · Lookout never pages</string>

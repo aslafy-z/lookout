@@ -31,6 +31,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
@@ -58,7 +59,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val apps = app.data(cluster).argoApps
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.argo_title), null, onBack)
-    LoadContent(apps) { apps ->
+    WhenOn(IntegrationKind.ARGO_CD) { LoadContent(apps) { apps ->
       val sorted = apps.sortedWith(compareBy<ArgoApp> { it.rank() }.thenBy { it.metadata.name })
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { Text(stringResource(R.string.argo_summary, apps.size, apps.count { it.rank() < 3 }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -72,7 +73,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
         }
       }
-    }
+    } }
   }
 }
 
@@ -84,7 +85,7 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, stringResource(R.string.argo_app_subtitle), onBack)
-    LoadContent(argoApp) { a ->
+    WhenOn(IntegrationKind.ARGO_CD) { LoadContent(argoApp) { a ->
       val now = Instant.now()
       val source = a.spec.source ?: a.spec.sources.firstOrNull()
       val resources = a.status.resources.sortedBy { r -> healthOf(r.health?.status).let { if (it == Health.OK) 2 else if (r.status == "OutOfSync") 1 else 0 } }
@@ -136,6 +137,6 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
         if (a.autoSync) item { Text(stringResource(R.string.argo_rollback_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp)) }
       }
-    }
+    } }
   }
 }

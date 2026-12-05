@@ -17,8 +17,6 @@ import java.time.Instant
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +35,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -125,13 +124,14 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             send(current)
             val data = app.data(cluster)
             follow(data, { current }, ::update)
-            val followed = integrations(data, ::update)
+            var followed = emptyList<Resource<*>>()
+            integrations(data, { followed = it }, ::update)
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, *followed.await().toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, *followed.toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -199,59 +199,62 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph and Alertmanager when found and turned on, each from its shared list.
-   * Completes with the lists it follows, for a pull to read again.
+   * Argo CD, Rook Ceph and Alertmanager while found and turned on, each from its shared list.
+   * What one of them showed goes when it is turned off. [followed] is told the lists in use, for
+   * a pull to read again.
    */
-  private fun CoroutineScope.integrations(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit): Deferred<List<Resource<*>>> {
-    val result = CompletableDeferred<List<Resource<*>>>()
-    launch { result.complete(followIntegrations(data, update)) }
-    return result
+  private fun CoroutineScope.integrations(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    // Without integrations the rest of Now still shows.
+    launch { runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
+    launch {
+      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled }?.map { it.kind }?.toSet() }
+        .filterNotNull()
+        .distinctUntilChanged()
+        .collectLatest { inUse ->
+          val alerts = IntegrationKind.ALERTMANAGER in inUse
+          val argo = IntegrationKind.ARGO_CD in inUse
+          val ceph = IntegrationKind.ROOK_CEPH in inUse
+          followed(listOfNotNull(data.alerts.takeIf { alerts }, data.argoApps.takeIf { argo }, data.cephClusters.takeIf { ceph }))
+          update { it.copy(summary = if (alerts) it.summary else it.summary.copy(firingAlerts = null), gitOps = if (argo) it.gitOps else emptyList(), storage = if (ceph) it.storage else emptyList()) }
+          coroutineScope {
+            if (alerts) launch { followAlerts(data, update) }
+            if (argo) launch { followArgo(data, update) }
+            if (ceph) launch { followCeph(data, update) }
+          }
+        }
+    }
   }
 
-  /** Starts following each integration in use, and returns their lists at once. */
-  private suspend fun CoroutineScope.followIntegrations(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit): List<Resource<*>> {
-    // Without integrations the rest of Now still shows.
-    if (runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } }.isFailure) return emptyList()
-    val shown = mutableListOf<Resource<*>>()
-    if (app.integrations.active(IntegrationKind.ALERTMANAGER) != null) {
-      shown += data.alerts
-      launch {
-        // Not read yet says nothing: the count shown (from memory or the saved snapshot) stays until
-        // Alertmanager answers, or fails with no count ever read.
-        data.alerts.state
-          .filter { it.value != null || it.error != null }
-          .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
-          .collect { l ->
-            val firing = l.value?.second?.count { !it.silenced }
-            update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
-          }
+  private suspend fun followAlerts(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    // Not read yet says nothing: the count shown (from memory or the saved snapshot) stays until
+    // Alertmanager answers, or fails with no count ever read.
+    data.alerts.state
+      .filter { it.value != null || it.error != null }
+      .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
+      .collect { l ->
+        val firing = l.value?.second?.count { !it.silenced }
+        update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
       }
+  }
+
+  private suspend fun followArgo(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
+      val items =
+        apps
+          .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
+          .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) }
+      update { it.copy(gitOps = items) }
     }
-    if (app.integrations.active(IntegrationKind.ARGO_CD) != null) {
-      shown += data.argoApps
-      launch {
-        data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
-          val items =
-            apps
-              .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
-              .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) }
-          update { it.copy(gitOps = items) }
-        }
-      }
+  }
+
+  private suspend fun followCeph(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->
+      val items =
+        clusters
+          .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
+          .map { c -> AttentionItem.Storage(c.status.ceph.health!!, c.status.ceph.details.values.firstOrNull()?.message) }
+      update { it.copy(storage = items) }
     }
-    if (app.integrations.active(IntegrationKind.ROOK_CEPH) != null) {
-      shown += data.cephClusters
-      launch {
-        data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->
-          val items =
-            clusters
-              .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
-              .map { c -> AttentionItem.Storage(c.status.ceph.health!!, c.status.ceph.details.values.firstOrNull()?.message) }
-          update { it.copy(storage = items) }
-        }
-      }
-    }
-    return shown
   }
 
   /**
