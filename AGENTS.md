@@ -1,0 +1,58 @@
+# AGENTS.md
+
+Guidance for AI coding agents working on Lookout, an Android client for
+Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
+3, Navigation 3; package `casa.nerds.lookout`).
+
+## Build and test
+
+- Tasks live in `mise.toml` (`mise tasks` lists them): `mise run test` for the
+  JVM unit tests, `mise run build` for a debug APK, `./gradlew
+  assembleRelease` for the release build (R8, baseline profiles).
+- A change is done when `mise run test` and `./gradlew assembleRelease` both
+  pass. Check the real exit code, not a filtered log.
+- Device checks run on an emulator (`mise run emulator`, AVD
+  `medium_phone`). Pin `ANDROID_SERIAL` when more than one device is
+  attached. Run several agents in parallel with one read-only instance each:
+  `emulator -avd medium_phone -read-only -port <even port> -no-snapshot-save`.
+- Clusters for testing are local: a kind cluster with `mise run dev:fixtures`
+  (sample objects for every integration, test alerts, shell targets) and a
+  local Docker Talos cluster (see `README.md`). Reach them from the emulator
+  with `adb reverse tcp:<port> tcp:<port>`, push the kubeconfig to
+  `/sdcard/Download/` and import it in the app. Never test writes against a
+  cluster you do not own; turn a cluster to read-only in the app first.
+
+## Architecture rules
+
+- Every cluster read goes through `data/ClusterData.kt`: shared `Resource`s
+  (polled only while a screen collects them), keyed reads (`read(key)`), and
+  the priority `FetchQueue`. Screens never create Kubernetes or Talos
+  clients. Long-lived streams (logs, watch, exec) get the client from
+  `ClusterData`.
+- Every write goes through `ClusterData.write` and `ui/objects/ConfirmWrite.kt`:
+  a server-side dry run, the exact request shown, then the device unlock. The
+  per-cluster read-only gate refuses writes and shells.
+- Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
+  namespace and the machine configuration are never requested.
+- Derivation runs off the main thread (`Dispatchers.Default`); streams are
+  batched (`data/Batching.kt`).
+- Colors come from theme tokens only (`MaterialTheme.colorScheme`,
+  `LookoutTheme.colors`); light and dark both exist, guarded by
+  `ContrastTest`.
+- Every value a person reads can be copied. Strings live in
+  `res/values/strings.xml`.
+- An object of an integration opens on the screen that knows it
+  (`navigation/Routes.kt`); integration kinds without a screen get a page in
+  `kube/IntegrationPages.kt`.
+
+## Conventions
+
+- Conventional commits with a scope: `type(scope): description`, one line,
+  72 characters at most. One change per commit.
+- Update `README.md` and the docs in the same change as the code they
+  describe.
+- English only. No em dashes. Comments describe the code as it is now and
+  why when that is not obvious, never its history.
+- Pure logic gets unit tests (`app/src/test/`); UI changes get a look on the
+  emulator in light and dark.
+- Every file ends with a newline. Delete dead code; no commented-out code.
