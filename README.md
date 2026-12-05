@@ -4,6 +4,11 @@ Android client for Kubernetes with first-class Talos support. It opens on what
 needs attention, reaches any object from search, and discovers the cluster's
 integrations (metrics, alerts, GitOps, Rook Ceph) instead of asking for them.
 
+> [!WARNING]
+> Lookout is highly experimental and largely vibe-coded: written mostly by an
+> AI agent, with little human review. Expect bugs, rough edges and breaking
+> changes, and be careful pointing it at a cluster you care about.
+
 Design canvas: https://claude.ai/artifact/Cqrr21koBp5WzYdqs3dnzg (private).
 
 ## State
