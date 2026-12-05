@@ -66,6 +66,8 @@ The full description of every screen is in
   nodes, pods that cannot be scheduled, degraded Argo CD apps, Ceph health,
   certificates that are not Ready or about to expire, PostgreSQL clusters
   without a primary.
+- Three or more items in the same trouble collapse into one card, opened in
+  place.
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
 - The last state is kept encrypted on disk, so a cold start shows it at once
   with the time it was read.

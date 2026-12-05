@@ -22,7 +22,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   one per Job), NotReady nodes, pods the scheduler cannot place, degraded
   Argo CD apps, Ceph health, cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
-  CloudNativePG clusters without a primary or short of ready instances. Tiles for nodes, pods and firing alerts (or
+  CloudNativePG clusters without a primary or short of ready instances.
+  Three or more items in the same trouble (workloads that keep crashing,
+  that cannot pull their image, CronJobs with failed runs, NotReady nodes,
+  apps out of sync, ...) show as one card with their count and namespaces,
+  as bad as the worst of them; a tap opens it in place on each item. Tiles for nodes, pods and firing alerts (or
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members.

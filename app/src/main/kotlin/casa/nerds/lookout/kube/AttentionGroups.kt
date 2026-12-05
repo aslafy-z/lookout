@@ -1,0 +1,122 @@
+package casa.nerds.lookout.kube
+
+/**
+ * Names one problem from poll to poll: the object, and the kind of trouble it is in
+ * ([reasonClass], one of the constants of [ReasonClass]).
+ */
+data class ItemId(val kind: String, val namespace: String, val name: String, val reasonClass: String) {
+  val key: String
+    get() = "$kind|$namespace|$name|$reasonClass"
+}
+
+object ReasonClass {
+  const val FAILING = "failing"
+  const val FAILED_RUNS = "failed-runs"
+  const val UNSCHEDULABLE = "unschedulable"
+  const val NOT_READY = "not-ready"
+  const val GITOPS = "gitops"
+  const val STORAGE = "storage"
+  const val CERTIFICATE = "certificate"
+  const val DATABASE = "database"
+}
+
+/** The values of [AttentionItem.trouble] that are not the cluster's own words. */
+object Reason {
+  const val CRASH = "crash"
+  const val IMAGE = "image"
+  const val CONFIG = "config"
+  const val FAILING = "failing"
+  const val EXPIRING = "expiring"
+  const val DEGRADED = "degraded"
+
+  private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
+  private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
+
+  /** A crash loop reads CrashLoopBackOff, Error or OOMKilled from one poll to the next: one reason. */
+  fun ofFailure(problem: String): String =
+    when (problem) {
+      in IMAGE_REASONS -> IMAGE
+      in CONFIG_REASONS -> CONFIG
+      else -> CRASH
+    }
+}
+
+val AttentionItem.id: ItemId
+  get() =
+    when (this) {
+      is AttentionItem.FailingWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.FAILING)
+      is AttentionItem.FailingCronJob -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
+      is AttentionItem.Unschedulable -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.UNSCHEDULABLE)
+      is AttentionItem.NodeNotReady -> ItemId("Node", "", node.metadata.name, ReasonClass.NOT_READY)
+      is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
+      is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
+      is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
+      is AttentionItem.Database -> ItemId("Cluster", namespace, name, ReasonClass.DATABASE)
+    }
+
+/**
+ * Why the item is listed, without what moves from poll to poll (a restart count, the time left):
+ * items of one [ItemId.reasonClass] with the same trouble are handled together.
+ */
+val AttentionItem.trouble: String
+  get() =
+    when (this) {
+      is AttentionItem.FailingWorkload -> Reason.ofFailure(reason)
+      is AttentionItem.FailingCronJob -> ReasonClass.FAILED_RUNS
+      is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
+      is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
+      is AttentionItem.GitOpsApp -> if (health == "Degraded" || health == "Missing") health else sync
+      is AttentionItem.Storage -> health
+      is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING
+      is AttentionItem.Database -> if (failing) Reason.FAILING else Reason.DEGRADED
+    }
+
+/** A card of Now: one item, or the items of one reason class in the same trouble. */
+sealed interface AttentionEntry {
+  val severity: Severity
+
+  data class One(val item: AttentionItem) : AttentionEntry {
+    override val severity: Severity
+      get() = item.severity
+  }
+
+  data class Group(val reasonClass: String, val trouble: String, val items: List<AttentionItem>) : AttentionEntry {
+    /** The worst of its items. */
+    override val severity: Severity
+      get() = items.minOf { it.severity }
+
+    val key: String
+      get() = "$reasonClass|$trouble"
+
+    /** The namespaces of its items, empty for cluster-wide ones. */
+    val namespaces: List<String>
+      get() = items.map { it.id.namespace }.filter { it.isNotEmpty() }.distinct().sorted()
+  }
+}
+
+object AttentionGroups {
+  /** Fewer similar items than this stay one card each. */
+  const val MIN = 3
+
+  /**
+   * [items] as cards, worst first: [MIN] or more items of one reason class in the same trouble
+   * make one group, where the first of them stood. Ceph health is never grouped: each cluster
+   * has its own checks.
+   */
+  fun entries(items: List<AttentionItem>): List<AttentionEntry> {
+    fun groupOf(item: AttentionItem) = if (item is AttentionItem.Storage) null else item.id.reasonClass to item.trouble
+    val groups = items.groupBy(::groupOf).filter { (key, members) -> key != null && members.size >= MIN }
+    val placed = mutableSetOf<Pair<String, String>>()
+    return items
+      .mapNotNull { item ->
+        val key = groupOf(item)
+        val members = groups[key]
+        when {
+          key == null || members == null -> AttentionEntry.One(item)
+          placed.add(key) -> AttentionEntry.Group(key.first, key.second, members)
+          else -> null
+        }
+      }
+      .sortedBy { it.severity }
+  }
+}

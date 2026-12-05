@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionEntry
+import casa.nerds.lookout.kube.AttentionGroups
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -42,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,6 +82,8 @@ sealed interface NowUiState {
     val etcd: EtcdKey? = null,
     val certificates: List<AttentionItem> = emptyList(),
     val databases: List<AttentionItem> = emptyList(),
+    /** [items] as the cards to show, similar ones grouped; null until [items] is known. */
+    val entries: List<AttentionEntry>? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
       get() = core?.let { (it + storage + databases + gitOps + certificates).sortedBy { i -> i.severity.ordinal } }
@@ -101,7 +108,18 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     refreshRequests.trySend(Unit)
   }
 
-  val state: StateFlow<NowUiState> =
+  val state: StateFlow<NowUiState> by lazy {
+    gathered
+      .conflate()
+      .map { s ->
+        val items = (s as? NowUiState.Ready)?.items ?: return@map s
+        s.copy(entries = withContext(Dispatchers.Default) { AttentionGroups.entries(items) })
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
+  }
+
+  /** The selected cluster's state as its calls answer, before its items are arranged into cards. */
+  private val gathered: Flow<NowUiState> =
     app.clusters.selected
       .flatMapLatest { cluster ->
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(NowUiState.NoCluster) }
@@ -152,7 +170,6 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             }
           }
       }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
   /**
    * Nodes and pods as the shared lists hold them: each part shows as it lands, and what needs a
