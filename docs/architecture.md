@@ -44,3 +44,5 @@ package `casa.nerds.lookout`).
 - `ui/`: screens per tab, shared components and the theme (a light and a
   dark palette, their Material color schemes, bundled fonts; a unit test holds
   both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`.
+  `ui/components/ActionBar.kt` is the bottom action bar every page uses; its
+  rule is in [`ui.md`](ui.md).

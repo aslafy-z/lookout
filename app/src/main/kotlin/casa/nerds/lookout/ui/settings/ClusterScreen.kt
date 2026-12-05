@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -49,7 +48,10 @@ import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.integrations.ViewRow
@@ -69,6 +71,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cluster = clusters.firstOrNull { it.key == key.clusterKey }
   val inUse = cluster != null && cluster == selected
   var removing by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), cluster?.server, onBack) {
@@ -78,24 +81,27 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
       return@Column
     }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       cluster.problem?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) } }
       if (inUse) {
         item { Views(navigate) }
-        item { IntegrationsHeader(app) }
+        item { Section(stringResource(R.string.fleet_integrations)) }
         item { IntegrationList(app) }
         item { Box(Modifier.padding(top = 16.dp)) { TalosRow(app) { navigate(TalosKey) } } }
       } else {
-        item { Button(onClick = { app.clusters.select(cluster) }, enabled = cluster.problem == null) { Text(stringResource(R.string.cluster_use)) } }
         item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
       }
       item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
       item { ReadOnlyRow(app, cluster.key) }
       if (inUse) item { ShellSessions(app, cluster) }
-      item {
-        TextButton(onClick = { removing = true }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.cluster_remove), color = MaterialTheme.colorScheme.error) }
-      }
     }
+    ActionBar(
+      listOf(
+        if (inUse) PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ) { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }
+        else PageAction(stringResource(R.string.cluster_use), ActionRole.CHANGE, primary = true, enabled = cluster.problem == null) { app.clusters.select(cluster) },
+        PageAction(stringResource(R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
+      )
+    )
   }
 
   if (removing && cluster != null) {
@@ -124,15 +130,6 @@ private fun Views(navigate: (NavKey) -> Unit) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_views))
     views.forEach { view -> ViewRow(view) { navigate(view.key) } }
-  }
-}
-
-@Composable
-private fun IntegrationsHeader(app: LookoutApplication) {
-  val scope = rememberCoroutineScope()
-  Row(verticalAlignment = Alignment.Bottom) {
-    Box(Modifier.weight(1f)) { Section(stringResource(R.string.fleet_integrations)) }
-    TextButton(onClick = { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }) { Text(stringResource(R.string.integrations_rescan)) }
   }
 }
 

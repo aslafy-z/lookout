@@ -27,12 +27,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -77,11 +75,14 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.MetricsPanel
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
@@ -148,62 +149,39 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 items(d.links) { link -> LinkChip(link) { navigate(link.target) } }
               }
             }
-            val logPod = d.pod ?: d.pods.firstOrNull()
-            val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
-            val writable = key.namespace != null && (key.kind in KubeWrites.RESTARTABLE || d.pod?.metadata?.ownerReferences?.isNotEmpty() == true)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              if (logPod != null) {
+          }
+          val logPod = d.pod ?: d.pods.firstOrNull()
+          val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
+          val ns = key.namespace
+          val replicas = d.replicas
+          val ask = @Composable { action: WriteAction, primary: Boolean -> PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly) { pending = action } }
+          val actions =
+            listOfNotNull(
+              logPod?.let { pod ->
                 val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
                 val logs =
                   when {
-                    d.pod != null -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name, previous = logPod.problem != null && logPod.restarts > 0)
+                    d.pod != null -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.problem != null && pod.restarts > 0)
                     // One failing pod tells more than all of them merged.
                     failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
                     d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
-                    else -> LogsKey(logPod.metadata.namespace.orEmpty(), logPod.metadata.name)
+                    else -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name)
                   }
-                Button(onClick = { navigate(logs) }) { Text(stringResource(R.string.now_logs)) }
-                OutlinedButton(onClick = { shell = ShellAsk(shellPods, null) }, enabled = shellable && !readOnly) { Text(stringResource(R.string.shell)) }
-              }
-              val ns = key.namespace
-              if (ns != null && key.kind in KubeWrites.RESTARTABLE) {
-                OutlinedButton(onClick = { pending = WriteAction.Restart(key.kind, ns, key.name) }, enabled = !readOnly) { Text(stringResource(R.string.write_restart)) }
-              }
-              val replicas = d.replicas
-              if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) {
-                OutlinedButton(onClick = { pending = WriteAction.Scale(key.kind, ns, key.name, replicas, replicas) }, enabled = !readOnly) { Text(stringResource(R.string.write_scale)) }
-              }
-              val pod = d.pod
-              if (ns != null && pod != null && pod.metadata.ownerReferences.isNotEmpty()) {
-                OutlinedButton(onClick = { pending = WriteAction.DeletePod(ns, key.name) }, enabled = !readOnly) { Text(stringResource(R.string.write_delete_pod)) }
-              }
+                PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
+              },
+              logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
+              if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
+              if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
+              if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
+            ) +
+              // On a page without logs, bringing a Flux object up to date is what it is opened for.
+              d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
+          val dimmed =
+            when {
+              readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
+              shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
+              else -> null
             }
-            val dimmed =
-              when {
-                readOnly && (writable || shellPods.isNotEmpty()) -> stringResource(R.string.read_only_reason)
-                shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
-                else -> null
-              }
-            dimmed?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            shell?.let { ask ->
-              ShellConnect(ask.pods, ask.container) { opened ->
-                shell = null
-                opened?.let(navigate)
-              }
-              d.actions.forEach { a -> OutlinedButton(onClick = { pending = a }) { Text(stringResource(labelOf(a))) } }
-            }
-            notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-            val action = pending
-            if (action != null) {
-              ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->
-                pending = null
-                if (message != null) {
-                  notice = message
-                  viewModel.refresh()
-                }
-              }
-            }
-          }
           val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
           val metrics = hasMetrics() && key.namespace != null && podNames.isNotEmpty()
           val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
@@ -214,7 +192,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           PrimaryTabRow(selectedTabIndex = pager.currentPage) {
             tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
           }
-          HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+          HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
             when (tabs[page]) {
               stringResource(R.string.object_metrics) -> {
                 val matcher = Prom.podMatcher(podNames)
@@ -223,6 +201,22 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               stringResource(R.string.object_yaml) -> Yaml(d.yaml)
               stringResource(R.string.object_overview) -> Overview(d, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
               else -> Events(d)
+            }
+          }
+          ActionBar(actions, reason = dimmed, notice = notice)
+          shell?.let { ask ->
+            ShellConnect(ask.pods, ask.container) { opened ->
+              shell = null
+              opened?.let(navigate)
+            }
+          }
+          pending?.let { action ->
+            ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->
+              pending = null
+              if (message != null) {
+                notice = message
+                viewModel.refresh()
+              }
             }
           }
         }

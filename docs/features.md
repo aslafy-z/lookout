@@ -175,3 +175,9 @@ encrypted record per cluster (target, command, every line with its exit code,
 never output), the last 200 kept. A cluster can be set read-only: the data
 layer then refuses every write and every shell before anything is sent, and
 the buttons are dimmed with the reason.
+
+The actions of a page sit in one bar at its bottom, above the navigation bar,
+on every page that has some (objects, Argo CD apps, machines, etcd, a
+cluster's settings): reads first, then changes, removals apart at the end,
+and a menu for those that do not fit. The rule, and what stays out of the
+bar, is in [`ui.md`](ui.md).

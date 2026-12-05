@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,9 +47,12 @@ import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.MetricsPanel
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberRead
@@ -94,7 +96,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack)
-    PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.weight(1f)) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
           val controlPlane = kubeNode?.isControlPlane ?: info.value?.runsEtcd
@@ -108,7 +110,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
         // Says nothing once the Talos API answered.
         if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading)) }
-        item { TextButton(onClick = { navigate(TalosLogKey(key.node, key.name, null)) }) { Text(stringResource(R.string.machine_dmesg)) } }
         if (metrics) item { MetricsPanel("node-${key.name}", Prom.nodeCpu(key.name), Prom.nodeMemory(key.name)) }
         item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
         // Why the services are missing is on the line under the header.
@@ -148,6 +149,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
       }
     }
+    ActionBar(listOf(PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) }))
   }
 }
 

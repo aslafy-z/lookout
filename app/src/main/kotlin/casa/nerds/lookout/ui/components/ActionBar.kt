@@ -1,0 +1,169 @@
+package casa.nerds.lookout.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+
+/** What an action does, which sets its place in an [ActionBar]: reads first, removals last. */
+enum class ActionRole {
+  /** Opens or reads something again: logs, a shell, a refresh. */
+  READ,
+
+  /** Changes something that can be changed back: restart, scale, sync, suspend. */
+  CHANGE,
+
+  /** Removes something. */
+  DESTRUCTIVE,
+}
+
+/**
+ * One action of a page. [primary] marks the one the page is most opened for; a page has at most
+ * one. An action that cannot run now is not [enabled]: it stays in its place, dimmed.
+ */
+class PageAction(val label: String, val role: ActionRole, val primary: Boolean = false, val enabled: Boolean = true, val onClick: () -> Unit)
+
+/**
+ * The actions of a page, in one row at its bottom, above the navigation bar: where the thumb
+ * is, and at the same place on every page. Reads come first, then changes, then removals, which
+ * sit apart at the end in the error color. Each has a button as long as the row has room, in
+ * that order; the others are in the menu at the end. [reason] says why some are dimmed,
+ * [notice] what the last one did. A page without actions has no bar.
+ */
+@Composable
+fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null) {
+  if (actions.isEmpty()) return
+  val ordered = actions.sortedBy { it.role }
+  Column(modifier.fillMaxWidth().navigationBarsPadding()) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+      reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      ActionRow(ordered)
+    }
+  }
+}
+
+/** The buttons of [actions] that fit the width, removals at the end, then the menu with the rest. */
+@Composable
+private fun ActionRow(actions: List<PageAction>) {
+  SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
+    val gap = GAP.roundToPx()
+    val buttons = subcompose(Slot.BUTTONS) { actions.forEach { ActionButton(it) } }.map { it.measure(Constraints()) }
+    val fitting = buttonsThatFit(buttons.map { it.width }, gap, TARGET.roundToPx(), constraints.maxWidth)
+    val more = if (fitting < buttons.size) subcompose(Slot.MORE) { MoreActions(actions.drop(fitting)) }.first().measure(Constraints()) else null
+    val height = (buttons.take(fitting) + listOfNotNull(more)).maxOf { it.height }
+    layout(constraints.maxWidth, height) {
+      var start = 0
+      var end = constraints.maxWidth
+      more?.let {
+        end -= it.width
+        it.placeRelative(end, (height - it.height) / 2)
+        end -= gap
+      }
+      for (i in fitting - 1 downTo 0) {
+        if (actions[i].role != ActionRole.DESTRUCTIVE) break
+        end -= buttons[i].width
+        buttons[i].placeRelative(end, (height - buttons[i].height) / 2)
+        end -= gap
+      }
+      for (i in 0 until fitting) {
+        if (actions[i].role == ActionRole.DESTRUCTIVE) break
+        buttons[i].placeRelative(start, (height - buttons[i].height) / 2)
+        start += buttons[i].width + gap
+      }
+    }
+  }
+}
+
+private enum class Slot { BUTTONS, MORE }
+
+/**
+ * How many buttons of [widths], from the first, fit in [max] with [gap] between them. When not
+ * all do, the ones that stay leave room for the menu, [more] wide.
+ */
+internal fun buttonsThatFit(widths: List<Int>, gap: Int, more: Int, max: Int): Int {
+  if (widths.sum() + gap * (widths.size - 1) <= max) return widths.size
+  var used = more
+  var count = 0
+  while (count < widths.size && used + gap + widths[count] <= max) used += gap + widths[count++]
+  return count
+}
+
+@Composable
+private fun ActionButton(action: PageAction) {
+  val modifier = Modifier.heightIn(min = TARGET)
+  val label = @Composable { Text(action.label, maxLines = 1, softWrap = false) }
+  when {
+    action.role == ActionRole.DESTRUCTIVE ->
+      OutlinedButton(
+        onClick = action.onClick,
+        enabled = action.enabled,
+        modifier = modifier,
+        contentPadding = PADDING,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        border = BorderStroke(1.dp, if (action.enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
+      ) { label() }
+    action.primary -> Button(onClick = action.onClick, enabled = action.enabled, modifier = modifier, contentPadding = PADDING) { label() }
+    else -> FilledTonalButton(onClick = action.onClick, enabled = action.enabled, modifier = modifier, contentPadding = PADDING) { label() }
+  }
+}
+
+@Composable
+private fun MoreActions(actions: List<PageAction>) {
+  var open by remember { mutableStateOf(false) }
+  Box {
+    FilledTonalIconButton(onClick = { open = true }, modifier = Modifier.size(TARGET)) {
+      Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.actions_more))
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+      actions.forEach { action ->
+        DropdownMenuItem(
+          text = { Text(action.label) },
+          enabled = action.enabled,
+          colors = if (action.role == ActionRole.DESTRUCTIVE) MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error) else MenuDefaults.itemColors(),
+          onClick = {
+            open = false
+            action.onClick()
+          },
+        )
+      }
+    }
+  }
+}
+
+private val TARGET = 48.dp
+
+private val GAP = 8.dp
+
+private val PADDING = PaddingValues(horizontal = 20.dp, vertical = 8.dp)

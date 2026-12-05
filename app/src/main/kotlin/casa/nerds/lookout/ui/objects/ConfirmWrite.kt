@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -166,6 +167,9 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.RenewCertificate -> R.string.write_renew
     is WriteAction.DatabasePromote -> R.string.write_promote
   }
+
+/** Where the button that starts [a] sits among a page's actions. */
+fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.DeletePod) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
 
 private fun titleOf(a: WriteAction) =
   when (a) {

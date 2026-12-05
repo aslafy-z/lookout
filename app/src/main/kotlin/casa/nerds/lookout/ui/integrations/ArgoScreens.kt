@@ -2,8 +2,6 @@ package casa.nerds.lookout.ui.integrations
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,9 +17,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,15 +44,19 @@ import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.objects.ConfirmWrite
+import casa.nerds.lookout.ui.objects.labelOf
+import casa.nerds.lookout.ui.objects.roleOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.launch
@@ -105,26 +105,20 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
+  val readOnly = cluster?.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, stringResource(R.string.argo_app_subtitle), onBack)
     WhenOn(IntegrationKind.ARGO_CD) { Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f)) { ArgoAppContent(argoApp, navigate) }
-    // The actions sit at the bottom, under the thumb.
     if (current != null) {
-      notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp)) }
-      Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (current.busy) {
-          Button(onClick = { pending = WriteAction.ArgoTerminate(key.namespace, key.name) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_argo_terminate)) }
-        } else {
-          // An app with several sources has a revision per source: Argo CD takes each source's own.
-          val revision = if (current.spec.sources.isEmpty()) current.spec.source?.targetRevision else null
-          Button(onClick = { pending = WriteAction.ArgoSync(key.namespace, key.name, revision, current.spec.syncPolicy?.syncOptions.orEmpty()) }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.write_argo_sync))
-          }
+      // An app with several sources has a revision per source: Argo CD takes each source's own.
+      val revision = if (current.spec.sources.isEmpty()) current.spec.source?.targetRevision else null
+      val main = if (current.busy) WriteAction.ArgoTerminate(key.namespace, key.name) else WriteAction.ArgoSync(key.namespace, key.name, revision, current.spec.syncPolicy?.syncOptions.orEmpty())
+      val actions =
+        listOf(main, WriteAction.ArgoRefresh(key.namespace, key.name, hard = false), WriteAction.ArgoRefresh(key.namespace, key.name, hard = true)).map { action ->
+          PageAction(stringResource(labelOf(action)), roleOf(action), primary = action == main, enabled = !readOnly) { pending = action }
         }
-        OutlinedButton(onClick = { pending = WriteAction.ArgoRefresh(key.namespace, key.name, hard = false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_argo_refresh)) }
-        OutlinedButton(onClick = { pending = WriteAction.ArgoRefresh(key.namespace, key.name, hard = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_argo_hard_refresh)) }
-      }
+      ActionBar(actions, reason = if (readOnly) stringResource(R.string.read_only_reason) else null, notice = notice)
     }
     } }
   }

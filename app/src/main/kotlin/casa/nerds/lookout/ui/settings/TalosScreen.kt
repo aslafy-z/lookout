@@ -38,6 +38,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.store.StoredTalos
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -63,7 +66,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("Talos", cluster?.context, onBack)
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       item {
         Text(
           detected?.detail ?: stringResource(R.string.talos_not_detected),
@@ -117,9 +120,9 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             }
           }
         }
-        if (paired != null && key != null) item { TextButton(onClick = { app.talos.pair(key, null) }) { Text(stringResource(R.string.fleet_unpair)) } }
       }
     }
+    if (paired != null && key != null) ActionBar(listOf(PageAction(stringResource(R.string.fleet_unpair), ActionRole.CHANGE) { app.talos.pair(key, null) }))
   }
 }
 

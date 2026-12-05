@@ -39,6 +39,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,
   `LookoutTheme.colors`); light and dark both exist, guarded by
   `ContrastTest`.
+- The actions of a page go in the shared bottom bar
+  (`ui/components/ActionBar.kt`); `docs/ui.md` says what goes in it and what
+  stays out.
 - Every value a person reads can be copied. Strings live in
   `res/values/strings.xml`.
 - An object of an integration opens on the screen that knows it
