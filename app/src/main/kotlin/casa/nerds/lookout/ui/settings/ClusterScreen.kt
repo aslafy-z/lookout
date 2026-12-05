@@ -25,6 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.data.ExecRecord
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,6 +89,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         item { Button(onClick = { app.clusters.select(cluster) }, enabled = cluster.problem == null) { Text(stringResource(R.string.cluster_use)) } }
         item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
       }
+      item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
+      item { ReadOnlyRow(app, cluster.key) }
+      if (inUse) item { ShellSessions(app, cluster) }
       item {
         TextButton(onClick = { removing = true }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.cluster_remove), color = MaterialTheme.colorScheme.error) }
       }
@@ -162,6 +169,55 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, onToggle:
     }
   }
 }
+
+/** Blocks every change Lookout can make to this cluster, the shell included. */
+@Composable
+private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
+  val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
+  val on = clusterKey in readOnly
+  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.weight(1f)) {
+        Text(stringResource(R.string.cluster_read_only), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.cluster_read_only_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      Switch(checked = on, onCheckedChange = { app.clusters.setReadOnly(clusterKey, it) })
+    }
+  }
+}
+
+/** The shell sessions opened on this cluster, newest first: where, what was run, how it ended. Never output. */
+@Composable
+private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
+  val records by produceState(emptyList<ExecRecord>(), cluster.key) { value = app.data(cluster).execRecords().asReversed() }
+  if (records.isEmpty()) return
+  Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.weight(1f)) { Section(stringResource(R.string.cluster_shell_sessions, records.size)) }
+      CopyButton(stringResource(R.string.cluster_shell_sessions_copy)) { records.joinToString("\n\n") { describe(it) } }
+    }
+    records.take(SHOWN_SESSIONS).forEach { record ->
+      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Text(describe(record), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+      }
+    }
+  }
+}
+
+/** One session as plain text, ready to paste. */
+private fun describe(r: ExecRecord): String = buildString {
+  append(java.time.Instant.ofEpochMilli(r.startedAt).atZone(java.time.ZoneId.systemDefault()).format(SESSION_TIME))
+  append("  ").append(r.namespace).append('/').append(r.pod).append(" · ").append(r.container)
+  append("\n").append(r.argv.joinToString(" ")).append(" · ").append(r.durationMs / 1000).append(" s")
+  r.exit?.let { append(" · exit ").append(it) }
+  r.drop?.let { append(" · ").append(it) }
+  r.commands.forEach { c -> append("\n$ ").append(c.line).append(c.exit?.let { "  (exit $it)" } ?: c.drop?.let { "  ($it)" }.orEmpty()) }
+}
+
+private val SESSION_TIME = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+/** The newest sessions shown; Copy takes them all. */
+private const val SHOWN_SESSIONS = 20
 
 @Composable
 private fun TalosRow(app: LookoutApplication, onClick: () -> Unit) {

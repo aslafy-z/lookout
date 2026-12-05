@@ -114,6 +114,11 @@
     <string name="config_add_talos_text">Optional, for a Talos cluster: machines, services, disks and etcd.</string>
     <string name="config_add_talos_needs_cluster">Optional, for a Talos cluster. Add its kubeconfig first.</string>
     <string name="cluster_in_use">In use</string>
+    <string name="cluster_safety">Safety</string>
+    <string name="cluster_read_only">Read-only</string>
+    <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions and the shell.</string>
+    <string name="cluster_shell_sessions">Shell sessions · %1$d</string>
+    <string name="cluster_shell_sessions_copy">Shell sessions</string>
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_views">Views</string>
     <string name="cluster_integration_found">found</string>
