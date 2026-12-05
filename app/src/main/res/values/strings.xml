@@ -348,6 +348,7 @@
     <string name="fleet_pending">%1$d pending</string>
     <string name="fleet_degraded">%1$d degraded</string>
     <string name="fleet_all_pods">Its pods</string>
+    <string name="fleet_talos_resources">Talos resources, every machine</string>
     <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>
     <string name="machines_refresh">Refresh</string>
     <string name="orbit_node">Node</string>
