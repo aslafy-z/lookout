@@ -104,7 +104,8 @@ fun LookoutApp() {
   val scope = rememberCoroutineScope()
   val current = TopLevel.entries[tabs.targetPage]
   val navigate: (NavKey) -> Unit = { backStack.add(it) }
-  val back: () -> Unit = { backStack.removeLastOrNull() }
+  // NavDisplay throws on an empty back stack: the last screen stays.
+  val back: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
   // Opening a tab closes the screens pushed over the tabs first. Back from the tabs leaves the app.
   val open: (TopLevel) -> Unit = { tab ->
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
@@ -132,7 +133,7 @@ fun LookoutApp() {
       SelectionContainer {
         NavDisplay(
           backStack = backStack,
-          onBack = { backStack.removeLastOrNull() },
+          onBack = back,
           // View models live as long as their screen is on the stack, so a screen opened again
           // (Search after a cluster switch, say) starts fresh.
           entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
