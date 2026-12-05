@@ -125,7 +125,7 @@
     <string name="cluster_views">Views</string>
     <string name="cluster_integration_found">found</string>
     <string name="cluster_not_in_use">Its views, integrations and Talos appear once this cluster is in use.</string>
-    <string name="cluster_remove">Remove this kubeconfig</string>
+    <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="settings_introduction">Introduction</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
@@ -271,7 +271,7 @@
     <string name="load_no_cluster">No cluster selected.</string>
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
-    <string name="integrations_rescan">Rescan</string>
+    <string name="integrations_rescan">Rescan integrations</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integrations_generic">A switch turns off the screens, tiles and panels its integration adds; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
