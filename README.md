@@ -73,6 +73,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   paired on import, by hand, or by name (`admin@lab` and `lab`). App lock:
   fingerprint or screen lock when Lookout starts and when it comes back after a
   chosen time away (right away to 15 min); turning it on or off asks too.
+  Theme: Auto (the default) follows the phone, Light and Dark stay put. The
+  switch applies at once, logs and YAML included, and the splash screen
+  already wears the chosen theme on Android 12 and later.
 - **Introduction**: a first start with no cluster opens on a short sequence
   (what Lookout is, add a kubeconfig and an optional talosconfig, the app
   lock), every step skippable, ending on Now. Settings, About shows it again.
@@ -209,5 +212,6 @@ store release would need a real key, which `mise run release` takes from
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily
   job.
-- `ui/`: screens per tab, shared components and the theme (tokens, Material
-  color scheme, bundled fonts). Font licences are in `app/src/main/assets/licenses/`.
+- `ui/`: screens per tab, shared components and the theme (a light and a
+  dark palette, their Material color schemes, bundled fonts; a unit test holds
+  both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`.

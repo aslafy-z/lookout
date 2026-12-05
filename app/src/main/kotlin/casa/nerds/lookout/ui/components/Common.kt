@@ -13,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,9 +39,9 @@ fun StatusPill(text: String, health: Health) {
   val colors = LookoutTheme.colors
   val (bg, fg) =
     when (health) {
-      Health.OK -> Color(0xFF13303A) to Color(0xFFA8E3F0)
-      Health.WARN -> Color(0xFF3A2E14) to Color(0xFFFFE0A3)
-      Health.FAIL -> Color(0xFF3A2018) to Color(0xFFFFD6C5)
+      Health.OK -> colors.healthOkContainer to colors.onHealthOkContainer
+      Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
+      Health.FAIL -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
       Health.PENDING -> MaterialTheme.colorScheme.surfaceContainerHigh to colors.textTertiary
     }
   Surface(shape = RoundedCornerShape(50), color = bg) {

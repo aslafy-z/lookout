@@ -1,7 +1,9 @@
 package casa.nerds.lookout.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -15,6 +17,10 @@ data class LookoutColors(
   val healthWarn: Color,
   val healthFail: Color,
   val healthPending: Color,
+  val healthOkContainer: Color,
+  val onHealthOkContainer: Color,
+  val healthWarnContainer: Color,
+  val onHealthWarnContainer: Color,
   val machine: Color,
   val machineContainer: Color,
   val onMachineContainer: Color,
@@ -22,63 +28,73 @@ data class LookoutColors(
   val series: List<Color>,
 )
 
-private val Colors =
+private fun lookoutColors(p: Palette) =
   LookoutColors(
-    healthOk = HealthOk,
-    healthWarn = HealthWarn,
-    healthFail = HealthFail,
-    healthPending = HealthPending,
-    machine = TalosViolet,
-    machineContainer = TalosVioletContainer,
-    onMachineContainer = TalosVioletOnContainer,
-    textTertiary = TextTertiary,
-    series = Series,
+    healthOk = p.healthOk,
+    healthWarn = p.healthWarn,
+    healthFail = p.healthFail,
+    healthPending = p.textSecondary,
+    healthOkContainer = p.healthOkContainer,
+    onHealthOkContainer = p.onHealthOkContainer,
+    healthWarnContainer = p.healthWarnContainer,
+    onHealthWarnContainer = p.onHealthWarnContainer,
+    machine = p.machine,
+    machineContainer = p.machineContainer,
+    onMachineContainer = p.onMachineContainer,
+    textTertiary = p.textTertiary,
+    series = p.series,
   )
 
-private val Scheme =
-  darkColorScheme(
-    primary = KubeBlue,
-    onPrimary = KubeBlueOn,
-    primaryContainer = KubeBlueContainer,
-    onPrimaryContainer = KubeBlueOnContainer,
-    secondary = KubeBlue,
-    onSecondary = KubeBlueOn,
-    secondaryContainer = KubeBlueContainer,
-    onSecondaryContainer = KubeBlueOnContainer,
-    tertiary = TalosViolet,
-    onTertiary = TalosVioletOn,
-    tertiaryContainer = TalosVioletContainer,
-    onTertiaryContainer = TalosVioletOnContainer,
-    error = HealthFail,
-    onError = HealthFailOn,
-    errorContainer = HealthFailContainer,
-    onErrorContainer = HealthFailOnContainer,
-    background = Graphite,
-    onBackground = TextPrimary,
-    surface = Graphite,
-    onSurface = TextPrimary,
-    surfaceVariant = SurfaceHigh,
-    onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = Graphite,
-    surfaceContainerLow = SurfaceLow,
-    surfaceContainer = SurfaceLow,
-    surfaceContainerHigh = SurfaceMid,
-    surfaceContainerHighest = SurfaceHigh,
-    outline = TextTertiary,
-    outlineVariant = Hairline,
+/** Starts from the Material baseline of the same brightness, which fills the roles the palette leaves alone (scrim, inverse colors). */
+private fun colorScheme(p: Palette, base: ColorScheme) =
+  base.copy(
+    primary = p.kube,
+    surfaceTint = p.kube,
+    onPrimary = p.onKube,
+    primaryContainer = p.kubeContainer,
+    onPrimaryContainer = p.onKubeContainer,
+    secondary = p.kube,
+    onSecondary = p.onKube,
+    secondaryContainer = p.kubeContainer,
+    onSecondaryContainer = p.onKubeContainer,
+    tertiary = p.machine,
+    onTertiary = p.onMachine,
+    tertiaryContainer = p.machineContainer,
+    onTertiaryContainer = p.onMachineContainer,
+    error = p.healthFail,
+    onError = p.onHealthFail,
+    errorContainer = p.healthFailContainer,
+    onErrorContainer = p.onHealthFailContainer,
+    background = p.background,
+    onBackground = p.textPrimary,
+    surface = p.background,
+    onSurface = p.textPrimary,
+    surfaceVariant = p.surfaceHigh,
+    onSurfaceVariant = p.textSecondary,
+    surfaceContainerLowest = p.surfaceLowest,
+    surfaceContainerLow = p.surfaceLow,
+    surfaceContainer = p.surfaceLow,
+    surfaceContainerHigh = p.surfaceMid,
+    surfaceContainerHighest = p.surfaceHigh,
+    outline = p.textTertiary,
+    outlineVariant = p.hairline,
   )
 
-private val LocalLookoutColors = staticCompositionLocalOf { Colors }
+internal val DarkColors = lookoutColors(DarkPalette)
+internal val LightColors = lookoutColors(LightPalette)
+internal val DarkScheme = colorScheme(DarkPalette, darkColorScheme())
+internal val LightScheme = colorScheme(LightPalette, lightColorScheme())
+
+private val LocalLookoutColors = staticCompositionLocalOf { DarkColors }
 
 object LookoutTheme {
   val colors: LookoutColors
     @Composable get() = LocalLookoutColors.current
 }
 
-/** Dark only: the app is used at night as much as by day, on ops duty. */
 @Composable
-fun LookoutTheme(content: @Composable () -> Unit) {
-  CompositionLocalProvider(LocalLookoutColors provides Colors) {
-    MaterialTheme(colorScheme = Scheme, typography = Typography, content = content)
+fun LookoutTheme(dark: Boolean, content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalLookoutColors provides if (dark) DarkColors else LightColors) {
+    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = Typography, content = content)
   }
 }

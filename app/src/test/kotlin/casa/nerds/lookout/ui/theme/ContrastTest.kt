@@ -1,0 +1,81 @@
+package casa.nerds.lookout.ui.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
+import kotlin.math.pow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ContrastTest {
+  private fun channel(c: Float): Double = if (c <= 0.04045f) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+
+  private fun luminance(c: Color): Double = 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+
+  /** The WCAG 2 contrast ratio of two opaque colors, from 1 to 21. */
+  private fun ratio(a: Color, b: Color): Double {
+    val (hi, lo) = listOf(luminance(a), luminance(b)).sortedDescending()
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  private fun check(theme: String, what: String, fg: Color, bg: Color, min: Double) {
+    val r = ratio(fg, bg)
+    assertTrue("$theme: $what is %.2f, under $min".format(r), r >= min)
+  }
+
+  private fun check(theme: String, s: ColorScheme, c: LookoutColors) {
+    val texts =
+      mapOf(
+        "onSurface" to s.onSurface,
+        "onSurfaceVariant" to s.onSurfaceVariant,
+        "textTertiary" to c.textTertiary,
+        "primary" to s.primary,
+        "machine" to c.machine,
+        "healthOk" to c.healthOk,
+        "healthWarn" to c.healthWarn,
+        "healthFail" to c.healthFail,
+        "healthPending" to c.healthPending,
+      ) + c.series.mapIndexed { i, color -> "series $i" to color }
+    val surfaces =
+      mapOf(
+        "background" to s.background,
+        "surfaceContainerHighest" to s.surfaceContainerHighest,
+        "surfaceContainerLowest" to s.surfaceContainerLowest,
+        "errorContainer" to s.errorContainer,
+      )
+    for ((surface, bg) in surfaces) for ((text, fg) in texts) check(theme, "$text on $surface", fg, bg, TEXT)
+
+    check(theme, "OK pill label", c.onHealthOkContainer, c.healthOkContainer, TEXT)
+    check(theme, "WARN pill label", c.onHealthWarnContainer, c.healthWarnContainer, TEXT)
+    check(theme, "FAIL pill label", s.onErrorContainer, s.errorContainer, TEXT)
+    check(theme, "PENDING pill label", c.textTertiary, s.surfaceContainerHigh, TEXT)
+    check(theme, "onPrimary on primary", s.onPrimary, s.primary, TEXT)
+    check(theme, "onPrimaryContainer on primaryContainer", s.onPrimaryContainer, s.primaryContainer, TEXT)
+    check(theme, "onMachineContainer on machineContainer", c.onMachineContainer, c.machineContainer, TEXT)
+    check(theme, "onError on error", s.onError, s.error, TEXT)
+
+    check(theme, "OK glyph on its pill", c.healthOk, c.healthOkContainer, GLYPH)
+    check(theme, "WARN glyph on its pill", c.healthWarn, c.healthWarnContainer, GLYPH)
+    check(theme, "FAIL glyph on its pill", c.healthFail, s.errorContainer, GLYPH)
+    check(theme, "PENDING glyph on its pill", c.healthPending, s.surfaceContainerHigh, GLYPH)
+  }
+
+  @Test
+  fun theRatioMatchesWcag() {
+    assertEquals(21.0, ratio(Color.Black, Color.White), 0.001)
+    assertEquals(1.0, ratio(Color.White, Color.White), 0.001)
+    // #777777 on white is the textbook pair just under 4.5.
+    assertEquals(4.48, ratio(Color(0xFF777777), Color.White), 0.01)
+  }
+
+  @Test
+  fun darkPairsAreReadable() = check("dark", DarkScheme, DarkColors)
+
+  @Test
+  fun lightPairsAreReadable() = check("light", LightScheme, LightColors)
+
+  private companion object {
+    const val TEXT = 4.5
+    const val GLYPH = 3.0
+  }
+}

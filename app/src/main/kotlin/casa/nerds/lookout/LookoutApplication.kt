@@ -16,6 +16,7 @@ import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
+import casa.nerds.lookout.store.ThemeSetting
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.update.UpdateClient
 import casa.nerds.lookout.update.UpdateSettings
@@ -64,6 +65,9 @@ class LookoutApplication : Application() {
   lateinit var lock: AppLock
     private set
 
+  lateinit var theme: ThemeSetting
+    private set
+
   lateinit var onboarding: Onboarding
     private set
 
@@ -83,6 +87,7 @@ class LookoutApplication : Application() {
     recents = RecentStore(this)
     integrations = Integrations(this)
     lock = AppLock(this)
+    theme = ThemeSetting(this)
     onboarding = Onboarding.of(this)
     updates = UpdateSettings(this)
     updater = Updater(this, appScope, updates, UpdateClient(baseHttp))
