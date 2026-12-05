@@ -157,6 +157,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private val _state = MutableStateFlow(LogsUiState(container = key.container, previous = key.previous, follow = !key.previous))
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
   private var followJob: Job? = null
+  private var loadJob: Job? = null
   private var data: ClusterData? = null
 
   init {
@@ -204,10 +205,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   private fun reload() {
     followJob?.cancel()
+    // A load still on its way reads another container or run: its lines must not land after this one's.
+    loadJob?.cancel()
     val d = data ?: return
     val s = _state.value
     _state.update { it.copy(loading = true, error = null) }
-    viewModelScope.launch {
+    loadJob = viewModelScope.launch {
       try {
         val tail = if (s.pods.size > 1) (TAIL / s.pods.size).coerceAtLeast(100) else TAIL
         val tagged = s.pods.size > 1
@@ -228,6 +231,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         if (ok.isEmpty()) throw results.first().exceptionOrNull() ?: IllegalStateException(UNAVAILABLE)
         _state.update { it.copy(lines = LogLine.merge(ok).takeLast(MAX_LINES), loading = false) }
         if (_state.value.follow) startFollow()
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
       } catch (e: Exception) {
         _state.update { it.copy(lines = emptyList(), loading = false, error = e.message) }
       }
