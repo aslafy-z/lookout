@@ -23,7 +23,8 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 /** Back arrow, title and one line under it: the header of every pushed screen. */
 @Composable
 fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
-  Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+  // The bottom gap keeps a scrolled list from touching the subtitle.
+  Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
