@@ -24,10 +24,13 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.LogPane
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -69,8 +72,8 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
             if (key.service == null) c.followDmesg(key.node, replay = replay)
             else c.followServiceLogs(key.node, key.service, tail = if (replay) TAIL else 0)
           // Lines come in bursts (the replay first); they are shown a batch at a time.
-          lines.batched(BATCH_MS).collect { batch ->
-            _state.update { it.copy(lines = (it.lines + batch.map(parse)).takeLast(MAX_LINES), loading = false) }
+          lines.map(parse).flowOn(Dispatchers.Default).batched(BATCH_MS).collect { batch ->
+            _state.update { it.copy(lines = (it.lines + batch).takeLast(MAX_LINES), loading = false) }
           }
           _state.update { it.copy(follow = false, loading = false) }
         } catch (e: CancellationException) {

@@ -79,10 +79,17 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val recents by app.recents.recents.collectAsStateWithLifecycle()
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val focus = remember { FocusRequester() }
-  // Text set by a chip or handed over by another screen puts the cursor at its end.
   var typing by remember { mutableStateOf(false) }
-  var field by remember { mutableStateOf(TextFieldValue(state.query, TextRange(state.query.length))) }
-  LaunchedEffect(state.query) { if (field.text != state.query) field = TextFieldValue(state.query, TextRange(state.query.length)) }
+  // Text set by a chip or handed over by another screen goes into the field, cursor at its end.
+  // The field is compared with the query as it is at that moment, on the thread that types: the
+  // results, or a query read a frame earlier, can be older than the last keys and would undo them.
+  var field by remember { mutableStateOf(viewModel.query.value.let { TextFieldValue(it, TextRange(it.length)) }) }
+  LaunchedEffect(viewModel) {
+    viewModel.query.collect {
+      val query = viewModel.query.value
+      if (field.text != query) field = TextFieldValue(query, TextRange(query.length))
+    }
+  }
   // As a tab, the field takes the keyboard only once the swipe has settled on Search.
   val focusManager = LocalFocusManager.current
   LaunchedEffect(active) { if (active) focus.requestFocus() else focusManager.clearFocus() }

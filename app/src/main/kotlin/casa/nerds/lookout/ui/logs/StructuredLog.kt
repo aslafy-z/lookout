@@ -26,6 +26,7 @@ object StructuredLog {
   private val MESSAGE = listOf("msg", "message", "MESSAGE", "log", "event")
   // The time column already shows when the line was written.
   private val TIME = setOf("ts", "time", "timestamp", "@timestamp", "t", "date")
+  private val SKIP = LEVEL.toSet() + MESSAGE + TIME
   private val PAIR = Regex("""([A-Za-z_@][\w.\-/@]*)=("(?:[^"\\]|\\.)*"|\S*)""")
 
   fun parse(text: String): Structured? {
@@ -44,8 +45,7 @@ object StructuredLog {
     fun text(v: kotlinx.serialization.json.JsonElement) = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
     val level = LEVEL.firstNotNullOfOrNull { obj[it] }?.let(::text)
     val message = MESSAGE.firstNotNullOfOrNull { obj[it] }?.let(::text)
-    val skip = LEVEL.toSet() + MESSAGE + TIME
-    return Structured(level, message, obj.filterKeys { it !in skip }.map { (k, v) -> k to text(v) })
+    return Structured(level, message, obj.filterKeys { it !in SKIP }.map { (k, v) -> k to text(v) })
   }
 
   /** logfmt only when the whole line is pairs and names a level or a message. */
@@ -56,7 +56,6 @@ object StructuredLog {
     val level = LEVEL.firstNotNullOfOrNull { map[it] }
     val message = MESSAGE.firstNotNullOfOrNull { map[it] }
     if (level == null && message == null) return null
-    val skip = LEVEL.toSet() + MESSAGE + TIME
-    return Structured(level, message, pairs.map { it.groupValues[1] to map.getValue(it.groupValues[1]) }.filter { it.first !in skip }.distinctBy { it.first })
+    return Structured(level, message, pairs.map { it.groupValues[1] to map.getValue(it.groupValues[1]) }.filter { it.first !in SKIP }.distinctBy { it.first })
   }
 }

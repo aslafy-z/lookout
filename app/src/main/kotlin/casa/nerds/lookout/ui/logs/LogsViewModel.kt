@@ -10,11 +10,13 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One log line; [source] is the pod it came from when several are merged, [severe] a level the
@@ -37,12 +40,11 @@ data class LogLine(
   val level: String? = null,
   val fields: List<Pair<String, String>> = emptyList(),
 ) {
-  val isError: Boolean
-    get() = severe || ERROR.containsMatchIn(text)
+  /** Worked out once, where the line is made: a list asks every line at each pass. */
+  val isError: Boolean = severe || ERROR.containsMatchIn(text)
 
   /** The fields as one line, `key=value key=value`. */
-  val fieldText: String
-    get() = fields.joinToString(" ") { (k, v) -> "$k=$v" }
+  val fieldText: String = if (fields.isEmpty()) "" else fields.joinToString(" ") { (k, v) -> "$k=$v" }
 
   /** What a filter or a copy sees: the message and its fields. */
   val fullText: String
@@ -221,7 +223,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
                 runCatching {
                   val text = d.call(Priority.USER) { c -> c.logs(key.namespace, pod, s.container, s.previous, tail) }
                   if (text.startsWith("unable to retrieve container logs")) throw IllegalStateException(UNAVAILABLE)
-                  text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod.takeIf { tagged }) }.toList()
+                  withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod.takeIf { tagged }) }.toList() }
                 }
               }
             }.awaitAll()
@@ -229,7 +231,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         // A pod without a previous run (or not started yet) is skipped while others have lines.
         val ok = results.mapNotNull { it.getOrNull() }
         if (ok.isEmpty()) throw results.first().exceptionOrNull() ?: IllegalStateException(UNAVAILABLE)
-        _state.update { it.copy(lines = LogLine.merge(ok).takeLast(MAX_LINES), loading = false) }
+        val merged = withContext(Dispatchers.Default) { LogLine.merge(ok).takeLast(MAX_LINES) }
+        _state.update { it.copy(lines = merged, loading = false) }
         if (_state.value.follow) startFollow()
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
@@ -258,8 +261,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
               c.followLogs(key.namespace, pod, s.container, tailLines = 0, since = since).map { raw -> LogLine.parse(raw, pod.takeIf { tagged }) }.filter { it !in seen }
             }
             .merge()
+            // Lines are parsed and put in their place off the main thread.
+            .flowOn(Dispatchers.Default)
             .batched(BATCH_MS)
-            .collect { batch -> _state.update { s -> s.copy(lines = batch.fold(s.lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(MAX_LINES)) } }
+            .collect { batch -> withContext(Dispatchers.Default) { _state.update { s -> s.copy(lines = batch.fold(s.lines) { acc, line -> LogLine.insert(acc, line) }.takeLast(MAX_LINES)) } } }
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {

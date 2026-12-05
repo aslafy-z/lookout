@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Lets adb shell sample this build's threads (simpleperf, Perfetto); the release build stays closed. -->
+        <profileable android:shell="true" />
+    </application>
+</manifest>
