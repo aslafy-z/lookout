@@ -2,6 +2,8 @@ package casa.nerds.lookout.talos
 
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
+import com.charleskorn.kaml.YamlNode
+import java.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -13,9 +15,47 @@ enum class CosiType(val namespace: String, val type: String) {
   KUBESPAN_PEERS("kubespan", "KubeSpanPeerStatuses.kubespan.talos.dev"),
 }
 
-/** One resource as the Talos API returns it: an id and its spec as YAML. */
-data class CosiResource(val id: String, val yamlSpec: String) {
+/** One resource as the Talos API returns it: its metadata and its spec as YAML. */
+data class CosiResource(
+  val id: String,
+  val yamlSpec: String,
+  val namespace: String = "",
+  val type: String = "",
+  val version: String = "",
+  val owner: String = "",
+  val phase: String = "",
+  val created: Instant? = null,
+  val updated: Instant? = null,
+  val labels: Map<String, String> = emptyMap(),
+) {
   fun <T> spec(serializer: KSerializer<T>): T = yaml.decodeFromString(serializer, yamlSpec)
+
+  /** The spec as a tree, for reading any field by its path; null when the server sent no YAML. */
+  fun specTree(): YamlNode? = runCatching { yaml.parseToYamlNode(yamlSpec) }.getOrNull()
+
+  /** The metadata as `talosctl get -o yaml` lays it out, without the spec. */
+  fun metadataYaml(): String = buildString {
+    append("metadata:\n")
+    fun line(key: String, value: String) {
+      if (value.isNotEmpty()) append("    $key: $value\n")
+    }
+    line("namespace", namespace)
+    line("type", type)
+    line("id", id)
+    line("version", version)
+    line("owner", owner)
+    line("phase", phase)
+    line("created", created?.toString().orEmpty())
+    line("updated", updated?.toString().orEmpty())
+    if (labels.isNotEmpty()) {
+      append("    labels:\n")
+      labels.toSortedMap().forEach { (k, v) -> append("        $k: $v\n") }
+    }
+  }
+
+  /** The spec under a `spec:` key, indented as the server wrote it. */
+  fun specYaml(): String =
+    if (yamlSpec.isBlank()) "spec: {}\n" else "spec:\n" + yamlSpec.trimEnd().lines().joinToString("\n") { if (it.isEmpty()) it else "    $it" } + "\n"
 
   private companion object {
     val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))

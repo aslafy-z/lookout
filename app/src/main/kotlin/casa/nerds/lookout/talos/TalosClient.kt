@@ -8,6 +8,7 @@ import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
@@ -108,11 +109,30 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   }
 
   /** Every resource of [type] on [node], through the COSI State API that talosctl get uses. */
-  suspend fun list(type: CosiType, node: String?): List<CosiResource> {
-    val request = cosi.resource.StateOuterClass.ListRequest.newBuilder().setNamespace(type.namespace).setType(type.type).build().toByteArray()
+  suspend fun list(type: CosiType, node: String?): List<CosiResource> = list(type.namespace, type.type, node)
+
+  /**
+   * Every resource of the type named [type] in [namespace] on [node]. The server answers any
+   * type an admin talosconfig may read, secrets included: callers that take the type from
+   * outside go through [TalosGate] first.
+   */
+  suspend fun list(namespace: String, type: String, node: String?): List<CosiResource> {
+    val request = cosi.resource.StateOuterClass.ListRequest.newBuilder().setNamespace(namespace).setType(type).build().toByteArray()
     return grpc.serverStream("cosi.resource.State/List", request, headersFor(node)).map {
       val r = cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource
-      CosiResource(r.metadata.id, r.spec.yamlSpec)
+      val m = r.metadata
+      CosiResource(
+        id = m.id,
+        yamlSpec = r.spec.yamlSpec,
+        namespace = m.namespace,
+        type = m.type,
+        version = m.version,
+        owner = m.owner,
+        phase = m.phase,
+        created = if (m.hasCreated()) Instant.ofEpochSecond(m.created.seconds, m.created.nanos.toLong()) else null,
+        updated = if (m.hasUpdated()) Instant.ofEpochSecond(m.updated.seconds, m.updated.nanos.toLong()) else null,
+        labels = m.labelsMap,
+      )
     }
   }
 
