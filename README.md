@@ -182,6 +182,12 @@ never output), the last 200 kept. A cluster can be set read-only: the data
 layer then refuses every write and every shell before anything is sent, and
 the buttons are dimmed with the reason.
 
+The actions of a page sit in one bar at its bottom, above the navigation bar,
+on every page that has some (objects, Argo CD apps, machines, etcd, a
+cluster's settings): reads first, then changes, removals apart at the end,
+and a menu for those that do not fit. The rule, and what stays out of the
+bar, is in [`docs/ui.md`](docs/ui.md).
+
 ## Requirements
 
 - JDK 17 or newer
@@ -315,3 +321,5 @@ store release would need a real key, which `mise run release` takes from
 - `ui/`: screens per tab, shared components and the theme (a light and a
   dark palette, their Material color schemes, bundled fonts; a unit test holds
   both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`.
+  `ui/components/ActionBar.kt` is the bottom action bar every page uses; its
+  rule is in `docs/ui.md`.

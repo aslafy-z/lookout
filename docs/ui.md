@@ -1,0 +1,44 @@
+# UI rules
+
+## Where actions go
+
+One rule, so an action is at the same place on every page: **the actions of a
+page sit in one bar at its bottom**, right above the navigation bar, where the
+thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
+it a list of `PageAction` and never lays out action buttons itself.
+
+- **Order.** Reads first (Logs, Shell, Kernel messages, Refresh, Rescan),
+  then changes (Restart, Scale, Sync, Reconcile, Suspend, Renew, Switch
+  primary, Use this cluster, Unpair), then removals (Delete pod, Remove
+  kubeconfig). The bar sorts by `ActionRole`, so a page cannot get it wrong.
+- **Look.**
+  - Filled: the one action the page is most opened for (Logs on an object,
+    Sync on an Argo CD app, Reconcile on a Flux object without pods, Use
+    this cluster). At most one per page, and a page may have none.
+  - Tonal: every other read and change.
+  - Outlined in the error color, apart at the end of the row: removals.
+- **Overflow.** Each action has a button as long as the row has room, in
+  order. The others go in the "More actions" menu at the end of the row,
+  removals last and in the error color.
+- **Dimmed, never hidden.** An action that cannot run now (read-only cluster,
+  no running container) keeps its place, disabled, and one line above the
+  buttons says why. What the last action did shows there too.
+- **Size.** Buttons are 48 dp high, labels stay on one line.
+- **No bar** on a page without actions (Ceph, Alerts, a ConfigMap).
+
+What stays out of the bar:
+
+- **Confirmation and connect sheets** (`ConfirmWrite`, `ShellConnect`) keep
+  their own 56 dp full-width button at the bottom of the sheet, Cancel
+  under it.
+- **Cards in lists** keep their shortcuts in the card (Logs and Open on a
+  failing workload on Now, Machine, Node and Its pods on a machine card, File
+  and Paste on an "add a config" card). They act on that card, not on the
+  page.
+- **Row controls** stay in their row: a switch, a radio button, Show or Hide
+  on a masked value, Remove on one stored file, and every copy button, which
+  sits next to what it copies.
+- **Filters and choices** (chips, tabs, the search field, the shell input)
+  stay with the content they change.
+- **The header** holds Back and markers of the page's state (the pin, "in
+  use"), never an action.
