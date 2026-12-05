@@ -152,7 +152,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       }
       val cluster = stringResource(R.string.search_cluster_wide)
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (!state.indexing && state.hits.isEmpty()) item { Text(stringResource(R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (!state.indexing && state.hits.isEmpty() && state.completions.isEmpty()) item { Text(stringResource(R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         state.hits.forEachIndexed { i, hit ->
           // While browsing, a header starts each namespace (or kind) the list moves into.
           val group =
