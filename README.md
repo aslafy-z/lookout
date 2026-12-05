@@ -29,8 +29,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
   `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
-  bar above the keyboard. An empty search browses: every indexed kind and the
-  busiest namespaces with their counts; a kind alone lists its objects by
+  bar above the keyboard. An empty search browses: the cluster's views
+  (Argo CD apps, Ceph, Alerts, etcd), every indexed kind and the busiest
+  namespaces with their counts; a kind alone lists its objects by
   namespace. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
   typing `kind:` lists the matching kinds, and a custom kind's objects are
