@@ -66,8 +66,8 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
 
-  /** What the screen last showed, for the moment it is shown again. */
-  private var last: FleetUiState.Ready? = null
+  /** What the screen last showed, under its cluster's key, for the moment it is shown again. */
+  private var last: Pair<String, FleetUiState.Ready>? = null
   private val _pulling = MutableStateFlow(false)
   val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
 
@@ -82,11 +82,11 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
           channelFlow {
-            var current = last?.takeIf { it.cluster == cluster.context } ?: FleetUiState.Ready(cluster.context)
+            var current = last?.takeIf { it.first == cluster.key }?.second ?: FleetUiState.Ready(cluster.context)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current)
-              last = current
+              last = cluster.key to current
               trySend(current)
             }
             send(current)
@@ -98,8 +98,12 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             if (talos) followTalos(data, followed, ::update)
             while (true) {
               refreshRequests.receive()
-              data.refresh(*followed.toTypedArray())
-              _pulling.value = false
+              try {
+                data.refresh(*followed.toTypedArray())
+              } finally {
+                // Also when another cluster is selected in the middle of the pull.
+                _pulling.value = false
+              }
             }
           }
       }
