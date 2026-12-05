@@ -15,6 +15,9 @@ import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import java.time.Duration
 import java.time.Instant
+import casa.nerds.lookout.data.ClusterData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -27,10 +30,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface NowUiState {
@@ -110,10 +118,16 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
                 }
             }
             send(current)
+            val data = app.data(cluster)
+            follow(data, { current }, ::update)
+            // Events and integrations are this screen's own; nodes and pods are shared.
             var wait = cached?.let { (POLL - it.second).coerceAtLeast(0) } ?: 0
             while (true) {
-              withTimeoutOrNull(wait) { refreshRequests.receive() }
-              poll({ current }, ::update)
+              val pulled = withTimeoutOrNull(wait) { refreshRequests.receive() } != null
+              coroutineScope {
+                if (pulled) launch { data.refresh(data.nodes, data.pods) }
+                poll(::update)
+              }
               _pulling.value = false
               wait = POLL
             }
@@ -121,48 +135,63 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
-  /** One round: every call starts at once and its part of the screen updates when it answers. */
-  private suspend fun poll(current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    val client = app.currentKube()?.second ?: return
-    coroutineScope {
-      // Pods as table lines (a third of the whole objects) and nodes each show as they land;
-      // what needs a person is worked out once both are in.
-      var pods: List<KubePod>? = null
-      var nodes: List<KubeNode>? = null
-      fun reassess() {
-        val p = pods ?: return
-        val n = nodes ?: return
-        update { it.copy(core = Attention.items(p, n, Instant.now()), problem = null, savedAt = null) }
-      }
-      fun failed(e: Throwable) = update { it.copy(problem = e.message ?: e::class.simpleName) }
-      launch {
-        val n = runCatching { client.listNodes().items }.getOrElse { return@launch failed(it) }
+  /**
+   * Nodes and pods as the shared lists hold them: each part shows as it lands, and what needs a
+   * person is worked out off the main thread once both are in.
+   */
+  private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    var pods: List<KubePod>? = null
+    var nodes: List<KubeNode>? = null
+    suspend fun reassess() {
+      val p = pods ?: return
+      val n = nodes ?: return
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now()) }
+      update { it.copy(core = items, savedAt = null) }
+    }
+    launch {
+      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
+    }
+    launch {
+      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { n ->
         nodes = n
         update { it.copy(summary = it.summary.copy(nodesReady = n.count { node -> node.isReady }, nodes = n.size)) }
         reassess()
       }
-      launch {
-        val lines = runCatching { client.podSummaries() }.getOrElse { return@launch failed(it) }
-        val light = lines.map { it.asPod() }
+    }
+    launch {
+      data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
+        val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
         pods = light
         update { it.copy(summary = it.summary.copy(podsRunning = light.count { pod -> pod.status.phase == "Running" || pod.status.phase == "Succeeded" }, pods = light.size)) }
         reassess()
+        val client = app.currentKube()?.second ?: return@collectLatest
         // The few pods that need a person are read whole: container names, the scheduler's message.
         val troubled = light.filter { it.problem != null || it.isUnschedulable }.take(DETAILED)
-        if (troubled.isEmpty()) return@launch
-        val whole = troubled.map { t -> async { runCatching { client.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) }.getOrNull() } }.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
+        if (troubled.isEmpty()) return@collectLatest
+        val whole = coroutineScope { troubled.map { t -> async { runCatching { client.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
         pods = light.map { whole[it.metadata.name to it.metadata.namespace] ?: it }
         reassess()
-        val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@launch
+        val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         val container = firstFailing.status.containerStatuses.maxByOrNull { it.restartCount }?.name?.takeIf { it.isNotEmpty() }
         val log = runCatching { lastLogLine(client, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, container, previous = firstFailing.restarts > 0) }.getOrNull()
         update { it.copy(firstFailureLog = log) }
       }
+    }
+  }
+
+  /** Events and integrations: every call starts at once and its part updates when it answers. */
+  private suspend fun poll(update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    val client = app.currentKube()?.second ?: return
+    coroutineScope {
       launch {
         val events = runCatching { client.listEvents().items }.getOrNull() ?: return@launch
-        val hourAgo = Instant.now().minus(Duration.ofHours(1))
-        val warnings = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(hourAgo) }
-        update { it.copy(summary = it.summary.copy(warningsLastHour = warnings.size), recent = EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)) }
+        val (count, recent) =
+          withContext(Dispatchers.Default) {
+            val hourAgo = Instant.now().minus(Duration.ofHours(1))
+            val warnings = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(hourAgo) }
+            warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
+          }
+        update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
       }
       launch {
         // Without integrations the rest of Now still shows.

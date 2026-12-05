@@ -1,6 +1,8 @@
 package casa.nerds.lookout
 
 import android.app.Application
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
@@ -16,8 +18,10 @@ import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.ui.components.ScreenCache
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import okhttp3.OkHttpClient
 
 class LookoutApplication : Application() {
@@ -35,6 +39,14 @@ class LookoutApplication : Application() {
     private set
 
   val screens = ScreenCache()
+
+  /** Every list call of every cluster waits its turn here. */
+  private val fetches = FetchQueue()
+  private val clusterData = ConcurrentHashMap<String, ClusterData>()
+
+  /** The shared lists of [cluster], kept for the life of the process. */
+  fun data(cluster: StoredCluster): ClusterData =
+    clusterData.computeIfAbsent(cluster.key) { ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches) { kubeClient(cluster) } }
 
   val nowSnapshots by lazy { Snapshots(this, "now", NowSnapshot.serializer()) }
 
@@ -86,6 +98,7 @@ class LookoutApplication : Application() {
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {
     val gone = clusters.remove(fileId)
+    gone.forEach { clusterData.remove(it)?.close() }
     recents.forget(gone)
     integrations.forget(gone)
     talos.forget(gone)

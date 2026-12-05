@@ -9,13 +9,21 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,10 +39,27 @@ data class SearchUiState(
   val problem: String? = null,
 )
 
-/** Indexes object names of the selected cluster once, then searches them as the user types. */
+/**
+ * Indexes object names of the selected cluster, then searches them as the user types. Pods come
+ * from the shared list and follow it while the screen shows; other kinds are read once.
+ */
 class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
 
-  private val index = MutableStateFlow<List<IndexedObject>?>(null)
+  private val others = MutableStateFlow<List<IndexedObject>?>(null)
+
+  /** Only collected while the screen shows, so the shared pod list is not polled behind it. */
+  private val index: Flow<List<IndexedObject>?> =
+    flow {
+        val cluster = app.currentKube()?.first ?: return@flow emit(emptyList())
+        val key = "${cluster.key}|search-index"
+        // The index of this cluster from an earlier visit answers at once; a fresh one replaces it.
+        app.screens.get<List<IndexedObject>>(key)?.let { emit(it.first) }
+        val pods = app.data(cluster).pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
+        emitAll(
+          combine(pods, others) { p, o -> if (p == null || o == null) null else withProblems(p.map { it.asPod() }, o).also { app.screens.put(key, it) } }.filterNotNull()
+        )
+      }
+      .flowOn(Dispatchers.Default)
   private val problem = MutableStateFlow<String?>(null)
   val query = MutableStateFlow("")
   val kindFilter = MutableStateFlow<String?>(null)
@@ -60,6 +85,8 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
           problem = p,
         )
       }
+      // Matching runs off the main thread; a newer keystroke drops the stale result.
+      .flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
   /** Pods with their machine and problem, and workloads marked failing through their pods. */
@@ -80,30 +107,22 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   init {
     viewModelScope.launch {
       try {
-        val (cluster, client) = app.currentKube() ?: throw IllegalStateException("No cluster selected")
-        // The index of this cluster from an earlier visit answers at once; a fresh one replaces it.
-        val cacheKey = "${cluster.key}|search-index"
-        app.screens.get<List<IndexedObject>>(cacheKey)?.let { index.value = it.first }
+        val client = app.currentKube()?.second ?: throw IllegalStateException("No cluster selected")
         val failures = mutableListOf<String>()
-        val fresh = coroutineScope {
-          // Pods as table lines, which carry their machine and problem; the rest as metadata only.
-          val pods = async { runCatching { client.podSummaries().map { it.asPod() } }.getOrElse { failures += "Pod"; emptyList() } }
-          val others =
+        val all =
+          coroutineScope {
             ResourceTypes.searchable
               .filter { it.kind != "Pod" }
               .map { type -> async { runCatching { client.listMetadata(type) }.getOrElse { failures += type.kind; emptyList() } } }
-          withProblems(pods.await(), others.awaitAll().flatten())
-        }
+              .awaitAll()
+              .flatten()
+          }
         // Kinds the cluster does not serve (no Gateway API, say) fail quietly; only report all-failed.
-        if (failures.size == ResourceTypes.searchable.size) {
-          problem.value = "The cluster refused every list"
-          if (index.value == null) index.value = emptyList()
-        } else {
-          index.value = fresh
-          app.screens.put(cacheKey, fresh)
-        }
+        if (failures.size == ResourceTypes.searchable.size - 1) problem.value = "The cluster refused every list"
+        others.value = all
       } catch (e: Exception) {
-        if (index.value == null) index.value = emptyList()
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        others.value = emptyList()
         problem.value = e.message
       }
     }

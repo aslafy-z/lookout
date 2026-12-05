@@ -11,6 +11,9 @@ import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
 import casa.nerds.lookout.talos.TalosClient
 import java.time.Instant
+import casa.nerds.lookout.data.ClusterData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -22,12 +25,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 
 /** etcd as the card at the top of the tab tells it: members, and the control plane asked. */
 data class EtcdLine(val members: Int?, val node: String?, val error: String?)
@@ -54,8 +61,8 @@ sealed interface FleetUiState {
 
 /**
  * The machines of the selected cluster: nodes paint the rows at once, the pod list fills the
- * counts, then the Talos API fills each row and the etcd card. Kubernetes is read again every
- * 30 s; the Talos API only on open and on a pull, as it costs a call per machine.
+ * counts, then the Talos API fills each row and the etcd card. Nodes and pods are the shared
+ * lists; the Talos API is read only on open and on a pull, as it costs a call per machine.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
@@ -85,39 +92,42 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
               trySend(current)
             }
             send(current)
-            var wait = cached?.let { (POLL - it.second).coerceAtLeast(0) } ?: 0
-            var withTalos = true
+            val data = app.data(cluster)
+            follow(data, ::update)
+            // The Talos API once the machines are known, then again on each pull.
+            data.nodes.state.first { it.value != null }
+            talos({ current }, ::update)
             while (true) {
-              val pulled = withTimeoutOrNull(wait) { refreshRequests.receive() } != null
-              poll(withTalos || pulled, { current }, ::update)
+              refreshRequests.receive()
+              coroutineScope {
+                launch { data.refresh(data.nodes, data.pods) }
+                launch { talos({ current }, ::update) }
+              }
               _pulling.value = false
-              withTalos = false
-              wait = POLL
             }
           }
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FleetUiState.Starting)
 
-  private suspend fun poll(talos: Boolean, current: () -> FleetUiState.Ready, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
-    val client = app.currentKube()?.second ?: return
-    coroutineScope {
-      val podsCall = async { runCatching { client.podSummaries() } }
-      val nodes = runCatching { client.listNodes().items }.getOrElse { e ->
-        update { it.copy(problem = e.message ?: e::class.simpleName) }
-        return@coroutineScope
+  /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
+  private fun CoroutineScope.follow(data: ClusterData, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
+    launch {
+      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
+    }
+    launch {
+      data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
+        val fresh = withContext(Dispatchers.Default) { Instant.now().let { now -> nodes.map { Fleet.machine(it, now) } } }
+        update { s ->
+          val before = s.machines.orEmpty().associateBy { it.name }
+          val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError) } ?: m }
+          s.copy(machines = s.pods?.let { pods -> rows.map { Fleet.withPods(it, pods) } } ?: rows)
+        }
       }
-      val now = Instant.now()
-      // New node rows keep what the Talos API told about them until it answers again.
-      update { s ->
-        val before = s.machines.orEmpty().associateBy { it.name }
-        val rows = nodes.map { n -> Fleet.machine(n, now).let { m -> before[m.name]?.let { b -> m.copy(pods = b.pods, failing = b.failing, pending = b.pending, degraded = b.degraded, troubled = b.troubled, talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError) } ?: m } }
-        s.copy(machines = rows, problem = null)
-      }
-      launch {
-        val pods = podsCall.await().getOrNull() ?: return@launch
+    }
+    launch {
+      data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
         update { s -> s.copy(pods = pods, machines = s.machines?.map { Fleet.withPods(it, pods) }) }
       }
-      if (talos) launch { talos(current, update) }
     }
   }
 
@@ -170,7 +180,6 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   private companion object {
-    const val POLL = 30_000L
     const val TIMEOUT = 10_000L
   }
 }
