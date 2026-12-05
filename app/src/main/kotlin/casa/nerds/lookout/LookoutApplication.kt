@@ -17,6 +17,7 @@ import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.RecentStore
+import casa.nerds.lookout.store.SnoozeStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.store.ThemeSetting
@@ -44,6 +45,9 @@ class LookoutApplication : Application() {
     private set
 
   lateinit var integrations: Integrations
+    private set
+
+  lateinit var snoozes: SnoozeStore
     private set
 
   /** Every list call of every cluster waits its turn here. */
@@ -95,6 +99,7 @@ class LookoutApplication : Application() {
     clusters = ClusterStore(this)
     talos = TalosStore(this)
     recents = RecentStore(this)
+    snoozes = SnoozeStore(this)
     integrations = Integrations(this)
     lock = AppLock(this)
     theme = ThemeSetting(this)
@@ -135,6 +140,7 @@ class LookoutApplication : Application() {
     val gone = clusters.remove(fileId)
     gone.forEach { clusterData.remove(it)?.close() }
     recents.forget(gone)
+    snoozes.forget(gone)
     integrations.forget(gone)
     talos.forget(gone)
     nowSnapshots.forget(gone)

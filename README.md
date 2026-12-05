@@ -68,6 +68,8 @@ The full description of every screen is in
   without a primary.
 - Three or more items in the same trouble collapse into one card, opened in
   place.
+- Snooze a card or a group for 1 h, 8 h, 24 h or until it changes: it
+  leaves the list and the count, and "N snoozed" at the end brings it back.
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
 - The last state is kept encrypted on disk, so a cold start shows it at once
   with the time it was read.

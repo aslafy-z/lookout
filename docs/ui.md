@@ -32,8 +32,8 @@ What stays out of the bar:
   their own 56 dp full-width button at the bottom of the sheet, Cancel
   under it.
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a
-  failing workload on Now, Machine, Node and Its pods on a machine card, File
-  and Paste on an "add a config" card). They act on that card, not on the
+  failing workload and Snooze on every card on Now, Machine, Node and Its
+  pods on a machine card, File and Paste on an "add a config" card). They act on that card, not on the
   page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, and every copy button, which

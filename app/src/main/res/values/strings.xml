@@ -49,6 +49,19 @@
     <string name="now_group_in">in %1$s</string>
     <string name="now_group_open">Expanded</string>
     <string name="now_group_closed">Collapsed</string>
+    <string name="now_snooze">Snooze</string>
+    <string name="now_snooze_hint">It leaves the list and the count, and waits in the snoozed line at the end of the list.</string>
+    <plurals name="now_snooze_hours">
+        <item quantity="one">For %1$d hour</item>
+        <item quantity="other">For %1$d hours</item>
+    </plurals>
+    <string name="now_snooze_until_change">Until it changes</string>
+    <string name="now_snooze_until_change_detail">Back when its reason or its severity changes</string>
+    <string name="now_snoozed">%1$d snoozed</string>
+    <string name="now_snoozed_title">Snoozed</string>
+    <string name="now_snoozed_until">until %1$s</string>
+    <string name="now_snoozed_until_change">until it changes</string>
+    <string name="now_unsnooze">Unsnooze</string>
     <string name="now_logs">Logs</string>
     <string name="now_open">Open</string>
     <string name="now_last_hour">Last hour</string>
