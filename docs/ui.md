@@ -42,3 +42,6 @@ What stays out of the bar:
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin, "in
   use"), never an action.
+- **Shell screens** are the exception to the header rule: their bottom is the
+  input (line mode) or the keys row glued to the keyboard (terminal mode), so
+  text size (A-, A+) and Copy all sit in the header.
