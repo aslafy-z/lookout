@@ -172,7 +172,7 @@ fun labelOf(a: WriteAction): Int =
   when (a) {
     is WriteAction.Restart, is WriteAction.DatabaseRestart -> R.string.write_restart
     is WriteAction.Scale -> R.string.write_scale
-    is WriteAction.DeletePod -> R.string.write_delete_pod
+    is WriteAction.DeletePod, is WriteAction.DeleteNodeShell -> R.string.write_delete_pod
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
     is WriteAction.ArgoSync -> R.string.write_argo_sync
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate
@@ -187,13 +187,14 @@ fun labelOf(a: WriteAction): Int =
   }
 
 /** Where the button that starts [a] sits among a page's actions. */
-fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.DeletePod) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
+fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.DeletePod || a is WriteAction.DeleteNodeShell) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
 
 private fun titleOf(a: WriteAction) =
   when (a) {
     is WriteAction.Restart -> R.string.write_restart_title
     is WriteAction.Scale -> R.string.write_scale_title
     is WriteAction.DeletePod -> R.string.write_delete_pod_title
+    is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_title
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
     is WriteAction.ArgoSync -> R.string.write_argo_sync_title
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_title
@@ -213,6 +214,7 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.Restart -> R.string.write_restart_effect
     is WriteAction.Scale -> R.string.write_scale_effect
     is WriteAction.DeletePod -> R.string.write_delete_pod_effect
+    is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_effect
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
     is WriteAction.ArgoSync -> R.string.write_argo_sync_effect
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_effect

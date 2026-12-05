@@ -88,7 +88,7 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
     private const val NOBODY = 65534
 
     /** Waiting reasons that waiting longer does not cure. */
-    private val FATAL_REASONS = setOf("ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull", "CreateContainerConfigError", "CreateContainerError", "RunContainerError")
+    internal val FATAL_REASONS = setOf("ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull", "CreateContainerConfigError", "CreateContainerError", "RunContainerError")
 
     /** A name for a new debug container, told apart from the others of its pod by five random characters. */
     fun newName(): String = NAME_PREFIX + List(5) { NAME_CHARS[Random.nextInt(NAME_CHARS.length)] }.joinToString("")

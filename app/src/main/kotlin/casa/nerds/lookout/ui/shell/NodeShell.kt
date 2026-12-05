@@ -1,0 +1,311 @@
+package casa.nerds.lookout.ui.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ExecTarget
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.kube.KubeNodeShell
+import casa.nerds.lookout.kube.NodeShellPod
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.navigation.ShellKey
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.objects.ConfirmWrite
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Offers a shell on [node]: names the node, says what a privileged pod there can reach, shows
+ * the exact Pod it creates, checks it with a server-side dry run, then asks for the screen lock,
+ * creates the pod and waits for it to run. A node shell pod already running on the node is used
+ * again instead. [onOpen] gets the shell to open; [onDelete] a pod that was created but does
+ * not start, for the page to offer its deletion; [onCancel] closes the sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShellPod) -> Unit, onCancel: () -> Unit) {
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
+  val scope = rememberCoroutineScope()
+  val cluster = remember { app.clusters.selected.value } ?: return
+  val data = remember { app.data(cluster) }
+  // A name serves once: a pod that was created keeps it, whether or not it then starts.
+  var suffix by remember { mutableStateOf(KubeNodeShell.newSuffix()) }
+  val name = KubeNodeShell.name(node, suffix)
+  var namespace by remember { mutableStateOf(app.shellSettings.nodeNamespace(cluster.key) ?: KubeNodeShell.DEFAULT_NAMESPACE) }
+  var image by remember { mutableStateOf(app.shellSettings.nodeImage(cluster.key) ?: KubeNodeShell.DEFAULT_IMAGE) }
+  var terminal by remember { mutableStateOf(Terminals.available) }
+  var check by remember { mutableStateOf<String?>(null) }
+  var checkFailed by remember { mutableStateOf(false) }
+  var request by remember { mutableStateOf<Sent?>(null) }
+  var busy by remember { mutableStateOf(false) }
+  // The pod just created, while it starts.
+  var starting by remember { mutableStateOf<String?>(null) }
+  // The pod just created that does not start.
+  var stuck by remember { mutableStateOf<NodeShellPod?>(null) }
+  var error by remember { mutableStateOf<String?>(null) }
+  // Looked up once: the node shell pod that already runs on this node, or that none does. A cluster that refuses the list has none to show.
+  val running by produceState<Result<NodeShellPod?>?>(null, node) { value = runCatching { data.call(Priority.USER) { kube -> kube.nodeShell.list() }.lastOrNull { it.node == node && it.running } } }
+  val reuse = running?.getOrNull()
+  val unlocked by app.shell.open.collectAsStateWithLifecycle()
+  val filled = namespace.isNotBlank() && image.isNotBlank()
+
+  LaunchedEffect(namespace, image, name, running) {
+    check = null
+    request = null
+    if (running == null || reuse != null || !filled) return@LaunchedEffect
+    // The fields are being typed: the API server is asked once they stand still.
+    delay(CHECK_AFTER_MS)
+    runCatching { data.nodeShells.create(namespace.trim(), name, node, image.trim(), dryRun = true) }
+      .onSuccess {
+        request = it
+        check = context.getString(R.string.write_dry_run_ok)
+        checkFailed = false
+      }
+      .onFailure {
+        check = it.message
+        checkFailed = true
+      }
+  }
+
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
+  LaunchedEffect(request, check, error, reuse) { sheet.expand() }
+  val scroll = rememberScrollState()
+  // What happens after the button shows under it: the sheet stays there while the pod starts and when it fails.
+  LaunchedEffect(starting, error, request) { if (starting != null || error != null) scroll.animateScrollTo(Int.MAX_VALUE) }
+  ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
+    SelectionContainer {
+      Column(
+        Modifier.verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+              Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+              Text(stringResource(R.string.node_shell_target, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            CopyButton(node) { node }
+          }
+        }
+        Text(stringResource(R.string.node_shell_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Text(stringResource(R.string.node_shell_talos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (reuse != null) {
+          Text(stringResource(R.string.node_shell_running, reuse.namespace, reuse.name), style = MaterialTheme.typography.bodyMedium)
+        } else {
+          Field(stringResource(R.string.node_shell_namespace), namespace, enabled = !busy, KeyboardType.Ascii) { namespace = it }
+          Text(stringResource(R.string.node_shell_namespace_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { image = it }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })
+          FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
+        }
+        if (reuse == null) {
+          Text(stringResource(R.string.node_shell_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          request?.let { sent ->
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+              Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                  sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+                }
+                CopyButton(stringResource(R.string.write_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
+              }
+            }
+          }
+        }
+        val status =
+          when {
+            starting != null -> stringResource(R.string.node_shell_starting, starting.orEmpty())
+            running == null -> stringResource(R.string.write_checking)
+            reuse != null -> null
+            namespace.isBlank() -> stringResource(R.string.node_shell_namespace_missing)
+            image.isBlank() -> stringResource(R.string.node_shell_image_missing)
+            else -> check ?: stringResource(R.string.write_checking)
+          }
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null && filled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+        error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        stuck?.let { pod ->
+          Text(stringResource(R.string.node_shell_stuck, pod.namespace, pod.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          OutlinedButton(
+            onClick = { onDelete(pod) },
+            enabled = !busy,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+          ) {
+            Text(stringResource(R.string.write_delete_pod))
+          }
+        }
+        val place = reuse?.let { ShellPlace(cluster.key, ExecTarget(it.namespace, it.name, KubeNodeShell.CONTAINER)) }
+        Button(
+          enabled = !busy && (reuse != null || (filled && check != null && !checkFailed)),
+          onClick = {
+            busy = true
+            error = null
+            scope.launch {
+              try {
+                val argv = ShellChoice.command(NODE_SHELL, terminal)
+                if (reuse != null && place != null) {
+                  if (!app.shell.covers(place)) {
+                    requireUnlock(context, title, "$node · ${cluster.context}")
+                    app.shell.unlock(place)
+                  }
+                  onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
+                } else {
+                  val ns = namespace.trim()
+                  val chosen = image.trim()
+                  val created = name
+                  requireUnlock(context, title, "$node · ${cluster.context}")
+                  data.nodeShells.create(ns, created, node, chosen, dryRun = false)
+                  suffix = KubeNodeShell.newSuffix()
+                  stuck = null
+                  starting = created
+                  try {
+                    data.nodeShells.awaitRunning(ns, created)
+                  } catch (e: Exception) {
+                    stuck = NodeShellPod(ns, created, node, "Pending", null)
+                    throw e
+                  }
+                  // Kept once they gave a pod that runs: a mistyped image is not offered again.
+                  app.shellSettings.setNodeShell(cluster.key, ns, chosen)
+                  // The owner has just confirmed for this pod: its shell opens without a second prompt.
+                  app.shell.unlock(ShellPlace(cluster.key, ExecTarget(ns, created, KubeNodeShell.CONTAINER)))
+                  onOpen(ShellKey(ns, created, KubeNodeShell.CONTAINER, argv, terminal, node))
+                }
+              } catch (e: Exception) {
+                error = e.message
+              } finally {
+                busy = false
+                starting = null
+              }
+            }
+          },
+          modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+          Text(stringResource(if (reuse == null) R.string.node_shell_unlock_create else if (unlocked == place) R.string.shell_connect else R.string.shell_unlock_connect))
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+      }
+    }
+  }
+}
+
+/** One labelled line of text to edit, in the sheet's own shape. */
+@Composable
+private fun Field(label: String, value: String, enabled: Boolean, keyboard: KeyboardType, onChange: (String) -> Unit) {
+  Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+      BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        enabled = enabled,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = keyboard),
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+  }
+}
+
+/**
+ * What Back does on the shell screen of [key]. A node shell does not leave at once: it asks
+ * whether to delete its pod, which goes through the confirmation of any removal, or to keep it.
+ * Any other shell leaves with [onBack].
+ */
+@Composable
+internal fun leavingNodeShell(key: ShellKey, onBack: () -> Unit): () -> Unit {
+  val node = key.node ?: return onBack
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = remember { app.clusters.selected.value } ?: return onBack
+  var asking by remember { mutableStateOf(false) }
+  var deleting by remember { mutableStateOf(false) }
+  BackHandler(enabled = !asking && !deleting) { asking = true }
+  if (asking) {
+    AlertDialog(
+      onDismissRequest = { asking = false },
+      title = { Text(stringResource(R.string.node_shell_leave_title)) },
+      text = { Text(stringResource(R.string.node_shell_leave_text, key.pod, node)) },
+      confirmButton = {
+        TextButton(onClick = {
+          asking = false
+          deleting = true
+        }) { Text(stringResource(R.string.write_delete_pod), color = MaterialTheme.colorScheme.error) }
+      },
+      dismissButton = {
+        TextButton(onClick = {
+          asking = false
+          onBack()
+        }) { Text(stringResource(R.string.node_shell_leave_keep)) }
+      },
+    )
+  }
+  if (deleting) {
+    ConfirmWrite(WriteAction.DeleteNodeShell(key.namespace, key.pod), cluster.context, null, app.data(cluster)::write) { done ->
+      deleting = false
+      if (done != null) onBack()
+    }
+  }
+  return { asking = true }
+}
+
+/** What runs in a node shell pod: the shell of its own image. */
+private const val NODE_SHELL = "sh"
+
+private const val CHECK_AFTER_MS = 400L

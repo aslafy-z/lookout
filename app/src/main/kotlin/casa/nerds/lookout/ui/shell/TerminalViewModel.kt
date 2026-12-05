@@ -130,7 +130,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
         var open: TerminalSession? = null
         val end =
           try {
-            val opened = app.data(cluster).terminal(at.target, argv)
+            val opened = app.data(cluster).terminal(at.target, argv, key.node)
             open = opened
             session = opened
             size?.let { (columns, rows) -> opened.resize(columns, rows) }

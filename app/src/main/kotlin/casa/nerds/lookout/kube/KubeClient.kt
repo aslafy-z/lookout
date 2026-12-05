@@ -25,7 +25,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
-/** Read access to one API server. Changes to objects go through [writes], commands run in containers through [exec], debug containers are added through [debug]. */
+/** Read access to one API server. Changes to objects go through [writes], commands run in containers through [exec], debug containers are added through [debug], node shell pods are created through [nodeShell]. */
 class KubeClient(private val server: String, private val http: OkHttpClient) {
 
   val writes = KubeWrites(server, http)
@@ -33,6 +33,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
   val exec = KubeExec(server, http)
 
   val debug = KubeDebug(server, http)
+
+  val nodeShell = KubeNodeShell(server, http)
 
   suspend fun <T> get(path: String, deserializer: DeserializationStrategy<T>): T =
     withContext(Dispatchers.IO) {

@@ -42,9 +42,9 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 
 /**
  * A shell session in one container. With [terminal], [shell] runs in a terminal of its own; without, in line mode,
- * every line typed runs as `shell + line`.
+ * every line typed runs as `shell + line`. [node] names the node when [pod] is a node shell pod.
  */
-@Serializable data class ShellKey(val namespace: String, val pod: String, val container: String, val shell: List<String>, val terminal: Boolean = false) : NavKey
+@Serializable data class ShellKey(val namespace: String, val pod: String, val container: String, val shell: List<String>, val terminal: Boolean = false, val node: String? = null) : NavKey
 
 /** Search, opened with [query] already typed when a screen hands one over. */
 @Serializable data class SearchKey(val query: String = "") : NavKey

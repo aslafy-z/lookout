@@ -30,6 +30,8 @@ data class ExecRecord(
   val drop: String? = null,
   /** The lines of a line-mode session; always empty for a terminal session. */
   val commands: List<ExecCommand> = emptyList(),
+  /** The node the shell is on, when [pod] is a node shell pod: a shell on the machine itself. */
+  val node: String? = null,
 ) {
   companion object {
     const val MODE_LINE = "line"

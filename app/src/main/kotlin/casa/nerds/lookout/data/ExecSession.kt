@@ -32,19 +32,19 @@ class ExecSessions(
   private val exec: suspend () -> KubeExec,
   private val clock: () -> Long = System::currentTimeMillis,
 ) {
-  /** A line-mode session in [target], where every line runs as `shell + line`. Refused on a read-only cluster. */
-  suspend fun open(target: ExecTarget, shell: List<String>): ExecSession {
+  /** A line-mode session in [target], where every line runs as `shell + line`. [node] names the node when [target] is a node shell pod. Refused on a read-only cluster. */
+  suspend fun open(target: ExecTarget, shell: List<String>, node: String? = null): ExecSession {
     gate.check()
-    val record = ExecRecord(UUID.randomUUID().toString(), clock(), cluster, target.namespace, target.pod, target.container, shell, ExecRecord.MODE_LINE)
+    val record = ExecRecord(UUID.randomUUID().toString(), clock(), cluster, target.namespace, target.pod, target.container, shell, ExecRecord.MODE_LINE, node = node)
     journal.put(record)
     return ExecSession(record, gate, journal, exec, clock)
   }
 
-  /** A terminal session in [target] running [argv], which connects when its events are collected. Refused on a read-only cluster. */
-  suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession {
+  /** A terminal session in [target] running [argv], which connects when its events are collected. [node] names the node when [target] is a node shell pod. Refused on a read-only cluster. */
+  suspend fun terminal(target: ExecTarget, argv: List<String>, node: String? = null): TerminalSession {
     gate.check()
     val tty = exec().tty(target.namespace, target.pod, target.container, argv)
-    val record = ExecRecord(UUID.randomUUID().toString(), clock(), cluster, target.namespace, target.pod, target.container, argv, ExecRecord.MODE_TERMINAL)
+    val record = ExecRecord(UUID.randomUUID().toString(), clock(), cluster, target.namespace, target.pod, target.container, argv, ExecRecord.MODE_TERMINAL, node = node)
     journal.put(record)
     return TerminalSession(record, gate, journal, tty, clock)
   }
