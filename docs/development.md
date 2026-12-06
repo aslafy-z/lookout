@@ -419,7 +419,6 @@ that followed it.
 | Now: pod lines as pods | 0.20 | 0.16 | 1291 | 1289 |
 | Now: items from pods and nodes (86 items) | 0.24 | 0.17 | 262 | 259 |
 | Now: items sorted, snoozed and grouped | 0.03 | 0.02 | 81 | 81 |
-| Now: warnings of the last hour, three newest rows | 2.68 | 0.08 | 8608 | 84 |
 | Machines: 60 rows from nodes | 0.09 | 0.08 | 253 | 257 |
 | Machines: pods counted on each machine | 1.30 | 0.09 | 101 | 133 |
 | Machines: summary line and sites, per composition | 0.11 | 0.02 | 39 | 36 |

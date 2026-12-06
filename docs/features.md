@@ -84,7 +84,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   object's card is set aside with that card. Tiles for nodes, pods and firing alerts (or
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
-  members.
+  members. Now lists no event: the warnings tile and the Events tab open
+  them.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted

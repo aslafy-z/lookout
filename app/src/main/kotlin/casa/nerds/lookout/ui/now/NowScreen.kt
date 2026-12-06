@@ -395,24 +395,6 @@ private fun NowContent(
         }
       }
     }
-    if (s.recent.isNotEmpty()) {
-      item {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(stringResource(R.string.now_last_hour), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-          TextButton(onClick = { openTab(TopLevel.EVENTS) }) { Text(stringResource(R.string.now_all_events)) }
-        }
-      }
-      items(s.recent, key = { "recent-" + it.key }) { row ->
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelMedium, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(top = 2.dp))
-          Text(
-            "${row.reason} · ${row.objectName.orEmpty()}",
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-    }
   }
 }
 
