@@ -1,23 +1,27 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.Serializable
 
 /** What an integration adds to the app. */
-enum class IntegrationKind(val title: String, val section: String) {
-  VICTORIA_METRICS("VictoriaMetrics", "Metrics"),
-  MIMIR("Mimir", "Metrics"),
-  PROMETHEUS("Prometheus", "Metrics"),
-  VICTORIA_LOGS("VictoriaLogs", "Logs"),
-  LOKI("Loki", "Logs"),
-  ALERTMANAGER("Alertmanager", "Alerts"),
-  VMALERT("vmalert", "Alerts"),
-  ARGO_CD("Argo CD", "GitOps"),
-  FLUX("Flux", "GitOps"),
-  ROOK_CEPH("Rook Ceph", "Operators"),
-  CERT_MANAGER("cert-manager", "Operators"),
-  CLOUDNATIVE_PG("CloudNativePG", "Operators"),
-  GATEWAY_API("Gateway API", "Operators"),
-  TALOS("Talos Linux", "Machines");
+enum class IntegrationKind(val title: String) {
+  VICTORIA_METRICS("VictoriaMetrics"),
+  MIMIR("Mimir"),
+  PROMETHEUS("Prometheus"),
+  VICTORIA_LOGS("VictoriaLogs"),
+  LOKI("Loki"),
+  ALERTMANAGER("Alertmanager"),
+  VMALERT("vmalert"),
+  ARGO_CD("Argo CD"),
+  FLUX("Flux"),
+  ROOK_CEPH("Rook Ceph"),
+  CERT_MANAGER("cert-manager"),
+  CLOUDNATIVE_PG("CloudNativePG"),
+  GATEWAY_API("Gateway API"),
+  TALOS("Talos Linux");
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
   val switchable: Boolean
@@ -25,11 +29,11 @@ enum class IntegrationKind(val title: String, val section: String) {
 }
 
 /**
- * A found integration. [service] is the in-cluster service reached through the API server
+ * A found integration. [detail] tells how it was told apart or how it is installed. [service] is the in-cluster service reached through the API server
  * proxy, as namespace/name:port; [pathPrefix] is what to put before API paths behind it, and
  * [headers] go with every request to it (the tenant of a Mimir).
  */
-data class Integration(val kind: IntegrationKind, val detail: String, val service: ServiceRef? = null, val pathPrefix: String = "", val headers: Map<String, String> = emptyMap()) {
+data class Integration(val kind: IntegrationKind, val detail: Txt, val service: ServiceRef? = null, val pathPrefix: String = "", val headers: Map<String, String> = emptyMap()) {
   val id: String
     get() = kind.name + (service?.let { "@" + it.toString() } ?: "")
 }
@@ -62,11 +66,11 @@ object Discovery {
     val talos = osImages.filter { it.startsWith("Talos") }
     if (talos.isEmpty()) return emptyList()
     val versions = talos.map { it.removePrefix("Talos").trim().trim('(', ')') }.distinct().sorted()
-    return listOf(Integration(IntegrationKind.TALOS, "${talos.size} of ${osImages.size} machines run Talos ${versions.joinToString()}"))
+    return listOf(Integration(IntegrationKind.TALOS, txt(R.string.integration_talos_machines, talos.size, osImages.size, versions.joinToString())))
   }
 
   fun fromGroups(served: Set<String>): List<Integration> =
-    groups.filter { it.first in served }.map { (group, kind) -> Integration(kind, group) }
+    groups.filter { it.first in served }.map { (group, kind) -> Integration(kind, raw(group)) }
 
   /**
    * Integrations reached over HTTP, told apart by service names: the defaults of the
@@ -86,13 +90,13 @@ object Discovery {
       val n = s.name
       fun port(p: Int) = if (p in s.ports) p else null
       when {
-        n.startsWith("vmselect-") -> port(8481)?.let { found += Integration(IntegrationKind.VICTORIA_METRICS, "cluster", ServiceRef(s.namespace, n, it), "/select/0/prometheus") }
-        n.startsWith("vmsingle-") -> port(8429)?.let { found += Integration(IntegrationKind.VICTORIA_METRICS, "single node", ServiceRef(s.namespace, n, it)) }
+        n.startsWith("vmselect-") -> port(8481)?.let { found += Integration(IntegrationKind.VICTORIA_METRICS, txt(R.string.integration_cluster), ServiceRef(s.namespace, n, it), "/select/0/prometheus") }
+        n.startsWith("vmsingle-") -> port(8429)?.let { found += Integration(IntegrationKind.VICTORIA_METRICS, txt(R.string.integration_single_node), ServiceRef(s.namespace, n, it)) }
         n == "prometheus-operated" || (n.contains("prometheus") && !n.contains("node-exporter") && !n.contains("operator") && 9090 in s.ports) ->
-          port(9090)?.let { found += Integration(IntegrationKind.PROMETHEUS, "", ServiceRef(s.namespace, n, it)) }
+          port(9090)?.let { found += Integration(IntegrationKind.PROMETHEUS, raw(""), ServiceRef(s.namespace, n, it)) }
         n.startsWith("vmalertmanager-") || n == "alertmanager-operated" || (n.contains("alertmanager") && 9093 in s.ports) ->
-          port(9093)?.let { found += Integration(IntegrationKind.ALERTMANAGER, "", ServiceRef(s.namespace, n, it)) }
-        n.startsWith("vmalert-") -> port(8080)?.let { found += Integration(IntegrationKind.VMALERT, "", ServiceRef(s.namespace, n, it)) }
+          port(9093)?.let { found += Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef(s.namespace, n, it)) }
+        n.startsWith("vmalert-") -> port(8080)?.let { found += Integration(IntegrationKind.VMALERT, raw(""), ServiceRef(s.namespace, n, it)) }
       }
     }
     // Mimir or a log store has several Services in a namespace: the one closest to its readers is asked.
@@ -129,9 +133,9 @@ object Discovery {
     if ("mimir" !in s.name && s.labels[APP] != "mimir") return null
     if (MIMIR_NOT.any { it in s.name || it in component }) return null
     MIMIR_READ.forEachIndexed { rank, (part, ports) ->
-      if (part in s.name || part == component) return ports.firstOrNull { it in s.ports }?.let { rank to Integration(IntegrationKind.MIMIR, part, ServiceRef(s.namespace, s.name, it), Mimir.PATH_PREFIX) }
+      if (part in s.name || part == component) return ports.firstOrNull { it in s.ports }?.let { rank to Integration(IntegrationKind.MIMIR, raw(part), ServiceRef(s.namespace, s.name, it), Mimir.PATH_PREFIX) }
     }
-    return if (8080 in s.ports) MIMIR_READ.size to Integration(IntegrationKind.MIMIR, "single binary", ServiceRef(s.namespace, s.name, 8080), Mimir.PATH_PREFIX) else null
+    return if (8080 in s.ports) MIMIR_READ.size to Integration(IntegrationKind.MIMIR, txt(R.string.integration_single_binary), ServiceRef(s.namespace, s.name, 8080), Mimir.PATH_PREFIX) else null
   }
 
   /** The parts of VictoriaLogs that store or collect, and answer no query. */
@@ -148,8 +152,8 @@ object Discovery {
     if (!named || VL_NOT.any { it in s.name || it in app }) return null
     val select = "vlselect" in s.name || app == "vlselect"
     return when {
-      select && 9471 in s.ports -> 0 to Integration(IntegrationKind.VICTORIA_LOGS, "cluster", ServiceRef(s.namespace, s.name, 9471))
-      !select && 9428 in s.ports -> 1 to Integration(IntegrationKind.VICTORIA_LOGS, "single node", ServiceRef(s.namespace, s.name, 9428))
+      select && 9471 in s.ports -> 0 to Integration(IntegrationKind.VICTORIA_LOGS, txt(R.string.integration_cluster), ServiceRef(s.namespace, s.name, 9471))
+      !select && 9428 in s.ports -> 1 to Integration(IntegrationKind.VICTORIA_LOGS, txt(R.string.integration_single_node), ServiceRef(s.namespace, s.name, 9428))
       else -> null
     }
   }
@@ -171,8 +175,8 @@ object Discovery {
     if ("loki" !in s.name && s.labels[APP] != "loki") return null
     if (LOKI_NOT.any { it in s.name || it in component }) return null
     LOKI_READ.forEachIndexed { rank, (part, ports) ->
-      if (part in s.name || part == component) return ports.firstOrNull { it in s.ports }?.let { rank to Integration(IntegrationKind.LOKI, part, ServiceRef(s.namespace, s.name, it)) }
+      if (part in s.name || part == component) return ports.firstOrNull { it in s.ports }?.let { rank to Integration(IntegrationKind.LOKI, raw(part), ServiceRef(s.namespace, s.name, it)) }
     }
-    return if (3100 in s.ports) LOKI_READ.size to Integration(IntegrationKind.LOKI, "single binary", ServiceRef(s.namespace, s.name, 3100)) else null
+    return if (3100 in s.ports) LOKI_READ.size to Integration(IntegrationKind.LOKI, txt(R.string.integration_single_binary), ServiceRef(s.namespace, s.name, 3100)) else null
   }
 }

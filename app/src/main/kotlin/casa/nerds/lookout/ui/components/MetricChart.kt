@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -23,16 +24,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Point
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.util.Locale
 import kotlin.math.roundToInt
-import casa.nerds.lookout.ui.theme.Corners
 
 /** The frame of one chart: its title, the latest value at the end of that line ([warn] flags it), then [content]. */
 @Composable
@@ -159,13 +162,23 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
 /** A length of time in the largest unit that keeps it readable: "5 min", "7 h". */
 fun span(seconds: Long): String = if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h"
 
-/** CPU in millicores below one core; some use under a millicore reads "< 1 m", not "0 m". */
-fun cores(v: Double): String =
+/**
+ * CPU in millicores below one core; some use under a millicore reads "< 1 m", not "0 m". From
+ * one core on, [whole] puts the number in words.
+ */
+fun cores(v: Double, whole: (String) -> String): String =
   when {
     v > 0 && v < 0.001 -> "< 1 m"
     v < 1 -> "${(v * 1000).toInt()} m"
-    else -> "%.2f cores".format(Locale.ROOT, v)
+    else -> whole("%.2f".format(Locale.ROOT, v))
   }
+
+/** [cores] in the language of the app, as the format of a chart or a card. */
+@Composable
+fun coresFormat(): (Double) -> String {
+  val resources = LocalContext.current.resources
+  return remember(resources, LocalConfiguration.current) { { v -> cores(v) { resources.getString(R.string.metrics_cores, it) } } }
+}
 
 fun percent(v: Double): String = "${v.roundToInt()} %"
 

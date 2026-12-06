@@ -42,10 +42,11 @@ import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
-import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * The Talos integration of the cluster in use: whether its nodes run Talos, which talosconfig
@@ -70,7 +71,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       item {
         Text(
-          detected?.detail ?: stringResource(R.string.talos_not_detected),
+          detected?.detail?.text() ?: stringResource(R.string.talos_not_detected),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 4.dp),

@@ -1,16 +1,24 @@
 package casa.nerds.lookout.ui.components
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.res.stringResource
+import casa.nerds.lookout.R
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** A short age such as "now", "4 min", "3 h" or "2 d". */
-fun ago(then: Instant?, now: Instant): String {
-  if (then == null) return ""
+@Composable
+@ReadOnlyComposable
+fun ago(then: Instant?, now: Instant): String = if (then == null) "" else span(then, now) ?: stringResource(R.string.time_now)
+
+/** The age in its largest unit, written the same in every language; null under a minute. */
+private fun span(then: Instant, now: Instant): String? {
   val d = Duration.between(then, now).coerceAtLeast(Duration.ZERO)
   return when {
-    d.toMinutes() < 1 -> "now"
+    d.toMinutes() < 1 -> null
     d.toHours() < 1 -> "${d.toMinutes()} min"
     d.toDays() < 1 -> "${d.toHours()} h"
     else -> "${d.toDays()} d"
@@ -18,7 +26,10 @@ fun ago(then: Instant?, now: Instant): String {
 }
 
 /** The same age as a phrase: "just now" or "4 min ago". */
-fun agoPhrase(then: Instant?, now: Instant): String = ago(then, now).let { if (it == "now") "just now" else if (it.isEmpty()) "" else "$it ago" }
+@Composable
+@ReadOnlyComposable
+fun agoPhrase(then: Instant?, now: Instant): String =
+  if (then == null) "" else span(then, now)?.let { stringResource(R.string.time_ago, it) } ?: stringResource(R.string.time_just_now)
 
 private val CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 

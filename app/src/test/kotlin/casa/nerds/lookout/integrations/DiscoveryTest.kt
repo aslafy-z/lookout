@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -48,7 +49,7 @@ class DiscoveryTest {
   fun findsTalosFromTheNodesOsImage() {
     val talos = Discovery.fromNodes(listOf("Talos (v1.14.7)", "Talos (v1.14.7)", "Ubuntu 24.04 LTS")).single()
     assertEquals(IntegrationKind.TALOS, talos.kind)
-    assertEquals("2 of 3 machines run Talos v1.14.7", talos.detail)
+    assertEquals("2 of 3 machines run Talos v1.14.7", talos.detail.en())
     assertEquals(emptyList<Integration>(), Discovery.fromNodes(listOf("Ubuntu 24.04 LTS")))
   }
 

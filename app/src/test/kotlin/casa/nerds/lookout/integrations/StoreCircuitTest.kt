@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -21,7 +22,7 @@ class StoreCircuitTest {
       circuit.call(store) {
         asked++
         now += after
-        throw StoreUnreachable("VictoriaMetrics did not answer within 8 s")
+        throw StoreUnreachable(raw("VictoriaMetrics did not answer within 8 s"))
       }
     }
 
@@ -29,7 +30,7 @@ class StoreCircuitTest {
   fun theFirstReadThatGetsNoAnswerSparesTheOthersTheirWait() = runBlocking {
     assertNull(circuit.down.value)
     timesOut()
-    assertEquals(StoreDown("vm", "VictoriaMetrics did not answer within 8 s", now), circuit.down.value)
+    assertEquals(StoreDown("vm", raw("VictoriaMetrics did not answer within 8 s"), now), circuit.down.value)
     // The four charts behind it fail at once, with the same words, without asking.
     repeat(4) {
       try {
@@ -56,7 +57,7 @@ class StoreCircuitTest {
   @Test
   fun retryAsksAtOnceAndAReadBegunBeforeItDoesNotMarkTheStoreAgain() = runBlocking {
     val release = CompletableDeferred<Unit>()
-    val straggler = async { runCatching { circuit.call("vm") { release.await(); throw StoreUnreachable("late") } } }
+    val straggler = async { runCatching { circuit.call("vm") { release.await(); throw StoreUnreachable(raw("late")) } } }
     // Suspended in its read when the other one finds the store down.
     yield()
     timesOut()
@@ -71,7 +72,7 @@ class StoreCircuitTest {
   @Test
   fun oneSlowQueryNextToAnAnswerLeavesTheStoreUp() = runBlocking {
     val release = CompletableDeferred<Unit>()
-    val slow = async { runCatching { circuit.call("vm") { release.await(); throw StoreUnreachable("slow") } } }
+    val slow = async { runCatching { circuit.call("vm") { release.await(); throw StoreUnreachable(raw("slow")) } } }
     // Suspended in its read: the other chart is answered meanwhile.
     yield()
     now += 100
@@ -111,7 +112,7 @@ class StoreCircuitTest {
 
   @Test
   fun aStoreIsToldApartByItsServiceAndItsTenant() {
-    val mimir = Integration(IntegrationKind.MIMIR, "", ServiceRef("mimir", "gateway", 80), headers = mapOf(Mimir.TENANT_HEADER to "a"))
+    val mimir = Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("mimir", "gateway", 80), headers = mapOf(Mimir.TENANT_HEADER to "a"))
     assertEquals(false, StoreCircuit.key(mimir) == StoreCircuit.key(mimir.copy(headers = mapOf(Mimir.TENANT_HEADER to "b"))))
     assertEquals(StoreCircuit.key(mimir), StoreCircuit.key(mimir.copy()))
   }

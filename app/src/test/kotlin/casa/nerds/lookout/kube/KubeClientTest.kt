@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -86,7 +87,7 @@ class KubeClientTest {
     val events = client().watchEvents("42").toList()
     assertTrue(events[0] is WatchEvent.Added)
     assertEquals(WatchEvent.Bookmark("50"), events[1])
-    assertEquals(WatchEvent.Error(410, "too old resource version"), events[2])
+    assertEquals(WatchEvent.Error(410, raw("too old resource version")), events[2])
     assertEquals("/api/v1/events?watch=1&allowWatchBookmarks=true&resourceVersion=42", server.takeRequest().target)
   }
 
@@ -105,7 +106,7 @@ class KubeClientTest {
 
   @Test
   fun anErrorItCannotReadStillEndsTheWatch() {
-    assertEquals(WatchEvent.Error(0, "watch error"), KubeClient.decodeWatchLine("""{"type":"ERROR","object":{"code":"gone"}}""", KubeEvent.serializer()))
+    assertEquals(0 to "watch error", (KubeClient.decodeWatchLine("""{"type":"ERROR","object":{"code":"gone"}}""", KubeEvent.serializer()) as WatchEvent.Error).let { it.code to it.message.en() })
   }
 
   @Test

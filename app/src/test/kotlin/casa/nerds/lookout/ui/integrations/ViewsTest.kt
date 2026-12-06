@@ -20,6 +20,8 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.EtcdKey
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,10 +30,10 @@ import org.junit.Test
 
 class ViewsTest {
 
-  private val argo = Integration(IntegrationKind.ARGO_CD, "argoproj.io")
-  private val ceph = Integration(IntegrationKind.ROOK_CEPH, "ceph.rook.io")
-  private val alertmanager = Integration(IntegrationKind.ALERTMANAGER, "", ServiceRef("monitoring", "vmalertmanager", 9093))
-  private val certManager = Integration(IntegrationKind.CERT_MANAGER, "cert-manager.io")
+  private val argo = Integration(IntegrationKind.ARGO_CD, raw("argoproj.io"))
+  private val ceph = Integration(IntegrationKind.ROOK_CEPH, raw("ceph.rook.io"))
+  private val alertmanager = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "vmalertmanager", 9093))
+  private val certManager = Integration(IntegrationKind.CERT_MANAGER, raw("cert-manager.io"))
 
   private fun node(name: String, ip: String, cp: Boolean) =
     KubeNode(NodeMeta(name, if (cp) mapOf("node-role.kubernetes.io/control-plane" to "") else emptyMap()), NodeSpec(), NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip))))
@@ -41,13 +43,13 @@ class ViewsTest {
   @Test
   fun listsOneViewPerIntegrationInUseInAFixedOrder() {
     val views = Views.list(listOf(alertmanager, certManager, ceph, argo), emptySet(), EtcdKey("10.0.0.1"))
-    assertEquals(listOf("Argo CD apps", "Ceph", "Alerts", "etcd"), views.map { it.title })
+    assertEquals(listOf("Argo CD apps", "Ceph", "Alerts", "etcd"), views.map { it.title.en() })
     assertEquals(listOf(ArgoAppsKey, CephKey, AlertsKey, EtcdKey("10.0.0.1")), views.map { it.key })
   }
 
   @Test
   fun leavesOutWhatIsTurnedOffOrNotFound() {
-    assertEquals(listOf("Ceph"), Views.list(listOf(argo, ceph), setOf(argo.id), null).map { it.title })
+    assertEquals(listOf("Ceph"), Views.list(listOf(argo, ceph), setOf(argo.id), null).map { it.title.en() })
     assertEquals(emptyList<View>(), Views.list(listOf(certManager), emptySet(), null))
   }
 

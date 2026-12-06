@@ -1,7 +1,8 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.builtins.ListSerializer
@@ -18,7 +19,7 @@ class SilencesTest {
 
   private fun alert(vararg labels: Pair<String, String>) = AmAlert(labels = mapOf(*labels))
 
-  private val am = Integration(IntegrationKind.ALERTMANAGER, "", ServiceRef("monitoring", "alertmanager-operated", 9093))
+  private val am = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "alertmanager-operated", 9093))
 
   @Test
   fun aMatcherPerLabelWithTheAlertNameFirst() {

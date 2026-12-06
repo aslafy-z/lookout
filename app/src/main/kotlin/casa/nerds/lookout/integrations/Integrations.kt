@@ -1,7 +1,10 @@
 package casa.nerds.lookout.integrations
 
 import android.content.Context
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,7 +111,7 @@ class Integrations(context: Context) {
     val n = nodes.await()
     // Another cluster was selected meanwhile: what was read is not about it. A discovery begun
     // before the first cluster was put in use (null) can only be about that one.
-    check(target == null || cluster == target) { "The cluster changed during discovery" }
+    checkTxt(target == null || cluster == target) { txt(R.string.integrations_cluster_changed) }
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull()
     _problem.value = failure?.let { it.message ?: it::class.simpleName }
     seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs)

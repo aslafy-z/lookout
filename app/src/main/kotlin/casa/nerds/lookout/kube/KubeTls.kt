@@ -1,9 +1,10 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.oidc.OidcBearer
 import casa.nerds.lookout.oidc.OidcConfig
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.txt
 import java.io.StringReader
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -60,7 +61,7 @@ object KubeTls {
           }
         }
         if (auth is Auth.Oidc) {
-          val bearer = requireNotNull(oidc) { "An OIDC context needs its session" }
+          val bearer = oidc ?: refuse(txt(R.string.oidc_needs_session))
           addInterceptor { chain ->
             val token = bearer.token(null)
             val response = chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())

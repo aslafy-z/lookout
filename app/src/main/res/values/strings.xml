@@ -167,6 +167,7 @@
     <string name="events_failed">Cannot reach the cluster: %1$s</string>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
+    <string name="events_object">object</string>
 
     <string name="lock_title">Lookout is locked</string>
     <string name="lock_text">Unlock with your fingerprint or screen lock.</string>
@@ -427,11 +428,14 @@
     <string name="mimir_tenant_invalid">A tenant holds letters, digits and !-_.*\'() only, 150 at most. A | joins several.</string>
     <string name="mimir_tenant_save">Use %1$s</string>
     <string name="metrics_stale">This chart may be old: %1$s</string>
+    <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
+    <string name="metrics_no_source">No metrics-server and no metrics integration</string>
     <string name="top_source">Now, from metrics-server</string>
     <string name="top_of_allocatable">%2$d %% of %1$s allocatable</string>
     <string name="top_pods">Pods</string>
     <string name="metrics_cpu">CPU</string>
     <string name="metrics_memory">Memory</string>
+    <string name="metrics_cores">%1$s cores</string>
     <string name="metrics_requests">requests %1$s</string>
     <string name="metrics_no_request">no request</string>
     <string name="metrics_limit">limit %1$s</string>
@@ -457,6 +461,12 @@
     <string name="integrations_rescan">Rescan integrations</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
+    <string name="integration_cluster">cluster</string>
+    <string name="integration_single_node">single node</string>
+    <string name="integration_single_binary">single binary</string>
+    <string name="integration_talos_machines">%1$d of %2$d machines run Talos %3$s</string>
+    <string name="integrations_cluster_changed">The cluster changed during discovery</string>
+    <string name="view_argo_apps">Argo CD apps</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
     <string name="alerts_title">Alerts</string>
@@ -1101,6 +1111,9 @@
     <string name="fleet_link">link %1$s, handshake %2$s</string>
     <string name="fleet_failing">%1$d failing</string>
     <string name="fleet_pending">%1$d pending</string>
+    <plurals name="fleet_pods"><item quantity="one">%1$d pod</item><item quantity="other">%1$d pods</item></plurals>
+    <string name="fleet_pods_of">%1$d/%2$d pods</string>
+    <string name="fleet_pods_unknown">– pods</string>
     <string name="fleet_degraded">%1$d degraded</string>
     <string name="fleet_all_pods">Its pods</string>
     <string name="fleet_talos_resources">Talos resources, every machine</string>
@@ -1155,6 +1168,8 @@
 
     <!-- Words shared by the text built outside the UI (casa.nerds.lookout.text.Txt) -->
     <string name="time_ago">%1$s ago</string>
+    <string name="time_now">now</string>
+    <string name="time_just_now">just now</string>
     <string name="word_yes">yes</string>
     <string name="word_no">no</string>
     <string name="word_on">on</string>
@@ -1726,4 +1741,17 @@
     <string name="oidc_page_return">Return to Lookout</string>
     <string name="oidc_no_free_port">No free port among %1$s for the sign-in redirect</string>
     <string name="forward_wrong_port">The node opened port %1$d, not port %2$d</string>
+    <string name="forward_protocol">The API server answered with the port-forward protocol %1$s, which Lookout does not speak</string>
+    <string name="forward_protocol_none">none</string>
+    <string name="forward_dropped">The connection to the API server dropped</string>
+    <string name="forward_no_port">No port to listen on</string>
+
+    <!-- Failures worded outside the UI: the links to the API server and to the Talos API -->
+    <string name="watch_error">watch error</string>
+    <string name="oidc_needs_session">An OIDC context needs its session</string>
+    <string name="grpc_no_message">%1$s returned no message</string>
+    <string name="grpc_http">HTTP %1$d from %2$s</string>
+    <string name="grpc_no_status">%1$s ended without grpc-status</string>
+    <string name="grpc_compressed">Compressed gRPC messages are not supported</string>
+    <string name="grpc_truncated">Truncated gRPC message</string>
 </resources>

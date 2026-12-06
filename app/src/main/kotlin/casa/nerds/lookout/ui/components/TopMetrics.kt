@@ -64,7 +64,7 @@ internal fun NodeTop(node: String) {
   val read = rememberRead("top|node|$node") { kube().get("/apis/metrics.k8s.io/v1beta1/nodes/$node", NodeMetrics.serializer()) }
   TopPanel(read) { m ->
     val usage = Top.node(m)
-    UsageCard(stringResource(R.string.metrics_cpu), usage.cpuCores, allocatable["cpu"]?.let(NodeUsageParse::cores), ::cores)
+    UsageCard(stringResource(R.string.metrics_cpu), usage.cpuCores, allocatable["cpu"]?.let(NodeUsageParse::cores), coresFormat())
     UsageCard(stringResource(R.string.metrics_memory), usage.memoryBytes, allocatable["memory"]?.let(NodeUsageParse::bytes), ::bytes)
   }
 }
@@ -78,7 +78,8 @@ internal fun PodsTop(namespace: String, pods: List<KubePod>) {
   val read = rememberRead("top|pods|$namespace") { kube().get("/apis/metrics.k8s.io/v1beta1/namespaces/$namespace/pods", PodMetricsList.serializer()) }
   TopPanel(read) { list ->
     val each = Top.pods(list, names)
-    LevelCard(stringResource(R.string.metrics_cpu), Top.sum(each.map { it.second.cpuCores }), cpuLevels, ::cores)
+    val cores = coresFormat()
+    LevelCard(stringResource(R.string.metrics_cpu), Top.sum(each.map { it.second.cpuCores }), cpuLevels, coresFormat())
     LevelCard(stringResource(R.string.metrics_memory), Top.sum(each.map { it.second.memoryBytes }), memoryLevels, ::bytes)
     if (each.size > 1) {
       ChartCard(stringResource(R.string.top_pods)) {
@@ -86,7 +87,7 @@ internal fun PodsTop(namespace: String, pods: List<KubePod>) {
           each.forEach { (name, usage) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
               Selectable(Modifier.weight(1f)) { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-              Selectable { Text(listOfNotNull(usage.cpuCores?.let(::cores), usage.memoryBytes?.let(::bytes)).joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
+              Selectable { Text(listOfNotNull(usage.cpuCores?.let(cores), usage.memoryBytes?.let(::bytes)).joinToString(" · "), style = MaterialTheme.typography.bodySmall) }
             }
           }
         }

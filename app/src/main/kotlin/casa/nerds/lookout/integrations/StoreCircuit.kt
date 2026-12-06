@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,10 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** A metrics store that does not answer: it timed out, has no pod behind it, or refuses queries. */
-class StoreUnreachable(message: String) : IllegalStateException(message)
+class StoreUnreachable(txt: Txt) : TxtException(txt)
 
 /** The [store] that did not answer, in the words of the read that found out, and when. */
-data class StoreDown(val store: String, val message: String, val at: Long)
+data class StoreDown(val store: String, val message: Txt, val at: Long)
 
 /**
  * What the reads of a metrics store found out about it, together. A page asks one store for
@@ -46,7 +48,7 @@ class StoreCircuit(private val clock: () -> Long = System::currentTimeMillis) {
       synchronized(lock) {
         // An answer to another read since this one began: the store is there, this query alone was too slow.
         val answeredSince = answered?.let { (name, at) -> name == store && at > startedAt } == true
-        if (began == tries && !answeredSince) _down.value = StoreDown(store, e.message.orEmpty(), clock())
+        if (began == tries && !answeredSince) _down.value = StoreDown(store, e.txt, clock())
       }
       throw e
     } catch (e: Exception) {
