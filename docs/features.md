@@ -234,7 +234,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned
   from 85 %), and with Talos its
-  version, unhealthy services and KubeSpan link. Chips above the list open
+  version, unhealthy services, KubeSpan link and, when its 1 minute load is
+  above its CPU count, that load: a warning above the count, a failure over
+  twice the count, each with its shape. A machine flagged for its load
+  sorts with the ones whose pods are in trouble. The load is read with the
+  version, every 5 minutes while the tab shows and on a pull. Chips above the list open
   what runs on the machines as a whole, by name: etcd and the Talos
   resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
   are on Now's tiles and on their own screens. Tap a
@@ -294,7 +298,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   plain words, or the data). "Right now" shows the load averages, the share
   of CPU time spent working between the last two readings (so it appears with
   the second one) and memory in use, read again every 10 s while the page
-  shows. Mounts list what holds data, the fullest first, with size, used and
+  shows. A 1 minute load above the CPU count is flagged under the averages,
+  as a warning, or as a failure over twice the count, with one line saying
+  that tasks wait for a CPU or a disk. Mounts list what holds data, the fullest first, with size, used and
   percent; one above 85 % is flagged, and a tap opens its files. Each
   filesystem has one line, at its shortest path: the layers of containers
   and the memory volumes of pods (tokens, secrets, shared memory) are left

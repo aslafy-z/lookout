@@ -34,6 +34,19 @@ class TalosMachineTest {
   }
 
   @Test
+  fun aLoadAboveTheCpusIsHighAndOverTwiceThemOverloaded() {
+    assertEquals(LoadLevel.OK, LoadLevel.of(32.0, 32))
+    assertEquals(LoadLevel.HIGH, LoadLevel.of(32.01, 32))
+    assertEquals(LoadLevel.HIGH, LoadLevel.of(64.0, 32))
+    assertEquals(LoadLevel.OVERLOADED, LoadLevel.of(149.0, 32))
+    // Without a CPU count or a load there is nothing to compare.
+    assertEquals(LoadLevel.OK, LoadLevel.of(149.0, 0))
+    assertEquals(LoadLevel.OK, LoadLevel.of(null, 32))
+    val busy = TalosMachine.stats(Machine.LoadAvg.newBuilder().setLoad1(9.0).build(), stat(cpu(10.0, 5.0, 85.0), cores = 4), null)
+    assertEquals(LoadLevel.OVERLOADED, busy.loadLevel)
+  }
+
+  @Test
   fun statsWithoutAnswersAreZeroAndTellNoCpu() {
     val s = TalosMachine.stats(null, null, null)
     assertNull(s.cpu)

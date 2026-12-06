@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.talos.LoadLevel
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -32,6 +33,21 @@ class FleetTest {
     assertEquals("62.1 GiB", m.memory)
     assertEquals(110, m.maxPods)
     assertTrue(m.down)
+  }
+
+  @Test
+  fun aMachineWithMoreLoadThanCpusIsInTroubleAndComesFirst() {
+    val calm = Fleet.machine(node("alpha", "space"), now).copy(load1 = 3.0, cpus = 32)
+    val busy = Fleet.machine(node("jupiter", "space"), now).copy(load1 = 149.0, cpus = 32)
+    assertEquals(LoadLevel.OK, calm.load)
+    assertEquals(false, calm.trouble)
+    assertEquals(LoadLevel.OVERLOADED, busy.load)
+    assertTrue(busy.trouble)
+    // The load is about what runs on the machine: the machine itself is not down.
+    assertEquals(false, busy.down)
+    assertEquals(listOf("jupiter", "alpha"), Fleet.sites(listOf(calm, busy)).single().machines.map { it.name })
+    // Until the Talos API told the load, nothing is flagged.
+    assertEquals(LoadLevel.OK, Fleet.machine(node("polaris", "space"), now).load)
   }
 
   @Test

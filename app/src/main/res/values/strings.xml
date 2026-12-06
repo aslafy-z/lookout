@@ -963,6 +963,8 @@
     <string name="machine_reading_live">Reading load, CPU and memory…</string>
     <string name="machine_load">Load</string>
     <string name="machine_load_note">1, 5, 15 min · %1$d CPUs</string>
+    <string name="machine_load_high">Above the %1$d CPUs: tasks wait for a CPU or a disk</string>
+    <string name="machine_load_over">Over twice the %1$d CPUs: tasks pile up waiting for a CPU or a disk</string>
     <string name="machine_cpu">CPU</string>
     <string name="machine_cpu_note">busy since the last reading</string>
     <string name="machine_cpu_waiting">after the next reading, in 10 s</string>
@@ -1082,6 +1084,8 @@
     <string name="metrics_described">%1$s over the last %2$s, from %3$s to %4$s, peak %5$s</string>
     <string name="fleet_usage_cpu">CPU %1$d%% of %2$s</string>
     <string name="fleet_usage_memory">memory %1$d%% of %2$s</string>
+    <string name="fleet_load_high">Load %1$s, above its %2$d CPUs</string>
+    <string name="fleet_load_over">Load %1$s, over twice its %2$d CPUs</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>
     <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>
     <string name="machines_refresh">Refresh</string>

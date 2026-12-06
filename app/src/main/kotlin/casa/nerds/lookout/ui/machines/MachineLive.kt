@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosMachine
@@ -72,7 +73,17 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
     if (s != null) {
       Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          StatRow(stringResource(R.string.machine_load), "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15), stringResource(R.string.machine_load_note, s.cores), null)
+          StatRow(
+            stringResource(R.string.machine_load),
+            "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15),
+            stringResource(R.string.machine_load_note, s.cores),
+            null,
+            when (s.loadLevel) {
+              LoadLevel.OK -> null
+              LoadLevel.HIGH -> Health.WARN to stringResource(R.string.machine_load_high, s.cores)
+              LoadLevel.OVERLOADED -> Health.FAIL to stringResource(R.string.machine_load_over, s.cores)
+            },
+          )
           StatRow(
             stringResource(R.string.machine_cpu),
             cpu?.let { percent(it) } ?: "…",
@@ -92,15 +103,25 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
   }
 }
 
+/** One number of the machine with what it counts. [flag] marks it with a shape and says why in one line. */
 @Composable
-private fun StatRow(label: String, value: String, note: String, fraction: Double?) {
+private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.Top) {
       Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp).padding(top = 2.dp))
-      Selectable {
-        Column {
-          Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
-          Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column {
+        Selectable {
+          Column {
+            Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+        if (flag != null) {
+          val (health, why) = flag
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            HealthGlyph(health, size = 10.dp)
+            Text(why, style = MaterialTheme.typography.bodySmall, color = if (health == Health.FAIL) LookoutTheme.colors.healthFail else LookoutTheme.colors.healthWarn)
+          }
         }
       }
     }

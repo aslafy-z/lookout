@@ -5,6 +5,30 @@ import dev.talos.api.machine.Machine
 /** CPU time counters since boot, in seconds, summed over every core. */
 data class CpuSample(val busy: Double, val total: Double)
 
+/** How the 1 minute load of a machine compares with the CPUs that share it. */
+enum class LoadLevel {
+  OK,
+  HIGH,
+  OVERLOADED;
+
+  companion object {
+    /** From this many times the CPU count on, the load is [OVERLOADED]. */
+    const val OVERLOAD = 2.0
+
+    /**
+     * A load above [cpus] is [HIGH]: more tasks want a CPU or a disk than there are CPUs. Above
+     * [OVERLOAD] times that it is [OVERLOADED]. Without a CPU count or a load, nothing is told.
+     */
+    fun of(load1: Double?, cpus: Int): LoadLevel =
+      when {
+        load1 == null || cpus <= 0 -> OK
+        load1 > cpus * OVERLOAD -> OVERLOADED
+        load1 > cpus -> HIGH
+        else -> OK
+      }
+  }
+}
+
 /** Load, CPU counters and memory of a machine at one moment. Memory is in bytes. */
 data class MachineStats(
   val load1: Double,
@@ -17,6 +41,9 @@ data class MachineStats(
 ) {
   val memoryUsed: Long
     get() = (memoryTotal - memoryAvailable).coerceAtLeast(0)
+
+  val loadLevel: LoadLevel
+    get() = LoadLevel.of(load1, cores)
 
   /** Share of the CPU time spent working between [earlier] and this reading, 0 to 1; null when the counters did not move. */
   fun cpuUsageSince(earlier: MachineStats?): Double? {
