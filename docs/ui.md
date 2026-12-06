@@ -87,7 +87,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Clusters on the phone: pick, add, open one | Settings, and the cluster sheet of Now with the same rows | The pill on Now names the one in use |
 | Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
 | Views of the cluster in use, by name | Search (empty search) | Now tiles, Machines chips and integration rows open them too |
-| Pinned objects | Now (chips) | The pin in the header of the object's page |
+| Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
 

@@ -86,8 +86,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   typing `kind:` lists the matching kinds, and a custom kind's objects are
   read only while a search shows them. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
-  page of its own. The empty search lists the objects opened lately, per
-  cluster; pinned objects are chips on Now, under the tiles.
+  page of its own. Recent and pinned objects per cluster; pins also show on
+  Now.
 - **Objects**: a page per kind, with its numbers as tiles and its own list:
   workloads (rollout, strategy, containers with images and resources), Pods,
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,

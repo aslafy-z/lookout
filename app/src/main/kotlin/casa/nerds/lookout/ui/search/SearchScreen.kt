@@ -77,6 +77,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val state by viewModel.state.collectAsStateWithLifecycle()
   val views by viewModel.views.collectAsStateWithLifecycle()
   val recents by app.recents.recents.collectAsStateWithLifecycle()
+  val pins by app.recents.pins.collectAsStateWithLifecycle()
   val focus = remember { FocusRequester() }
   var typing by remember { mutableStateOf(false) }
   // Text set by a chip or handed over by another screen goes into the field, cursor at its end.
@@ -131,6 +132,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+        if (pins.isNotEmpty()) item { Text(stringResource(R.string.search_pinned), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
         if (views.isNotEmpty()) {
           item { Text(stringResource(R.string.cluster_views), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
           item {
@@ -163,7 +166,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           } }
         }
         if (recents.isNotEmpty()) item { Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-        items(recents, key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        items(recents.filter { it !in pins }, key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
