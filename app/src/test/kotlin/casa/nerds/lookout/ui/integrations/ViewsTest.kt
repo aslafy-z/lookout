@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.NodeAddress
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeSpec
 import casa.nerds.lookout.kube.NodeStatus
+import casa.nerds.lookout.kube.NodeSystemInfo
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
@@ -35,8 +36,12 @@ class ViewsTest {
   private val alertmanager = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "vmalertmanager", 9093))
   private val certManager = Integration(IntegrationKind.CERT_MANAGER, raw("cert-manager.io"))
 
-  private fun node(name: String, ip: String, cp: Boolean) =
-    KubeNode(NodeMeta(name, if (cp) mapOf("node-role.kubernetes.io/control-plane" to "") else emptyMap()), NodeSpec(), NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip))))
+  private fun node(name: String, ip: String, cp: Boolean, os: String = "") =
+    KubeNode(
+      NodeMeta(name, if (cp) mapOf("node-role.kubernetes.io/control-plane" to "") else emptyMap()),
+      NodeSpec(),
+      NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip)), nodeInfo = NodeSystemInfo(osImage = os)),
+    )
 
   private fun app(sync: String, health: String) = ArgoApp(status = ArgoStatus(ArgoSync(sync), ArgoHealth(health)))
 
@@ -60,6 +65,13 @@ class ViewsTest {
     assertNull(Views.etcdKey(false, nodes))
     assertNull(Views.etcdKey(true, nodes.take(1)))
     assertNull(Views.etcdKey(true, null))
+  }
+
+  @Test
+  fun etcdOpensThroughAControlPlaneThatRunsTalosWhenThereIsOne() {
+    val nodes = listOf(node("other", "10.0.0.1", cp = true, os = "Debian GNU/Linux 13"), node("talos", "10.0.0.2", cp = true, os = "Talos (v1.14.6)"))
+    assertEquals(EtcdKey("10.0.0.2"), Views.etcdKey(true, nodes))
+    assertEquals(EtcdKey("10.0.0.1"), Views.etcdKey(true, nodes.take(1)))
   }
 
   @Test
