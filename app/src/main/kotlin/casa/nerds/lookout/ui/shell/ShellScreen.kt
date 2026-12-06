@@ -104,8 +104,8 @@ internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shel
         }.joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        softWrap = false,
+        // Two lines: the header's tools leave little width, and the image or pod is the point.
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
     }
