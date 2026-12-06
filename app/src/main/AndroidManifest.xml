@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A port-forward goes on while the app is left: a foreground service holds it, with a notification for as long as it runs. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".LookoutApplication"
@@ -58,6 +61,15 @@
             android:name=".update.UpdateJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Holds the port-forwards a person started. No other type fits a listener on 127.0.0.1 relayed to a pod: it syncs no data and reaches no device. -->
+        <service
+            android:name=".forward.PortForwardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a port-forward the person started open while they use it from another app: a listener on 127.0.0.1 relayed to a Kubernetes pod, shown in a notification until they stop it." />
+        </service>
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />
