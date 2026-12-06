@@ -12,7 +12,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
   Use this cluster, Unpair), then removals (Delete pod, Remove kubeconfig).
-  Forward port is a read, like Shell: it changes no object.
+  Forward port is a read, like Shell: it changes no object. It is seldom
+  needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
   On an object's page Edit is the first change, so it keeps a button where
   the row is short and the other changes go to the menu.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
