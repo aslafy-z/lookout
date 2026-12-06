@@ -31,6 +31,8 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
+import casa.nerds.lookout.talos.CosiWatchState
+import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.ResolvedTalosContext
@@ -44,6 +46,7 @@ import casa.nerds.lookout.talos.TalosMount
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.talos.TalosProcess
+import casa.nerds.lookout.talos.TalosRefused
 import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.talosCall
@@ -54,6 +57,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -69,6 +78,9 @@ interface Clients {
   /** Fails when no talosconfig is paired with the cluster. */
   suspend fun talos(): TalosClient
 }
+
+/** The resource a read asked for by id, or null when the machine has none under that id. */
+data class TalosFound(val resource: CosiResource?)
 
 /** Search's index of every kind but pods, and the kinds the cluster refused. */
 data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>)
@@ -266,7 +278,41 @@ class ClusterData(
    * Every resource of [type] on [node], read while a screen shows it. The type is checked
    * against the catalog at each read, so only what [TalosGate] admits is ever asked for.
    */
-  fun talosResources(node: String?, type: TalosType): Resource<List<CosiResource>> = talosResources("talos|res", node, type, Resource.POLL)
+  fun talosResources(node: String?, type: TalosType): Resource<List<CosiResource>> =
+    talosResources("talos|res", node, type, Resource.POLL, live = talosWatch(node, type, id = null).map { it.list })
+
+  /**
+   * The resource [id] of [type] on [node], watched while a screen shows it and read every
+   * [Resource.POLL] ms where the watch cannot run. It passes [TalosGate] like the lists.
+   */
+  fun talosResource(node: String?, type: TalosType, id: String): Resource<TalosFound> =
+    reads.get("talos|one|$node|${type.defaultNamespace}|${type.type}|$id") {
+      Resource(scope, queue, live = talosWatch(node, type, id).map { TalosFound(it.resources[id]) }, retryLive = ::watchMayWork) {
+        val admitted = admitted(type)
+        TalosFound(talosCall { talos().get(admitted.defaultNamespace, admitted.type, id, node) })
+      }
+    }
+
+  /**
+   * The watch of [type] on [node], or of its resource [id]: events gathered for [WATCH_BATCH] ms
+   * and folded into what exists, told once the server has sent it all. It fails when the server
+   * has sent nothing after [WATCH_START] ms, so a silent machine does not hold a screen.
+   */
+  private fun talosWatch(node: String?, type: TalosType, id: String?): Flow<CosiWatchState> =
+    flow {
+        val admitted = admitted(type)
+        var state = CosiWatchState(single = id != null)
+        emitAll(talos().watch(admitted.defaultNamespace, admitted.type, id, node).batched(WATCH_BATCH).map { events -> state.fold(events).also { state = it } })
+      }
+      .filter { it.ready }
+      .startingWithin(WATCH_START) { IllegalStateException("The Talos watch sent nothing in ${WATCH_START / 1000} s") }
+      .flowOn(Dispatchers.Default)
+
+  /** [type] as the catalog holds it, read first if needed: what [TalosGate] lets a read be sent with. */
+  private suspend fun admitted(type: TalosType): TalosType = TalosGate.admit(talosCatalog.state.value.value ?: readTalosCatalog(), type.type)
+
+  /** Whether a watch that failed with [e] is worth trying again: not when the server lacks the call or refuses it, nor when [TalosGate] does. */
+  private fun watchMayWork(e: Exception): Boolean = e !is TalosRefused && (e as? GrpcException)?.code !in WATCH_GIVEN_UP
 
   /**
    * The same read for the view of [type] on every machine, kept under its own key: it costs a
@@ -274,10 +320,12 @@ class ClusterData(
    */
   fun talosFleetResources(node: String, type: TalosType): Resource<List<CosiResource>> = talosResources("talos|fleet-res", node, type, SLOW_POLL)
 
-  private fun talosResources(prefix: String, node: String?, type: TalosType, poll: Long): Resource<List<CosiResource>> =
-    read("$prefix|$node|${type.defaultNamespace}|${type.type}", poll) {
-      val admitted = TalosGate.admit(talosCatalog.state.value.value ?: readTalosCatalog(), type.type)
-      talosCall { talos().list(admitted.defaultNamespace, admitted.type, node) }
+  private fun talosResources(prefix: String, node: String?, type: TalosType, poll: Long, live: Flow<List<CosiResource>>? = null): Resource<List<CosiResource>> =
+    reads.get("$prefix|$node|${type.defaultNamespace}|${type.type}") {
+      Resource(scope, queue, poll, live = live, retryLive = ::watchMayWork) {
+        val admitted = admitted(type)
+        talosCall { talos().list(admitted.defaultNamespace, admitted.type, node) }
+      }
     }
 
   /** The API server's version (`v1.36.4`); it changes with an upgrade only, so it is read seldom. */
@@ -340,5 +388,14 @@ class ClusterData(
 
     /** CRDs come and go with installs, rarely. */
     const val CATALOG_POLL = 30 * 60_000L
+
+    /** Watch events are gathered this long, as the events of the API server are. */
+    private const val WATCH_BATCH = 300L
+
+    /** A watch answers with what exists right away; past this it is taken for dead. */
+    private const val WATCH_START = 10_000L
+
+    /** gRPC PERMISSION_DENIED and UNIMPLEMENTED: asking again changes nothing. */
+    private val WATCH_GIVEN_UP = setOf(7, 12)
   }
 }

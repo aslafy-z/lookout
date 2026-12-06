@@ -89,8 +89,10 @@ The full description of every screen is in
   a text file. Keys, secrets, credentials and the machine configuration are
   never read, whatever the talosconfig allows.
 - Talos resources, as `talosctl get` reads them, per machine or across the
-  fleet. Sensitive types, the `secrets` namespace and the machine
-  configuration are never requested.
+  fleet, each with a page of its own: metadata, labels, the fields of its
+  spec and its YAML. A machine's list and a resource's page follow a watch,
+  so they change when the machine does. Sensitive types, the `secrets`
+  namespace and the machine configuration are never requested.
 
 **Events**
 

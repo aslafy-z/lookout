@@ -64,6 +64,7 @@ import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
@@ -82,6 +83,7 @@ import casa.nerds.lookout.ui.machines.TalosFilesScreen
 import casa.nerds.lookout.ui.machines.TalosFleetScreen
 import casa.nerds.lookout.ui.machines.TalosFleetTypesScreen
 import casa.nerds.lookout.ui.machines.TalosLogScreen
+import casa.nerds.lookout.ui.machines.TalosResourceScreen
 import casa.nerds.lookout.ui.machines.TalosResourcesScreen
 import casa.nerds.lookout.ui.machines.TalosTypesScreen
 import casa.nerds.lookout.ui.now.NowScreen
@@ -180,7 +182,8 @@ fun LookoutApp() {
               entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }
               entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
               entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = back, navigate = navigate) }
-              entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back) }
+              entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back, navigate = navigate) }
+              entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = back) }
               entry<TalosFleetTypesKey> { TalosFleetTypesScreen(onBack = back, navigate = navigate) }
               entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = back, navigate = navigate) }
             },

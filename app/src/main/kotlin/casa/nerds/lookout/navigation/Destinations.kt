@@ -78,6 +78,9 @@ data class LogsKey(val namespace: String, val name: String, val container: Strin
 /** The resources of [type] (an id such as `Members.cluster.talos.dev`) on that machine. */
 @Serializable data class TalosResourcesKey(val node: String?, val machine: String, val type: String) : NavKey
 
+/** The resource [id] of [type] on that machine, on a page of its own. */
+@Serializable data class TalosResourceKey(val node: String?, val machine: String, val type: String, val id: String) : NavKey
+
 /** Every resource type Lookout reads, to pick the one to read on every Talos machine. */
 @Serializable data object TalosFleetTypesKey : NavKey
 

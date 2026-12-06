@@ -175,22 +175,34 @@ opens on it, marked with the time it was read, while fresh data loads.
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All
   types" lists every type the cluster defines, with a filter. A type opens its
-  resources on that machine: id, the columns `talosctl get` prints, and the
-  YAML behind a tap, read again every 30 s while shown. A talosconfig is
+  resources on that machine: id and the columns `talosctl get` prints. A row
+  opens the page of its resource: type, namespace, id, version, phase, owner,
+  when it was created and updated, its labels, the top-level fields of its
+  spec as rows (a nested object or a list of objects stays folded, with its
+  size, until tapped) and the whole YAML, colored. Back returns to the list.
+  The list and the page follow the COSI `Watch` call while shown (the header
+  says "Live"): events are gathered for 300 ms, as the API server's are, and
+  a resource that goes away while its page shows leaves what it last held,
+  marked as gone. When the watch fails, sends nothing in 10 s or the machine
+  does not have the call, they are read again every 30 s instead (the header
+  says so), and the watch is tried again every minute unless the machine
+  lacks it or refuses it. A talosconfig is
   usually `os:admin` and the server would hand over secrets, so Lookout
   refuses them itself: types marked sensitive, the `secrets` namespace and the
   machine configuration are never requested or listed (one line counts them),
   and the machine token SideroLink authenticates with is masked until shown.
-  Ids, column values and YAML each have a copy action. "Talos resources,
+  Ids, column values, every field of a page and the YAML each have a copy
+  action. "Talos resources,
   every machine" on the Machines tab (and on an empty Search) reads one type
   across the fleet: the type picker, then a header per machine with the same
-  rows, one call per machine (the first 12; a chip reads any other alone),
-  read again every 5 minutes while shown and on a pull. A machine that is still
+  rows, each opening the same page, one call per machine (the first 12; a
+  chip reads any other alone), read again every 5 minutes while shown and on
+  a pull; the fleet view keeps to reads, a watch per machine being a
+  connection each. A machine that is still
   answering or cannot be reached takes one line under its header, after the ones that
   answered. In thumb reach, chips narrow the view to one machine and a field
   filters rows by value (id, columns and YAML; the id alone for the masked
-  token), with a count such as "2 of 6 machines match". Next:
-  live updates through Watch, and a page per resource.
+  token), with a count such as "2 of 6 machines match".
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
   replaces it. Each cluster has its own page: its views (Argo CD apps, Ceph,

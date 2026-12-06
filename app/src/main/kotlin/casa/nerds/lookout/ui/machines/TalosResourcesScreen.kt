@@ -43,6 +43,9 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiResource
@@ -144,24 +147,27 @@ fun FilterField(value: String, onValueChange: (String) -> Unit, placeholder: Str
   }
 }
 
-/** The resources of one type on one machine: id, print columns, and the YAML behind a tap. */
+/**
+ * The resources of one type on one machine: id and print columns, kept current by a watch where
+ * the machine allows one. A row opens the page of its resource.
+ */
 @Composable
-fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit) {
+fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val data = rememberClusterData()
+  val catalog = data?.talosCatalog
+  val type = catalog?.state?.collectAsStateWithLifecycle()?.value?.value?.find(key.type)
+  val resources = remember(data, key.node, type) { if (data == null || type == null) null else data.talosResources(key.node, type) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.type.substringBefore('.'), "${key.machine} · ${key.type.substringAfter('.')}", onBack)
-    val catalog = data?.talosCatalog
-    val type = catalog?.state?.collectAsStateWithLifecycle()?.value?.value?.find(key.type)
-    if (data == null || type == null) {
+    ScreenHeader(key.type.substringBefore('.'), "${key.machine} · ${key.type.substringAfter('.')}", onBack) { if (resources != null) LiveMarker(loaded(resources)) }
+    if (type == null) {
       // The catalog is still being read, could not be, or does not hold this type.
       LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp)) }
     } else {
-      val resources = remember(data, key.node, type) { data.talosResources(key.node, type) }
       LoadContent(resources) { list ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          items(list, key = { it.id }) { r -> ResourceRow(type, r) }
+          items(list, key = { it.id }) { r -> ResourceRow(type, r) { navigate(TalosResourceKey(key.node, key.machine, type.type, r.id)) } }
         }
       }
     }
@@ -169,23 +175,22 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit) {
 }
 
 /**
- * One resource: its id, then its print columns. A tap opens its YAML, metadata first, and the
- * copy menu copies the id, the column values or the YAML. The values of a type [TalosGate]
- * masks stay hidden, in the line and in the YAML, until shown.
+ * One resource: its id, then its print columns. A tap opens its page, and the copy menu copies
+ * the id, the column values or the YAML. The values of a type [TalosGate] masks stay hidden
+ * until shown.
  */
 @Composable
-fun ResourceRow(type: TalosType, r: CosiResource) {
+fun ResourceRow(type: TalosType, r: CosiResource, onOpen: () -> Unit) {
   val masked = TalosGate.masked(type)
-  var open by rememberSaveable(r.id) { mutableStateOf(false) }
   var shown by rememberSaveable(r.id + "|shown") { mutableStateOf(!masked) }
   val summary = remember(type, r) { type.summary(r) }
-  Surface(onClick = { open = !open }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
           Text(r.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           val line = if (shown) summary else MASK
-          if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 2)
+          if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
         if (masked) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
         CopyMenu(
@@ -198,13 +203,20 @@ fun ResourceRow(type: TalosType, r: CosiResource) {
           sensitive = masked,
         )
       }
-      if (open) {
-        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
-          Text((r.metadataYaml() + if (shown) r.specYaml() else "spec: $MASK").trimEnd(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
-        }
-      }
     }
   }
 }
 
-private const val MASK = "••••••••"
+/** How a read is kept current, in a page's header: by a watch, or by reading again. */
+@Composable
+fun LiveMarker(state: Loaded<*>) {
+  Text(
+    if (state.live) stringResource(R.string.talos_live) else stringResource(R.string.talos_polled, Resource.POLL / 1000),
+    style = MaterialTheme.typography.labelMedium,
+    color = if (state.live) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(horizontal = 8.dp),
+  )
+}
+
+/** What stands for a value [TalosGate] masks. */
+const val MASK = "••••••••"

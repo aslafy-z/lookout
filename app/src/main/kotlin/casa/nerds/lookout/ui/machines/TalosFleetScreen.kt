@@ -48,6 +48,7 @@ import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.TalosFleet
 import casa.nerds.lookout.ui.components.CopyButton
@@ -71,7 +72,7 @@ fun TalosFleetTypesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
 /**
  * One resource type on every Talos machine: a header per machine, then that machine's rows as
- * its own page shows them. Each machine is one read with its own state, so one that does not
+ * its own page shows them, each opening the page of its resource. Each machine is one read with its own state, so one that does not
  * answer takes a line under its header and holds nothing back; machines that answered come
  * first. Reads are seldom repeated on their own; a pull reads them all again.
  *
@@ -152,7 +153,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
             item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
             if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading)) }
             else if (found.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
-            items(found.orEmpty(), key = { "row|${m.name}|${it.id}" }) { r -> ResourceRow(type, r) }
+            items(found.orEmpty(), key = { "row|${m.name}|${it.id}" }) { r -> ResourceRow(type, r) { navigate(TalosResourceKey(m.address, m.name, type.type, r.id)) } }
           }
           if (one == null && machines != null && machines.size > read.size) {
             item(key = "capped") { Note(stringResource(R.string.talos_fleet_capped, read.size, machines.size), Modifier.padding(top = 8.dp)) }
