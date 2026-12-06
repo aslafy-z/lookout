@@ -68,6 +68,151 @@ the host: `docker pull <image>`, then
 `kind load docker-image <image> --name lookout`. The log store's are
 `victoriametrics/victoria-logs:v1.55.0` and `victoriametrics/vlagent:v1.55.0`.
 
+### OIDC sign-in against a local Dex
+
+A kind cluster whose API server trusts a local [Dex](https://dexidp.io)
+covers the sign-in of kubelogin kubeconfigs. Dex has to answer under one
+issuer URL for the API server, the app and the emulator's browser, so it runs
+in the network namespace of the kind node as `https://localhost:15629`,
+published on the host and forwarded into the emulator. Everything below
+lives in a scratch directory `$D`; none of it belongs in the repository.
+
+```bash
+# A CA and a certificate for localhost.
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=lookout-oidc test CA" -keyout $D/ca.key -out $D/ca.crt
+openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout $D/tls.key -out $D/tls.csr
+printf "subjectAltName=DNS:localhost,IP:127.0.0.1\n" > $D/ext.cnf
+openssl x509 -req -in $D/tls.csr -CA $D/ca.crt -CAkey $D/ca.key -CAcreateserial -days 30 -extfile $D/ext.cnf -out $D/tls.crt
+chmod 644 $D/*
+```
+
+`$D/kind.yaml`:
+
+```yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lookout-oidc
+networking:
+  apiServerAddress: 127.0.0.1
+  apiServerPort: 6628
+nodes:
+- role: control-plane
+  extraMounts:
+  - hostPath: <$D>/ca.crt
+    containerPath: /etc/dex-ca/ca.crt
+    readOnly: true
+  extraPortMappings:
+  - containerPort: 15629
+    hostPort: 15629
+    listenAddress: 127.0.0.1
+  kubeadmConfigPatches:
+  - |
+    kind: ClusterConfiguration
+    apiServer:
+      extraArgs:
+        oidc-issuer-url: https://localhost:15629
+        oidc-client-id: lookout-public
+        oidc-username-claim: email
+        oidc-ca-file: /etc/dex-ca/ca.crt
+      extraVolumes:
+      - name: dex-ca
+        hostPath: /etc/dex-ca
+        mountPath: /etc/dex-ca
+        readOnly: true
+```
+
+`$D/config.yaml`, with a public client (the device grant and any
+`http://localhost` redirect are allowed to it) and a confidential one, whose
+tokens the API server takes through Dex's cross-client trust. The memory
+storage forgets every refresh token when Dex restarts, and the 3 min ID
+tokens make the renewal show within a test:
+
+```yaml
+issuer: https://localhost:15629
+storage:
+  type: memory
+web:
+  https: 0.0.0.0:15629
+  tlsCert: /etc/dex/tls.crt
+  tlsKey: /etc/dex/tls.key
+oauth2:
+  skipApprovalScreen: true
+expiry:
+  idTokens: 3m
+  deviceRequests: 5m
+enablePasswordDB: true
+staticPasswords:
+- email: ada@example.com
+  hash: "<bcrypt hash of a test password>"
+  username: ada
+  userID: 08a8684b-db88-4b73-90a9-3cd1661f5466
+staticClients:
+- id: lookout-public
+  name: Lookout public client
+  public: true
+  trustedPeers: [lookout-confidential]
+- id: lookout-confidential
+  name: Lookout confidential client
+  secret: <random>
+  redirectURIs:
+  - http://localhost:8000
+  - http://localhost:18000
+  - /device/callback
+```
+
+```bash
+kind create cluster --config $D/kind.yaml --kubeconfig $D/admin.kubeconfig
+docker run -d --name lookout-oidc-dex --network container:lookout-oidc-control-plane \
+  --user "$(id -u)" -v $D:/etc/dex:ro ghcr.io/dexidp/dex:v2.44.0 dex serve /etc/dex/config.yaml
+kubectl --kubeconfig $D/admin.kubeconfig create clusterrolebinding ada-view --clusterrole=view --user=ada@example.com
+adb reverse tcp:6628 tcp:6628 && adb reverse tcp:15629 tcp:15629
+```
+
+`view` holds no cluster-scoped kind: Now and Machines also want `get`,
+`list` and `watch` on `nodes`. Dex runs from the host's Docker, so the kind
+node pulls nothing. The kubeconfig to import has the server and
+`certificate-authority-data` of `$D/admin.kubeconfig` and this user (the
+device grant; `base64 -w0 $D/ca.crt` gives the CA):
+
+```yaml
+users:
+- name: ada
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1
+      command: kubectl
+      args:
+      - oidc-login
+      - get-token
+      - --oidc-issuer-url=https://localhost:15629
+      - --certificate-authority-data=<base64 of ca.crt>
+      - --oidc-client-id=lookout-public
+      - --oidc-extra-scope=email
+      - --oidc-extra-scope=offline_access
+```
+
+For the authorization code flow, use the confidential client:
+`--oidc-client-id=lookout-confidential`, `--oidc-client-secret=<secret>`,
+`--oidc-extra-scope=audience:server:client_id:lookout-public` (the audience
+the API server wants) and `--grant-type=authcode`.
+
+The emulator's Chrome does not know the test CA and opens on its first-run
+screens. For a test emulator only, its command line skips both:
+
+```bash
+adb shell "echo 'chrome --disable-fre --no-first-run --ignore-certificate-errors' > /data/local/tmp/chrome-command-line"
+adb shell am set-debug-app --persistent com.android.chrome
+```
+
+What to try: sign in both ways, wait past the 3 min of an ID token (the
+cluster's page shows the next expiry move on), `docker restart
+lookout-oidc-dex` (the refresh token is gone: Now offers "Sign in again"),
+Sign out. A restarted Dex also signs with new keys, which the API server
+does not read again by itself: `docker exec lookout-oidc-control-plane pkill
+kube-apiserver` restarts it, or every new token gets "Unauthorized". Remove
+it all with `docker rm -f lookout-oidc-dex` and
+`kind delete cluster --name lookout-oidc`.
+
 ## Tasks
 
 ```bash
