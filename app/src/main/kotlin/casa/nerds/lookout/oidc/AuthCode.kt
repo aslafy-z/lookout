@@ -1,5 +1,9 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
@@ -34,7 +38,7 @@ sealed interface AuthAnswer {
     override fun toString() = "Code(<redacted>)"
   }
 
-  data class Refused(val reason: String) : AuthAnswer
+  data class Refused(val reason: Txt) : AuthAnswer
 }
 
 /** The authorization code flow with PKCE (RFC 7636) on a loopback redirect (RFC 8252). */
@@ -55,9 +59,9 @@ object AuthCode {
       query.split('&').filter { it.isNotEmpty() }.associate { part ->
         URLDecoder.decode(part.substringBefore('='), "UTF-8") to URLDecoder.decode(part.substringAfter('=', ""), "UTF-8")
       }
-    params["error"]?.let { return AuthAnswer.Refused(listOfNotNull(it, params["error_description"]).joinToString(": ")) }
-    if (params["state"] != request.state) return AuthAnswer.Refused("the answer does not belong to this sign-in")
-    val code = params["code"]?.takeIf { it.isNotEmpty() } ?: return AuthAnswer.Refused("the issuer sent no code")
+    params["error"]?.let { return AuthAnswer.Refused(raw(listOfNotNull(it, params["error_description"]).joinToString(": "))) }
+    if (params["state"] != request.state) return AuthAnswer.Refused(txt(R.string.oidc_answer_other_sign_in))
+    val code = params["code"]?.takeIf { it.isNotEmpty() } ?: return AuthAnswer.Refused(txt(R.string.oidc_no_code))
     return AuthAnswer.Code(code)
   }
 

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.net.ServerSocket
 import kotlinx.coroutines.CancellationException
@@ -48,7 +49,7 @@ class LoopbackRedirectTest {
     LoopbackRedirect.open(listOf(freePort()), "app:/back").use { loopback ->
       val answer = async(Dispatchers.IO) { loopback.await(request) }
       assertEquals(302, get(loopback.uri + "/?error=access_denied&state=st").first)
-      assertEquals(AuthAnswer.Refused("access_denied"), answer.await())
+      assertEquals(AuthAnswer.Refused(raw("access_denied")), answer.await())
     }
   }
 

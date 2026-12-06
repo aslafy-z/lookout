@@ -1,12 +1,16 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtIOException
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** No request can be signed until the person signs in (again). Its message is what screens show. */
-class SignInRequired(message: String) : IOException(message)
+class SignInRequired(txt: Txt) : TxtIOException(txt)
 
 /** Where the sign-in of one cluster stands. */
 sealed interface OidcStatus {
@@ -76,7 +80,7 @@ class OidcSession(
           is RefreshReply.Refused -> throw lapse(current)
           is RefreshReply.Unreachable ->
             if (!refused && expiresAt != null && expiresAt > now()) current.idToken
-            else throw IOException("Could not renew the sign-in at ${config.issuer}: ${reply.reason}")
+            else throw TxtIOException(txt(R.string.oidc_renewal_failed, config.issuer, reply.reason))
         }
     }
   }
@@ -131,7 +135,7 @@ class OidcSession(
   }
 
   companion object {
-    const val NOT_SIGNED_IN = "Not signed in to this cluster yet. Sign in from Now or from its page in Settings."
-    const val LAPSED = "The sign-in to this cluster ended. Sign in again from Now or from its page in Settings."
+    val NOT_SIGNED_IN: Txt = txt(R.string.oidc_not_signed_in)
+    val LAPSED: Txt = txt(R.string.oidc_lapsed)
   }
 }

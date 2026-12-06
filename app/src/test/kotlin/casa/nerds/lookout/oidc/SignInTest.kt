@@ -1,5 +1,6 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.text.en
 import java.net.ServerSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -78,12 +79,12 @@ class SignInTest {
     server.enqueue(discovery(device = true))
     server.enqueue(MockResponse(body = deviceGrant))
     server.enqueue(MockResponse(code = 400, body = """{"error":"access_denied"}"""))
-    assertEquals(SignInState.Failed("The sign-in was refused."), signIn(OidcConfig(base, "cli")).run(SignInWay.AUTO).toList().last())
+    assertEquals("The sign-in was refused.", (signIn(OidcConfig(base, "cli")).run(SignInWay.AUTO).toList().last() as SignInState.Failed).message.en())
 
     server.enqueue(discovery(device = true))
     server.enqueue(MockResponse(body = deviceGrant))
     server.enqueue(MockResponse(code = 400, body = """{"error":"expired_token"}"""))
-    assertEquals(SignInState.Failed("The code expired before the sign-in was approved."), signIn(OidcConfig(base, "cli")).run(SignInWay.AUTO).toList().last())
+    assertEquals("The code expired before the sign-in was approved.", (signIn(OidcConfig(base, "cli")).run(SignInWay.AUTO).toList().last() as SignInState.Failed).message.en())
     assertNull(stored)
   }
 

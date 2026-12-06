@@ -1,5 +1,9 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.Words
 import java.io.Closeable
 import java.io.IOException
 import java.net.InetAddress
@@ -65,7 +69,7 @@ class LoopbackRedirect private constructor(private val socket: ServerSocket, pri
   }
 
   private fun respond(client: Socket, status: String, location: String?) {
-    val body = if (location != null) "<!doctype html><title>Lookout</title><p>Signed in. <a href=\"$location\">Return to Lookout</a>.</p>" else ""
+    val body = if (location != null) "<!doctype html><title>Lookout</title><p>${Words.say(txt(R.string.oidc_page_signed_in))} <a href=\"$location\">${Words.say(txt(R.string.oidc_page_return))}</a>.</p>" else ""
     val head = buildString {
       append("HTTP/1.1 $status\r\n")
       if (location != null) append("Location: $location\r\n")
@@ -97,7 +101,7 @@ class LoopbackRedirect private constructor(private val socket: ServerSocket, pri
           last = e
         }
       }
-      throw IOException("No free port among ${ports.joinToString()} for the sign-in redirect", last)
+      throw TxtIOException(txt(R.string.oidc_no_free_port, ports.joinToString()), last)
     }
   }
 }

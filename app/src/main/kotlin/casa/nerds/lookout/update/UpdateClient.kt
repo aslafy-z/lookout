@@ -1,5 +1,8 @@
 package casa.nerds.lookout.update
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -23,9 +26,9 @@ class UpdateClient(
       val tag =
         when (channel) {
           Channel.EDGE -> "edge"
-          Channel.STABLE -> fetch("$api/releases?per_page=100", "GitHub's release list")?.let(::newestStableTag) ?: return@withContext null
+          Channel.STABLE -> fetch("$api/releases?per_page=100", txt(R.string.update_what_list))?.let(::newestStableTag) ?: return@withContext null
         }
-      val text = fetch("$downloads/$tag/version.json", "version.json of release $tag") ?: throw UpdateException("Release $tag has no version.json")
+      val text = fetch("$downloads/$tag/version.json", txt(R.string.update_what_manifest, tag)) ?: throw UpdateException(txt(R.string.update_no_manifest, tag))
       ReleaseManifest.parse(text, channel)
     }
 
@@ -38,41 +41,41 @@ class UpdateClient(
       val part = File(into.parentFile, into.name + ".part")
       try {
         http.newCall(Request.Builder().url("$downloads/${release.tag}/${release.apk}").build()).execute().use { response ->
-          if (response.code == 404) throw ReleaseGone("${release.apk} is no longer on GitHub")
-          if (!response.isSuccessful) throw UpdateException("Downloading ${release.apk} failed: HTTP ${response.code}")
+          if (response.code == 404) throw ReleaseGone(txt(R.string.update_apk_gone, release.apk))
+          if (!response.isSuccessful) throw UpdateException(txt(R.string.update_download_failed, release.apk, "HTTP ${response.code}"))
           var written = 0L
           val hash =
             part.outputStream().use { out ->
               copyHashing(response.body.byteStream()) { buffer, count ->
                 ensureActive()
                 written += count
-                if (written > release.size) throw UpdateException("${release.apk} is larger than its release says")
+                if (written > release.size) throw UpdateException(txt(R.string.update_apk_too_large, release.apk))
                 out.write(buffer, 0, count)
                 onProgress(written.toFloat() / release.size)
               }
             }
-          if (written != release.size || hash != release.sha256) throw UpdateException("${release.apk} does not match its SHA-256, so it was dropped")
+          if (written != release.size || hash != release.sha256) throw UpdateException(txt(R.string.update_apk_hash, release.apk))
         }
-        if (!part.renameTo(into)) throw UpdateException("Cannot store ${release.apk}")
+        if (!part.renameTo(into)) throw UpdateException(txt(R.string.update_apk_not_stored, release.apk))
       } catch (e: IOException) {
-        throw UpdateException("Downloading ${release.apk} failed: ${e.message ?: e::class.simpleName}")
+        throw UpdateException(txt(R.string.update_download_failed, release.apk, e.message ?: e::class.simpleName.orEmpty()))
       } finally {
         part.delete()
       }
     }
 
   /** The body at [url], or null when it does not exist. */
-  private fun fetch(url: String, what: String): String? =
+  private fun fetch(url: String, what: Txt): String? =
     try {
       http.newCall(Request.Builder().url(url).build()).execute().use { response ->
         when {
           response.isSuccessful -> response.body.string()
           response.code == 404 -> null
-          response.code == 403 || response.code == 429 -> throw UpdateException("GitHub refused the request (rate limit): try again in an hour")
-          else -> throw UpdateException("Reading $what failed: HTTP ${response.code}")
+          response.code == 403 || response.code == 429 -> throw UpdateException(txt(R.string.update_rate_limit))
+          else -> throw UpdateException(txt(R.string.update_read_failed, what, "HTTP ${response.code}"))
         }
       }
     } catch (e: IOException) {
-      throw UpdateException("Reading $what failed: ${e.message ?: e::class.simpleName}")
+      throw UpdateException(txt(R.string.update_read_failed, what, e.message ?: e::class.simpleName.orEmpty()))
     }
 }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -37,7 +38,7 @@ class AuthCodeTest {
   @Test
   fun readsTheAnswerOfTheRedirect() {
     assertEquals(AuthAnswer.Code("c/1"), AuthCode.answer("code=c%2F1&state=st", request))
-    assertEquals(AuthAnswer.Refused("access_denied: The user said no"), AuthCode.answer("error=access_denied&error_description=The+user+said+no&state=st", request))
+    assertEquals(AuthAnswer.Refused(raw("access_denied: The user said no")), AuthCode.answer("error=access_denied&error_description=The+user+said+no&state=st", request))
     assertTrue(AuthCode.answer("code=c&state=other", request) is AuthAnswer.Refused)
     assertTrue(AuthCode.answer("state=st", request) is AuthAnswer.Refused)
   }

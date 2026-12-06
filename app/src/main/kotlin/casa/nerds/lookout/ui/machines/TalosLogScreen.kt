@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.refuse
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -67,7 +69,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
     followJob =
       viewModelScope.launch {
         try {
-          val c = (app.currentData() ?: throw IllegalStateException("No cluster selected")).talos()
+          val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
           val lines =
             if (key.service == null) c.followDmesg(key.node, replay = replay)
             else c.followServiceLogs(key.node, key.service, tail = if (replay) TAIL else 0)

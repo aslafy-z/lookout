@@ -1,5 +1,9 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +25,7 @@ sealed interface SignInState {
 
   data class Done(val who: String?) : SignInState
 
-  data class Failed(val message: String) : SignInState
+  data class Failed(val message: Txt) : SignInState
 }
 
 enum class SignInWay {
@@ -61,7 +65,7 @@ class SignIn(
         }
       if (grant != null) device(grant) else redirect(discovery)
     } catch (e: IOException) {
-      emit(SignInState.Failed(e.message ?: e::class.simpleName.orEmpty()))
+      emit(SignInState.Failed(e.txt()))
     }
   }
 
@@ -79,9 +83,9 @@ class SignIn(
           return emit(
             SignInState.Failed(
               when (next.why) {
-                DeviceEnd.EXPIRED -> "The code expired before the sign-in was approved."
-                DeviceEnd.DENIED -> "The sign-in was refused."
-                DeviceEnd.FAILED -> next.detail ?: "The sign-in failed."
+                DeviceEnd.EXPIRED -> txt(R.string.oidc_code_expired)
+                DeviceEnd.DENIED -> txt(R.string.oidc_sign_in_refused)
+                DeviceEnd.FAILED -> next.detail?.let(::raw) ?: txt(R.string.oidc_sign_in_failed)
               }
             )
           )
@@ -94,11 +98,11 @@ class SignIn(
       val request = AuthCode.request(loopback.uri)
       emit(SignInState.Browser(request.url(discovery.authorizationEndpoint, config)))
       when (val answer = loopback.await(request)) {
-        is AuthAnswer.Refused -> emit(SignInState.Failed("The issuer refused the sign-in: ${answer.reason}"))
+        is AuthAnswer.Refused -> emit(SignInState.Failed(txt(R.string.oidc_issuer_refused_sign_in, answer.reason)))
         is AuthAnswer.Code -> {
           val tokens = withContext(io) { issuer.exchange(answer.code, request) }
           // The nonce ties the ID token to the request made here.
-          if (Jwt.claims(tokens.idToken)?.nonce != request.nonce) emit(SignInState.Failed("The ID token does not belong to this sign-in.")) else done(tokens)
+          if (Jwt.claims(tokens.idToken)?.nonce != request.nonce) emit(SignInState.Failed(txt(R.string.oidc_token_other_sign_in))) else done(tokens)
         }
       }
     }

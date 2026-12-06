@@ -1645,4 +1645,49 @@
     <string name="silence_no_service">This Alertmanager has no service to reach it by</string>
     <string name="silence_bad_id">Not a silence id: %1$s</string>
     <string name="journal_window_ended">window ended</string>
+
+    <!-- Failures worded outside the UI: updates, the device unlock -->
+    <string name="update_manifest_unreadable">The release\'s version.json cannot be read</string>
+    <string name="update_manifest_invalid">The release\'s version.json is not a valid %1$s release</string>
+    <string name="update_list_unreadable">GitHub\'s release list cannot be read</string>
+    <string name="update_what_list">GitHub\'s release list</string>
+    <string name="update_what_manifest">version.json of release %1$s</string>
+    <string name="update_no_manifest">Release %1$s has no version.json</string>
+    <string name="update_apk_gone">%1$s is no longer on GitHub</string>
+    <string name="update_apk_too_large">%1$s is larger than its release says</string>
+    <string name="update_apk_hash">%1$s does not match its SHA-256, so it was dropped</string>
+    <string name="update_apk_not_stored">Cannot store %1$s</string>
+    <string name="update_download_failed">Downloading %1$s failed: %2$s</string>
+    <string name="update_rate_limit">GitHub refused the request (rate limit): try again in an hour</string>
+    <string name="update_read_failed">Reading %1$s failed: %2$s</string>
+    <string name="update_not_installed">Android did not install %1$s: %2$s</string>
+    <string name="update_no_reason">no reason given</string>
+    <string name="unlock_no_screen_lock">Set a screen lock on this phone to make changes from Lookout</string>
+    <string name="unlock_not_confirmed">Not confirmed; nothing was changed</string>
+
+    <!-- Failures worded outside the UI: the OpenID Connect sign-in -->
+    <string name="oidc_discovery_http">The issuer %1$s answered HTTP %2$d to discovery</string>
+    <string name="oidc_discovery_unreadable">The issuer %1$s has no readable discovery document</string>
+    <string name="oidc_discovery_other_issuer">The discovery document of %1$s names another issuer, %2$s</string>
+    <string name="oidc_no_device_endpoint">The issuer has no device authorization endpoint</string>
+    <string name="oidc_what_device_authorization">device authorization</string>
+    <string name="oidc_what_device_sign_in">the device sign-in</string>
+    <string name="oidc_what_sign_in">the sign-in</string>
+    <string name="oidc_what_renewal">the renewal</string>
+    <string name="oidc_issuer_refused">The issuer refused %1$s: %2$s</string>
+    <string name="oidc_no_id_token">The issuer sent no ID token for %1$s</string>
+    <string name="oidc_issuer_http">The issuer answered HTTP %1$d to %2$s</string>
+    <string name="oidc_renewal_failed">Could not renew the sign-in at %1$s: %2$s</string>
+    <string name="oidc_not_signed_in">Not signed in to this cluster yet. Sign in from Now or from its page in Settings.</string>
+    <string name="oidc_lapsed">The sign-in to this cluster ended. Sign in again from Now or from its page in Settings.</string>
+    <string name="oidc_code_expired">The code expired before the sign-in was approved.</string>
+    <string name="oidc_sign_in_refused">The sign-in was refused.</string>
+    <string name="oidc_sign_in_failed">The sign-in failed.</string>
+    <string name="oidc_issuer_refused_sign_in">The issuer refused the sign-in: %1$s</string>
+    <string name="oidc_token_other_sign_in">The ID token does not belong to this sign-in.</string>
+    <string name="oidc_answer_other_sign_in">the answer does not belong to this sign-in</string>
+    <string name="oidc_no_code">the issuer sent no code</string>
+    <string name="oidc_page_signed_in">Signed in.</string>
+    <string name="oidc_page_return">Return to Lookout</string>
+    <string name="oidc_no_free_port">No free port among %1$s for the sign-in redirect</string>
 </resources>

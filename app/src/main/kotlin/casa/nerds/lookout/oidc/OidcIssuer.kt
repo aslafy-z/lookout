@@ -1,5 +1,9 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtIOException
 import java.io.IOException
 import java.util.Base64
 import kotlinx.serialization.SerialName
@@ -11,7 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** The issuer answered an OAuth error, or something that is not what the protocol says. */
-class OidcException(val error: String?, message: String) : IOException(message)
+class OidcException(val error: String?, txt: Txt) : TxtIOException(txt)
 
 /** The part of the discovery document Lookout uses. */
 @Serializable
@@ -42,23 +46,23 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
     val request = Request.Builder().url(config.issuer + "/.well-known/openid-configuration").header("Accept", "application/json").get().build()
     val document =
       http.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) throw OidcException(null, "The issuer ${config.issuer} answered HTTP ${response.code} to discovery")
-        decode(Discovery.serializer(), response.body.string()) ?: throw OidcException(null, "The issuer ${config.issuer} has no readable discovery document")
+        if (!response.isSuccessful) throw OidcException(null, txt(R.string.oidc_discovery_http, config.issuer, response.code))
+        decode(Discovery.serializer(), response.body.string()) ?: throw OidcException(null, txt(R.string.oidc_discovery_unreadable, config.issuer))
       }
     // The document of another issuer would send the client's secret and codes to that one.
-    if (document.issuer.trimEnd('/') != config.issuer) throw OidcException(null, "The discovery document of ${config.issuer} names another issuer, ${document.issuer}")
+    if (document.issuer.trimEnd('/') != config.issuer) throw OidcException(null, txt(R.string.oidc_discovery_other_issuer, config.issuer, document.issuer))
     return document.also { found = it }
   }
 
   /** Asks for a device code (RFC 8628, 3.1). */
   fun deviceAuthorize(): DeviceGrant {
-    val endpoint = discovery().deviceAuthorizationEndpoint ?: throw OidcException(null, "The issuer has no device authorization endpoint")
+    val endpoint = discovery().deviceAuthorizationEndpoint ?: throw OidcException(null, txt(R.string.oidc_no_device_endpoint))
     val form = FormBody.Builder().add("client_id", config.clientId).add("scope", config.scopes.joinToString(" "))
     config.clientSecret?.let { form.add("client_secret", it) }
     val (status, body) = post(endpoint, form, authenticate = false)
     val answer = decode(DeviceAnswer.serializer(), body)
     val uri = answer?.verificationUri ?: answer?.verificationUrl
-    if (answer?.deviceCode == null || answer.userCode == null || uri == null) throw failure(body, status, "device authorization")
+    if (answer?.deviceCode == null || answer.userCode == null || uri == null) throw failure(body, status, txt(R.string.oidc_what_device_authorization))
     return DeviceGrant(answer.deviceCode, answer.userCode, uri, answer.verificationUriComplete, answer.expiresIn ?: DEFAULT_DEVICE_LIFETIME, answer.interval ?: DeviceFlow.DEFAULT_INTERVAL)
   }
 
@@ -79,7 +83,7 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
       "slow_down" -> DevicePoll.SlowDown
       "expired_token" -> DevicePoll.Expired
       "access_denied" -> DevicePoll.Denied
-      else -> DevicePoll.Failed(failure(body, status, "the device sign-in").message.orEmpty())
+      else -> DevicePoll.Failed(failure(body, status, txt(R.string.oidc_what_device_sign_in)).message.orEmpty())
     }
   }
 
@@ -93,7 +97,7 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
         .add("code_verifier", request.verifier)
         .add("client_id", config.clientId)
     val (status, body) = post(discovery().tokenEndpoint, form)
-    return tokens(body) ?: throw failure(body, status, "the sign-in")
+    return tokens(body) ?: throw failure(body, status, txt(R.string.oidc_what_sign_in))
   }
 
   override fun refresh(refreshToken: String): RefreshReply {
@@ -109,7 +113,7 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
     tokens(body)?.let { return RefreshReply.Refreshed(it) }
     // A server error is not a verdict on the refresh token.
     if (status >= 500) return RefreshReply.Unreachable("HTTP $status")
-    return RefreshReply.Refused(failure(body, status, "the renewal").message.orEmpty())
+    return RefreshReply.Refused(failure(body, status, txt(R.string.oidc_what_renewal)).message.orEmpty())
   }
 
   /** The status and body of a form POST. The client secret goes the way the issuer says it takes it, HTTP Basic unless it only lists the form. */
@@ -134,13 +138,13 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
     return answer.idToken?.takeIf { it.isNotEmpty() }?.let { TokenReply(it, answer.refreshToken?.takeIf { r -> r.isNotEmpty() }) }
   }
 
-  private fun failure(body: String, status: Int, what: String): OidcException {
+  private fun failure(body: String, status: Int, what: Txt): OidcException {
     val answer = decode(TokenAnswer.serializer(), body)
     val said = listOfNotNull(answer?.error, answer?.errorDescription).joinToString(": ")
     return when {
-      said.isNotEmpty() -> OidcException(answer?.error, "The issuer refused $what: $said")
-      status in 200..299 -> OidcException(null, "The issuer sent no ID token for $what")
-      else -> OidcException(null, "The issuer answered HTTP $status to $what")
+      said.isNotEmpty() -> OidcException(answer?.error, txt(R.string.oidc_issuer_refused, what, said))
+      status in 200..299 -> OidcException(null, txt(R.string.oidc_no_id_token, what))
+      else -> OidcException(null, txt(R.string.oidc_issuer_http, status, what))
     }
   }
 
