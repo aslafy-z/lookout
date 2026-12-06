@@ -105,7 +105,7 @@ The full description of every screen is in
 
 - Events listed then watched live, with warnings and fold filters, chips by
   namespace, kind and reason built from the events listed, and a text
-  filter.
+  filter; a long message opens whole in place.
 
 **Search and browse**
 

@@ -121,6 +121,8 @@
     <string name="events_shown">%1$d of %2$d shown</string>
     <string name="events_clear_filters">Clear filters</string>
     <string name="events_none_match">None of the %1$d events listed matches these filters.</string>
+    <string name="events_message_more">more</string>
+    <string name="events_message_less">less</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
     <string name="events_open_fleet">Open Settings</string>
     <string name="events_state_no_cluster">No cluster selected</string>

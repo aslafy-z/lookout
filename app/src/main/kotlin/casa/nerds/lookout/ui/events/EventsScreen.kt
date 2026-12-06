@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.events
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
@@ -236,6 +237,8 @@ private fun subtitle(state: EventsUiState): String =
 @Composable
 private fun EventList(state: EventsUiState.Live, narrowed: Boolean, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
   val now = Instant.now()
+  // The rows whose message shows whole, by key: a row scrolled away and back stays as it was left.
+  var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
@@ -252,13 +255,15 @@ private fun EventList(state: EventsUiState.Live, narrowed: Boolean, onClear: () 
         }
       }
     }
-    items(state.rows, key = { "row|" + it.key }) { row -> EventCard(row, now, navigate) }
+    items(state.rows, key = { "row|" + it.key }) { row ->
+      EventCard(row, now, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+    }
   }
 }
 
 @Composable
-private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
-  // The object the event is about opens on tap; Nodes and Namespaces have no namespace.
+private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
+  // The object the event is about opens on a tap of the card; Nodes and Namespaces have no namespace.
   val target =
     row.objectName?.let { name ->
       val kind = row.objectKind ?: return@let null
@@ -287,9 +292,7 @@ private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
             maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
           )
         }
-        if (row.message.isNotEmpty()) {
-          Text(row.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
-        }
+        if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           if (row.occurrences > 1) {
             Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
@@ -302,6 +305,30 @@ private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
     }
   }
 }
+
+/**
+ * The message of an event: its first lines, and the rest on a tap of it when it is longer. A
+ * message that fits takes no tap, which then opens the object like the rest of the card.
+ */
+@Composable
+private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit) {
+  var cut by remember(message) { mutableStateOf(false) }
+  val label = stringResource(if (whole) R.string.events_message_less else R.string.events_message_more)
+  Column(if (whole || cut) Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = onWhole) else Modifier.fillMaxWidth()) {
+    Text(
+      message,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = if (whole) Int.MAX_VALUE else MESSAGE_LINES,
+      overflow = TextOverflow.Ellipsis,
+      onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
+    )
+    if (whole || cut) Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+  }
+}
+
+/** How many lines of a message show before it is opened whole. */
+private const val MESSAGE_LINES = 3
 
 private val CLUSTER_SCOPED = setOf("Node", "Namespace", "PersistentVolume", "StorageClass", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition")
 

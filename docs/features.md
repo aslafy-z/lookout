@@ -178,7 +178,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   other, and a text field looks for every word typed in the object's name,
   the reason and the message. All of them combine; a line says how many
   rows show and clears the chips and the text. Narrowing runs off the main
-  thread over rows folded once, so a keystroke does not fold again.
+  thread over rows folded once, so a keystroke does not fold again. A
+  message shows 3 lines; a tap on a longer one opens it whole in place, and
+  again closes it. A tap anywhere else on the card opens the object, and
+  the text is selected and copied with a long press, as everywhere.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned
