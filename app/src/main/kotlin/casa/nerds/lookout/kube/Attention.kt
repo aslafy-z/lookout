@@ -40,8 +40,9 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A node whose kubelet is not ready; [talosServices] are the Talos services of that machine that are not healthy. */
   @Serializable
-  data class NodeNotReady(val node: KubeNode) : AttentionItem {
+  data class NodeNotReady(val node: KubeNode, val talosServices: List<String> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -451,6 +452,23 @@ object Attention {
 
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
+
+  /**
+   * [items] with the unhealthy Talos services of a machine whose node is not ready told on that
+   * node's item: one machine, one card.
+   */
+  fun foldTalos(items: List<AttentionItem>): List<AttentionItem> {
+    val down = items.filterIsInstance<AttentionItem.NodeNotReady>().map { it.node.metadata.name }.toSet()
+    val services = items.filterIsInstance<AttentionItem.TalosServices>().filter { it.machine in down }.associate { it.machine to it.services }
+    if (services.isEmpty()) return items
+    return items.mapNotNull { item ->
+      when {
+        item is AttentionItem.TalosServices && item.machine in down -> null
+        item is AttentionItem.NodeNotReady -> services[item.node.metadata.name]?.let { item.copy(talosServices = it) } ?: item
+        else -> item
+      }
+    }
+  }
 
   /** The Talos machines with a service that is not healthy, from what each one answered: its name, where it is reached, its unhealthy services. */
   fun talosServices(machines: List<Triple<String, String?, List<String>>>): List<AttentionItem> =

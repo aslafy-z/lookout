@@ -476,7 +476,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is AttentionItem.NodeNotReady ->
-      SimpleRow(health, nested, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
+    {
+      val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
+      SimpleRow(health, nested, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
+    }
     is AttentionItem.NodePressure ->
       SimpleRow(health, nested, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
     is AttentionItem.NodeCordoned ->

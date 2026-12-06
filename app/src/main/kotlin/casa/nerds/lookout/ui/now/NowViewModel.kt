@@ -105,7 +105,7 @@ sealed interface NowUiState {
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + alerts + alertRules + etcdTrouble + talos + fleet + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { Attention.foldTalos(it + alerts + alertRules + etcdTrouble + talos + fleet + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
