@@ -1,0 +1,95 @@
+# A single-node VictoriaLogs and a vlagent that reads the container logs of each node, so a pod
+# that is gone still has its lines. Seven days are kept, on a small claim.
+apiVersion: v1
+kind: Namespace
+metadata: {name: logging}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vlsingle-data
+  namespace: logging
+  annotations: {volumeType: local}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vlsingle-lookout, namespace: logging}
+spec:
+  # The data directory is locked by the pod that runs.
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: vlsingle}}
+  template:
+    metadata: {labels: {app: vlsingle}}
+    spec:
+      containers:
+      - name: vlsingle
+        image: victoriametrics/victoria-logs:v1.55.0
+        args: [-httpListenAddr=:9428, -retentionPeriod=7d, -retention.maxDiskSpaceUsageBytes=800MiB, -storageDataPath=/storage]
+        ports: [{containerPort: 9428}]
+        resources:
+          requests: {cpu: 20m, memory: 64Mi}
+          limits: {memory: 256Mi}
+        volumeMounts: [{name: data, mountPath: /storage}]
+      volumes:
+      - {name: data, persistentVolumeClaim: {claimName: vlsingle-data}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vlsingle-lookout, namespace: logging}
+spec:
+  selector: {app: vlsingle}
+  ports: [{port: 9428, targetPort: 9428}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: vlagent, namespace: logging}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: lookout-dev-vlagent}
+rules:
+- apiGroups: [""]
+  resources: [pods, namespaces, nodes]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: lookout-dev-vlagent}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: lookout-dev-vlagent}
+subjects:
+- {kind: ServiceAccount, name: vlagent, namespace: logging}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: vlagent, namespace: logging}
+spec:
+  selector: {matchLabels: {app: vlagent}}
+  template:
+    metadata: {labels: {app: vlagent}}
+    spec:
+      serviceAccountName: vlagent
+      tolerations: [{operator: Exists}]
+      containers:
+      - name: vlagent
+        image: victoriametrics/vlagent:v1.55.0
+        args:
+        - -kubernetesCollector
+        - -remoteWrite.url=http://vlsingle-lookout.logging.svc:9428/internal/insert
+        - -tmpDataPath=/vlagent
+        env:
+        - {name: NODE_NAME, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {memory: 128Mi}
+        volumeMounts:
+        - {name: varlog, mountPath: /var/log, readOnly: true}
+        - {name: varlib, mountPath: /var/lib, readOnly: true}
+        - {name: state, mountPath: /vlagent}
+      volumes:
+      - {name: varlog, hostPath: {path: /var/log}}
+      - {name: varlib, hostPath: {path: /var/lib}}
+      # The read offsets survive a restart of the pod, so no line is sent twice.
+      - {name: state, hostPath: {path: /var/lib/lookout-dev-vlagent, type: DirectoryOrCreate}}
