@@ -1,5 +1,23 @@
 package casa.nerds.lookout.ui.events
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.rotate
+import casa.nerds.lookout.kube.EventChip
+import casa.nerds.lookout.kube.EventChips
+import casa.nerds.lookout.kube.EventIndex
+import casa.nerds.lookout.kube.EventQuery
+import casa.nerds.lookout.ui.components.FilterField
+import casa.nerds.lookout.ui.components.keyboardPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,15 +78,36 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
   val pulling by viewModel.pulling.collectAsStateWithLifecycle()
+  // Typed here and handed to the model, so the field never waits for the list.
+  var text by rememberSaveable { mutableStateOf(filters.query.text) }
+  var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
+  val clear = {
+    text = ""
+    viewModel.clearQuery()
+  }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)) {
       Text(stringResource(R.string.tab_events), style = MaterialTheme.typography.headlineMedium)
       Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings)
-      Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold)
+    val live = state as? EventsUiState.Live
+    if (state != EventsUiState.NoCluster) {
+      FilterField(text, stringResource(R.string.events_filter_placeholder)) {
+        text = it
+        viewModel.setText(it)
+      }
+    }
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      item(key = "warnings") { Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings) }
+      item(key = "fold") { Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold) }
+      if (live != null) {
+        items(EventFacet.entries, key = { it.name }) { f -> FacetChip(f, selectedOf(filters.query, f), open = facet == f) { facet = if (facet == f) null else f } }
+      }
+    }
+    val opened = facet
+    if (live != null && opened != null) {
+      FacetPanel(chipsOf(live.chips, opened), selectedOf(filters.query, opened)) { viewModel.toggle(opened, it) }
     }
     when (val s = state) {
       EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
@@ -76,12 +115,29 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       is EventsUiState.Failed -> Message(stringResource(R.string.events_failed, s.message), null, null)
       is EventsUiState.Live ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
-          if (s.rows.isEmpty()) Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
-          else EventList(s, navigate)
+          when {
+            s.rows.isNotEmpty() -> EventList(s, narrowed = !filters.query.isEmpty, onClear = clear, navigate = navigate)
+            !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match, s.unfiltered), stringResource(R.string.events_clear_filters), clear)
+            else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
+          }
         }
     }
   }
 }
+
+private fun selectedOf(query: EventQuery, facet: EventFacet): Set<String> =
+  when (facet) {
+    EventFacet.NAMESPACE -> query.namespaces
+    EventFacet.KIND -> query.kinds
+    EventFacet.REASON -> query.reasons
+  }
+
+private fun chipsOf(chips: EventChips, facet: EventFacet): List<EventChip> =
+  when (facet) {
+    EventFacet.NAMESPACE -> chips.namespaces
+    EventFacet.KIND -> chips.kinds
+    EventFacet.REASON -> chips.reasons
+  }
 
 @Composable
 private fun Toggle(selected: Boolean, onClick: () -> Unit, label: Int) {
@@ -91,6 +147,68 @@ private fun Toggle(selected: Boolean, onClick: () -> Unit, label: Int) {
     label = { Text(stringResource(label)) },
     leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
   )
+}
+
+/** One kind of chips, folded into a chip that says what is chosen and opens the values under the row. */
+@Composable
+private fun FacetChip(facet: EventFacet, selected: Set<String>, open: Boolean, onClick: () -> Unit) {
+  val name =
+    stringResource(
+      when (facet) {
+        EventFacet.NAMESPACE -> R.string.events_facet_namespace
+        EventFacet.KIND -> R.string.events_facet_kind
+        EventFacet.REASON -> R.string.events_facet_reason
+      }
+    )
+  FilterChip(
+    selected = selected.isNotEmpty(),
+    onClick = onClick,
+    label = {
+      Text(
+        when (selected.size) {
+          0 -> name
+          1 -> stringResource(R.string.events_facet_one, name, selected.first())
+          else -> stringResource(R.string.events_facet_several, name, selected.size)
+        },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = 220.dp),
+      )
+    },
+    trailingIcon = {
+      Icon(
+        painterResource(R.drawable.ic_chevron),
+        contentDescription = stringResource(if (open) R.string.events_facet_close else R.string.events_facet_open),
+        modifier = Modifier.size(18.dp).rotate(if (open) -90f else 90f),
+      )
+    },
+  )
+}
+
+/** The values of one kind of chips, the most frequent first with their count, the rest behind "more". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FacetPanel(chips: List<EventChip>, selected: Set<String>, onToggle: (String) -> Unit) {
+  var all by rememberSaveable { mutableStateOf(false) }
+  val (shown, more) = remember(chips, selected, all) { EventIndex.shown(chips, selected, if (all) Int.MAX_VALUE else EventIndex.SHOWN) }
+  Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    FlowRow(
+      Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (shown.isEmpty()) Text(stringResource(R.string.events_facet_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
+      shown.forEach { chip ->
+        FilterChip(
+          selected = chip.value in selected,
+          onClick = { onToggle(chip.value) },
+          label = { Text(stringResource(R.string.events_chip, chip.value, chip.count), maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 260.dp)) },
+        )
+      }
+      if (more > 0) TextButton(onClick = { all = true }) { Text(stringResource(R.string.events_more, more)) }
+      else if (all && chips.size > EventIndex.SHOWN) TextButton(onClick = { all = false }) { Text(stringResource(R.string.events_fewer)) }
+    }
+  }
 }
 
 @Composable
@@ -116,7 +234,7 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, navigate: (NavKey) -> Unit) {
+private fun EventList(state: EventsUiState.Live, narrowed: Boolean, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
   val now = Instant.now()
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
@@ -124,9 +242,17 @@ private fun EventList(state: EventsUiState.Live, navigate: (NavKey) -> Unit) {
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     if (state.problem != null) {
-      item { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
+      item(key = "problem") { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
     }
-    items(state.rows, key = { it.key }) { row -> EventCard(row, now, navigate) }
+    if (narrowed) {
+      item(key = "narrowed") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(stringResource(R.string.events_shown, state.rows.size, state.unfiltered), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))
+          TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.events_clear_filters)) }
+        }
+      }
+    }
+    items(state.rows, key = { "row|" + it.key }) { row -> EventCard(row, now, navigate) }
   }
 }
 

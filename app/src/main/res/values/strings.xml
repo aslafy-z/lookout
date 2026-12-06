@@ -106,6 +106,21 @@
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
+    <string name="events_filter_placeholder">Object, reason or message</string>
+    <string name="events_facet_namespace">Namespace</string>
+    <string name="events_facet_kind">Kind</string>
+    <string name="events_facet_reason">Reason</string>
+    <string name="events_facet_one">%1$s · %2$s</string>
+    <string name="events_facet_several">%1$s · %2$d</string>
+    <string name="events_facet_open">Show the values</string>
+    <string name="events_facet_close">Hide the values</string>
+    <string name="events_facet_none">The events listed carry none.</string>
+    <string name="events_chip">%1$s %2$d</string>
+    <string name="events_more">%1$d more</string>
+    <string name="events_fewer">Fewer</string>
+    <string name="events_shown">%1$d of %2$d shown</string>
+    <string name="events_clear_filters">Clear filters</string>
+    <string name="events_none_match">None of the %1$d events listed matches these filters.</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
     <string name="events_open_fleet">Open Settings</string>
     <string name="events_state_no_cluster">No cluster selected</string>
@@ -470,7 +485,7 @@
     <string name="argo_summary_filtered">%1$d of %2$d applications</string>
     <string name="argo_none_match">No application matches.</string>
     <string name="argo_filter_placeholder">Name, namespace or project</string>
-    <string name="argo_filter_clear">Clear</string>
+    <string name="filter_clear">Clear</string>
     <string name="argo_filter_out_of_sync">Out of sync %1$d</string>
     <string name="argo_filter_degraded">Degraded %1$d</string>
     <string name="argo_filter_progressing">Progressing %1$d</string>

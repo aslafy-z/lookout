@@ -171,7 +171,14 @@ opens on it, marked with the time it was read, while fresh data loads.
     behind its Service, unreachable from the API server, overloaded, the
     query refused (with what the store said), a login or a tenant Lookout
     does not send, no answer in 20 s.
-- **Events**: list then watch, paged, warnings and fold filters.
+- **Events**: list then watch, paged. Warnings and Fold repeats are two
+  toggles; next to them Namespace, Kind and Reason each open the values the
+  listed events carry as chips, the most frequent first with its count, the
+  rest behind "more". The values of one kind add up, the kinds narrow each
+  other, and a text field looks for every word typed in the object's name,
+  the reason and the message. All of them combine; a line says how many
+  rows show and clears the chips and the text. Narrowing runs off the main
+  thread over rows folded once, so a keystroke does not fold again.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned

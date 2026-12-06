@@ -103,7 +103,9 @@ The full description of every screen is in
 
 **Events**
 
-- Events listed then watched live, with warnings and fold filters.
+- Events listed then watched live, with warnings and fold filters, chips by
+  namespace, kind and reason built from the events listed, and a text
+  filter.
 
 **Search and browse**
 

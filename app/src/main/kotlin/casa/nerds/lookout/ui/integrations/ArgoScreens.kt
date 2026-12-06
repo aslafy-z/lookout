@@ -24,9 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +54,7 @@ import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
@@ -87,7 +84,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     ScreenHeader(stringResource(R.string.argo_title), null, onBack)
     WhenOn(IntegrationKind.ARGO_CD) {
-      FilterField(text) { text = it }
+      FilterField(text, stringResource(R.string.argo_filter_placeholder)) { text = it }
       Box(Modifier.weight(1f)) {
         LoadContent(apps) { all ->
           val filter = ArgoAppFilter(states, project, text)
@@ -135,31 +132,6 @@ private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
       }
       StatusPill(a.sync, healthOf(a.sync))
       StatusPill(a.health, healthOf(a.health))
-    }
-  }
-}
-
-/** The text that narrows the list, with a way to empty it. */
-@Composable
-private fun FilterField(text: String, onChange: (String) -> Unit) {
-  Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
-      TextField(
-        value = text,
-        onValueChange = onChange,
-        placeholder = { Text(stringResource(R.string.argo_filter_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        singleLine = true,
-        colors =
-          TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-          ),
-        modifier = Modifier.weight(1f),
-      )
-      if (text.isNotEmpty()) TextButton(onClick = { onChange("") }, modifier = Modifier.heightIn(min = 48.dp).padding(end = 4.dp)) { Text(stringResource(R.string.argo_filter_clear)) }
     }
   }
 }

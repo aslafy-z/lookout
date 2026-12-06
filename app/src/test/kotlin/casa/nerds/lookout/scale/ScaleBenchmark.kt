@@ -4,7 +4,9 @@ import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.EventIndex
 import casa.nerds.lookout.kube.EventList
+import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.PodTable
 import casa.nerds.lookout.kube.Search
@@ -116,6 +118,9 @@ class ScaleBenchmark {
     val machines = cluster.nodes.map { Fleet.machine(it, cluster.now) }
     val counted = Fleet.withPods(machines, pods)
     val snapshots = Json { ignoreUnknownKeys = true }
+    val eventRows = EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = false)
+    val eventIndex = EventIndex(eventRows)
+    val eventNamespace = eventIndex.chips.namespaces.first().value
     val eventList = snapshots.encodeToString(EventList.serializer(), EventList(items = cluster.events))
 
     val raw = cluster.logLines
@@ -160,6 +165,10 @@ class ScaleBenchmark {
       Case("Events: all, one row each", REFRESH) { EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = false) },
       // Events that were never folded, as a list brings them: copies, made within the run.
       Case("Events: all folded, the first time after a list", REFRESH) { EventFold.rows(cluster.events.map { it.copy() }, warningsOnly = false, foldRepeats = true) },
+      Case("Events: ${eventRows.size} rows made ready to narrow, with their chips", REFRESH) { EventIndex(eventRows) },
+      Case("Events: key `backoff po` in the filter over ${eventRows.size} rows", KEY) { eventIndex.filter(EventQuery(text = "backoff po")) },
+      Case("Events: key `zz`, which no row holds", KEY) { eventIndex.filter(EventQuery(text = "zz")) },
+      Case("Events: a namespace chip, a reason chip and a text", KEY) { eventIndex.filter(EventQuery(namespaces = setOf(eventNamespace), reasons = setOf("BackOff"), text = "attempt 3")) },
       Case("Events: snapshot of all written as JSON", REFRESH) { snapshots.encodeToString(EventsSnapshot.serializer(), EventsSnapshot(cluster.events, 0)) },
       Case("Logs: ${raw.size} lines split from their timestamps", REFRESH) { raw.map { LogLine.parse(it) } },
       Case("Logs: ${lines.size} lines read apart, first view", REFRESH) { LogReader().view(lines, "", raw = false, errorsOnly = false) },
