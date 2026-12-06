@@ -91,7 +91,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(alert?.name ?: stringResource(R.string.alert_title), stringResource(R.string.alert_subtitle), onBack, titleIsData = alert != null)
+    ScreenHeader(alert?.name ?: stringResource(R.string.alert_title), null, onBack, titleIsData = alert != null)
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {

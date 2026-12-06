@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -77,7 +79,6 @@ fun EditSheet(source: ObjectEdits.Source, onCancel: () -> Unit, onReview: (Objec
       val form = kind
       if (form == null) {
         Text(stringResource(R.string.edit_title), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.edit_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         source.kinds.forEach { k ->
           Surface(
             onClick = {
@@ -88,10 +89,7 @@ fun EditSheet(source: ObjectEdits.Source, onCancel: () -> Unit, onReview: (Objec
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-              Text(stringResource(titleOf(k)), style = MaterialTheme.typography.titleMedium)
-              Text(stringResource(hintOf(k)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) { Text(stringResource(titleOf(k)), style = MaterialTheme.typography.titleMedium) }
           }
         }
       } else {
@@ -227,11 +225,3 @@ private fun titleOf(kind: ObjectEdits.Kind) =
     ObjectEdits.Kind.ANNOTATION -> R.string.edit_annotation
   }
 
-private fun hintOf(kind: ObjectEdits.Kind) =
-  when (kind) {
-    ObjectEdits.Kind.IMAGE -> R.string.edit_image_hint
-    ObjectEdits.Kind.ENV -> R.string.edit_env_hint
-    ObjectEdits.Kind.RESOURCES -> R.string.edit_resources_hint
-    ObjectEdits.Kind.LABEL -> R.string.edit_label_hint
-    ObjectEdits.Kind.ANNOTATION -> R.string.edit_annotation_hint
-  }

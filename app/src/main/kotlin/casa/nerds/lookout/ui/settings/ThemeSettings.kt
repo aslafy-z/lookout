@@ -29,10 +29,7 @@ fun ThemeSettings() {
   val mode by app.theme.mode.collectAsStateWithLifecycle()
   Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column {
-        Text(stringResource(R.string.theme_setting), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.theme_setting_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
+      Text(stringResource(R.string.theme_setting), style = MaterialTheme.typography.titleMedium)
       val labels = listOf(ThemeMode.AUTO to R.string.theme_auto, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         labels.forEachIndexed { i, (choice, label) ->

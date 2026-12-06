@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +44,7 @@ import casa.nerds.lookout.talos.TalosDebug
 import casa.nerds.lookout.talos.TalosDebugRun
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.bytes
@@ -80,45 +80,43 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
   val title = stringResource(R.string.talos_debug_title)
 
   val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  val scroll = rememberScrollState()
-  // What happens after the button shows under it: the sheet stays there while the image comes and when it fails.
-  LaunchedEffect(pull != null, error) { if (pull != null || error != null) scroll.animateScrollTo(Int.MAX_VALUE) }
   ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
-    Column(
-      Modifier.dropsSelectionOnTapOutside().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Text(title, style = MaterialTheme.typography.headlineSmall)
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f)) {
-            Selectable { Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(
-              listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), node).joinToString(" · "),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    // The buttons stay in view under the part that scrolls: a long request never hides them.
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+              Selectable { Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+              Text(
+                listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), node).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            CopyButton(machine) { machine }
           }
-          CopyButton(machine) { machine }
         }
-      }
-      Text(stringResource(R.string.talos_debug_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        DebugProfile.entries.forEach { p -> FilterChip(selected = profile == p, onClick = { profile = p }, enabled = !busy, label = { Text(p.name, fontFamily = Mono) }) }
-      }
-      Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged else R.string.talos_debug_host_ns), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { images = images + (profile to it) }
-      Field(stringResource(R.string.talos_debug_args), arguments.getValue(profile), enabled = !busy, KeyboardType.Ascii) { arguments = arguments + (profile to it) }
-      Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_args_hint else R.string.talos_debug_args_hint_host), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(stringResource(R.string.talos_debug_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      val shown = TalosDebug.shown(run)
-      Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-          Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+        Text(stringResource(R.string.talos_debug_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          DebugProfile.entries.forEach { p -> FilterChip(selected = profile == p, onClick = { profile = p }, enabled = !busy, label = { Text(stringResource(if (p == DebugProfile.PRIVILEGED) R.string.talos_debug_profile_privileged else R.string.talos_debug_profile_host_ns)) }) }
+        }
+        Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged else R.string.talos_debug_host_ns), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { images = images + (profile to it) }
+        Field(stringResource(R.string.talos_debug_args), arguments.getValue(profile), enabled = !busy, KeyboardType.Ascii) { arguments = arguments + (profile to it) }
+        Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_args_hint else R.string.talos_debug_args_hint_host), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.talos_debug_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Details(listOf(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged_detail else R.string.talos_debug_host_ns_detail), stringResource(R.string.talos_debug_lasts_detail)))
+        val shown = TalosDebug.shown(run)
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+            }
+            CopyButton(stringResource(R.string.write_request)) { shown }
           }
-          CopyButton(stringResource(R.string.write_request)) { shown }
         }
       }
       if (!Terminals.available) Text(stringResource(R.string.talos_debug_no_terminal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

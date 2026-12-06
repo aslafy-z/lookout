@@ -49,6 +49,7 @@ import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
@@ -141,6 +142,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
             }
           }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
+          Details(listOf(stringResource(R.string.drain_effect_detail)))
           DrainBlock(state, withBare, { withBare = it }, started, running) { uid ->
             drain.retry(uid)
             if (!running) go()

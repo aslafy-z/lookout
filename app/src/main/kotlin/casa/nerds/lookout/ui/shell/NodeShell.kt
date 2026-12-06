@@ -55,6 +55,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
@@ -120,53 +121,50 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
   val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  val scroll = rememberScrollState()
-  // What happens after the button shows under it: the sheet stays there while the pod starts and when it fails.
-  LaunchedEffect(starting, error, request) { if (starting != null || error != null) scroll.animateScrollTo(Int.MAX_VALUE) }
   ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
-    Column(
-      Modifier.dropsSelectionOnTapOutside().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    // The buttons stay in view under the part that scrolls: a long request never hides them.
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
-      Text(title, style = MaterialTheme.typography.headlineSmall)
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f)) {
-            Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(stringResource(R.string.node_shell_target, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+              Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+              Text(stringResource(R.string.node_shell_target, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            CopyButton(node) { node }
           }
-          CopyButton(node) { node }
         }
-      }
-      Text(stringResource(R.string.node_shell_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-      Text(stringResource(R.string.node_shell_talos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      if (reuse != null) {
-        Text(stringResource(R.string.node_shell_running, reuse.namespace, reuse.name), style = MaterialTheme.typography.bodyMedium)
-      } else {
-        Field(stringResource(R.string.node_shell_namespace), namespace, enabled = !busy, KeyboardType.Ascii) { namespace = it }
-        Text(stringResource(R.string.node_shell_namespace_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { image = it }
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })
-        FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
-      }
-      if (reuse == null) {
-        Text(stringResource(R.string.node_shell_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        request?.let { sent ->
-          Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-              Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Selectable {
-                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                    sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+        Text(stringResource(R.string.node_shell_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (reuse != null) {
+          Text(stringResource(R.string.node_shell_running, reuse.namespace, reuse.name), style = MaterialTheme.typography.bodyMedium)
+        } else {
+          Field(stringResource(R.string.node_shell_namespace), namespace, enabled = !busy, KeyboardType.Ascii) { namespace = it }
+          Text(stringResource(R.string.node_shell_namespace_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { image = it }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })
+          FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
+        }
+        if (reuse == null) Text(stringResource(R.string.node_shell_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Details(listOfNotNull(if (reuse == null) stringResource(R.string.node_shell_lasts_detail) else null, stringResource(R.string.node_shell_talos)))
+        if (reuse == null) {
+          request?.let { sent ->
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+              Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  Selectable {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                      Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                      sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+                    }
                   }
                 }
+                CopyButton(stringResource(R.string.write_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
               }
-              CopyButton(stringResource(R.string.write_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
             }
           }
         }

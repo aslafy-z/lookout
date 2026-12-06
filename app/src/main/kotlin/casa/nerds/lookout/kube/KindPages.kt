@@ -47,7 +47,7 @@ data class KindPage(
 
 object KindPages {
 
-  /** Deployment, StatefulSet, DaemonSet: replicas, how a rollout goes, and the containers. */
+  /** Deployment, StatefulSet, DaemonSet: how a rollout goes, and the containers. How many are ready is the headline of the page. */
   fun workload(obj: JsonObject, kind: String): KindPage {
     val status = obj.at("status")
     val spec = obj.at("spec")
@@ -55,14 +55,12 @@ object KindPages {
       if (kind == "DaemonSet") {
         val want = status.int("desiredNumberScheduled")
         listOf(
-          Stat("${status.int("numberReady")}/$want", "ready", status.int("numberReady") < want),
           Stat("${status.int("updatedNumberScheduled")}", "up to date", status.int("updatedNumberScheduled") < want),
           Stat("${status.int("numberAvailable")}", "available", status.int("numberAvailable") < want),
         )
       } else {
         val want = spec.int("replicas", 1)
         listOf(
-          Stat("${status.int("readyReplicas")}/$want", "ready", status.int("readyReplicas") < want),
           Stat("${status.int("updatedReplicas")}", "up to date", status.int("updatedReplicas") < want),
           Stat("${if (kind == "StatefulSet") status.int("currentReplicas") else status.int("availableReplicas")}", if (kind == "StatefulSet") "current" else "available"),
         )

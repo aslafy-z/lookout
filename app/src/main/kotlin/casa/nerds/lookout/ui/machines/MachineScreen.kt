@@ -194,7 +194,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           }
         }
-        item { Note(stringResource(R.string.machine_smart_note), Modifier.padding(top = 8.dp)) }
         mounts(mounts) { navigate(TalosFilesKey(key.node, key.name, it.mountedOn)) }
         processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true })
         sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it })

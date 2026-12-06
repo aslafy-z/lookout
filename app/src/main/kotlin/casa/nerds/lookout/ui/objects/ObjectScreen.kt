@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -348,25 +349,22 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
     }
     d.pod?.let { pod ->
       items(pod.status.containerStatuses, key = { "c-" + it.name }) { c ->
-        val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: if (c.state.running != null) "Running" else "Waiting"
-        // A running container opens its shell on a tap; the last line says so, or why not.
+        val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: stringResource(if (c.state.running != null) R.string.container_running else R.string.container_waiting)
+        // A running container opens its shell on a tap; the last line says so, or that it does not run. A read-only cluster is the action bar's to tell.
         val running = c.state.running != null
         Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
               Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-              Text("$reason · ${c.restartCount} restarts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(c.image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             c.lastState.terminated?.let { t ->
               Text(stringResource(R.string.object_last_exit, t.reason ?: "Error", t.exitCode), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            Text(
-              stringResource(if (readOnly) R.string.shell_card_read_only else if (running) R.string.shell_card_open else R.string.shell_card_stopped),
-              style = MaterialTheme.typography.labelMedium,
-              color = if (running && !readOnly) MaterialTheme.colorScheme.primary else LookoutTheme.colors.textTertiary,
-            )
+            if (!running) Text(stringResource(R.string.shell_card_stopped), style = MaterialTheme.typography.labelMedium, color = LookoutTheme.colors.textTertiary)
+            else if (!readOnly) Text(stringResource(R.string.shell_card_open), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           }
         }
       }

@@ -146,12 +146,6 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                     onOpen = { navigate(AlertKey(it.fingerprint)) },
                   )
                 }
-                item(key = "foot") {
-                  Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (readOnly) Text(stringResource(R.string.read_only_reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.alerts_never_pages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  }
-                }
               }
             }
             silencing?.let { group ->
@@ -166,7 +160,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
             }
           }
         }
-        ActionBar(listOf(PageAction(stringResource(R.string.silences_title), ActionRole.READ) { navigate(SilencesKey) }))
+        ActionBar(listOf(PageAction(stringResource(R.string.silences_title), ActionRole.READ) { navigate(SilencesKey) }), reason = if (readOnly) stringResource(R.string.read_only_reason) else null)
       }
     }
   }

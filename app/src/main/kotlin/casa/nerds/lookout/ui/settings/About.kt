@@ -176,7 +176,6 @@ internal fun LazyListScope.about(navigate: (NavKey) -> Unit) {
     val count by produceState<Int?>(null) { value = withContext(Dispatchers.IO) { runCatching { About.readLibraries(context).size }.getOrNull() } }
     NavRow(stringResource(R.string.about_licenses), count?.let { pluralStringResource(R.plurals.about_libraries, it, it) } ?: "") { navigate(LicensesKey) }
   }
-  item { Text(stringResource(R.string.about_built_on), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
   item { Text(stringResource(R.string.settings_about_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
 }
 

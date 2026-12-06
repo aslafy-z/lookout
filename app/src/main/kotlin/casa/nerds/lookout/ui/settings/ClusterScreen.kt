@@ -206,7 +206,6 @@ private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit)
         list.forEach { integration ->
           IntegrationRow(integration, enabled = integration.id !in disabled, view = views.firstOrNull { it.kind == integration.kind }, onOpen = navigate) { app.integrations.setEnabled(integration, it) }
         }
-        Text(stringResource(R.string.integrations_generic), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp))
       }
     }
   }
@@ -249,7 +248,7 @@ private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
         SignInFact(stringResource(R.string.oidc_client), config.clientId, mono = true)
         when {
           status == OidcStatus.SignedOut -> SignInFact(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_signed_out))
-          status.needsSignIn(now) -> SignInFact(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_lapsed, who ?: stringResource(R.string.oidc_who_unknown)))
+          status.needsSignIn(now) -> SignInFact(stringResource(R.string.oidc_state), if (who != null) stringResource(R.string.oidc_state_lapsed, who) else stringResource(R.string.oidc_state_lapsed_unknown))
           else -> SignInFact(stringResource(R.string.oidc_signed_in_as), who ?: stringResource(R.string.oidc_who_unknown), mono = who != null)
         }
         if (status is OidcStatus.SignedIn && !status.needsSignIn(now)) {

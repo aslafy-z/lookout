@@ -24,7 +24,7 @@ class KindPagesTest {
         ),
         "Deployment",
       )
-    assertEquals(Stat("2/3", "ready", true), page.stats[0])
+    assertEquals(listOf(Stat("1", "up to date", true), Stat("2", "available")), page.stats)
     assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
     assertTrue(page.rows.any { it.first == "Rollout" })
