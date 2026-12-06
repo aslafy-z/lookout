@@ -112,7 +112,7 @@ private fun versions(): List<Pair<String, String>> {
   val data = cluster?.let(app::data)
   val kubernetes = data?.version?.state?.collectAsStateWithLifecycle()?.value?.value
   // Where etcd opens is a control plane reached with the paired talosconfig.
-  val controlPlane = rememberViews(live = false).firstNotNullOfOrNull { it.key as? EtcdKey }
+  val controlPlane = rememberViews().firstNotNullOfOrNull { it.key as? EtcdKey }
   val talos = if (data != null && controlPlane != null) data.talosNode(controlPlane.node).state.collectAsStateWithLifecycle().value.value?.version else null
   return listOfNotNull(
     stringResource(R.string.about_version) to "${build.versionName} (${build.versionCode})",

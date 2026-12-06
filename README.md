@@ -48,7 +48,7 @@ All screenshots show sample data from a local test cluster.
   <tr>
     <td align="center"><b>Argo CD</b>: an app with Sync and Refresh</td>
     <td align="center"><b>Machines</b>: nodes with pods and capacity</td>
-    <td align="center"><b>Cluster</b>: its views and the integrations found</td>
+    <td align="center"><b>Cluster</b>: the integrations found, each opening its view</td>
   </tr>
 </table>
 

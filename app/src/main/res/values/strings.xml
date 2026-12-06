@@ -210,7 +210,8 @@
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_views">Views</string>
     <string name="cluster_integration_found">found</string>
-    <string name="cluster_not_in_use">Its views, integrations and Talos appear once this cluster is in use.</string>
+    <string name="cluster_integration_open">Open %1$s</string>
+    <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="settings_introduction">Introduction</string>
@@ -395,7 +396,7 @@
     <string name="integrations_rescan">Rescan integrations</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
-    <string name="integrations_generic">A switch turns off the screens, tiles and panels its integration adds; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
+    <string name="integrations_generic">A row with an arrow opens the screen its integration adds. A switch turns off its screens, tiles and panels; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
     <string name="alerts_title">Alerts</string>

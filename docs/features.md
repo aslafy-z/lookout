@@ -292,10 +292,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   token), with a count such as "2 of 6 machines match".
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
-  replaces it. Each cluster has its own page: its views (Argo CD apps, Ceph,
-  Alerts, etcd) with what each shows right now, its integrations with their
-  switches and Rescan, Talos, and Remove, which drops what was kept for the
-  cluster. A cluster that is not in use only offers to be used or removed.
+  replaces it. Each cluster has its own page: its integrations with their
+  switches and Rescan (a row whose integration adds a view, Argo CD apps,
+  Ceph or Alerts, opens it), Talos, and Remove, which drops what was kept
+  for the cluster. A cluster that is not in use only offers to be used or removed.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
