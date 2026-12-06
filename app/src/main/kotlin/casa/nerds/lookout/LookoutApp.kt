@@ -1,5 +1,6 @@
 package casa.nerds.lookout
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -125,11 +126,13 @@ fun LookoutApp() {
   val navigate: (NavKey) -> Unit = { backStack.add(it) }
   // NavDisplay throws on an empty back stack: the last screen stays.
   val back: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
-  // Opening a tab closes the screens pushed over the tabs first. Back from the tabs leaves the app.
+  // Opening a tab closes the screens pushed over the tabs first.
   val open: (TopLevel) -> Unit = { tab ->
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     scope.launch { tabs.animateScrollToPage(tab.ordinal) }
   }
+  // Back from another tab returns to Now; Back from Now leaves the app.
+  BackHandler(enabled = backStack.size == 1 && tabs.targetPage != TopLevel.NOW.ordinal) { open(TopLevel.NOW) }
 
   // The cluster sheet of Now, also opened by a tap on the Now tab while Now shows.
   var clusterSheet by rememberSaveable { mutableStateOf(false) }

@@ -6,7 +6,8 @@ short list.
 ## Screens
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
-object's tabs). Settings sits behind the gear on Now.
+object's tabs). Settings sits behind the gear on Now. Back from another tab
+returns to Now; Back from Now leaves the app.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet: the clusters on the phone, each with a radio that puts it in
 use and a row that opens its page, and the card that adds a kubeconfig. It
