@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 enum class IntegrationKind(val title: String, val section: String) {
   VICTORIA_METRICS("VictoriaMetrics", "Metrics"),
   PROMETHEUS("Prometheus", "Metrics"),
+  VICTORIA_LOGS("VictoriaLogs", "Logs"),
+  LOKI("Loki", "Logs"),
   ALERTMANAGER("Alertmanager", "Alerts"),
   VMALERT("vmalert", "Alerts"),
   ARGO_CD("Argo CD", "GitOps"),
@@ -18,7 +20,7 @@ enum class IntegrationKind(val title: String, val section: String) {
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
   val switchable: Boolean
-    get() = this == VICTORIA_METRICS || this == PROMETHEUS || this == ALERTMANAGER || this == ARGO_CD || this == ROOK_CEPH
+    get() = this == VICTORIA_METRICS || this == PROMETHEUS || this == VICTORIA_LOGS || this == LOKI || this == ALERTMANAGER || this == ARGO_CD || this == ROOK_CEPH
 }
 
 /**
@@ -37,7 +39,8 @@ data class ServiceRef(val namespace: String, val name: String, val port: Int) {
   fun proxyPath(path: String = "") = "/api/v1/namespaces/$namespace/services/$name:$port/proxy$path"
 }
 
-@Serializable data class ServiceInfo(val namespace: String, val name: String, val ports: List<Int>)
+/** A Service as discovery keeps it; [labels] are its `app.kubernetes.io/` ones, which name what a chart installed. */
+@Serializable data class ServiceInfo(val namespace: String, val name: String, val ports: List<Int>, val labels: Map<String, String> = emptyMap())
 
 object Discovery {
 
@@ -65,11 +68,18 @@ object Discovery {
 
   /**
    * Integrations reached over HTTP, told apart by service names: the defaults of the
-   * VictoriaMetrics operator, kube-prometheus-stack and the plain charts.
+   * VictoriaMetrics operator, kube-prometheus-stack and the plain charts. Log stores are told by
+   * their chart's labels as well, and the Service that answers queries is picked among theirs.
    */
   fun fromServices(services: List<ServiceInfo>): List<Integration> {
     val found = mutableListOf<Integration>()
+    val logStores = mutableListOf<Pair<Int, Integration>>()
     for (s in services) {
+      val logStore = victoriaLogs(s) ?: loki(s)
+      if (logStore != null) {
+        logStores += logStore
+        continue
+      }
       val n = s.name
       fun port(p: Int) = if (p in s.ports) p else null
       when {
@@ -82,7 +92,54 @@ object Discovery {
         n.startsWith("vmalert-") -> port(8080)?.let { found += Integration(IntegrationKind.VMALERT, "", ServiceRef(s.namespace, n, it)) }
       }
     }
+    // A log store has several Services in a namespace: the one closest to its readers is asked.
+    found += logStores.groupBy { it.second.kind to it.second.service?.namespace }.values.map { same -> same.minBy { it.first }.second }
     // Operators often publish the same backend twice (a headless "-operated" and a named one).
     return found.distinctBy { it.kind to it.service?.namespace }.sortedBy { it.kind.ordinal }
+  }
+
+  private const val APP = "app.kubernetes.io/name"
+  private const val COMPONENT = "app.kubernetes.io/component"
+
+  /** The parts of VictoriaLogs that store or collect, and answer no query. */
+  private val VL_NOT = listOf("vlinsert", "vlstorage", "vlagent", "collector", "vector")
+
+  /**
+   * VictoriaLogs, by the names of its operator (`vlsingle-`, `vlselect-`) and of its charts
+   * (`victoria-logs-single`, `victoria-logs-cluster`): a single node answers on 9428, the
+   * vlselect of a cluster on 9471, both under the same paths.
+   */
+  private fun victoriaLogs(s: ServiceInfo): Pair<Int, Integration>? {
+    val app = s.labels[APP].orEmpty()
+    val named = s.name.startsWith("vlsingle-") || s.name.startsWith("vlselect-") || "victoria-logs" in s.name || app in setOf("vlsingle", "vlselect") || app.startsWith("victoria-logs")
+    if (!named || VL_NOT.any { it in s.name || it in app }) return null
+    val select = "vlselect" in s.name || app == "vlselect"
+    return when {
+      select && 9471 in s.ports -> 0 to Integration(IntegrationKind.VICTORIA_LOGS, "cluster", ServiceRef(s.namespace, s.name, 9471))
+      !select && 9428 in s.ports -> 1 to Integration(IntegrationKind.VICTORIA_LOGS, "single node", ServiceRef(s.namespace, s.name, 9428))
+      else -> null
+    }
+  }
+
+  /** The Services of a Loki that take writes, keep the ring or serve its own parts, and answer no query. */
+  private val LOKI_NOT =
+    listOf("headless", "memberlist", "canary", "write", "distributor", "ingester", "compactor", "ruler", "index-gateway", "backend", "cache", "memcached", "bloom", "promtail", "alloy", "minio", "operator")
+
+  /** The Services of a Loki that answer queries, the one closest to its readers first, with the ports each listens on. */
+  private val LOKI_READ = listOf("gateway" to listOf(80, 8080, 3100), "query-frontend" to listOf(3100), "read" to listOf(3100), "querier" to listOf(3100))
+
+  /**
+   * Loki, by its name or its chart's label: the gateway when there is one, else the query
+   * frontend, the read path or the querier of a distributed install, else the single binary on
+   * 3100.
+   */
+  private fun loki(s: ServiceInfo): Pair<Int, Integration>? {
+    val component = s.labels[COMPONENT].orEmpty()
+    if ("loki" !in s.name && s.labels[APP] != "loki") return null
+    if (LOKI_NOT.any { it in s.name || it in component }) return null
+    LOKI_READ.forEachIndexed { rank, (part, ports) ->
+      if (part in s.name || part == component) return ports.firstOrNull { it in s.ports }?.let { rank to Integration(IntegrationKind.LOKI, part, ServiceRef(s.namespace, s.name, it)) }
+    }
+    return if (3100 in s.ports) LOKI_READ.size to Integration(IntegrationKind.LOKI, "single binary", ServiceRef(s.namespace, s.name, 3100)) else null
   }
 }

@@ -137,6 +137,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
   /** Any object as raw JSON, for the YAML view. [path] is its API path. */
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
 
+  /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document. */
+  suspend fun text(path: String): String =
+    withContext(Dispatchers.IO) {
+      http.newCall(request(path)).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        response.body.string()
+      }
+    }
+
   /** [path] as JSON, asking for [accept]: discovery answers in another shape when asked. */
   suspend fun raw(path: String, accept: String): JsonObject =
     withContext(Dispatchers.IO) {

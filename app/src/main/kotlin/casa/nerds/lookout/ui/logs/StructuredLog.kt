@@ -34,6 +34,10 @@ object StructuredLog {
     return if (t.startsWith("{") && t.endsWith("}")) fromJson(t) else fromLogfmt(t)
   }
 
+  /** A line whose collector already read it apart: [message], and its level among [fields]. */
+  fun ofFields(message: String, fields: List<Pair<String, String>>): Structured =
+    Structured(LEVEL.firstNotNullOfOrNull { key -> fields.firstOrNull { it.first == key }?.second }, message, fields.filter { it.first !in SKIP })
+
   /** [line] read apart when it is structured: message as text, level and fields beside it. */
   fun apply(line: LogLine): LogLine {
     val s = parse(line.text) ?: return line

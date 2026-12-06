@@ -35,10 +35,10 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
 
 /**
  * Logs of [name]: one pod when [kind] is Pod, otherwise every pod of that workload, merged in
- * time order.
+ * time order. With [history], it opens on what the cluster's log store kept of them.
  */
 @Serializable
-data class LogsKey(val namespace: String, val name: String, val container: String? = null, val previous: Boolean = false, val kind: String = "Pod") : NavKey
+data class LogsKey(val namespace: String, val name: String, val container: String? = null, val previous: Boolean = false, val kind: String = "Pod", val history: Boolean = false) : NavKey
 
 /**
  * A shell session in one container. With [terminal], [shell] runs in a terminal of its own; without, in line mode,

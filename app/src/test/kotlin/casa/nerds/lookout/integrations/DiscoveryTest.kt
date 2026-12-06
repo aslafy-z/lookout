@@ -51,4 +51,57 @@ class DiscoveryTest {
     assertEquals("2 of 3 machines run Talos v1.14.7", talos.detail)
     assertEquals(emptyList<Integration>(), Discovery.fromNodes(listOf("Ubuntu 24.04 LTS")))
   }
+
+  @Test
+  fun findsVictoriaLogsByOperatorAndChartNames() {
+    fun found(vararg services: ServiceInfo) = Discovery.fromServices(services.toList()).filter { it.kind == IntegrationKind.VICTORIA_LOGS }
+    assertEquals("logging/vlsingle-lookout:9428", found(ServiceInfo("logging", "vlsingle-lookout", listOf(9428))).single().service.toString())
+    assertEquals("logs/vl-victoria-logs-single-server:9428", found(ServiceInfo("logs", "vl-victoria-logs-single-server", listOf(9428))).single().service.toString())
+    // A cluster is asked at its vlselect, never where it takes or keeps the lines, nor at its collector.
+    val cluster =
+      found(
+        ServiceInfo("logs", "vlinsert-main", listOf(9481)),
+        ServiceInfo("logs", "vlselect-main", listOf(9471)),
+        ServiceInfo("logs", "vlstorage-main", listOf(9491)),
+        ServiceInfo("logs", "vl-victoria-logs-collector", listOf(9429)),
+      )
+    assertEquals(listOf("logs/vlselect-main:9471"), cluster.map { it.service.toString() })
+    // A name of one's own, told by the chart's label.
+    assertEquals("obs/logs:9428", found(ServiceInfo("obs", "logs", listOf(9428), mapOf("app.kubernetes.io/name" to "victoria-logs-single"))).single().service.toString())
+  }
+
+  @Test
+  fun asksLokiWhereItAnswersQueries() {
+    fun found(vararg services: ServiceInfo) = Discovery.fromServices(services.toList()).filter { it.kind == IntegrationKind.LOKI }.map { it.service.toString() }
+    // The single binary of the chart, with the Services next to it.
+    assertEquals(
+      listOf("logging/loki:3100"),
+      found(ServiceInfo("logging", "loki", listOf(3100, 9095)), ServiceInfo("logging", "loki-headless", listOf(3100)), ServiceInfo("logging", "loki-memberlist", listOf(7946)), ServiceInfo("logging", "loki-canary", listOf(3500))),
+    )
+    // The gateway comes before the read path, and the write path is never asked.
+    assertEquals(
+      listOf("logging/loki-gateway:80"),
+      found(ServiceInfo("logging", "loki-backend", listOf(3100)), ServiceInfo("logging", "loki-gateway", listOf(80)), ServiceInfo("logging", "loki-read", listOf(3100)), ServiceInfo("logging", "loki-write", listOf(3100))),
+    )
+    assertEquals(
+      listOf("logging/loki-query-frontend:3100"),
+      found(
+        ServiceInfo("logging", "loki-distributor", listOf(3100)),
+        ServiceInfo("logging", "loki-index-gateway", listOf(3100)),
+        ServiceInfo("logging", "loki-ingester", listOf(3100)),
+        ServiceInfo("logging", "loki-querier", listOf(3100)),
+        ServiceInfo("logging", "loki-query-frontend", listOf(3100)),
+        ServiceInfo("logging", "loki-query-frontend-headless", listOf(3100)),
+      ),
+    )
+    assertEquals(listOf("obs/logs:3100"), found(ServiceInfo("obs", "logs", listOf(3100), mapOf("app.kubernetes.io/name" to "loki", "app.kubernetes.io/component" to "single-binary"))))
+    assertEquals(emptyList<String>(), found(ServiceInfo("logging", "promtail-metrics", listOf(3101)), ServiceInfo("logging", "loki-promtail", listOf(3101))))
+  }
+
+  @Test
+  fun logStoresSitWithTheOtherIntegrationsAndCanBeTurnedOff() {
+    val found = Discovery.fromServices(listOf(ServiceInfo("logging", "loki", listOf(3100)), ServiceInfo("logging", "vlsingle-lookout", listOf(9428)), ServiceInfo("monitoring", "vmsingle-lookout", listOf(8429))))
+    assertEquals(listOf(IntegrationKind.VICTORIA_METRICS, IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI), found.map { it.kind })
+    assertEquals(true, found.all { it.kind.switchable })
+  }
 }

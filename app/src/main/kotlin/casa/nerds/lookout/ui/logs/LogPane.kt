@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -55,12 +56,19 @@ import kotlinx.coroutines.withContext
 class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
 
 /**
+ * What is past the oldest line of a log read a page at a time: [more] asks for the next page
+ * and is null when there is none to ask for, [note] says why or that it is being read.
+ */
+class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
+
+/**
  * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
  * Its controls fit in two short rows (a chip row the screen can start with its own chips, and
  * the filter with Copy) so the lines get the screen. It opens on the newest line, at the bottom,
  * and new lines keep it there; a reader scrolled up keeps the lines they read in place. Follow
  * floats over the lines. A structured line shows its level and message, its fields folded to
- * two lines until tapped.
+ * two lines until tapped. With [older], the log is read back a page at a time as its reader
+ * nears the oldest line, or when the filters leave too few lines to scroll.
  */
 @Composable
 fun LogPane(
@@ -74,6 +82,8 @@ fun LogPane(
   modifier: Modifier = Modifier,
   sources: LogSources? = null,
   followEnabled: Boolean = true,
+  empty: String? = null,
+  older: LogOlder? = null,
   chips: LazyListScope.() -> Unit = {},
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
@@ -102,6 +112,12 @@ fun LogPane(
     if (added > 0) list.scrollToItem(list.firstVisibleItemIndex + added, list.firstVisibleItemScrollOffset)
   }
   LaunchedEffect(follow) { if (follow && shown.isNotEmpty()) list.scrollToItem(0) }
+  val more = older?.more
+  if (more != null) {
+    val nearOldest by remember { derivedStateOf { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - OLDER_AHEAD } } }
+    val few = shown.size < OLDER_AHEAD
+    LaunchedEffect(nearOldest, few, older.loading, pending) { if ((nearOldest || few) && !older.loading && !pending) more() }
+  }
 
   Column(modifier) {
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -137,10 +153,20 @@ fun LogPane(
       when {
         error != null && shown.isEmpty() -> Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
         (loading || pending) && shown.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        shown.isEmpty() -> Text(stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        older?.loading == true && shown.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        shown.isEmpty() -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         else ->
           LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(top = 8.dp, bottom = 72.dp)) {
             itemsIndexed(newestFirst) { _, line -> Line(line, sources) }
+            // Laid out from the bottom, so this comes above the oldest line.
+            if (older != null) {
+              item(key = "older") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                  if (older.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                  older.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+              }
+            }
           }
       }
       // A failure after lines arrived (a dropped stream) stays readable above them.
@@ -157,6 +183,9 @@ fun LogPane(
     }
   }
 }
+
+/** How many lines before the oldest one the next page is asked for. */
+private const val OLDER_AHEAD = 40
 
 @Composable
 private fun Line(line: LogLine, sources: LogSources?) {

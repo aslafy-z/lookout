@@ -67,4 +67,32 @@ class LogLineTest {
     TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"))
     assertEquals("23:05:47", LogLine.parse("2026-12-04T22:05:47.159Z hello").time)
   }
+
+  @Test
+  fun aStoredLineCarriesItsDayWhenItIsNotToday() {
+    val zone = java.time.ZoneId.of("Europe/Paris")
+    val today = java.time.LocalDate.of(2026, 12, 6)
+    val stored = casa.nerds.lookout.integrations.StoredLine(java.time.Instant.parse("2026-12-06T01:38:26.063Z"), "handling current node", "kindnet-hx95s", "kindnet-cni")
+    val line = LogLine.stored(stored, tagged = false, zone, today)
+    assertEquals("02:38:26", line.time)
+    assertEquals(null, line.source)
+    assertEquals(stored.time, line.instant)
+    // The evening before in UTC is the same day in Paris; two days back is not.
+    assertEquals("00:30:00", LogLine.stored(stored.copy(time = java.time.Instant.parse("2026-12-05T23:30:00Z")), false, zone, today).time)
+    assertEquals("12-04 13:00:00", LogLine.stored(stored.copy(time = java.time.Instant.parse("2026-12-04T12:00:00Z")), false, zone, today).time)
+    assertEquals("kindnet-hx95s", LogLine.stored(stored, tagged = true, zone, today).source)
+  }
+
+  @Test
+  fun aStoredLineKeepsTheFieldsItsCollectorReadApart() {
+    val stored =
+      casa.nerds.lookout.integrations.StoredLine(java.time.Instant.parse("2026-12-06T01:00:00Z"), "request failed", "web-1", "web", listOf("caller" to "http/server.go:71", "level" to "error", "ts" to "2026-12-06T01:00:00Z", "status" to "500"))
+    val line = LogLine.stored(stored, tagged = false)
+    assertEquals("request failed", line.text)
+    assertEquals("error", line.level)
+    assertEquals(listOf("caller" to "http/server.go:71", "status" to "500"), line.fields)
+    assertEquals(true, line.isError)
+    // Reading it apart again changes nothing: its text is the message alone.
+    assertEquals(true, StructuredLog.apply(line) === line)
+  }
 }

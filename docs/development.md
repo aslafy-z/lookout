@@ -43,13 +43,30 @@ schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
 operators, Flux) in good and bad states, an Alertmanager with two test alerts
 and a single-node VictoriaMetrics scraping cAdvisor, the kubelet (volume
-stats) and a kube-state-metrics that watches pods, so every integration
-screen, kind page, chart and Now item has data. No operator runs: the objects carry
+stats) and a kube-state-metrics that watches pods, and in the namespace
+`logging` a single-node VictoriaLogs fed by a vlagent that reads the
+container logs of each node (seven days kept, on a 1 Gi claim), so every
+integration screen, kind page, chart, Now item and log history has data. No operator runs: the objects carry
 the status a real one would write, with dates set relative to the load. It
 also creates namespaces to try the shell in. `shell` has a busybox Deployment
 with two replicas and a `pause` pod, whose image has no shell.
 `shell-restricted` enforces the restricted Pod Security Standard on its `pause`
 pod, and in `shell-locked` an admission policy refuses every debug container.
+
+The log store keeps the lines of pods that are gone. To get one, run a pod
+that writes and delete it; its events stay an hour, so it can still be
+opened from the Events tab, where its page offers the lines VictoriaLogs
+kept:
+
+```bash
+kubectl run gone --image=busybox:1.36 --restart=Never -- sh -c 'echo hello; echo "level=error msg=boom"; sleep 5'
+sleep 15 && kubectl delete pod gone
+```
+
+A node that cannot pull images (see above) gets the fixtures' images from
+the host: `docker pull <image>`, then
+`kind load docker-image <image> --name lookout`. The log store's are
+`victoriametrics/victoria-logs:v1.55.0` and `victoriametrics/vlagent:v1.55.0`.
 
 ## Tasks
 

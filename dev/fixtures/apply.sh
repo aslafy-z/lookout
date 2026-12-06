@@ -85,9 +85,12 @@ dated "$dir/integrations-status.yaml" | kubectl apply -f -
 dated "$dir/integrations-status.yaml" | kubectl apply --server-side --force-conflicts --field-manager=lookout-fixtures --subresource=status -f -
 kubectl apply -f "$dir/metrics.yaml"
 kubectl apply -f "$dir/shell.yaml"
+kubectl apply -f "$dir/logs.yaml"
 kubectl -n monitoring rollout status deploy/alertmanager --timeout=180s
 kubectl -n monitoring rollout status deploy/vmsingle-lookout --timeout=180s
 kubectl -n shell rollout status deploy/busybox --timeout=180s
+kubectl -n logging rollout status deploy/vlsingle-lookout --timeout=180s
+kubectl -n logging rollout status ds/vlagent --timeout=180s
 kubectl -n monitoring exec deploy/alertmanager -- amtool alert add KubePodCrashLooping severity=warning namespace=media pod=immich-machine-learning \
   --annotation='summary="Pod media/immich-machine-learning is crash looping"' --alertmanager.url=http://localhost:9093
 kubectl -n monitoring exec deploy/alertmanager -- amtool alert add NodeMemoryHighUtilization severity=warning node=lookout-control-plane \

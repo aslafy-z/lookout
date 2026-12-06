@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ObjectEdits
@@ -27,6 +28,7 @@ import casa.nerds.lookout.kube.YamlView
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -84,6 +86,12 @@ sealed interface ObjectUiState {
 
   data class Failed(val message: String) : ObjectUiState
 
+  /**
+   * The object is not in the cluster any more. [logged] tells a pod or a workload, whose lines a
+   * log store may have kept: [logs] opens them in the store named [store], both null without one.
+   */
+  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean) : ObjectUiState
+
   data class Ready(val detail: ObjectDetail) : ObjectUiState
 }
 
@@ -130,10 +138,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           )
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
+        } catch (e: KubeApiException) {
+          if (e.code == 404) gone() else ObjectUiState.Failed(e.message ?: e::class.simpleName.orEmpty())
         } catch (e: Exception) {
           ObjectUiState.Failed(e.message ?: e::class.simpleName.orEmpty())
         }
     }
+  }
+
+  /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
+  private suspend fun gone(): ObjectUiState {
+    val ns = key.namespace
+    val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
+    val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null
+    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged)
   }
 
   private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
@@ -282,6 +300,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   companion object {
+    /** The kinds whose pods write logs under a name a log store can be asked for. */
+    private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 

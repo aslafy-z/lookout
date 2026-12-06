@@ -8,6 +8,10 @@ import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.integrations.LogPaging
+import casa.nerds.lookout.integrations.LogStore
+import casa.nerds.lookout.integrations.LogSubject
+import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.ApiCatalog
@@ -212,6 +216,24 @@ class ClusterData(
       val kube = kube()
       val request = Silences.request(alertmanager(kube), write)
       if (send) kube.writes.toService(request) else request
+    }
+
+  /** The log store in use, VictoriaLogs before Loki; null when none is found or all are turned off. */
+  suspend fun logStore(): Integration? =
+    call(Priority.USER) { kube ->
+      integrations.ready(kube)
+      integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI)
+    }
+
+  /**
+   * Up to [limit] lines of [subject] written in [start, before), the newest first, from the log
+   * store in use. A person scrolls for them, so the read goes ahead of the background ones.
+   */
+  suspend fun logHistory(subject: LogSubject, start: Instant, before: Instant, limit: Int = LogPaging.PAGE): List<StoredLine> =
+    call(Priority.USER) { kube ->
+      integrations.ready(kube)
+      val store = integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) ?: error("No log store found, or it is turned off")
+      LogStore(kube, store).page(subject, start, before, limit)
     }
 
   /**

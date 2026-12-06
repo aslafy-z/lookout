@@ -32,7 +32,7 @@ description = "Save a screenshot of the device to build/shot.png"
 run = "mkdir -p build && android screen capture -o build/shot.png"
 
 [tasks."dev:fixtures"]
-description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, Flux) and shell targets into the kind test cluster ($KUBECONFIG)"
+description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux) and shell targets into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/apply.sh"
 
 [tasks."bench:scale"]
