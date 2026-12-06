@@ -33,7 +33,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.settings.AddConfigCard
-import casa.nerds.lookout.ui.settings.ClusterRow
+import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.ImportNotice
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
@@ -98,7 +98,7 @@ private val Cluster =
     StepPage(stringResource(R.string.settings_add_cluster), stringResource(R.string.settings_add_text)) {
       if (clusters.isNotEmpty()) {
         Text(stringResource(R.string.onboarding_pick), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        clusters.forEach { c -> ClusterRow(c, c == selected, onSelect = { app.clusters.select(c) }) }
+        clusters.forEach { c -> ClusterPickRow(c, c == selected) { app.clusters.select(c) } }
         selected?.let { SignInCard(it) }
       }
       notice?.let { ImportNotice(it) }

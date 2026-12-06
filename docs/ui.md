@@ -126,7 +126,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
 | Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |
 | Warnings of the last hour | Events | Now: the three newest, and their count on a tile when no Alertmanager is in use |
-| Clusters on the phone: pick, add, open one | Settings, and the cluster sheet of Now with the same rows | The pill on Now names the one in use |
+| Clusters on the phone: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
+| Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
 | Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |

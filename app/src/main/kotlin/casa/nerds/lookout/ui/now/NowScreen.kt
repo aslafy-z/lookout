@@ -89,10 +89,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.breakable
-import casa.nerds.lookout.ui.settings.AddConfigCard
-import casa.nerds.lookout.ui.settings.ClusterRow
-import casa.nerds.lookout.ui.settings.ConfigImports
-import casa.nerds.lookout.ui.settings.ImportNotice
+import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.oidc.SignInCard
@@ -153,15 +150,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
     }
   }
   if (sheet && state is NowUiState.Ready) {
-    ClusterSheet(
-      imports,
-      notice,
-      onDismiss = {
-        onSheet(false)
-        notice = null
-      },
-      navigate = navigate,
-    )
+    ClusterSheet(onDismiss = { onSheet(false) }, navigate = navigate)
   }
   snoozing?.let { target ->
     SnoozeSheet(
@@ -240,34 +229,33 @@ private fun clockTime(epochMillis: Long): String {
 }
 
 /**
- * The clusters on this phone, without leaving Now: put one in use, open its page, add one. What
- * Now tells about the cluster in use stays on Now.
+ * Switches cluster without leaving Now: a tap on a cluster puts it in use and closes the sheet.
+ * Adding one, and the page of each, are in Settings, which the last row opens.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClusterSheet(imports: ConfigImports, notice: String?, onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   ModalBottomSheet(onDismissRequest = onDismiss) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(stringResource(R.string.settings_clusters), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
+      Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
       clusters.forEach { c ->
-        ClusterRow(
-          c,
-          c == selected,
-          onSelect = {
-            app.clusters.select(c)
-            onDismiss()
-          },
-          onOpen = {
-            onDismiss()
-            navigate(ClusterKey(c.key))
-          },
-        )
+        ClusterPickRow(c, c == selected) {
+          app.clusters.select(c)
+          onDismiss()
+        }
       }
-      AddConfigCard(stringResource(R.string.config_add_kube), stringResource(R.string.config_add_kube_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) })
-      notice?.let { ImportNotice(it) }
+      TextButton(
+        onClick = {
+          onDismiss()
+          navigate(SettingsKey)
+        },
+        modifier = Modifier.heightIn(min = 48.dp),
+      ) {
+        Text(stringResource(R.string.now_manage_clusters))
+      }
     }
   }
 }

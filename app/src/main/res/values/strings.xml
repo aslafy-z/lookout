@@ -238,6 +238,8 @@
     <string name="object_annotations">Annotations</string>
     <string name="settings_title">Settings</string>
     <string name="settings_clusters">Clusters</string>
+    <string name="now_switch_cluster">Switch cluster</string>
+    <string name="now_manage_clusters">Add or manage clusters</string>
     <string name="settings_add_cluster">Add a cluster</string>
     <string name="settings_add_text">Lookout reads a kubeconfig and stores it encrypted on this phone. Nothing is installed in the cluster.</string>
     <string name="settings_add_file">Choose a kubeconfig file</string>

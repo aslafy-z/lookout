@@ -9,9 +9,9 @@ Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now. Back from another tab
 returns to Now; Back from Now leaves the app.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
-cluster sheet: the clusters on the phone, each with a radio that puts it in
-use and a row that opens its page, and the card that adds a kubeconfig. It
-tells nothing Now already shows about the cluster in use. Every
+cluster sheet, which only switches: a tap on a cluster puts it in use and
+closes the sheet, and its last row opens Settings, where clusters are added
+and each has its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
@@ -747,6 +747,6 @@ and a menu for those that do not fit. The rule, and what stays out of the
 bar, is in [`ui.md`](ui.md).
 
 Each fact has one place: Now's tiles give one number each and open the screen
-that owns the detail; the cluster sheet, the cluster's page, Machines and
+that owns the detail; the cluster's page, Machines and
 Search link to those screens by name without repeating their numbers. The
 table of which surface owns what is in [`ui.md`](ui.md), "One place per fact".
