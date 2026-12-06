@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -69,6 +70,23 @@ sealed interface AttentionItem {
   data class PendingClaim(val namespace: String, val name: String, val since: String, val storageClass: String?, val classMissing: Boolean) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
+  }
+
+  /** A Talos machine with [services] that are not healthy; [node] is where the Talos API reaches it. */
+  @Serializable
+  data class TalosServices(val machine: String, val node: String?, val services: List<String>) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
+   * etcd raising [alarms], or with so few of its [voters] that one more failure stops writes
+   * where [controlPlanes] machines could hold more. [node] is the control plane it was asked of.
+   */
+  @Serializable
+  data class Etcd(val node: String?, val alarms: List<String>, val voters: Int, val controlPlanes: Int) : AttentionItem {
+    override val severity: Severity
+      get() = if (alarms.isNotEmpty()) Severity.FAIL else Severity.WARN
   }
 
   /** A Flux Kustomization or HelmRelease ([kind]) whose reconciliation failed, or that has stayed suspended. */
@@ -207,6 +225,22 @@ object Attention {
       }
       .sortedBy { it.first }
       .map { it.second }
+  }
+
+  /** The Talos machines with a service that is not healthy, from what each one answered: its name, where it is reached, its unhealthy services. */
+  fun talosServices(machines: List<Triple<String, String?, List<String>>>): List<AttentionItem> =
+    machines.filter { it.third.isNotEmpty() }.sortedBy { it.first }.map { (name, node, services) -> AttentionItem.TalosServices(name, node, services.sorted()) }
+
+  /**
+   * etcd when it raises an alarm, or when the loss of one more voting member would stop writes:
+   * two voters, or one where the cluster has several control planes. A cluster built on a
+   * single control plane never had a margin and is not listed for it. Null [members] (not read
+   * yet) tell nothing about the margin.
+   */
+  fun etcd(members: List<TalosEtcdMember>?, alarms: List<String>, controlPlanes: Int, node: String?): List<AttentionItem> {
+    val voters = members?.count { !it.isLearner } ?: 0
+    val noMargin = voters > 0 && voters - (voters / 2 + 1) <= 0 && maxOf(voters, controlPlanes) > 1
+    return if (alarms.isEmpty() && !noMargin) emptyList() else listOf(AttentionItem.Etcd(node, alarms.sorted(), voters, controlPlanes))
   }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */

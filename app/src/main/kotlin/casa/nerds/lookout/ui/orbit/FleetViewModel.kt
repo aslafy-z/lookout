@@ -209,10 +209,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
               val info = l.value
               when {
                 l.error != null -> change(update, m.name) { it.copy(talosError = l.error) }
-                info != null -> {
-                  val unhealthy = info.services.filter { it.healthy == false || it.state !in setOf("Running", "Finished") }.map { it.id }
-                  change(update, m.name) { it.copy(talosVersion = info.version, unhealthyServices = unhealthy, talosError = null) }
-                }
+                info != null -> change(update, m.name) { it.copy(talosVersion = info.version, unhealthyServices = info.unhealthyServices, talosError = null) }
               }
             }
           }

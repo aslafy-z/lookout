@@ -43,7 +43,15 @@ data class TalosNodeInfo(
   /** Talos runs etcd on control plane machines only. */
   val runsEtcd: Boolean,
   val services: List<TalosService>,
-)
+) {
+  /** The services that report themselves unhealthy, or that neither run nor finished. */
+  val unhealthyServices: List<String>
+    get() = services.filter { it.healthy == false || it.state !in SETTLED }.map { it.id }
+
+  private companion object {
+    val SETTLED = setOf("Running", "Finished")
+  }
+}
 
 /**
  * Read calls to the Talos API (apid) of one talosconfig context. Requests go to the first

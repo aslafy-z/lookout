@@ -406,6 +406,9 @@ class ClusterData(
   /** etcd's members as the control plane at [node] lists them, through the Talos API. */
   fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }
 
+  /** The alarms etcd raises (NOSPACE, CORRUPT), as the control plane at [node] lists them: one call, whatever the member count. */
+  fun etcdAlarms(node: String?): Resource<List<String>> = read("talos|etcd-alarms|$node", SLOW_POLL) { talosCall { talos().etcdAlarms(node) } }
+
   /** Load, CPU counters and memory of the machine at [node], read every [LIVE_POLL] ms while shown. */
   fun talosStats(node: String?): Resource<MachineStats> = read("talos|stats|$node", LIVE_POLL) { talosCall { talos().stats(node) } }
 

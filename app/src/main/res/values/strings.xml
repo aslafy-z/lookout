@@ -49,6 +49,16 @@
     <string name="now_flux_detail">Flux %1$s · %2$s · %3$s</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>
+    <plurals name="now_talos_services">
+        <item quantity="one">Talos service not healthy: %1$s</item>
+        <item quantity="other">Talos services not healthy: %1$s</item>
+    </plurals>
+    <string name="now_etcd_alarm">Alarm %1$s: writes are refused until it is resolved and disarmed</string>
+    <plurals name="now_etcd_no_margin">
+        <item quantity="one">%1$d voting member: one failure stops every write to the cluster</item>
+        <item quantity="other">%1$d voting members: one failure stops every write to the cluster</item>
+    </plurals>
+    <string name="now_group_talos_services">%1$d machines with %2$s not healthy</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>

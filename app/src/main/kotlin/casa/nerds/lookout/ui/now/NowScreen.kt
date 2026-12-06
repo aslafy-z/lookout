@@ -77,7 +77,9 @@ import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ClusterKey
+import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
@@ -212,6 +214,9 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
 }
 
 private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) "Ceph ${item.health}" else item.id.name
+
+/** etcd goes by its name on its card, as on its screen. */
+private const val ETCD = "etcd"
 
 /** A time of today as its hour, of another day with its weekday. */
 private fun clockTime(epochMillis: Long): String {
@@ -458,6 +463,16 @@ private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: 
         navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
       }
     }
+    is AttentionItem.TalosServices ->
+      SimpleCard(health, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), machine = true, onSnooze = onSnooze) {
+        navigate(MachineKey(item.node, item.machine))
+      }
+    is AttentionItem.Etcd -> {
+      val detail =
+        if (item.alarms.isNotEmpty()) stringResource(R.string.now_etcd_alarm, item.alarms.joinToString())
+        else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
+      SimpleCard(health, ETCD, detail, onSnooze = onSnooze) { navigate(EtcdKey(item.node)) }
+    }
     is AttentionItem.Flux ->
       SimpleCard(health, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message), onSnooze = onSnooze) {
         navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
@@ -500,6 +515,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
+    ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
     ReasonClass.GITOPS -> stringResource(R.string.now_group_apps, n, group.trouble)
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)

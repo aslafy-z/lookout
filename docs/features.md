@@ -41,7 +41,14 @@ opens on it, marked with the time it was read, while fresh data loads.
     failed (Ready is False, not while reconciling nor in their first
     5 min), and the ones suspended for over 24 h, dated by when
     `spec.suspend` was written (managed fields; not listed when they do not
-    tell).
+    tell);
+  - with a talosconfig paired: Talos machines with a service that is not
+    healthy (the read per machine that Machines makes, shared with it,
+    every 5 min while shown and not on a pull), and etcd when it raises an
+    alarm (NOSPACE, CORRUPT; one call to a control plane) or when its voting
+    members leave no margin: two, or one where the cluster has several
+    control planes. A cluster built on one control plane is not listed for
+    it.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one card with their count and namespaces,
