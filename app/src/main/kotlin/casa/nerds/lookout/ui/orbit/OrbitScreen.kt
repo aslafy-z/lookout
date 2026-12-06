@@ -88,6 +88,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "summary") { Summary(s) }
+        if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, Modifier.padding(horizontal = 4.dp), selectable = true) }
         s.problem?.let { item(key = "problem") { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
         if (links.isNotEmpty() || s.talos) item(key = "links") { Links(links, s.talos, navigate) }
         val machines = s.machines
@@ -191,6 +192,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
         overflow = TextOverflow.Ellipsis,
       )
       m.talosError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+      FindingLines(m.findings)
       if (m.unhealthyServices.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           m.unhealthyServices.forEach { svc ->
@@ -284,7 +286,7 @@ private fun Counts(m: FleetMachine) {
     if (m.failing > 0) Text(stringResource(R.string.fleet_failing, m.failing), style = MaterialTheme.typography.bodySmall, color = colors.healthFail)
     if (m.pending > 0) Text(stringResource(R.string.fleet_pending, m.pending), style = MaterialTheme.typography.bodySmall, color = colors.healthPending)
     if (m.degraded > 0) Text(stringResource(R.string.fleet_degraded, m.degraded), style = MaterialTheme.typography.bodySmall, color = colors.healthWarn)
-    if (m.usage == null) Text(listOfNotNull(m.cpu, m.memory).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    if (m.usage == null) Text(listOfNotNull(m.cpu?.text(), m.memory).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
   }
 }
 
