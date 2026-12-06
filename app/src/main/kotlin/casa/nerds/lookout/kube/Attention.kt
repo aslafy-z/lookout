@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
+import casa.nerds.lookout.text.Txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -140,7 +141,7 @@ sealed interface AttentionItem {
 
   /** A Flux Kustomization or HelmRelease ([kind]) whose reconciliation failed, or that has stayed suspended. */
   @Serializable
-  data class Flux(val kind: String, val namespace: String, val name: String, val message: String, val failing: Boolean) : AttentionItem {
+  data class Flux(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -161,14 +162,14 @@ sealed interface AttentionItem {
 
   /** A cert-manager Certificate that is not Ready, expired, or close to its end and not renewed. */
   @Serializable
-  data class Certificate(val namespace: String, val name: String, val message: String, val failing: Boolean) : AttentionItem {
+  data class Certificate(val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
   /** A CloudNativePG cluster without a primary, or with instances that are not ready. */
   @Serializable
-  data class Database(val namespace: String, val name: String, val message: String, val failing: Boolean) : AttentionItem {
+  data class Database(val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -20,7 +21,7 @@ class ObjectFactsTest {
       )
     assertEquals(
       listOf("Type" to "LoadBalancer", "Cluster IP" to "10.96.0.10", "External" to "192.168.22.200", "Port dns" to "53 → 5353/UDP · node 30053", "Selector" to "app=coredns"),
-      ObjectFacts.service(svc),
+      ObjectFacts.service(svc).en(),
     )
   }
 
@@ -42,7 +43,7 @@ class ObjectFactsTest {
         "annotations":{"kubectl.kubernetes.io/last-applied-configuration":"{}","team":"infra"}},
         "status":{"conditions":[{"type":"Ready","status":"False","reason":"Pending"},{"type":"DiskPressure","status":"False"}]}}"""
       )
-    val facts = ObjectFacts.general(obj, Instant.parse("2026-12-04T10:00:00Z"))
+    val facts = ObjectFacts.general(obj, Instant.parse("2026-12-04T10:00:00Z")).en()
     assertTrue(facts.first().second.startsWith("3 d ago"))
     assertEquals("Owner" to "Deployment/web", facts[1])
     assertEquals(mapOf("team" to "infra"), ObjectFacts.annotations(obj))

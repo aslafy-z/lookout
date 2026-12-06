@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -22,7 +23,7 @@ class AttentionFluxTest {
   @Test
   fun aFailedReconciliationIsListedWithItsReason() {
     val items = Attention.flux("Kustomization", listOf(flux("apps", ready = "False"), flux("infra"), flux("busy", ready = "Unknown"), flux("fresh", ready = null)), now)
-    assertEquals(listOf(AttentionItem.Flux("Kustomization", "flux-system", "apps", "ReconciliationFailed: kustomize build failed", failing = true)), items)
+    assertEquals(listOf(AttentionItem.Flux("Kustomization", "flux-system", "apps", raw("ReconciliationFailed: kustomize build failed"), failing = true)), items.map { it.en() })
     assertEquals(Severity.FAIL, items.single().severity)
     assertEquals("Kustomization|flux-system|apps|flux", items.single().id.key)
   }
@@ -45,7 +46,7 @@ class AttentionFluxTest {
         ),
         now,
       )
-    assertEquals(listOf(AttentionItem.Flux("HelmRelease", "flux-system", "forgotten", "Suspended for 3 d", failing = false)), items)
+    assertEquals(listOf(AttentionItem.Flux("HelmRelease", "flux-system", "forgotten", raw("Suspended for 3 d"), failing = false)), items.map { it.en() })
     assertEquals(Severity.WARN, items.single().severity)
   }
 

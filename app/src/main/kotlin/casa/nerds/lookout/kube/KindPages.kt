@@ -1,5 +1,13 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.StringRes
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
@@ -10,7 +18,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** A big number of a kind page, like the tiles of Now. */
-data class Stat(val value: String, val label: String, val warn: Boolean = false)
+data class Stat(val value: Txt, val label: Txt, val warn: Boolean = false)
+
+/** A [Stat] whose value is the cluster's own words or a number. */
+fun stat(value: String, @StringRes label: Int, warn: Boolean = false) = Stat(raw(value), txt(label), warn)
+
+fun stat(value: Txt, @StringRes label: Int, warn: Boolean = false) = Stat(value, txt(label), warn)
+
+/** A label of Lookout's over a value the cluster gave. */
+fun row(@StringRes label: Int, value: String): Pair<Txt, Txt> = txt(label) to raw(value)
+
+fun row(@StringRes label: Int, value: Txt): Pair<Txt, Txt> = txt(label) to value
 
 /** An object another one points at, to open it. [group] tells kinds of the same name apart (null for built-in kinds). */
 data class Ref(val kind: String, val namespace: String?, val name: String, val group: String? = null)
@@ -22,13 +40,13 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
 /** [facts] are label and value rows under the title; [more] are rows folded until asked for. */
 data class Entry(
   val title: String,
-  val detail: String? = null,
+  val detail: Txt? = null,
   val ok: Boolean? = null,
   val target: Ref? = null,
-  val value: String? = null,
+  val value: Txt? = null,
   val hidden: Boolean = false,
-  val facts: List<Pair<String, String>> = emptyList(),
-  val more: List<Pair<String, String>> = emptyList(),
+  val facts: List<Pair<Txt, Txt>> = emptyList(),
+  val more: List<Pair<Txt, Txt>> = emptyList(),
 )
 
 /**
@@ -38,12 +56,12 @@ data class Entry(
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
-  val rows: List<Pair<String, String>> = emptyList(),
-  val listTitle: String? = null,
+  val rows: List<Pair<Txt, Txt>> = emptyList(),
+  val listTitle: Txt? = null,
   val entries: List<Entry> = emptyList(),
-  val headline: String? = null,
-  val problem: String? = null,
-  val links: List<Pair<String, Ref>> = emptyList(),
+  val headline: Txt? = null,
+  val problem: Txt? = null,
+  val links: List<Pair<Txt, Ref>> = emptyList(),
 )
 
 object KindPages {
@@ -56,14 +74,14 @@ object KindPages {
       if (kind == "DaemonSet") {
         val want = status.int("desiredNumberScheduled")
         listOf(
-          Stat("${status.int("updatedNumberScheduled")}", "up to date", status.int("updatedNumberScheduled") < want),
-          Stat("${status.int("numberAvailable")}", "available", status.int("numberAvailable") < want),
+          stat("${status.int("updatedNumberScheduled")}", R.string.stat_up_to_date, status.int("updatedNumberScheduled") < want),
+          stat("${status.int("numberAvailable")}", R.string.stat_available, status.int("numberAvailable") < want),
         )
       } else {
         val want = spec.int("replicas", 1)
         listOf(
-          Stat("${status.int("updatedReplicas")}", "up to date", status.int("updatedReplicas") < want),
-          Stat("${if (kind == "StatefulSet") status.int("currentReplicas") else status.int("availableReplicas")}", if (kind == "StatefulSet") "current" else "available"),
+          stat("${status.int("updatedReplicas")}", R.string.stat_up_to_date, status.int("updatedReplicas") < want),
+          stat("${if (kind == "StatefulSet") status.int("currentReplicas") else status.int("availableReplicas")}", if (kind == "StatefulSet") R.string.stat_current else R.string.stat_available),
         )
       }
     val strategy = (spec?.at(if (kind == "Deployment") "strategy" else "updateStrategy")) as? JsonObject
@@ -71,19 +89,19 @@ object KindPages {
     val rolling = strategy?.at("rollingUpdate")
     val how =
       listOfNotNull(
-        type,
-        rolling?.at("maxSurge")?.text()?.let { "max surge $it" },
-        rolling?.at("maxUnavailable")?.text()?.let { "max unavailable $it" },
-        rolling?.at("partition")?.text()?.takeIf { it != "0" }?.let { "partition $it" },
-      ).joinToString(" · ")
+        raw(type),
+        rolling?.at("maxSurge")?.text()?.let { txt(R.string.page_max_surge, it) },
+        rolling?.at("maxUnavailable")?.text()?.let { txt(R.string.page_max_unavailable, it) },
+        rolling?.at("partition")?.text()?.takeIf { it != "0" }?.let { txt(R.string.page_partition, it) },
+      ).joined(" · ")
     val rows =
       listOfNotNull(
-        "Strategy" to how,
-        obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { "Revision" to it },
-        spec?.at("serviceName")?.text()?.let { "Service" to it },
-        status?.at("observedGeneration")?.text()?.takeIf { it != obj.at("metadata", "generation")?.text() }?.let { "Rollout" to "a new spec is not picked up yet" },
+        row(R.string.label_strategy, how),
+        obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) },
+        spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
+        status?.at("observedGeneration")?.text()?.takeIf { it != obj.at("metadata", "generation")?.text() }?.let { row(R.string.label_rollout, txt(R.string.page_rollout_not_picked_up)) },
       )
-    return KindPage(stats, rows, "Containers", containers(spec?.at("template", "spec")))
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(spec?.at("template", "spec")))
   }
 
   /** A Node: its capacity, what it runs on and where. [pods] is how many pods it runs, [failing] how many fail. */
@@ -94,27 +112,27 @@ object KindPages {
     val maxPods = alloc?.at("pods")?.text()
     val stats =
       listOfNotNull(
-        Stat(if (ready) "Ready" else "NotReady", "kubelet", !ready),
-        pods?.let { Stat(if (maxPods != null) "$it/$maxPods" else "$it", if ((failing ?: 0) > 0) "pods · $failing failing" else "pods", (failing ?: 0) > 0) },
-        alloc?.at("cpu")?.text()?.let { Stat(cores(it), "CPU") },
-        alloc?.at("memory")?.text()?.let { Stat(bytes(it), "memory") },
+        stat(if (ready) "Ready" else "NotReady", R.string.stat_kubelet, !ready),
+        pods?.let { Stat(raw(if (maxPods != null) "$it/$maxPods" else "$it"), if ((failing ?: 0) > 0) txt(R.string.stat_pods_failing, failing ?: 0) else txt(R.string.stat_pods), (failing ?: 0) > 0) },
+        alloc?.at("cpu")?.text()?.let { stat(cores(it), R.string.stat_cpu) },
+        alloc?.at("memory")?.text()?.let { stat(bytes(it), R.string.stat_memory) },
       )
     val labels = (obj.at("metadata", "labels") as? JsonObject).orEmpty()
-    val roles = labels.keys.filter { it.startsWith("node-role.kubernetes.io/") }.map { it.substringAfter('/') }.ifEmpty { listOf("worker") }
+    val roles = labels.keys.filter { it.startsWith("node-role.kubernetes.io/") }.map { raw(it.substringAfter('/')) }.ifEmpty { listOf(txt(R.string.page_role_worker)) }
     val addresses = (obj.at("status", "addresses") as? JsonArray).orEmpty().mapNotNull { a -> a.at("type")?.text()?.let { it to a.at("address")?.text().orEmpty() } }
     val taints = (obj.at("spec", "taints") as? JsonArray).orEmpty().map { t -> "${t.at("key")?.text()}${t.at("value")?.text()?.let { "=$it" }.orEmpty()}:${t.at("effect")?.text()}" }
     val rows =
       listOfNotNull(
-        "Roles" to roles.joinToString(),
-        labels["topology.kubernetes.io/zone"]?.text()?.let { "Zone" to it },
-      ) + addresses.map { (type, address) -> type to address } +
+        row(R.string.label_roles, roles.joined(", ")),
+        labels["topology.kubernetes.io/zone"]?.text()?.let { row(R.string.label_zone, it) },
+      ) + addresses.map { (type, address) -> raw(type) to raw(address) } +
         listOfNotNull(
-          info?.at("osImage")?.text()?.let { "OS" to it },
-          info?.at("kernelVersion")?.text()?.let { "Kernel" to it },
-          info?.at("kubeletVersion")?.text()?.let { "Kubelet" to it },
-          info?.at("containerRuntimeVersion")?.text()?.let { "Runtime" to it },
-          taints.takeIf { it.isNotEmpty() }?.let { "Taints" to it.joinToString("\n") },
-          (obj.at("spec", "unschedulable")?.text() == "true").takeIf { it }?.let { "Scheduling" to "cordoned" },
+          info?.at("osImage")?.text()?.let { row(R.string.label_os, it) },
+          info?.at("kernelVersion")?.text()?.let { row(R.string.label_kernel, it) },
+          info?.at("kubeletVersion")?.text()?.let { row(R.string.label_kubelet, it) },
+          info?.at("containerRuntimeVersion")?.text()?.let { row(R.string.label_runtime, it) },
+          taints.takeIf { it.isNotEmpty() }?.let { row(R.string.label_taints, it.joinToString("\n")) },
+          (obj.at("spec", "unschedulable")?.text() == "true").takeIf { it }?.let { row(R.string.label_scheduling, txt(R.string.page_cordoned)) },
         )
     return KindPage(stats, rows)
   }
@@ -124,20 +142,20 @@ object KindPages {
     val phase = obj.at("status", "phase")?.text() ?: "Unknown"
     val stats =
       listOfNotNull(
-        Stat(phase, "status", phase != "Bound"),
-        obj.at("status", "capacity", "storage")?.text()?.let { Stat(it, "capacity") },
-        Stat("${mountedBy.size}", if (mountedBy.size == 1) "pod mounts it" else "pods mount it"),
+        stat(phase, R.string.stat_status, phase != "Bound"),
+        obj.at("status", "capacity", "storage")?.text()?.let { stat(it, R.string.stat_capacity) },
+        Stat(raw("${mountedBy.size}"), plural(R.plurals.stat_pods_mount_it, mountedBy.size)),
       )
     val rows =
       listOfNotNull(
-        obj.at("spec", "resources", "requests", "storage")?.text()?.let { "Requested" to it },
-        (obj.at("spec", "storageClassName")?.text()).let { "Storage class" to (it ?: "default") },
-        (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { "Access" to it.joinToString() },
-        obj.at("spec", "volumeMode")?.text()?.let { "Volume mode" to it },
-        obj.at("spec", "volumeName")?.text()?.let { "Volume" to it },
+        obj.at("spec", "resources", "requests", "storage")?.text()?.let { row(R.string.label_requested, it) },
+        (obj.at("spec", "storageClassName")?.text()).let { row(R.string.label_storage_class, it?.let(::raw) ?: txt(R.string.page_default_class)) },
+        (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { row(R.string.label_access, it.joinToString()) },
+        obj.at("spec", "volumeMode")?.text()?.let { row(R.string.label_volume_mode, it) },
+        obj.at("spec", "volumeName")?.text()?.let { row(R.string.label_volume, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, "Mounted by", mountedBy.map { Entry(it, target = Ref("Pod", ns, it)) })
+    return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.map { Entry(it, target = Ref("Pod", ns, it)) })
   }
 
   /** A ConfigMap: its keys, each unfolding to its value. */
@@ -146,8 +164,8 @@ object KindPages {
     val binary = (obj.at("binaryData") as? JsonObject).orEmpty().mapValues { decodedSize(it.value.text().orEmpty()) }
     val size = data.values.sumOf { it.toByteArray().size } + binary.values.sum()
     val entries =
-      data.map { (k, v) -> Entry(k, "${v.toByteArray().size} B · ${v.lines().size} lines", value = v) } + binary.map { (k, n) -> Entry(k, "binary · $n B") }
-    return KindPage(listOf(Stat("${entries.size}", "keys"), Stat(bytes(size.toString()), "size")), listTitle = "Keys", entries = entries)
+      data.map { (k, v) -> Entry(k, plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size), value = raw(v)) } + binary.map { (k, n) -> Entry(k, txt(R.string.page_binary_bytes, n)) }
+    return KindPage(listOf(stat("${entries.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), entries = entries)
   }
 
   /** A Secret: type and keys with their sizes; each value hidden until asked for. */
@@ -155,9 +173,9 @@ object KindPages {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decode(it.value.text().orEmpty()) }
     val type = obj.at("type")?.text() ?: "Opaque"
     return KindPage(
-      listOf(Stat("${data.size}", "keys"), Stat(type.substringAfterLast('/'), "type")),
-      listTitle = "Keys",
-      entries = data.map { (k, bytes) -> Entry(k, "${bytes.size} B", value = text(bytes), hidden = true) },
+      listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
+      listTitle = txt(R.string.list_keys),
+      entries = data.map { (k, bytes) -> Entry(k, raw("${bytes.size} B"), value = raw(text(bytes)), hidden = true) },
     )
   }
 
@@ -176,9 +194,9 @@ object KindPages {
     val tls = (obj.at("spec", "tls") as? JsonArray).orEmpty().flatMap { (it.at("hosts") as? JsonArray).orEmpty().mapNotNull { h -> h.text() } }
     val rows =
       listOfNotNull(
-        (obj.at("spec", "ingressClassName")?.text() ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { "Class" to it },
-        address.takeIf { it.isNotEmpty() }?.let { "Address" to it.joinToString() },
-        tls.takeIf { it.isNotEmpty() }?.let { "TLS" to it.joinToString() },
+        (obj.at("spec", "ingressClassName")?.text() ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, it) },
+        address.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) },
+        tls.takeIf { it.isNotEmpty() }?.let { row(R.string.label_tls, it.joinToString()) },
       )
     val entries =
       (obj.at("spec", "rules") as? JsonArray).orEmpty().flatMap { rule ->
@@ -187,10 +205,10 @@ object KindPages {
           val svc = p.at("backend", "service") ?: return@mapNotNull null
           val name = svc.at("name")?.text() ?: return@mapNotNull null
           val port = svc.at("port", "number")?.text() ?: svc.at("port", "name")?.text()
-          Entry("$host${p.at("path")?.text() ?: "/"}", "→ $name${port?.let { ":$it" }.orEmpty()}", target = Ref("Service", ns, name))
+          Entry("$host${p.at("path")?.text() ?: "/"}", raw("→ $name${port?.let { ":$it" }.orEmpty()}"), target = Ref("Service", ns, name))
         }
       }
-    return KindPage(listOf(Stat("${entries.size}", "routes"), Stat(if (tls.isEmpty()) "no" else "yes", "TLS")), rows, "Routes", entries)
+    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (tls.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries)
   }
 
   /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */
@@ -200,18 +218,18 @@ object KindPages {
     val suspended = obj.at("spec", "suspend")?.text() == "true"
     val stats =
       listOfNotNull(
-        Stat(obj.at("spec", "schedule")?.text().orEmpty(), if (suspended) "suspended" else "schedule", suspended),
-        Stat("${(obj.at("status", "active") as? JsonArray)?.size ?: 0}", "running"),
-        last?.let { Stat("${ObjectFacts.age(Duration.between(it, now))} ago", "last run", ok == null || ok.isBefore(it)) },
+        stat(obj.at("spec", "schedule")?.text().orEmpty(), if (suspended) R.string.stat_suspended else R.string.stat_schedule, suspended),
+        stat("${(obj.at("status", "active") as? JsonArray)?.size ?: 0}", R.string.stat_running),
+        last?.let { stat(ObjectFacts.ago(it, now), R.string.stat_last_run, ok == null || ok.isBefore(it)) },
       )
     val rows =
       listOfNotNull(
-        ok?.let { "Last success" to "${ObjectFacts.age(Duration.between(it, now))} ago · $it" },
-        obj.at("spec", "timeZone")?.text()?.let { "Time zone" to it },
-        obj.at("spec", "concurrencyPolicy")?.text()?.let { "Concurrency" to it },
+        ok?.let { row(R.string.label_last_success, ObjectFacts.ago(it, now) + " · $it") },
+        obj.at("spec", "timeZone")?.text()?.let { row(R.string.label_time_zone, it) },
+        obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, "Jobs", jobs.map { j -> jobEntry(j, ns) })
+    return KindPage(stats, rows, txt(R.string.list_jobs), jobs.map { j -> jobEntry(j, ns) })
   }
 
   /** A Job: how its runs went and how long it took. */
@@ -221,32 +239,32 @@ object KindPages {
     val end = s?.at("completionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val stats =
       listOfNotNull(
-        Stat("${s.int("succeeded")}/${obj.at("spec").int("completions", 1)}", "succeeded"),
-        Stat("${s.int("failed")}", "failed", s.int("failed") > 0),
-        Stat("${s.int("active")}", "running"),
-        start?.let { Stat(ObjectFacts.age(Duration.between(it, end ?: now)), if (end != null) "took" else "running for") },
+        stat("${s.int("succeeded")}/${obj.at("spec").int("completions", 1)}", R.string.stat_succeeded),
+        stat("${s.int("failed")}", R.string.stat_failed, s.int("failed") > 0),
+        stat("${s.int("active")}", R.string.stat_running),
+        start?.let { stat(ObjectFacts.age(Duration.between(it, end ?: now)), if (end != null) R.string.stat_took else R.string.stat_running_for) },
       )
     val rows =
       listOfNotNull(
-        obj.at("spec", "parallelism")?.text()?.let { "Parallelism" to it },
-        obj.at("spec", "backoffLimit")?.text()?.let { "Retries allowed" to it },
-        start?.let { "Started" to it.toString() },
-        end?.let { "Finished" to it.toString() },
+        obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
+        obj.at("spec", "backoffLimit")?.text()?.let { row(R.string.label_retries_allowed, it) },
+        start?.let { row(R.string.label_started, it.toString()) },
+        end?.let { row(R.string.label_finished, it.toString()) },
       )
-    return KindPage(stats, rows, "Containers", containers(obj.at("spec", "template", "spec")))
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(obj.at("spec", "template", "spec")))
   }
 
   private fun jobEntry(j: JsonObject, ns: String?): Entry {
     val name = j.at("metadata", "name")?.text().orEmpty()
     val s = j.at("status")
-    val state =
+    val (state, ok) =
       when {
-        s.int("active") > 0 -> "running"
-        s.int("succeeded") > 0 -> "succeeded"
-        s.int("failed") > 0 -> "failed"
-        else -> "pending"
+        s.int("active") > 0 -> R.string.stat_running to null
+        s.int("succeeded") > 0 -> R.string.stat_succeeded to true
+        s.int("failed") > 0 -> R.string.stat_failed to false
+        else -> R.string.word_pending to null
       }
-    return Entry(name, state, ok = if (state == "running" || state == "pending") null else state == "succeeded", target = Ref("Job", ns, name))
+    return Entry(name, txt(state), ok = ok, target = Ref("Job", ns, name))
   }
 
   private fun containers(podSpec: JsonElement?): List<Entry> =
@@ -254,11 +272,11 @@ object KindPages {
       val req = c.at("resources", "requests")
       val lim = c.at("resources", "limits")
       // Request and limit side by side; a resource with neither is left out.
-      fun res(k: String, show: (String) -> String): String? {
+      fun res(k: String, show: (String) -> String): Txt? {
         val r = req?.at(k)?.text()
         val l = lim?.at(k)?.text()
         if (r == null && l == null) return null
-        return "${r?.let { "request ${show(it)}" } ?: "no request"} · ${l?.let { "limit ${show(it)}" } ?: "no limit"}"
+        return listOf(r?.let { txt(R.string.page_request, show(it)) } ?: txt(R.string.page_no_request), l?.let { txt(R.string.page_limit, show(it)) } ?: txt(R.string.page_no_limit)).joined(" · ")
       }
       // A port as its number, its protocol when not TCP, and its name: "53/UDP dns", kept on one line.
       val ports =
@@ -269,12 +287,12 @@ object KindPages {
         }
       Entry(
         c.at("name")?.text().orEmpty(),
-        facts = listOfNotNull(c.at("image")?.text()?.let { "Image" to it }),
+        facts = listOfNotNull(c.at("image")?.text()?.let { row(R.string.label_image, it) }),
         more =
           listOfNotNull(
-            res("cpu") { it }?.let { "CPU" to it },
-            res("memory", ::bytes)?.let { "Memory" to it },
-            ports.takeIf { it.isNotEmpty() }?.let { "Ports" to it.joinToString(" · ") },
+            res("cpu") { it }?.let { row(R.string.label_cpu, it) },
+            res("memory", ::bytes)?.let { row(R.string.label_memory, it) },
+            ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
           ),
       )
     }
@@ -292,10 +310,10 @@ object KindPages {
   }
 
   /** A CPU quantity (11950m, 12) as cores. */
-  fun cores(q: String): String {
+  fun cores(q: String): Txt {
     val n = if (q.endsWith("m")) q.removeSuffix("m").toDoubleOrNull()?.div(1000) else q.toDoubleOrNull()
-    // Rounded to a tenth, written the same in every locale ("12 cores", "0.5 cores").
-    return n?.let { Math.round(it * 10) / 10.0 }?.let { if (it % 1.0 == 0.0) "${it.toLong()} cores" else "%.1f cores".format(java.util.Locale.ROOT, it) } ?: q
+    // Rounded to a tenth, the number written the same in every locale ("12 cores", "0.5 cores").
+    return n?.let { Math.round(it * 10) / 10.0 }?.let { plural(R.plurals.page_cores, if (it == 1.0) 1 else 2, if (it % 1.0 == 0.0) "${it.toLong()}" else "%.1f".format(java.util.Locale.ROOT, it)) } ?: raw(q)
   }
 
   private const val KIB = 1024L

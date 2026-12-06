@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -23,7 +24,7 @@ class KindPagesTest {
           "status":{"observedGeneration":3,"readyReplicas":2,"updatedReplicas":1,"availableReplicas":2}}"""
         ),
         "Deployment",
-      )
+      ).en()
     assertEquals(listOf(Stat("1", "up to date", true), Stat("2", "available")), page.stats)
     assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
@@ -37,7 +38,7 @@ class KindPagesTest {
 
   @Test
   fun aSecretKeepsItsValuesHidden() {
-    val page = KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"aGVsbG8=","bin":"AAEC"}}"""))
+    val page = KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"aGVsbG8=","bin":"AAEC"}}""")).en()
     assertEquals(listOf("tls.crt", "bin"), page.entries.map { it.title })
     assertEquals(Entry("tls.crt", "5 B", value = "hello", hidden = true), page.entries[0])
     assertEquals("AAEC", page.entries[1].value)
@@ -46,7 +47,7 @@ class KindPagesTest {
 
   @Test
   fun aConfigMapShowsItsValues() {
-    val page = KindPages.configMap(json("""{"data":{"app.conf":"a=1\nb=2"}}"""))
+    val page = KindPages.configMap(json("""{"data":{"app.conf":"a=1\nb=2"}}""")).en()
     assertEquals(Entry("app.conf", "7 B · 2 lines", value = "a=1\nb=2"), page.entries.single())
   }
 
@@ -58,7 +59,7 @@ class KindPagesTest {
           """{"metadata":{"namespace":"media"},"spec":{"ingressClassName":"nginx","tls":[{"hosts":["tv.lab"]}],
           "rules":[{"host":"tv.lab","http":{"paths":[{"path":"/","backend":{"service":{"name":"jellyfin","port":{"number":8096}}}}]}}]}}"""
         )
-      )
+      ).en()
     assertEquals(Entry("tv.lab/", "→ jellyfin:8096", target = Ref("Service", "media", "jellyfin")), page.entries.single())
     assertEquals("nginx", page.rows.first { it.first == "Class" }.second)
   }
@@ -73,7 +74,7 @@ class KindPagesTest {
         ),
         listOf(json("""{"metadata":{"name":"mb-1"},"status":{"failed":1}}""")),
         Instant.parse("2026-12-04T10:30:00Z"),
-      )
+      ).en()
     assertEquals(Stat("30 min ago", "last run", true), page.stats[2])
     assertEquals(Entry("mb-1", "failed", ok = false, target = Ref("Job", "mb", "mb-1")), page.entries.single())
   }
@@ -83,8 +84,8 @@ class KindPagesTest {
     assertEquals("15.6 GiB", KindPages.bytes("16323848Ki"))
     assertEquals("2 KiB", KindPages.bytes("2048"))
     assertEquals("500m", KindPages.bytes("500m"))
-    assertEquals("12 cores", KindPages.cores("11950m"))
-    assertEquals("0.5 cores", KindPages.cores("500m"))
-    assertEquals("4 cores", KindPages.cores("4"))
+    assertEquals("12 cores", KindPages.cores("11950m").en())
+    assertEquals("0.5 cores", KindPages.cores("500m").en())
+    assertEquals("4 cores", KindPages.cores("4").en())
   }
 }

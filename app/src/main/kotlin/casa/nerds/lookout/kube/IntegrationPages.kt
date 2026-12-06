@@ -1,5 +1,12 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
@@ -9,7 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** What is wrong with an object, and whether it already fails ([failing]) or is about to. */
-data class Trouble(val message: String, val failing: Boolean)
+data class Trouble(val message: Txt, val failing: Boolean)
 
 /**
  * Designed pages for the kinds of integrations that have no screen of their own: cert-manager,
@@ -80,17 +87,17 @@ object IntegrationPages {
    */
   fun certificateTrouble(obj: JsonObject, now: Instant): Trouble? {
     val notAfter = time(obj.at("status", "notAfter"))
-    if (notAfter != null && !notAfter.isAfter(now)) return Trouble("Expired ${ago(notAfter, now)}", failing = true)
+    if (notAfter != null && !notAfter.isAfter(now)) return Trouble(txt(R.string.intg_expired_ago, ago(notAfter, now)), failing = true)
     val ready = obj.condition("Ready")
     val failure = obj.condition("Issuing")?.takeIf { it.at("reason")?.text() == "Failed" }?.at("message")?.text()
     if (!ready.isTrue()) {
       if (settingUp(obj, now)) return null
       // A failed issuance says why; the Ready condition only says that there is no certificate.
-      return Trouble(failure ?: why(ready) ?: "Not ready", failing = true)
+      return Trouble((failure ?: why(ready))?.let(::raw) ?: txt(R.string.state_not_ready), failing = true)
     }
     val renewal = time(obj.at("status", "renewalTime"))
     if (notAfter != null && Duration.between(now, notAfter) <= EXPIRY_WARNING && (renewal == null || !renewal.isAfter(now))) {
-      return Trouble("Expires in ${ObjectFacts.age(Duration.between(now, notAfter))}, not renewed" + failure?.let { ": $it" }.orEmpty(), failing = false)
+      return Trouble(txt(R.string.intg_expires_not_renewed, ObjectFacts.age(Duration.between(now, notAfter))) + failure?.let { ": $it" }.orEmpty(), failing = false)
     }
     return null
   }
@@ -107,10 +114,10 @@ object IntegrationPages {
     val expired = notAfter != null && !notAfter.isAfter(now)
     val stats =
       listOfNotNull(
-        Stat(if (ready) "Ready" else "Not ready", "status", !ready),
-        notAfter?.let { if (expired) Stat(ago(it, now), "expired", true) else Stat(ObjectFacts.age(Duration.between(now, it)), "to expiry", trouble != null && ready) },
+        stat(readiness(ready), R.string.stat_status, !ready),
+        notAfter?.let { if (expired) stat(ago(it, now), R.string.stat_expired, true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, trouble != null && ready) },
         renewal?.takeIf { !expired }?.let {
-          if (it.isAfter(now)) Stat(ObjectFacts.age(Duration.between(now, it)), "to renewal") else Stat(ago(it, now), "renewal due", trouble != null)
+          if (it.isAfter(now)) stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_renewal) else stat(ago(it, now), R.string.stat_renewal_due, trouble != null)
         },
       )
     val issuer = issuerRef(spec?.at("issuerRef"), ns)
@@ -118,32 +125,36 @@ object IntegrationPages {
     val key = listOfNotNull(spec?.at("privateKey", "algorithm")?.text(), spec?.at("privateKey", "size")?.text()).joinToString(" ")
     val rows =
       listOfNotNull(
-        notAfter?.let { "Not after" to it.toString() },
-        renewal?.let { "Renewal time" to it.toString() },
-        time(status?.at("notBefore"))?.let { "Not before" to it.toString() },
-        issuer?.let { "Issuer" to "${it.kind}/${it.name}" },
-        secret?.let { "Secret" to it },
-        spec?.at("commonName")?.text()?.let { "Common name" to it },
-        spec?.at("duration")?.text()?.let { d -> "Duration" to d + spec.at("renewBefore")?.text()?.let { " · renewed $it before the end" }.orEmpty() },
-        key.takeIf { it.isNotEmpty() }?.let { "Key" to it },
-        status?.at("revision")?.text()?.let { "Revision" to it },
-        status?.at("failedIssuanceAttempts")?.text()?.takeIf { it != "0" }?.let { n -> "Failed attempts" to n + time(status.at("lastFailureTime"))?.let { " · last ${ago(it, now)}" }.orEmpty() },
+        notAfter?.let { row(R.string.label_not_after, it.toString()) },
+        renewal?.let { row(R.string.label_renewal_time, it.toString()) },
+        time(status?.at("notBefore"))?.let { row(R.string.label_not_before, it.toString()) },
+        issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
+        secret?.let { row(R.string.label_secret, it) },
+        spec?.at("commonName")?.text()?.let { row(R.string.label_common_name, it) },
+        spec?.at("duration")?.text()?.let { d -> row(R.string.label_duration, listOfNotNull(raw(d), spec.at("renewBefore")?.text()?.let { txt(R.string.intg_renewed_before_end, it) }).joined(" · ")) },
+        key.takeIf { it.isNotEmpty() }?.let { row(R.string.label_key, it) },
+        status?.at("revision")?.text()?.let { row(R.string.label_revision, it) },
+        status?.at("failedIssuanceAttempts")?.text()?.takeIf { it != "0" }?.let { n ->
+          row(R.string.label_failed_attempts, listOfNotNull(raw(n), time(status.at("lastFailureTime"))?.let { txt(R.string.intg_last, ago(it, now)) }).joined(" · "))
+        },
       )
     val names = listOf("dnsNames", "ipAddresses", "uris", "emailAddresses").flatMap { k -> spec.list(k).mapNotNull { it.text() } }
     return KindPage(
       stats,
       rows,
-      "Names",
+      txt(R.string.list_names),
       names.map { Entry(it) },
       headline =
-        when {
-          expired -> "Expired"
-          !ready -> if (trouble == null) "Issuing" else "Not ready"
-          trouble != null -> "Expiring"
-          else -> "Ready"
-        },
+        txt(
+          when {
+            expired -> R.string.state_expired
+            !ready -> if (trouble == null) R.string.state_issuing else R.string.state_not_ready
+            trouble != null -> R.string.state_expiring
+            else -> R.string.state_ready
+          }
+        ),
       problem = trouble?.message,
-      links = listOfNotNull(issuer?.let { "issuer" to it }, secret?.let { "secret" to Ref("Secret", ns, it) }),
+      links = listOfNotNull(issuer?.let { txt(R.string.link_issuer) to it }, secret?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) }),
     )
   }
 
@@ -161,27 +172,27 @@ object IntegrationPages {
       }
     val rows =
       listOfNotNull(
-        conf?.at("server")?.text()?.let { "Server" to it },
-        conf?.at("email")?.text()?.let { "Email" to it },
-        solvers.takeIf { it.isNotEmpty() }?.let { "Solvers" to it.joinToString("\n") },
-        conf?.at("secretName")?.text()?.let { "CA secret" to it },
-        conf?.at("path")?.text()?.let { "Path" to it },
-        conf?.at("zone")?.text()?.let { "Zone" to it },
-        obj.at("status", "acme", "uri")?.text()?.let { "ACME account" to it },
+        conf?.at("server")?.text()?.let { row(R.string.label_server, it) },
+        conf?.at("email")?.text()?.let { row(R.string.label_email, it) },
+        solvers.takeIf { it.isNotEmpty() }?.let { row(R.string.label_solvers, it.joinToString("\n")) },
+        conf?.at("secretName")?.text()?.let { row(R.string.label_ca_secret, it) },
+        conf?.at("path")?.text()?.let { row(R.string.label_path, it) },
+        conf?.at("zone")?.text()?.let { row(R.string.label_zone, it) },
+        obj.at("status", "acme", "uri")?.text()?.let { row(R.string.label_acme_account, it) },
       )
     // A ClusterIssuer keeps its secrets in the namespace cert-manager is set up with, which its object does not say.
     val links =
       if (ns == null) emptyList()
       else
         listOfNotNull(
-          conf?.at("secretName")?.text()?.let { "ca" to Ref("Secret", ns, it) },
-          conf?.at("privateKeySecretRef", "name")?.text()?.let { "account key" to Ref("Secret", ns, it) },
+          conf?.at("secretName")?.text()?.let { txt(R.string.link_ca) to Ref("Secret", ns, it) },
+          conf?.at("privateKeySecretRef", "name")?.text()?.let { txt(R.string.link_account_key) to Ref("Secret", ns, it) },
         )
     return KindPage(
-      listOf(Stat(if (ok) "Ready" else "Not ready", "status", !ok), Stat(type?.second ?: "Unknown", "type")),
+      listOf(stat(readiness(ok), R.string.stat_status, !ok), stat(type?.second ?: txt(R.string.state_unknown), R.string.stat_type)),
       rows,
-      headline = if (ok) "Ready" else "Not ready",
-      problem = if (ok) null else why(ready) ?: "It reports no Ready condition.",
+      headline = readiness(ok),
+      problem = if (ok) null else why(ready)?.let(::raw) ?: txt(R.string.intg_no_ready_condition),
       links = links,
     )
   }
@@ -200,33 +211,35 @@ object IntegrationPages {
     val owners = obj.list("metadata", "ownerReferences").filter { it.at("kind")?.text() == "Certificate" }.mapNotNull { it.at("name")?.text() }
     val rows =
       listOfNotNull(
-        issuer?.let { "Issuer" to "${it.kind}/${it.name}" },
-        spec?.at("username")?.text()?.let { "Requested by" to it },
-        spec?.at("duration")?.text()?.let { "Duration" to it },
-        spec.list("usages").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { "Usages" to it.joinToString() },
-        spec?.at("isCA")?.text()?.takeIf { it == "true" }?.let { "Certificate authority" to "yes" },
+        issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
+        spec?.at("username")?.text()?.let { row(R.string.label_requested_by, it) },
+        spec?.at("duration")?.text()?.let { row(R.string.label_duration, it) },
+        spec.list("usages").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_usages, it.joinToString()) },
+        spec?.at("isCA")?.text()?.takeIf { it == "true" }?.let { row(R.string.label_certificate_authority, txt(R.string.word_yes)) },
       )
     return KindPage(
       listOf(
-        Stat(if (denied.isTrue()) "Denied" else if (approved) "Approved" else "Pending", "approval", denied.isTrue()),
-        Stat(if (issued) "Issued" else ready?.at("reason")?.text() ?: "Pending", "certificate", failed || denied.isTrue()),
+        stat(txt(if (denied.isTrue()) R.string.state_denied else if (approved) R.string.state_approved else R.string.state_pending), R.string.stat_approval, denied.isTrue()),
+        stat(if (issued) txt(R.string.state_issued) else ready?.at("reason")?.text()?.let(::raw) ?: txt(R.string.state_pending), R.string.stat_certificate, failed || denied.isTrue()),
       ),
       rows,
       headline =
-        when {
-          denied.isTrue() -> "Denied"
-          failed -> "Failed"
-          issued -> "Issued"
-          approved -> "Approved, not issued yet"
-          else -> "Waiting for approval"
-        },
+        txt(
+          when {
+            denied.isTrue() -> R.string.state_denied
+            failed -> R.string.state_failed
+            issued -> R.string.state_issued
+            approved -> R.string.intg_approved_not_issued
+            else -> R.string.intg_waiting_for_approval
+          }
+        ),
       problem =
         when {
-          denied.isTrue() -> why(denied) ?: "The request was denied."
-          failed -> (if (invalid.isTrue()) why(invalid) else why(ready)) ?: "The issuer failed the request."
+          denied.isTrue() -> why(denied)?.let(::raw) ?: txt(R.string.intg_request_denied)
+          failed -> (if (invalid.isTrue()) why(invalid) else why(ready))?.let(::raw) ?: txt(R.string.intg_issuer_failed_request)
           else -> null
         },
-      links = owners.map { "certificate" to Ref("Certificate", ns, it, CERT_MANAGER) } + listOfNotNull(issuer?.let { "issuer" to it }),
+      links = owners.map { txt(R.string.link_certificate) to Ref("Certificate", ns, it, CERT_MANAGER) } + listOfNotNull(issuer?.let { txt(R.string.link_issuer) to it }),
     )
   }
 
@@ -236,7 +249,10 @@ object IntegrationPages {
     return Ref(kind, ns.takeIf { kind != "ClusterIssuer" }, name, ref.at("group")?.text()?.ifEmpty { null } ?: CERT_MANAGER)
   }
 
-  private val ISSUER_TYPES = listOf("acme" to "ACME", "ca" to "CA", "selfSigned" to "Self-signed", "vault" to "Vault", "venafi" to "Venafi")
+  /** The kinds of authority an issuer asks, by the field of its spec; the names of products stay as they are. */
+  private val ISSUER_TYPES = listOf("acme" to raw("ACME"), "ca" to raw("CA"), "selfSigned" to txt(R.string.intg_self_signed), "vault" to raw("Vault"), "venafi" to raw("Venafi"))
+
+  private fun readiness(ready: Boolean): Txt = txt(if (ready) R.string.state_ready else R.string.state_not_ready)
 
   // CloudNativePG
 
@@ -249,14 +265,14 @@ object IntegrationPages {
     val status = obj.at("status")
     val phase = status?.at("phase")?.text()
     val primary = status?.at("currentPrimary")?.text().orEmpty()
-    if (primary.isEmpty()) return Trouble("No primary" + phase?.let { ": $it" }.orEmpty(), failing = true)
+    if (primary.isEmpty()) return Trouble(txt(R.string.state_no_primary) + phase?.let { ": $it" }.orEmpty(), failing = true)
     val target = status?.at("targetPrimary")?.text().orEmpty()
     // The operator writes "pending" as the target while it picks the replica to promote.
-    if (target == "pending") return Trouble("No primary: $primary is lost, a failover is choosing its replacement", failing = true)
-    if (target.isNotEmpty() && target != primary) return Trouble("The primary is moving from $primary to $target", failing = false)
+    if (target == "pending") return Trouble(txt(R.string.intg_primary_lost, primary), failing = true)
+    if (target.isNotEmpty() && target != primary) return Trouble(txt(R.string.intg_primary_moving, primary, target), failing = false)
     val want = obj.at("spec").int("instances") ?: status.int("instances") ?: 0
     val ready = status.int("readyInstances") ?: 0
-    if (ready < want) return Trouble("$ready of $want instances ready" + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
+    if (ready < want) return Trouble(txt(R.string.intg_instances_ready, ready, want) + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
     return null
   }
 
@@ -276,28 +292,28 @@ object IntegrationPages {
     val archiving = obj.condition("ContinuousArchiving")
     val stats =
       listOfNotNull(
-        Stat("$ready/$want", "instances ready", ready < want && !asleep),
-        Stat(primary ?: "none", "primary", primary == null && !asleep),
+        stat("$ready/$want", R.string.stat_instances_ready, ready < want && !asleep),
+        stat(primary?.let(::raw) ?: txt(R.string.word_none), R.string.stat_primary, primary == null && !asleep),
         when {
-          backup != null -> Stat(ago(backup, now), "last backup", failedBackup != null && failedBackup.isAfter(backup))
+          backup != null -> stat(ago(backup, now), R.string.stat_last_backup, failedBackup != null && failedBackup.isAfter(backup))
           // The status only tells about backups to an object store set in the cluster itself.
-          spec?.at("backup", "barmanObjectStore") != null -> Stat("never", "last backup", true)
+          spec?.at("backup", "barmanObjectStore") != null -> stat(txt(R.string.word_never), R.string.stat_last_backup, true)
           else -> null
         },
       )
     val storage = listOfNotNull(spec?.at("storage", "size")?.text(), spec?.at("storage", "storageClass")?.text()).joinToString(" · ")
     val rows =
       listOfNotNull(
-        status?.at("phase")?.text()?.let { p -> "Phase" to p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty() },
-        primary?.let { p -> "Current primary" to p + time(status.at("currentPrimaryTimestamp"))?.let { " · since ${ago(it, now)}" }.orEmpty() },
-        target?.takeIf { it != primary }?.let { "Target primary" to it },
-        backup?.let { "Last successful backup" to it.toString() },
-        failedBackup?.let { "Last failed backup" to it.toString() },
-        time(status?.at("firstRecoverabilityPoint"))?.let { "Recoverable from" to it.toString() },
-        archiving?.let { c -> "WAL archiving" to if (c.isTrue()) "working" else "failing" + why(c)?.let { " · $it" }.orEmpty() },
-        (status?.at("image")?.text() ?: spec?.at("imageName")?.text())?.let { "Image" to it },
-        storage.takeIf { it.isNotEmpty() }?.let { "Storage" to it },
-        status?.at("timelineID")?.text()?.let { "Timeline" to it },
+        status?.at("phase")?.text()?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty()) },
+        primary?.let { p -> row(R.string.label_current_primary, listOfNotNull(raw(p), time(status.at("currentPrimaryTimestamp"))?.let { txt(R.string.intg_since, ago(it, now)) }).joined(" · ")) },
+        target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
+        backup?.let { row(R.string.label_last_successful_backup, it.toString()) },
+        failedBackup?.let { row(R.string.label_last_failed_backup, it.toString()) },
+        time(status?.at("firstRecoverabilityPoint"))?.let { row(R.string.label_recoverable_from, it.toString()) },
+        archiving?.let { c -> row(R.string.label_wal_archiving, if (c.isTrue()) txt(R.string.intg_working) else txt(R.string.intg_failing) + why(c)?.let { " · $it" }.orEmpty()) },
+        (status?.at("image")?.text() ?: spec?.at("imageName")?.text())?.let { row(R.string.label_image, it) },
+        storage.takeIf { it.isNotEmpty() }?.let { row(R.string.label_storage, it) },
+        status?.at("timelineID")?.text()?.let { row(R.string.label_timeline, it) },
       )
     val states = (status?.at("instancesStatus") as? JsonObject).orEmpty().flatMap { (state, names) -> (names as? JsonArray).orEmpty().mapNotNull { it.text() }.map { it to state } }.toMap()
     val instances = status.list("instanceNames").mapNotNull { it.text() }.ifEmpty { states.keys.sorted() }
@@ -306,7 +322,7 @@ object IntegrationPages {
         val state = states[name]
         Entry(
           name,
-          listOfNotNull(if (name == primary) "primary" else "replica", state).joinToString(" · "),
+          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), state?.let(::raw)).joined(" · "),
           ok = when (state) {
             "healthy" -> true
             "failed" -> false
@@ -318,21 +334,23 @@ object IntegrationPages {
     return KindPage(
       stats,
       rows,
-      "Instances",
+      txt(R.string.list_instances),
       entries,
       headline =
-        when {
-          asleep -> "Hibernated"
-          primary == null && trouble != null -> "No primary"
-          trouble != null -> "Degraded"
-          primary == null -> "Setting up"
-          else -> "Healthy"
-        },
-      problem = trouble?.message ?: archiving?.takeIf { !it.isTrue() }?.let { "WAL archiving is failing" + why(it)?.let { w -> ": $w" }.orEmpty() },
+        txt(
+          when {
+            asleep -> R.string.state_hibernated
+            primary == null && trouble != null -> R.string.state_no_primary
+            trouble != null -> R.string.state_degraded
+            primary == null -> R.string.state_setting_up
+            else -> R.string.state_healthy
+          }
+        ),
+      problem = trouble?.message ?: archiving?.takeIf { !it.isTrue() }?.let { txt(R.string.intg_wal_archiving_failing) + why(it)?.let { w -> ": $w" }.orEmpty() },
       links =
         listOfNotNull(
-          status?.at("writeService")?.text()?.let { "read-write" to Ref("Service", ns, it) },
-          status?.at("readService")?.text()?.let { "read-only" to Ref("Service", ns, it) },
+          status?.at("writeService")?.text()?.let { txt(R.string.link_read_write) to Ref("Service", ns, it) },
+          status?.at("readService")?.text()?.let { txt(R.string.link_read_only) to Ref("Service", ns, it) },
         ),
     )
   }
@@ -350,27 +368,27 @@ object IntegrationPages {
     val wal = listOfNotNull(status?.at("beginWal")?.text(), status?.at("endWal")?.text()).joinToString(" → ")
     val stats =
       listOfNotNull(
-        Stat(phase ?: "pending", "phase", failed),
-        started?.let { Stat(ObjectFacts.age(Duration.between(it, stopped ?: now)), if (stopped != null) "took" else "running for") },
-        (status?.at("method")?.text() ?: obj.at("spec", "method")?.text())?.let { Stat(it, "method") },
+        stat(phase?.let(::raw) ?: txt(R.string.word_pending), R.string.stat_phase, failed),
+        started?.let { stat(ObjectFacts.age(Duration.between(it, stopped ?: now)), if (stopped != null) R.string.stat_took else R.string.stat_running_for) },
+        (status?.at("method")?.text() ?: obj.at("spec", "method")?.text())?.let { stat(it, R.string.stat_method) },
       )
     val rows =
       listOfNotNull(
-        cluster?.let { "Cluster" to it },
-        started?.let { "Started" to "${ago(it, now)} · $it" },
-        stopped?.let { "Stopped" to "${ago(it, now)} · $it" },
-        status?.at("destinationPath")?.text()?.let { "Destination" to it },
-        (status?.at("backupId")?.text() ?: status?.at("backupName")?.text())?.let { "Backup ID" to it },
-        wal.takeIf { it.isNotEmpty() }?.let { "WAL" to it },
-        pod?.let { "Taken from" to it },
-        obj.at("spec", "target")?.text()?.let { "Target" to it },
+        cluster?.let { row(R.string.label_cluster, it) },
+        started?.let { row(R.string.label_started, ago(it, now) + " · $it") },
+        stopped?.let { row(R.string.label_stopped, ago(it, now) + " · $it") },
+        status?.at("destinationPath")?.text()?.let { row(R.string.label_destination, it) },
+        (status?.at("backupId")?.text() ?: status?.at("backupName")?.text())?.let { row(R.string.label_backup_id, it) },
+        wal.takeIf { it.isNotEmpty() }?.let { row(R.string.label_wal, it) },
+        pod?.let { row(R.string.label_taken_from, it) },
+        obj.at("spec", "target")?.text()?.let { row(R.string.label_target, it) },
       )
     return KindPage(
       stats,
       rows,
-      headline = phase?.replaceFirstChar { it.uppercase() } ?: "Pending",
-      problem = if (failed) status?.at("error")?.text() ?: "The backup failed." else null,
-      links = listOfNotNull(cluster?.let { "cluster" to Ref("Cluster", ns, it, CNPG) }, pod?.let { "pod" to Ref("Pod", ns, it) }),
+      headline = phase?.replaceFirstChar { it.uppercase() }?.let(::raw) ?: txt(R.string.state_pending),
+      problem = if (failed) status?.at("error")?.text()?.let(::raw) ?: txt(R.string.intg_backup_failed) else null,
+      links = listOfNotNull(cluster?.let { txt(R.string.link_cluster) to Ref("Cluster", ns, it, CNPG) }, pod?.let { txt(R.string.link_pod) to Ref("Pod", ns, it) }),
     )
   }
 
@@ -391,25 +409,30 @@ object IntegrationPages {
         val unmet = status?.let { unmet(it.list("conditions")) }
         val routes = status.int("attachedRoutes")
         attached += routes ?: 0
-        val facts = listOfNotNull(l.at("hostname")?.text() ?: "any host", routes?.let { if (it == 1) "1 route" else "$it routes" }, if (status == null) "no status" else null).joinToString(" · ")
-        name to Entry("$name · ${l.at("protocol")?.text().orEmpty()} :${l.at("port")?.text().orEmpty()}", (listOf(facts) + unmet.orEmpty()).joinToString("\n"), ok = unmet?.isEmpty())
+        val facts =
+          listOfNotNull(
+            l.at("hostname")?.text()?.let(::raw) ?: txt(R.string.intg_any_host),
+            routes?.let { plural(R.plurals.intg_routes, it, it) },
+            if (status == null) txt(R.string.intg_no_status) else null,
+          ).joined(" · ")
+        Listener(name, Entry("$name · ${l.at("protocol")?.text().orEmpty()} :${l.at("port")?.text().orEmpty()}", (listOf(facts) + unmet.orEmpty().map(::raw)).joined("\n"), ok = unmet?.isEmpty()), unmet.orEmpty())
       }
     val accepted = obj.condition("Accepted")
     val programmed = obj.condition("Programmed")
     val headline =
       when {
-        accepted == null && programmed == null -> "No status"
-        !accepted.isTrue() -> "Not accepted"
-        !programmed.isTrue() -> "Not programmed"
-        else -> "Programmed"
+        accepted == null && programmed == null -> R.string.state_no_status
+        !accepted.isTrue() -> R.string.state_not_accepted
+        !programmed.isTrue() -> R.string.state_not_programmed
+        else -> R.string.state_programmed
       }
-    val broken = listeners.firstOrNull { it.second.ok == false }
+    val broken = listeners.firstOrNull { it.entry.ok == false }
     val problem =
       when (headline) {
-        "No status" -> "No controller reported on this Gateway: check that its class has one running."
-        "Not accepted" -> why(accepted) ?: "Its class did not accept it."
-        "Not programmed" -> why(programmed) ?: "It is not programmed in the data plane yet."
-        else -> broken?.let { (name, entry) -> "Listener $name: ${entry.detail.orEmpty().substringAfter('\n')}" }
+        R.string.state_no_status -> txt(R.string.intg_gateway_no_controller)
+        R.string.state_not_accepted -> why(accepted)?.let(::raw) ?: txt(R.string.intg_gateway_not_accepted)
+        R.string.state_not_programmed -> why(programmed)?.let(::raw) ?: txt(R.string.intg_gateway_not_programmed)
+        else -> broken?.let { txt(R.string.intg_listener_problem, it.name, it.unmet.joinToString("\n")) }
       }
     val addresses = obj.list("status", "addresses").ifEmpty { obj.list("spec", "addresses") }.mapNotNull { it.at("value")?.text() }
     val secrets =
@@ -417,26 +440,29 @@ object IntegrationPages {
         .filter { (it.at("kind")?.text() ?: "Secret") == "Secret" }
         .mapNotNull { r -> r.at("name")?.text()?.let { Ref("Secret", r.at("namespace")?.text() ?: ns, it) } }
         .distinct()
-    val ok = listeners.count { it.second.ok == true }
+    val ok = listeners.count { it.entry.ok == true }
     return KindPage(
       listOf(
         // A tile holds about nine characters: the long words stay in the headline.
         when (headline) {
-          "No status" -> Stat("none", "status", true)
-          "Not accepted" -> Stat("no", "accepted", true)
-          else -> Stat(if (headline == "Programmed") "yes" else "no", "programmed", headline != "Programmed")
+          R.string.state_no_status -> stat(txt(R.string.word_none), R.string.stat_status, true)
+          R.string.state_not_accepted -> stat(txt(R.string.word_no), R.string.stat_accepted, true)
+          else -> stat(txt(if (headline == R.string.state_programmed) R.string.word_yes else R.string.word_no), R.string.stat_programmed, headline != R.string.state_programmed)
         },
-        Stat("$ok/${listeners.size}", "listeners ready", ok < listeners.size),
-        Stat("$attached", "routes attached"),
+        stat("$ok/${listeners.size}", R.string.stat_listeners_ready, ok < listeners.size),
+        stat("$attached", R.string.stat_routes_attached),
       ),
-      listOfNotNull(cls?.let { "Class" to it }, addresses.takeIf { it.isNotEmpty() }?.let { "Address" to it.joinToString() }),
-      "Listeners",
-      listeners.map { it.second },
-      headline = headline,
+      listOfNotNull(cls?.let { row(R.string.label_class, it) }, addresses.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) }),
+      txt(R.string.list_listeners),
+      listeners.map { it.entry },
+      headline = txt(headline),
       problem = problem,
-      links = listOfNotNull(cls?.let { "class" to Ref("GatewayClass", null, it, GATEWAY) }) + secrets.map { "tls" to it },
+      links = listOfNotNull(cls?.let { txt(R.string.link_class) to Ref("GatewayClass", null, it, GATEWAY) }) + secrets.map { txt(R.string.link_tls) to it },
     )
   }
+
+  /** A listener of a Gateway: its line in the list, and its conditions that are not as they should be. */
+  private data class Listener(val name: String, val entry: Entry, val unmet: List<String>)
 
   /** A GatewayClass: whether its controller accepted it. */
   fun gatewayClass(obj: JsonObject): KindPage {
@@ -445,16 +471,17 @@ object IntegrationPages {
     val parameters = obj.at("spec", "parametersRef")
     val rows =
       listOfNotNull(
-        obj.at("spec", "controllerName")?.text()?.let { "Controller" to it },
-        obj.at("spec", "description")?.text()?.let { "Description" to it },
-        parameters?.at("name")?.text()?.let { "Parameters" to "${parameters.at("kind")?.text().orEmpty()}/$it" },
-        obj.condition("SupportedVersion")?.takeIf { !it.isTrue() }?.let { "Gateway API version" to (why(it) ?: "not supported") },
+        obj.at("spec", "controllerName")?.text()?.let { row(R.string.label_controller, it) },
+        obj.at("spec", "description")?.text()?.let { row(R.string.label_description, it) },
+        parameters?.at("name")?.text()?.let { row(R.string.label_parameters, "${parameters.at("kind")?.text().orEmpty()}/$it") },
+        obj.condition("SupportedVersion")?.takeIf { !it.isTrue() }?.let { row(R.string.label_gateway_api_version, why(it)?.let(::raw) ?: txt(R.string.intg_not_supported)) },
       )
+    val state = txt(if (ok) R.string.state_accepted else R.string.state_not_accepted)
     return KindPage(
-      listOf(Stat(if (ok) "Accepted" else "Not accepted", "status", !ok)),
+      listOf(stat(state, R.string.stat_status, !ok)),
       rows,
-      headline = if (ok) "Accepted" else "Not accepted",
-      problem = if (ok) null else why(accepted) ?: "No controller accepted this class: check that its controller runs.",
+      headline = state,
+      problem = if (ok) null else why(accepted)?.let(::raw) ?: txt(R.string.intg_class_no_controller),
     )
   }
 
@@ -469,9 +496,9 @@ object IntegrationPages {
         val accepted = p.list("conditions").firstOrNull { it.at("type")?.text() == "Accepted" }
         val resolved = p.list("conditions").firstOrNull { it.at("type")?.text() == "ResolvedRefs" }
         when {
-          !accepted.isTrue() -> Triple(name, "not accepted" + why(accepted)?.let { " ($it)" }.orEmpty(), false)
-          resolved != null && !resolved.isTrue() -> Triple(name, "accepted, backends not resolved" + why(resolved)?.let { " ($it)" }.orEmpty(), false)
-          else -> Triple(name, if (resolved != null) "accepted · backends resolved" else "accepted", true)
+          !accepted.isTrue() -> Parent(name, txt(R.string.intg_parent_not_accepted) + why(accepted)?.let { " ($it)" }.orEmpty(), ok = false, accepted = false)
+          resolved != null && !resolved.isTrue() -> Parent(name, txt(R.string.intg_parent_not_resolved) + why(resolved)?.let { " ($it)" }.orEmpty(), ok = false, accepted = true)
+          else -> Parent(name, txt(if (resolved != null) R.string.intg_parent_resolved else R.string.intg_parent_accepted), ok = true, accepted = true)
         }
       }
     val asked = obj.list("spec", "parentRefs")
@@ -480,36 +507,41 @@ object IntegrationPages {
         val match = rule.list("matches").joinToString(", ") { m -> listOfNotNull(m.at("method")?.text(), m.at("path", "value")?.text()).joinToString(" ") }.ifEmpty { "/" }
         rule.list("backendRefs").mapNotNull { b ->
           val name = b.at("name")?.text() ?: return@mapNotNull null
-          val weight = b.at("weight")?.text()?.let { " · weight $it" }.orEmpty()
-          Entry(match, "→ $name${b.at("port")?.text()?.let { ":$it" }.orEmpty()}$weight", target = Ref(b.at("kind")?.text() ?: "Service", b.at("namespace")?.text() ?: ns, name, b.at("group")?.text()?.ifEmpty { null }))
+          val to = raw("→ $name${b.at("port")?.text()?.let { ":$it" }.orEmpty()}")
+          Entry(match, listOfNotNull(to, b.at("weight")?.text()?.let { txt(R.string.intg_weight, it) }).joined(" · "), target = Ref(b.at("kind")?.text() ?: "Service", b.at("namespace")?.text() ?: ns, name, b.at("group")?.text()?.ifEmpty { null }))
         }
       }
-    val refused = parents.firstOrNull { !it.third }
+    val refused = parents.firstOrNull { !it.ok }
     return KindPage(
-      listOf(Stat("${entries.size}", "backends"), Stat("${parents.count { it.third }}/${parents.size.coerceAtLeast(asked.size)}", "gateways ok", refused != null || parents.size < asked.size)),
-      listOfNotNull(hostnames.takeIf { it.isNotEmpty() }?.let { "Hostnames" to it.joinToString() }) + parents.map { "Gateway" to "${it.first}: ${it.second}" },
-      "Rules",
+      listOf(stat("${entries.size}", R.string.stat_backends), stat("${parents.count { it.ok }}/${parents.size.coerceAtLeast(asked.size)}", R.string.stat_gateways_ok, refused != null || parents.size < asked.size)),
+      listOfNotNull(hostnames.takeIf { it.isNotEmpty() }?.let { row(R.string.label_hostnames, it.joinToString()) }) + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + it.said) },
+      txt(R.string.list_rules),
       entries,
       headline =
-        when {
-          refused != null -> if (refused.second.startsWith("accepted")) "Backends not resolved" else "Not accepted"
-          parents.isEmpty() -> "No gateway"
-          else -> "Accepted"
-        },
+        txt(
+          when {
+            refused != null -> if (refused.accepted) R.string.state_backends_not_resolved else R.string.state_not_accepted
+            parents.isEmpty() -> R.string.state_no_gateway
+            else -> R.string.state_accepted
+          }
+        ),
       problem =
         when {
-          refused != null -> "${refused.first}: ${refused.second}"
-          parents.isEmpty() && asked.isNotEmpty() -> "No gateway reported on this route: check that the gateways it names exist and allow its namespace."
+          refused != null -> raw("${refused.name}: ") + refused.said
+          parents.isEmpty() && asked.isNotEmpty() -> txt(R.string.intg_route_no_gateway)
           else -> null
         },
       links =
         asked.mapNotNull { r ->
           val name = r.at("name")?.text() ?: return@mapNotNull null
           // An empty group is the core API (a Service as parent, in a mesh).
-          "gateway" to Ref(r.at("kind")?.text() ?: "Gateway", r.at("namespace")?.text() ?: ns, name, (r.at("group")?.text() ?: GATEWAY).ifEmpty { null })
+          txt(R.string.link_gateway) to Ref(r.at("kind")?.text() ?: "Gateway", r.at("namespace")?.text() ?: ns, name, (r.at("group")?.text() ?: GATEWAY).ifEmpty { null })
         },
     )
   }
+
+  /** A gateway an HTTPRoute attaches to: what it [said] of the route, whether all of it is good, and whether it [accepted] the route. */
+  private data class Parent(val name: String, val said: Txt, val ok: Boolean, val accepted: Boolean)
 
   /** The conditions of a listener that are not as they should be, each as one line. */
   private fun unmet(conditions: List<JsonElement>): List<String> =
@@ -530,12 +562,12 @@ object IntegrationPages {
     val state = listOf("updateStatus", "clusterStatus", "singleStatus").firstNotNullOfOrNull { status?.at(it)?.text() }
     val failed = state == "failed"
     val stats = mutableListOf<Stat>()
-    val rows = mutableListOf<Pair<String, String>>()
-    val links = mutableListOf<Pair<String, Ref>>()
-    var listTitle: String? = null
+    val rows = mutableListOf<Pair<Txt, Txt>>()
+    val links = mutableListOf<Pair<Txt, Ref>>()
+    var listTitle: Txt? = null
     var entries = emptyList<Entry>()
-    state?.let { stats += Stat(if (it == "operational") "ok" else it, "status", failed) }
-    spec?.at("image", "tag")?.text()?.let { rows += "Version" to it }
+    state?.let { stats += stat(operatorState(it), R.string.stat_status, failed) }
+    spec?.at("image", "tag")?.text()?.let { rows += row(R.string.label_version, it) }
     // The operator names workloads "vmsingle-<name>", "vmselect-<name>" and so on, or with
     // spec.useLegacyNaming "<name>" and "<name>-vmselect".
     val legacy = spec?.at("useLegacyNaming")?.text() == "true"
@@ -543,51 +575,51 @@ object IntegrationPages {
     fun part(component: String) = if (legacy) "$name-$component" else "$component-$name"
     when (kind) {
       "VMSingle" -> {
-        spec?.at("retentionPeriod")?.text()?.let { stats += Stat(it, "retention") }
+        spec?.at("retentionPeriod")?.text()?.let { stats += stat(it, R.string.stat_retention) }
         val storage = spec?.at("storage")
         storage?.at("resources", "requests", "storage")?.text()?.let { size ->
-          stats += Stat(size, "storage")
-          rows += "Storage" to listOfNotNull(size, storage.at("storageClassName")?.text()).joinToString(" · ")
+          stats += stat(size, R.string.stat_storage)
+          rows += row(R.string.label_storage, listOfNotNull(size, storage.at("storageClassName")?.text()).joinToString(" · "))
         }
-        links += "deployment" to Ref("Deployment", ns, own("vmsingle"))
-        links += "svc" to Ref("Service", ns, own("vmsingle"))
+        links += txt(R.string.link_deployment) to Ref("Deployment", ns, own("vmsingle"))
+        links += txt(R.string.link_svc) to Ref("Service", ns, own("vmsingle"))
       }
       "VMCluster" -> {
-        spec?.at("retentionPeriod")?.text()?.let { stats += Stat(it, "retention") }
-        spec?.at("replicationFactor")?.text()?.let { stats += Stat(it, "replication factor") }
-        listTitle = "Components"
+        spec?.at("retentionPeriod")?.text()?.let { stats += stat(it, R.string.stat_retention) }
+        spec?.at("replicationFactor")?.text()?.let { stats += stat(it, R.string.stat_replication_factor) }
+        listTitle = txt(R.string.list_components)
         entries =
           listOf("vmstorage" to "StatefulSet", "vmselect" to "StatefulSet", "vminsert" to "Deployment").mapNotNull { (component, workload) ->
             val c = spec?.at(component) ?: return@mapNotNull null
             val replicas = c.int("replicaCount") ?: 1
             val size = c.at("storage", "volumeClaimTemplate", "spec", "resources", "requests", "storage")?.text()
-            Entry(component, listOfNotNull(if (replicas == 1) "1 replica" else "$replicas replicas", c.at("image", "tag")?.text(), size).joinToString(" · "), target = Ref(workload, ns, part(component)))
+            Entry(component, listOfNotNull(plural(R.plurals.intg_replicas, replicas, replicas), c.at("image", "tag")?.text()?.let(::raw), size?.let(::raw)).joined(" · "), target = Ref(workload, ns, part(component)))
           }
       }
       "VMAgent" -> {
         val shards = spec.int("shardCount")
-        stats += Stat("${spec.int("replicaCount") ?: 1}", if (shards != null) "replicas per shard" else "replicas")
+        stats += stat("${spec.int("replicaCount") ?: 1}", if (shards != null) R.string.stat_replicas_per_shard else R.string.stat_replicas)
         val targets = spec.list("remoteWrite").mapNotNull { it.at("url")?.text() }
-        stats += Stat("${targets.size}", "remote writes", targets.isEmpty())
-        shards?.let { rows += "Shards" to "$it" }
-        spec?.at("scrapeInterval")?.text()?.let { rows += "Scrape interval" to it }
-        (spec?.at("externalLabels") as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { l -> rows += "External labels" to l.entries.joinToString(", ") { (k, v) -> "$k=${v.text().orEmpty()}" } }
-        listTitle = "Remote write"
+        stats += stat("${targets.size}", R.string.stat_remote_writes, targets.isEmpty())
+        shards?.let { rows += row(R.string.label_shards, "$it") }
+        spec?.at("scrapeInterval")?.text()?.let { rows += row(R.string.label_scrape_interval, it) }
+        (spec?.at("externalLabels") as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { l -> rows += row(R.string.label_external_labels, l.entries.joinToString(", ") { (k, v) -> "$k=${v.text().orEmpty()}" }) }
+        listTitle = txt(R.string.label_remote_write)
         entries = targets.map { Entry(it) }
         // Shards each get a workload of their own, named after their number.
         if (shards == null) {
           val workload = if (spec?.at("statefulMode")?.text() == "true") "StatefulSet" else if (spec?.at("daemonSetMode")?.text() == "true") "DaemonSet" else "Deployment"
-          links += workload.lowercase() to Ref(workload, ns, own("vmagent"))
+          links += raw(workload.lowercase()) to Ref(workload, ns, own("vmagent"))
         }
       }
       "VMAlert" -> {
-        stats += Stat("${spec.int("replicaCount") ?: 1}", "replicas")
-        spec?.at("evaluationInterval")?.text()?.let { stats += Stat(it, "evaluation") }
-        spec?.at("datasource", "url")?.text()?.let { rows += "Datasource" to it }
-        (listOfNotNull(spec?.at("notifier", "url")?.text()) + spec.list("notifiers").mapNotNull { it.at("url")?.text() }).takeIf { it.isNotEmpty() }?.let { rows += "Notifiers" to it.joinToString("\n") }
-        spec?.at("remoteWrite", "url")?.text()?.let { rows += "Remote write" to it }
-        spec?.at("remoteRead", "url")?.text()?.let { rows += "Remote read" to it }
-        links += "deployment" to Ref("Deployment", ns, own("vmalert"))
+        stats += stat("${spec.int("replicaCount") ?: 1}", R.string.stat_replicas)
+        spec?.at("evaluationInterval")?.text()?.let { stats += stat(it, R.string.stat_evaluation) }
+        spec?.at("datasource", "url")?.text()?.let { rows += row(R.string.label_datasource, it) }
+        (listOfNotNull(spec?.at("notifier", "url")?.text()) + spec.list("notifiers").mapNotNull { it.at("url")?.text() }).takeIf { it.isNotEmpty() }?.let { rows += row(R.string.label_notifiers, it.joinToString("\n")) }
+        spec?.at("remoteWrite", "url")?.text()?.let { rows += row(R.string.label_remote_write, it) }
+        spec?.at("remoteRead", "url")?.text()?.let { rows += row(R.string.label_remote_read, it) }
+        links += txt(R.string.link_deployment) to Ref("Deployment", ns, own("vmalert"))
       }
     }
     return KindPage(
@@ -595,8 +627,8 @@ object IntegrationPages {
       rows,
       listTitle,
       entries,
-      headline = state?.replaceFirstChar { it.uppercase() } ?: kind,
-      problem = if (failed) status?.at("reason")?.text() ?: "The operator failed to apply it." else null,
+      headline = raw(state?.replaceFirstChar { it.uppercase() } ?: kind),
+      problem = if (failed) status?.at("reason")?.text()?.let(::raw) ?: txt(R.string.intg_operator_failed) else null,
       links = links,
     )
   }
@@ -612,29 +644,32 @@ object IntegrationPages {
         alerts += alerting
         records += rules.size - alerting
         val lines =
-          rules.joinToString("\n") { r ->
-            r.at("alert")?.text()?.let { a -> listOfNotNull(a, r.at("labels", "severity")?.text(), r.at("for")?.text()?.let { "for $it" }).joinToString(" · ") }
-              ?: "${r.at("record")?.text().orEmpty()} (record)"
+          rules.map { r ->
+            r.at("alert")?.text()?.let { a -> listOfNotNull(raw(a), r.at("labels", "severity")?.text()?.let(::raw), r.at("for")?.text()?.let { txt(R.string.intg_rule_for, it) }).joined(" · ") }
+              ?: txt(R.string.intg_rule_record, r.at("record")?.text().orEmpty())
           }
         Entry(
           g.at("name")?.text().orEmpty(),
-          listOfNotNull(count(alerting, "alert"), count(rules.size - alerting, "record"), g.at("interval")?.text()?.let { "every $it" }).joinToString(" · "),
-          value = lines.takeIf { it.isNotEmpty() },
+          listOfNotNull(count(alerting, R.plurals.intg_alerts), count(rules.size - alerting, R.plurals.intg_records), g.at("interval")?.text()?.let { txt(R.string.intg_every, it) }).joined(" · "),
+          value = lines.takeIf { it.isNotEmpty() }?.joined("\n"),
         )
       }
     val state = obj.at("status", "updateStatus")?.text()
     val failed = state == "failed"
     return KindPage(
-      listOfNotNull(state?.let { Stat(if (it == "operational") "ok" else it, "status", failed) }, Stat("${entries.size}", "groups"), Stat("$alerts", "alerts"), Stat("$records", "records")),
-      listTitle = "Groups",
+      listOfNotNull(state?.let { stat(operatorState(it), R.string.stat_status, failed) }, stat("${entries.size}", R.string.stat_groups), stat("$alerts", R.string.stat_alerts), stat("$records", R.string.stat_records)),
+      listTitle = txt(R.string.list_groups),
       entries = entries,
-      headline = listOfNotNull(count(alerts + records, "rule") ?: "No rule", count(entries.size, "group")?.let { "in $it" }).joinToString(" "),
-      problem = if (failed) obj.at("status", "reason")?.text() ?: "The operator failed to apply it." else null,
+      headline = (count(alerts + records, R.plurals.intg_rules) ?: txt(R.string.intg_no_rule)).let { rules -> count(entries.size, R.plurals.intg_groups)?.let { txt(R.string.intg_rules_in_groups, rules, it) } ?: rules },
+      problem = if (failed) obj.at("status", "reason")?.text()?.let(::raw) ?: txt(R.string.intg_operator_failed) else null,
     )
   }
 
   /** "3 alerts", "1 record"; null for none. */
-  private fun count(n: Int, noun: String): String? = if (n == 0) null else if (n == 1) "1 $noun" else "$n ${noun}s"
+  private fun count(n: Int, @androidx.annotation.PluralsRes noun: Int): Txt? = if (n == 0) null else plural(noun, n, n)
+
+  /** What an operator says of an object it applied, "operational" shortened to fit a tile. */
+  private fun operatorState(state: String): Txt = if (state == "operational") txt(R.string.word_ok) else raw(state)
 
   // Flux
 
@@ -650,23 +685,23 @@ object IntegrationPages {
     val needs = spec.list("dependsOn").mapNotNull { d -> d.at("name")?.text()?.let { Ref("Kustomization", d.at("namespace")?.text() ?: ns, it, FLUX_KUSTOMIZE) } }
     val stats =
       listOfNotNull(
-        Stat(if (headline == "Reconciling") "busy" else headline, "status", headline != "Ready"),
+        stat(txt(if (headline == R.string.state_reconciling) R.string.word_busy else headline), R.string.stat_status, headline != R.string.state_ready),
         // The commit alone fits a tile; the branch is in the row below.
-        applied?.let { Stat(shortRevision(it).substringAfter('@'), "applied revision", attempted != null && attempted != it) },
-        (status?.at("inventory", "entries") as? JsonArray)?.let { Stat("${it.size}", "objects") },
+        applied?.let { stat(shortRevision(it).substringAfter('@'), R.string.stat_applied_revision, attempted != null && attempted != it) },
+        (status?.at("inventory", "entries") as? JsonArray)?.let { stat("${it.size}", R.string.stat_objects) },
       )
     val rows =
       listOfNotNull(
-        source?.let { "Source" to "${it.kind}/${it.name}" },
-        spec?.at("path")?.text()?.let { "Path" to it },
-        applied?.let { "Applied revision" to it },
-        attempted?.takeIf { it != applied }?.let { "Attempted revision" to it },
-        spec?.at("interval")?.text()?.let { "Interval" to it },
-        spec?.at("prune")?.text()?.let { "Prune" to if (it == "true") "on" else "off" },
-        spec?.at("targetNamespace")?.text()?.let { "Target namespace" to it },
-        needs.takeIf { it.isNotEmpty() }?.let { n -> "Depends on" to n.joinToString { it.name } },
+        source?.let { row(R.string.label_source, "${it.kind}/${it.name}") },
+        spec?.at("path")?.text()?.let { row(R.string.label_path, it) },
+        applied?.let { row(R.string.label_applied_revision, it) },
+        attempted?.takeIf { it != applied }?.let { row(R.string.label_attempted_revision, it) },
+        spec?.at("interval")?.text()?.let { row(R.string.label_interval, it) },
+        spec?.at("prune")?.text()?.let { row(R.string.label_prune, txt(if (it == "true") R.string.word_on else R.string.word_off)) },
+        spec?.at("targetNamespace")?.text()?.let { row(R.string.label_target_namespace, it) },
+        needs.takeIf { it.isNotEmpty() }?.let { n -> row(R.string.label_depends_on, n.joinToString { it.name }) },
       )
-    return KindPage(stats, rows, headline = headline, problem = problem, links = listOfNotNull(source?.let { "source" to it }) + needs.map { "depends on" to it })
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it })
   }
 
   /** A Flux HelmRelease: whether it is Ready, the chart version it runs, and where the chart comes from. */
@@ -680,24 +715,26 @@ object IntegrationPages {
     val current = status.list("history").firstOrNull()
     val version = current?.at("chartVersion")?.text() ?: status?.at("lastAppliedRevision")?.text()
     val attempted = status?.at("lastAttemptedRevision")?.text()
-    val failures = listOf("installFailures" to "install", "upgradeFailures" to "upgrade", "failures" to "reconcile").mapNotNull { (k, what) -> status.int(k)?.takeIf { it > 0 }?.let { "$it $what" } }
+    val failures =
+      listOf("installFailures" to R.string.intg_failures_install, "upgradeFailures" to R.string.intg_failures_upgrade, "failures" to R.string.intg_failures_reconcile)
+        .mapNotNull { (k, what) -> status.int(k)?.takeIf { it > 0 }?.let { txt(what, it) } }
     val stats =
       listOfNotNull(
-        Stat(if (headline == "Reconciling") "busy" else headline, "status", headline != "Ready"),
-        (version ?: attempted)?.let { Stat(it, "chart version", attempted != null && version != null && attempted != version) },
-        current?.at("version")?.text()?.let { Stat(it, "release revision") },
+        stat(txt(if (headline == R.string.state_reconciling) R.string.word_busy else headline), R.string.stat_status, headline != R.string.state_ready),
+        (version ?: attempted)?.let { stat(it, R.string.stat_chart_version, attempted != null && version != null && attempted != version) },
+        current?.at("version")?.text()?.let { stat(it, R.string.stat_release_revision) },
       )
     val rows =
       listOfNotNull(
-        (chart?.at("chart")?.text() ?: current?.at("chartName")?.text())?.let { c -> "Chart" to c + chart?.at("version")?.text()?.let { " · $it" }.orEmpty() },
-        source?.let { "Source" to "${it.kind}/${it.name}" },
-        current?.at("name")?.text()?.let { n -> "Release" to "${current.at("namespace")?.text()?.let { "$it/" }.orEmpty()}$n" + current.at("status")?.text()?.let { " · $it" }.orEmpty() },
-        current?.at("appVersion")?.text()?.let { "App version" to it },
-        attempted?.takeIf { it != version }?.let { "Attempted version" to it },
-        spec?.at("interval")?.text()?.let { "Interval" to it },
-        failures.takeIf { it.isNotEmpty() }?.let { "Failures" to it.joinToString() },
+        (chart?.at("chart")?.text() ?: current?.at("chartName")?.text())?.let { c -> row(R.string.label_chart, c + chart?.at("version")?.text()?.let { " · $it" }.orEmpty()) },
+        source?.let { row(R.string.label_source, "${it.kind}/${it.name}") },
+        current?.at("name")?.text()?.let { n -> row(R.string.label_release, "${current.at("namespace")?.text()?.let { "$it/" }.orEmpty()}$n" + current.at("status")?.text()?.let { " · $it" }.orEmpty()) },
+        current?.at("appVersion")?.text()?.let { row(R.string.label_app_version, it) },
+        attempted?.takeIf { it != version }?.let { row(R.string.label_attempted_version, it) },
+        spec?.at("interval")?.text()?.let { row(R.string.label_interval, it) },
+        failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
-    return KindPage(stats, rows, headline = headline, problem = problem, links = listOfNotNull(source?.let { "source" to it }))
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }))
   }
 
   /**
@@ -709,21 +746,21 @@ object IntegrationPages {
   fun fluxTrouble(obj: JsonObject, now: Instant): Trouble? {
     if (obj.at("spec", "suspend")?.text() == "true") {
       val since = ManagedFields.since(obj.at("metadata", "managedFields"), "spec", "suspend")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-      return if (Duration.between(since, now) > SUSPEND_GRACE) Trouble("Suspended for ${ObjectFacts.age(Duration.between(since, now))}", failing = false) else null
+      return if (Duration.between(since, now) > SUSPEND_GRACE) Trouble(txt(R.string.intg_suspended_for, ObjectFacts.age(Duration.between(since, now))), failing = false) else null
     }
     val ready = obj.condition("Ready")
     if (ready?.at("status")?.text() != "False" || settingUp(obj, now)) return null
-    return Trouble(why(ready) ?: "Not ready", failing = true)
+    return Trouble(why(ready)?.let(::raw) ?: txt(R.string.state_not_ready), failing = true)
   }
 
-  /** What a Flux object is doing in a word, and what is wrong when it is not Ready. */
-  private fun fluxState(obj: JsonObject): Pair<String, String?> {
+  /** What a Flux object is doing in a word (the string that says it), and what is wrong when it is not Ready. */
+  private fun fluxState(obj: JsonObject): Pair<Int, Txt?> {
     val ready = obj.condition("Ready")
     return when {
-      obj.at("spec", "suspend")?.text() == "true" -> "Suspended" to null
-      ready.isTrue() -> "Ready" to null
-      ready == null || ready.at("status")?.text() == "Unknown" -> "Reconciling" to null
-      else -> "Not ready" to (why(ready) ?: "It reports no reason.")
+      obj.at("spec", "suspend")?.text() == "true" -> R.string.state_suspended to null
+      ready.isTrue() -> R.string.state_ready to null
+      ready == null || ready.at("status")?.text() == "Unknown" -> R.string.state_reconciling to null
+      else -> R.string.state_not_ready to (why(ready)?.let(::raw) ?: txt(R.string.intg_no_reason))
     }
   }
 
@@ -743,7 +780,7 @@ object IntegrationPages {
 
   private fun settingUp(obj: JsonObject, now: Instant): Boolean = time(obj.at("metadata", "creationTimestamp"))?.let { Duration.between(it, now) < SETUP_GRACE } ?: false
 
-  private fun ago(then: Instant, now: Instant) = "${ObjectFacts.age(Duration.between(then, now))} ago"
+  private fun ago(then: Instant, now: Instant): Txt = ObjectFacts.ago(then, now)
 
   private fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
 

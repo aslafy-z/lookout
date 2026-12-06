@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.Txt
 import java.time.Duration
 import java.time.Instant
 
@@ -16,7 +17,7 @@ data class FleetMachine(
   /** How long it has been NotReady, when it is. */
   val notReadyFor: Duration?,
   val cordoned: Boolean,
-  val cpu: String?,
+  val cpu: Txt?,
   val memory: String?,
   /** Allocatable CPU in cores and memory in bytes, to put [usage] in proportion. */
   val cpuCores: Double? = null,

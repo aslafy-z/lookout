@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -28,7 +29,7 @@ class FleetTest {
   fun aMachineReadsItsNode() {
     val m = Fleet.machine(node("wasabi", "space", ready = false), now)
     assertEquals(Duration.ofHours(3), m.notReadyFor)
-    assertEquals("12 cores", m.cpu)
+    assertEquals("12 cores", m.cpu?.en())
     assertEquals("62.1 GiB", m.memory)
     assertEquals(110, m.maxPods)
     assertTrue(m.down)

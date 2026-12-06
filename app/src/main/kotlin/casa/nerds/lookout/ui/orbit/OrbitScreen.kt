@@ -53,6 +53,7 @@ import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -233,7 +234,7 @@ private fun Usage(m: FleetMachine) {
   if (cpu == null && memory == null) return
   val parts =
     listOfNotNull(
-      cpu?.let { stringResource(R.string.fleet_usage_cpu, it, m.cpu.orEmpty()) },
+      cpu?.let { stringResource(R.string.fleet_usage_cpu, it, m.cpu?.text().orEmpty()) },
       memory?.let { stringResource(R.string.fleet_usage_memory, it, m.memory.orEmpty()) },
     )
   val high = (cpu ?: 0) >= USAGE_WARN || (memory ?: 0) >= USAGE_WARN

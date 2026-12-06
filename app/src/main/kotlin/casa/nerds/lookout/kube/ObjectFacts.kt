@@ -1,5 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
@@ -30,12 +35,12 @@ data class Endpoint(val address: String, val ready: Boolean, val pod: String?)
 object ObjectFacts {
 
   /** Rows shown for every kind: age and owners, plus `status.phase` when the kind has one. */
-  fun general(obj: JsonObject, now: Instant = Instant.now()): List<Pair<String, String>> = buildList {
-    obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { add("Created" to "${age(Duration.between(it, now))} ago · $it") }
-    obj.at("status", "phase")?.text()?.let { add("Phase" to it) }
+  fun general(obj: JsonObject, now: Instant = Instant.now()): List<Pair<Txt, Txt>> = buildList {
+    obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { add(row(R.string.label_created, ago(it, now) + " · $it")) }
+    obj.at("status", "phase")?.text()?.let { add(row(R.string.label_phase, it)) }
     (obj.at("metadata", "ownerReferences") as? JsonArray).orEmpty().forEach { o ->
       val ref = o as? JsonObject ?: return@forEach
-      add("Owner" to "${ref.at("kind")?.text()}/${ref.at("name")?.text()}")
+      add(row(R.string.label_owner, "${ref.at("kind")?.text()}/${ref.at("name")?.text()}"))
     }
   }
 
@@ -52,24 +57,25 @@ object ObjectFacts {
     strings(obj.at("metadata", "annotations")).filterKeys { it != "kubectl.kubernetes.io/last-applied-configuration" }.filterValues { it.length <= 300 }
 
   /** A Service: type, cluster IP, outside addresses, ports and selector. */
-  fun service(obj: JsonObject): List<Pair<String, String>> = buildList {
+  fun service(obj: JsonObject): List<Pair<Txt, Txt>> = buildList {
     val spec = obj.at("spec") as? JsonObject ?: return@buildList
-    add("Type" to (spec.at("type")?.text() ?: "ClusterIP"))
-    spec.at("clusterIP")?.text()?.let { add("Cluster IP" to if (it == "None") "None (headless)" else it) }
+    add(row(R.string.label_type, spec.at("type")?.text() ?: "ClusterIP"))
+    spec.at("clusterIP")?.text()?.let { add(row(R.string.label_cluster_ip, if (it == "None") txt(R.string.fact_headless) else raw(it))) }
     val outside =
       (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { i -> i.at("ip")?.text() ?: i.at("hostname")?.text() } } +
         (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }
-    if (outside.isNotEmpty()) add("External" to outside.joinToString())
-    spec.at("externalName")?.text()?.let { add("External name" to it) }
+    if (outside.isNotEmpty()) add(row(R.string.label_external, outside.joinToString()))
+    spec.at("externalName")?.text()?.let { add(row(R.string.label_external_name, it)) }
     (spec.at("ports") as? JsonArray).orEmpty().forEach { p ->
       val o = p as? JsonObject ?: return@forEach
       val port = o.at("port")?.text().orEmpty()
       val target = o.at("targetPort")?.text()?.takeIf { it != port }?.let { " → $it" }.orEmpty()
-      val node = o.at("nodePort")?.text()?.let { " · node $it" }.orEmpty()
-      add("Port${o.at("name")?.text()?.let { " $it" }.orEmpty()}" to "$port$target/${o.at("protocol")?.text() ?: "TCP"}$node")
+      val on = raw("$port$target/${o.at("protocol")?.text() ?: "TCP"}")
+      val label = o.at("name")?.text()?.let { txt(R.string.label_port_named, it) } ?: txt(R.string.label_port)
+      add(label to (o.at("nodePort")?.text()?.let { on + " · " + txt(R.string.fact_node_port, it) } ?: on))
     }
-    strings(spec.at("selector")).takeIf { it.isNotEmpty() }?.let { add("Selector" to it.entries.joinToString(", ") { (k, v) -> "$k=$v" }) }
-    spec.at("sessionAffinity")?.text()?.takeIf { it != "None" }?.let { add("Session affinity" to it) }
+    strings(spec.at("selector")).takeIf { it.isNotEmpty() }?.let { add(row(R.string.label_selector, it.entries.joinToString(", ") { (k, v) -> "$k=$v" })) }
+    spec.at("sessionAffinity")?.text()?.takeIf { it != "None" }?.let { add(row(R.string.label_session_affinity, it)) }
   }
 
   /** The addresses of a Service from its EndpointSlices list. */
@@ -85,6 +91,10 @@ object ObjectFacts {
       }
     }.distinctBy { it.address }
 
+  /** How long ago [then] was: "3 d ago". */
+  fun ago(then: Instant, now: Instant): Txt = txt(R.string.time_ago, age(Duration.between(then, now)))
+
+  /** A length of time in its largest unit, written the same in every language: "3 d", "5 h", "12 min", "40 s". */
   fun age(d: Duration): String =
     when {
       d.toDays() >= 1 -> "${d.toDays()} d"
