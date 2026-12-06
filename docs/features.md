@@ -253,6 +253,42 @@ opens on it, marked with the time it was read, while fresh data loads.
   a problem, which opens a GitHub issue with those versions filled in and
   nothing that names a cluster; credits and the open-source licenses of
   every dependency, listed at build time by the AboutLibraries plugin.
+- **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
+  (`kubectl oidc-login get-token`, `kubelogin get-token` or
+  `kubectl-oidc_login get-token`) signs in from the phone, which cannot run
+  the plugin: Lookout reads `--oidc-issuer-url`, `--oidc-client-id`,
+  `--oidc-client-secret`, `--oidc-extra-scope`, `--certificate-authority-data`,
+  `--insecure-skip-tls-verify`, `--grant-type` and `--listen-address` from
+  its arguments and does the flow itself. Any other exec plugin, and a
+  kubelogin without an issuer or a client ID, cannot be used, and its
+  cluster says why.
+  - **Device grant** when the issuer's discovery document has a
+    `device_authorization_endpoint`: the sheet shows the code and the
+    address, both copyable, opens the address in a Custom Tab on request,
+    and polls the token endpoint as RFC 8628 says (the issuer's interval, 5 s
+    more for good on `slow_down`, until the code expires). The address can as
+    well be opened on another device.
+  - **Authorization code with PKCE** when the issuer has no device endpoint,
+    refuses the device request, when the kubeconfig says
+    `--grant-type=authcode`, or on request from the sheet. The redirect is
+    the one of kubelogin, `http://localhost:8000` (then `18000`, or the ports
+    of `--listen-address`), which Lookout listens on, on the loopback
+    interface only, while the sign-in runs: a client registered for
+    kubelogin needs no other redirect URI. The browser is then sent to
+    `casa.nerds.lookout:/oidc`, which only brings the app back.
+  - The ID token is the bearer token. With a refresh token (most issuers
+    give one for `--oidc-extra-scope=offline_access`) it is renewed a minute
+    before it expires, and once when the API server answers 401. When the
+    issuer refuses the renewal, or the ID token expires without a refresh
+    token, the reads stop and Now and the cluster's page offer **Sign in
+    again**. An issuer that cannot be reached signs nobody out.
+  - The cluster's page shows the issuer, the client ID, who is signed in
+    (the `email` claim, else `sub`) and when the ID token expires, with
+    **Sign in again** and **Sign out**, which removes the tokens from the
+    phone. The claims are read without checking the signature: the API
+    server checks it on every request.
+  - Tokens are stored encrypted like kubeconfigs, one file per cluster, and
+    are never logged or shown: not in YAML, not in a copy menu.
 - **Introduction**: a first start with no cluster opens on a short sequence
   (what Lookout is, add a kubeconfig and an optional talosconfig, the app
   lock), every step skippable, ending on Now. Settings, About shows it again.

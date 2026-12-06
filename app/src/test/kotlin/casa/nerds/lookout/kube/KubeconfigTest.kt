@@ -36,6 +36,26 @@ class KubeconfigTest {
     - name: robot
       user:
         token: abc123
+    - name: oidc
+      user:
+        exec:
+          apiVersion: client.authentication.k8s.io/v1
+          command: kubectl
+          args:
+          - oidc-login
+          - get-token
+          - --oidc-issuer-url=https://dex.example.com
+          - --oidc-client-id=lookout
+          - --oidc-extra-scope=email
+          interactiveMode: IfAvailable
+          env:
+          - name: KUBELOGIN_DEBUG
+            value: "0"
+    - name: azure
+      user:
+        exec:
+          command: kubelogin
+          args: [get-token, --login, devicecode, --server-id, abc]
     contexts:
     - name: admin@lab
       context: {cluster: lab, user: admin@lab, namespace: media}
@@ -43,6 +63,10 @@ class KubeconfigTest {
       context: {cluster: lab, user: eks}
     - name: robot
       context: {cluster: lab, user: robot}
+    - name: people
+      context: {cluster: lab, user: oidc}
+    - name: aks
+      context: {cluster: lab, user: azure}
     preferences: {}
     """
       .trimIndent()
@@ -69,6 +93,21 @@ class KubeconfigTest {
     val error = runCatching { Kubeconfig.parse(text).resolve("work") }.exceptionOrNull()
     assertTrue(error is KubeconfigException)
     assertTrue(error!!.message!!.contains("exec plugin \"aws\""))
+  }
+
+  @Test
+  fun resolvesAKubeloginUserToItsIssuer() {
+    val auth = Kubeconfig.parse(text).resolve("people").auth as Auth.Oidc
+    assertEquals("https://dex.example.com", auth.config.issuer)
+    assertEquals("lookout", auth.config.clientId)
+    assertEquals(listOf("email"), auth.config.extraScopes)
+  }
+
+  @Test
+  fun explainsAKubeloginItCannotSignInFrom() {
+    val error = runCatching { Kubeconfig.parse(text).resolve("aks") }.exceptionOrNull()
+    assertTrue(error is KubeconfigException)
+    assertTrue(error!!.message!!.contains("User \"azure\" runs kubelogin without --oidc-issuer-url"))
   }
 
   @Test

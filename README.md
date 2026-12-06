@@ -152,6 +152,10 @@ The full description of every screen is in
 
 - Kubeconfigs and talosconfigs are stored encrypted with an Android Keystore
   key.
+- OIDC sign-in for kubeconfigs that use the kubelogin exec plugin: the device
+  grant (a code and an address) when the issuer has it, else the browser
+  with PKCE. The ID token is renewed on its own, and the tokens are stored
+  encrypted and never shown.
 - Optional app lock: fingerprint or screen lock when Lookout opens and when
   it comes back after a chosen time away.
 - A per-cluster read-only switch that refuses every write and every shell.
@@ -197,7 +201,9 @@ and how updates work.
 The phone must be able to reach the API server (and the Talos API) itself,
 for example over a VPN. A kubeconfig that relies on an exec plugin or an
 external credential helper cannot work on a phone; use one with embedded
-certificates or a token.
+certificates or a token. The exception is kubelogin (`kubectl oidc-login`):
+Lookout signs in at its OIDC issuer itself, see
+[OIDC sign-in](docs/features.md).
 
 ## Privacy and security
 

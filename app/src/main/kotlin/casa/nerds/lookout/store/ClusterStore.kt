@@ -1,6 +1,7 @@
 package casa.nerds.lookout.store
 
 import android.content.Context
+import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.KubeconfigException
 import casa.nerds.lookout.kube.ResolvedContext
@@ -14,7 +15,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /** A kubeconfig context the user imported, addressed by the file it came from. */
-data class StoredCluster(val fileId: String, val context: String, val server: String?, val problem: String?) {
+data class StoredCluster(
+  val fileId: String,
+  val context: String,
+  val server: String?,
+  val problem: String?,
+  /** The OpenID Connect issuer this context signs in at, when it does. */
+  val oidcIssuer: String? = null,
+) {
   /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
   val key: String
     get() = "$fileId/$context"
@@ -113,6 +121,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             context = named.name,
             server = resolved.getOrNull()?.server,
             problem = resolved.exceptionOrNull()?.message,
+            oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
           )
         }
       }

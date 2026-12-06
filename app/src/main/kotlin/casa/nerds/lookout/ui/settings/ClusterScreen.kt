@@ -60,8 +60,18 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.integrations.ViewRow
 import casa.nerds.lookout.ui.integrations.rememberViews
+import casa.nerds.lookout.oidc.OidcConfig
+import casa.nerds.lookout.oidc.OidcStatus
+import casa.nerds.lookout.ui.components.timeLeft
+import casa.nerds.lookout.ui.oidc.SignInSheet
+import casa.nerds.lookout.ui.oidc.needsSignIn
+import casa.nerds.lookout.ui.oidc.rememberOidcSession
 import casa.nerds.lookout.ui.theme.Mono
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One stored cluster. In use, it lists its views, its integrations and Talos; any cluster can
@@ -76,6 +86,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val inUse = cluster != null && cluster == selected
   var removing by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
+  val session = rememberOidcSession(cluster)
+  val signIn = session?.status?.collectAsStateWithLifecycle()?.value
+  var signingIn by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), cluster?.server, onBack) {
@@ -87,6 +100,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       cluster.problem?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) } }
+      if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
       if (inUse) {
         item { Views(navigate) }
         item { Section(stringResource(R.string.fleet_integrations)) }
@@ -100,14 +114,19 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       if (inUse) item { NodeShellPods(app, cluster) }
       if (inUse) item { ShellSessions(app, cluster) }
     }
+    val needsSignIn = signIn?.needsSignIn() == true
     ActionBar(
-      listOf(
+      listOfNotNull(
         if (inUse) PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ) { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }
         else PageAction(stringResource(R.string.cluster_use), ActionRole.CHANGE, primary = true, enabled = cluster.problem == null) { app.clusters.select(cluster) },
+        // What the page is opened for while the cluster in use waits for a sign-in.
+        signIn?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { signingIn = true } },
+        signIn?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, enabled = it != OidcStatus.SignedOut) { scope.launch { withContext(Dispatchers.IO) { session?.signOut() } } } },
         PageAction(stringResource(R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       )
     )
   }
+  if (signingIn && cluster != null) SignInSheet(cluster) { signingIn = false }
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
@@ -169,6 +188,55 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, onToggle:
       if (integration.kind.switchable) Switch(checked = enabled, onCheckedChange = onToggle)
       else Text(stringResource(R.string.cluster_integration_found), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
     }
+  }
+}
+
+/** How the cluster signs people in, and who is signed in until when. Tokens are never shown. */
+@Composable
+private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
+  val now by produceState(System.currentTimeMillis() / 1000, status) {
+    while (true) {
+      value = System.currentTimeMillis() / 1000
+      delay(1_000)
+    }
+  }
+  val who = (status as? OidcStatus.SignedIn)?.who ?: (status as? OidcStatus.Lapsed)?.who
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Section(stringResource(R.string.oidc_section))
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+        SignInFact(stringResource(R.string.oidc_issuer), config.issuer, mono = true)
+        SignInFact(stringResource(R.string.oidc_client), config.clientId, mono = true)
+        when {
+          status == OidcStatus.SignedOut -> SignInFact(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_signed_out))
+          status.needsSignIn(now) -> SignInFact(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_lapsed, who ?: stringResource(R.string.oidc_who_unknown)))
+          else -> SignInFact(stringResource(R.string.oidc_signed_in_as), who ?: stringResource(R.string.oidc_who_unknown), mono = who != null)
+        }
+        if (status is OidcStatus.SignedIn && !status.needsSignIn(now)) {
+          val left = status.expiresAt?.let { it - now }
+          SignInFact(
+            stringResource(R.string.oidc_expires),
+            when {
+              left == null -> stringResource(R.string.oidc_expires_unknown)
+              left <= 0 -> stringResource(R.string.oidc_expires_renewing)
+              status.renews -> stringResource(R.string.oidc_expires_renews, timeLeft(left))
+              else -> stringResource(R.string.oidc_expires_ends, timeLeft(left))
+            },
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SignInFact(label: String, value: String, mono: Boolean = false) {
+  Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(value, fontFamily = if (mono) Mono else null, style = MaterialTheme.typography.bodyMedium)
+    }
+    CopyButton(label) { value }
   }
 }
 

@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.lock.LockSettings
+import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.settings.AddConfigCard
 import casa.nerds.lookout.ui.settings.ClusterRow
 import casa.nerds.lookout.ui.settings.ImportNotice
@@ -98,6 +99,7 @@ private val Cluster =
       if (clusters.isNotEmpty()) {
         Text(stringResource(R.string.onboarding_pick), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         clusters.forEach { c -> ClusterRow(c, c == selected, onSelect = { app.clusters.select(c) }) }
+        selected?.let { SignInCard(it) }
       }
       notice?.let { ImportNotice(it) }
       AddConfigCard(stringResource(R.string.config_add_kube), stringResource(R.string.config_add_kube_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) })

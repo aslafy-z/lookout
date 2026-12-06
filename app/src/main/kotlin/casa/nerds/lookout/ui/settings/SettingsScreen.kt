@@ -41,6 +41,8 @@ import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.lock.LockSettings
+import casa.nerds.lookout.ui.oidc.needsSignIn
+import casa.nerds.lookout.ui.oidc.rememberOidcStatus
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -90,6 +92,7 @@ internal fun Section(title: String) {
 @Composable
 internal fun ClusterRow(cluster: StoredCluster, isSelected: Boolean, onSelect: () -> Unit, onOpen: (() -> Unit)? = null) {
   val usable = cluster.problem == null
+  val signedOut = rememberOidcStatus(cluster)?.needsSignIn() == true
   Surface(
     onClick = onOpen ?: onSelect,
     // A cluster that cannot be used still opens, to be removed.
@@ -104,7 +107,7 @@ internal fun ClusterRow(cluster: StoredCluster, isSelected: Boolean, onSelect: (
       Column(Modifier.weight(1f)) {
         Text(cluster.context, style = MaterialTheme.typography.titleMedium)
         Text(
-          cluster.problem ?: cluster.server.orEmpty(),
+          cluster.problem ?: if (signedOut) stringResource(R.string.oidc_row_sign_in, cluster.server.orEmpty()) else cluster.server.orEmpty(),
           style = MaterialTheme.typography.bodySmall,
           fontFamily = if (usable) Mono else null,
           color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,

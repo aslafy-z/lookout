@@ -43,6 +43,16 @@ package `casa.nerds.lookout`).
 - `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
   client with watches, the few writes, exec over WebSocket, debug containers,
   node shell pods, and event folding.
+- `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.
+  Plain Kotlin: the exec arguments (`KubeloginExec`), the device grant's
+  polling rules (`DeviceFlow`), the authorization code request with PKCE and
+  its loopback redirect (`AuthCode`, `LoopbackRedirect`), the claims of an
+  ID token (`Jwt`), when a token is used, renewed or given up (`TokenPlan`),
+  the calls to the issuer (`OidcIssuer`) and the session of one cluster
+  (`OidcSession`), which `kube/KubeTls.kt` asks for the bearer token of
+  every request and for another one after a 401. `SignIns` holds the
+  sessions and runs the one sign-in at a time on the application's scope,
+  so it goes on behind the browser.
 - `data/`: what the screens read of a cluster, shared and queued, and the gate
   every write and shell passes.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
@@ -53,7 +63,7 @@ package `casa.nerds.lookout`).
   debug shell, which a terminal session drives through the same `Tty`
   interface as an exec WebSocket. Message classes are generated from the
   protos in `app/src/main/proto/`.
-- `store/`: encrypted storage of imported configs.
+- `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily
   job.
