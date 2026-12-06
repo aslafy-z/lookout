@@ -526,8 +526,8 @@ Alertmanager receiver.
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
 deleting a pod its controller recreates, what kubectl does to a node (drain
 included), a
-CronJob and a Deployment, a few targeted edits shown as a diff, and what
-each integration's own tool does:
+CronJob and a Deployment, edits shown as a diff (one field, or the whole
+object as YAML), and what each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
@@ -563,9 +563,13 @@ each integration's own tool does:
   the current one, less the `pod-template-hash` label). The sheet names both
   revisions and their images. A Deployment without an earlier revision has no
   such action.
-- Any object: Edit, one small change to one field, never a YAML editor. The
-  action opens the list of the edits its kind takes, then a short form
-  prefilled from the object:
+- Any object: Edit, the first change in the bar. It opens the list of the
+  edits its kind takes, one line each, with Edit YAML last. A quick edit is a
+  short form prefilled from the object, with a back arrow to the list: a
+  refusal shows under the field it is about as it is typed, the keyboard's
+  Done key sends the edit to the dry run like the button, and the button
+  stays above the keyboard. Leaving the confirmation without sending comes
+  back to the form as it was. The quick edits:
   - Image (Deployment, StatefulSet, DaemonSet): the image of one container
     of the pod template, init containers included.
   - Environment variable (same kinds): set, add or remove one plain `value`
@@ -593,6 +597,47 @@ each integration's own tool does:
   error colors and added ones in the OK colors, with a copy button.
   `generation` and `resourceVersion`, which every write moves, are left out
   of it, and a Secret's values stay hidden.
+- Any object but a Secret: Edit YAML, the whole object in an editor over the
+  full screen, custom resources included. The text is the object as read
+  without what the API server owns: `status`, and in `metadata`
+  `managedFields`, `resourceVersion`, `uid`, `generation`,
+  `creationTimestamp`, `selfLink` and the deletion fields; pasted back in,
+  they are dropped again. Strings of several lines are literal blocks (`|`),
+  so a file in a ConfigMap reads as a file. The editor is monospace with
+  line numbers, lines do not wrap and the text scrolls sideways under fixed
+  numbers, and a line break keeps the indent of the line above (two spaces
+  deeper under a `key:`). A row above the keyboard has outdent and indent
+  (the lines of the selection), `-`, `:`, both quotes (as a pair around the
+  selection), undo, redo and Review. The text is parsed on the phone as it
+  is typed: a syntax error, a document that is not an object, or a changed
+  `apiVersion`, `kind`, name or namespace is marked on its line with the
+  reason, a tap on the reason goes to the line, and Review stays off until
+  the text reads and differs from the object. A plain `yes`, `no`, `on` or
+  `off` is a string, as YAML 1.2 has it.
+
+  Review opens the same confirmation as every write: dry run, diff, exact
+  request, screen lock. The request is a `PUT` of the object as written,
+  with `fieldValidation=Strict`, so a field the kind does not have is
+  refused (as kubectl does) and not dropped. Its body carries the
+  `resourceVersion` read right before it and the `status` read with it: the
+  API server ignores that status where the kind keeps it behind a
+  subresource, and a custom resource without one keeps it. A replace was
+  chosen over server-side apply because the text is the whole object: a
+  field or a list item taken out of it is removed, where an apply by the
+  manager `lookout` would only release what that manager owned, and an
+  apply either stops on every field another manager owns or takes them all
+  by force. The diff is the dry run's answer against the object now, in the
+  YAML of the editor.
+
+  An object whose status alone moved since the editor opened is not a
+  conflict: the request takes the newer version. One whose editable part
+  changed is refused before anything is sent, and by the API server (409) if
+  it changes between the read and the replace. The confirmation says so and
+  goes back to the editor, which keeps the text and offers Keep my text (the
+  next diff then shows what the text would undo of the other change) or
+  Start over from the object as it is now. An editor nobody typed in follows
+  the cluster by itself. Closing an editor with unsent text asks first. A
+  Secret is not opened as YAML: the text would show its values.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options),

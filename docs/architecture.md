@@ -16,7 +16,13 @@ package `casa.nerds.lookout`).
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and
-  every shell on a cluster set read-only, before anything is sent. A change
+  every shell on a cluster set read-only, before anything is sent. An edit
+  of an object is one more `WriteAction` on that path, from
+  `ui/objects/EditFlow.kt`: `Edit`, a patch of one field
+  (`kube/ObjectEdits.kt`), or `Replace`, a `PUT` of the whole object written
+  as YAML (`kube/YamlEdit.kt`: the text without server-owned fields, its
+  parsing with the line of an error, the body held to the `resourceVersion`
+  read, the diff). A change
   to an Alertmanager (a silence, its expiry) goes through
   `ClusterData.alertWrite`, behind the same gate and the same unlock;
   Alertmanager has no dry run, so its request is only built to be shown.
@@ -71,7 +77,9 @@ package `casa.nerds.lookout`).
   screens of `Destinations.kt`. `LinkActivity` receives them and hands them
   to `MainActivity`; `LookoutApp` opens them once the app is unlocked.
 - `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
-  client with watches, the few writes, the plan of a drain (`Drain.kt`: what
+  client with watches, the few writes, the edits of an object (one field,
+  or its YAML, with what the editor's keys do to a text in `YamlTyping.kt`),
+  the plan of a drain (`Drain.kt`: what
   is evicted, left or lost, and which PodDisruptionBudgets hold), exec over
   WebSocket, debug containers, node shell pods, and event folding.
   `kube/KubePortForward.kt` and `PortForwardChannel.kt` are the port-forward

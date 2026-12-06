@@ -1,0 +1,338 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.EditHistory
+import casa.nerds.lookout.kube.Typed
+import casa.nerds.lookout.kube.YamlEdit
+import casa.nerds.lookout.kube.YamlProblem
+import casa.nerds.lookout.kube.YamlRead
+import casa.nerds.lookout.kube.YamlTyping
+import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.highlightYaml
+import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * A YAML text being written: [base], the object it was opened on without what the API server
+ * owns, the text and its selection, and its undo history.
+ */
+class YamlDraft(base: JsonObject) {
+  var base by mutableStateOf(base)
+    private set
+
+  var value by mutableStateOf(TextFieldValue(YamlEdit.write(base)))
+    private set
+
+  private var history = EditHistory(typed())
+
+  /** Whether the text is still the one the editor opened on. */
+  val untouched: Boolean get() = value.text == opened
+
+  private var opened = value.text
+
+  val canUndo: Boolean get() = revision.let { history.canUndo }
+  val canRedo: Boolean get() = revision.let { history.canRedo }
+
+  /** Moves with the history, which is not observable itself. */
+  private var revision by mutableStateOf(0)
+
+  /** What a person typed or selected. A line break typed gets the indent of the line above. */
+  fun type(next: TextFieldValue) {
+    val after = Typed(next.text, next.selection.min, next.selection.max)
+    val indented = if (next.text != value.text) YamlTyping.newline(typed(), after) else null
+    value = if (indented != null) TextFieldValue(indented.text, TextRange(indented.start)) else next
+    record()
+  }
+
+  /** What a key of the bar does to the text and its selection. */
+  fun key(change: (Typed) -> Typed) = show(change(typed()))
+
+  fun undo() = history.undo()?.let { show(it, record = false) }
+
+  fun redo() = history.redo()?.let { show(it, record = false) }
+
+  /** The cursor at the start of line [line], counted from 1. */
+  fun goTo(line: Int) {
+    value = value.copy(selection = TextRange(YamlTyping.offsetOfLine(value.text, line)))
+  }
+
+  /** Holds the text against [live], the object as the cluster has it now. Without [keepText] the text becomes that object's and the history starts again. */
+  fun rebase(live: JsonObject, keepText: Boolean) {
+    base = live
+    if (!keepText) {
+      value = TextFieldValue(YamlEdit.write(live))
+      opened = value.text
+      history = EditHistory(typed())
+      revision++
+    }
+  }
+
+  private fun typed() = Typed(value.text, value.selection.min, value.selection.max)
+
+  private fun show(t: Typed, record: Boolean = true) {
+    value = TextFieldValue(t.text, TextRange(t.start, t.end))
+    if (record) record() else revision++
+  }
+
+  private fun record() {
+    history.push(typed(), System.currentTimeMillis())
+    revision++
+  }
+}
+
+/**
+ * The whole object as YAML to edit, over the full screen: line numbers, lines that do not wrap,
+ * and above the keyboard the keys it hides and Review. The text is read as it is typed: where
+ * it stops being YAML, or names another object, is pointed at by its line and nothing can be
+ * sent. [live] is the object as the page reads it now; when it differs from what the text was
+ * written from, the editor says so and lets the person keep the text or start over. [onReview]
+ * gets the object as written, to check and confirm in [ConfirmWrite].
+ */
+@Composable
+fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> Unit, onReview: (edited: JsonObject) -> Unit) {
+  var read by remember { mutableStateOf<Pair<String, YamlRead>?>(null) }
+  var leaving by remember { mutableStateOf(false) }
+  val text = draft.value.text
+  val base = draft.base
+  LaunchedEffect(text, base) {
+    // Typing in a row is read once it pauses.
+    delay(READ_AFTER_MS)
+    read = text to withContext(Dispatchers.Default) { YamlEdit.read(text, base) }
+  }
+  // A read of an earlier text says nothing about this one.
+  val current = read?.takeIf { it.first == text }?.second
+  val bad = current as? YamlRead.Bad
+  val edited = (current as? YamlRead.Ok)?.obj?.takeIf { it != base }
+  val changed = remember(live, base) { live != base }
+  // Nothing typed yet: the editor follows the cluster.
+  LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
+  val close = { if (draft.untouched) onClose() else leaving = true }
+
+  Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val background = MaterialTheme.colorScheme.surface
+    val view = LocalView.current
+    SideEffect {
+      // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
+      (view.parent as? DialogWindowProvider)?.window?.let { window ->
+        @Suppress("DEPRECATION") window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        WindowCompat.getInsetsController(window, view).apply {
+          isAppearanceLightStatusBars = background.luminance() > 0.5f
+          isAppearanceLightNavigationBars = background.luminance() > 0.5f
+        }
+      }
+    }
+    Surface(color = background, modifier = Modifier.fillMaxSize()) {
+      Column(Modifier.systemBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+          IconButton(onClick = close) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
+          Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.edit_yaml), style = MaterialTheme.typography.titleMedium)
+            Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+          }
+        }
+        if (changed && !draft.untouched) {
+          Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
+              Text(stringResource(R.string.yaml_changed), style = MaterialTheme.typography.bodyMedium)
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { draft.rebase(live, keepText = false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_start_over)) }
+                TextButton(onClick = { draft.rebase(live, keepText = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_keep_text)) }
+              }
+            }
+          }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val focus = remember { FocusRequester() }
+        Editor(draft.value, draft::type, bad?.line, focus, Modifier.weight(1f))
+        bad?.let { b ->
+          val message =
+            when (val p = b.problem) {
+              is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line, p.message)
+              YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line)
+              is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line, p.field, p.expected)
+            }
+          // A tap puts the cursor on the line, which scrolls it into view.
+          Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier =
+              Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
+                  draft.goTo(b.line)
+                  runCatching { focus.requestFocus() }
+                }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+          )
+        }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
+            Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
+            listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
+            Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
+            Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
+            Button(enabled = edited != null, onClick = { edited?.let(onReview) }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+          }
+        }
+      }
+    }
+    if (leaving) {
+      AlertDialog(
+        onDismissRequest = { leaving = false },
+        title = { Text(stringResource(R.string.yaml_leave_title)) },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.yaml_leave_discard)) } },
+        dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.yaml_leave_stay)) } },
+      )
+    }
+  }
+}
+
+/** The text with its line numbers. Both scroll up and down together; the text alone scrolls sideways, so the numbers stay. */
+@Composable
+private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, badLine: Int?, focus: FocusRequester, modifier: Modifier) {
+  val scheme = MaterialTheme.colorScheme
+  val colors = LookoutTheme.colors
+  val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 20.sp, color = scheme.onSurface)
+  val lineHeight = with(LocalDensity.current) { style.lineHeight.toPx() }
+  val count = remember(value.text) { value.text.count { it == '\n' } + 1 }
+  val numbers = remember(count) { (1..count).joinToString("\n") }
+  val highlight = remember(scheme, colors) { VisualTransformation { TransformedText(highlightYaml(it.text, scheme, colors), OffsetMapping.Identity) } }
+  val pad = 8.dp
+  BoxWithConstraints(modifier.fillMaxWidth()) {
+    val width = maxWidth
+    Row(
+      Modifier.fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .drawBehind {
+          // The line a problem is on, marked across the whole width.
+          if (badLine != null) drawRect(scheme.errorContainer, Offset(0f, pad.toPx() + (badLine - 1) * lineHeight), Size(size.width, lineHeight))
+        }
+    ) {
+      Text(numbers, style = style.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.End), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = pad, bottom = pad))
+      Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+        BasicTextField(
+          value = value,
+          onValueChange = onChange,
+          textStyle = style,
+          cursorBrush = SolidColor(scheme.primary),
+          visualTransformation = highlight,
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+          // At least as wide as the screen, so a tap right of a short line lands in the field.
+          modifier = Modifier.widthIn(min = width).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad),
+        )
+      }
+    }
+  }
+}
+
+/** One key of the bar above the keyboard, [label] on it and [name] for a screen reader. Touching it leaves the keyboard up. */
+@Composable
+private fun RowScope.Key(label: String, name: String, enabled: Boolean = true, press: () -> Unit) {
+  val pressed by rememberUpdatedState(press)
+  val on by rememberUpdatedState(enabled)
+  Box(
+    Modifier.weight(1f)
+      .height(48.dp)
+      .padding(horizontal = 1.dp, vertical = 4.dp)
+      .clip(Corners.inset)
+      .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+      .semantics {
+        role = Role.Button
+        contentDescription = name
+        if (!enabled) disabled()
+        onClick {
+          if (on) pressed()
+          true
+        }
+      }
+      .pointerInput(Unit) { detectTapGestures(onTap = { if (on) pressed() }) },
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(label, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false)
+  }
+}
+
+private const val READ_AFTER_MS = 250L

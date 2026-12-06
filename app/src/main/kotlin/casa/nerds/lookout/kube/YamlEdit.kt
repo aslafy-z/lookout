@@ -1,0 +1,217 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.R
+import com.charleskorn.kaml.Yaml
+import com.charleskorn.kaml.YamlException
+import com.charleskorn.kaml.YamlList
+import com.charleskorn.kaml.YamlMap
+import com.charleskorn.kaml.YamlNode
+import com.charleskorn.kaml.YamlNull
+import com.charleskorn.kaml.YamlScalar
+import com.charleskorn.kaml.YamlTaggedNode
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** The object on the cluster is not the one the YAML was written from any more: nothing was sent. */
+class ObjectChangedException : TxtException(txt(R.string.yaml_object_changed))
+
+/** What a YAML text gave: the object it describes, or where it stops being one. */
+sealed interface YamlRead {
+  data class Ok(val obj: JsonObject) : YamlRead
+
+  /** [line] counts from 1. */
+  data class Bad(val line: Int, val problem: YamlProblem) : YamlRead
+}
+
+sealed interface YamlProblem {
+  /** Not YAML: [message] is the parser's. */
+  data class Syntax(val message: String) : YamlProblem
+
+  /** The document is a list or a scalar, not the fields of an object. */
+  data object NotAnObject : YamlProblem
+
+  /** [field] (`kind`, `metadata.name`) says which object this is: it stays [expected]. */
+  data class Identity(val field: String, val expected: String) : YamlProblem
+}
+
+/**
+ * A whole object edited as YAML: the text an editor opens on, what a text is read back as, and
+ * the replace request built from it. The fields the API server owns are left out of the text and
+ * of every comparison, so the status a controller writes does not count as a change.
+ */
+object YamlEdit {
+
+  /** Kinds never opened as YAML: the text would show a Secret's values. */
+  fun editable(group: String, kind: String): Boolean = !(group.isEmpty() && kind == "Secret")
+
+  /** [obj] without what the API server owns: `status` and the metadata it writes itself. */
+  fun clean(obj: JsonObject): JsonObject {
+    val metadata = (obj["metadata"] as? JsonObject)?.let { JsonObject(it - SERVER_METADATA) }
+    return JsonObject((obj - "status").mapValues { (key, value) -> if (key == "metadata" && metadata != null) metadata else value })
+  }
+
+  /** The YAML an editor opens on for [obj]. */
+  fun text(obj: JsonObject): String = write(clean(obj))
+
+  /**
+   * Reads [text] as the object [base] (cleaned) edited. Server-owned fields typed or pasted in
+   * are dropped, as they are from the text an editor opens on.
+   */
+  fun read(text: String, base: JsonObject): YamlRead {
+    val root =
+      try {
+        Yaml.default.parseToYamlNode(text)
+      } catch (e: YamlException) {
+        return YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(e.message.lineSequence().first().trim().removeSuffix(".")))
+      }
+    if (root !is YamlMap) return YamlRead.Bad(root.location.line.coerceAtLeast(1), YamlProblem.NotAnObject)
+    val lines = text.split('\n')
+    val obj = clean(root.json(lines) as JsonObject)
+    for (field in IDENTITY) {
+      val keys = field.split('.')
+      val expected = base.string(keys)
+      if (obj.string(keys) != expected) {
+        return YamlRead.Bad((root.node(keys) ?: root.node(keys.dropLast(1)) ?: root).location.line.coerceAtLeast(1), YamlProblem.Identity(field, expected.orEmpty()))
+      }
+    }
+    return YamlRead.Ok(obj)
+  }
+
+  /**
+   * The body of the PUT that replaces the object with [edited], given [now], the object as the
+   * cluster holds it. Refused when what can be edited of [now] is not [base] any more, the
+   * object the text was written from. The body carries the `resourceVersion` of [now], so the
+   * API server refuses it too if the object changes before the request lands, and the `status`
+   * of [now]: the API server ignores it on kinds that keep it behind a subresource, and a custom
+   * resource without one keeps it.
+   */
+  fun body(now: JsonObject, base: JsonObject, edited: JsonObject): JsonObject {
+    checkTxt(!(now.string(listOf("apiVersion")) == "v1" && now.string(listOf("kind")) == "Secret")) { txt(R.string.yaml_no_secret) }
+    if (clean(now) != base) throw ObjectChangedException()
+    val version = now.string(listOf("metadata", "resourceVersion")) ?: refuse(txt(R.string.yaml_no_resource_version))
+    val metadata = JsonObject((edited["metadata"] as? JsonObject).orEmpty() + ("resourceVersion" to JsonPrimitive(version)))
+    return JsonObject(edited + ("metadata" to metadata) + listOfNotNull(now["status"]?.let { "status" to it }))
+  }
+
+  /** What changes from [before] to [after], both as the API server gave them, as lines of the YAML the editor shows. */
+  fun diff(before: JsonObject, after: JsonObject): List<DiffLine> = LineDiff.of(write(clean(before)), write(clean(after)))
+
+  /** [obj] as block YAML that [read] gives back unchanged: strings of several lines as literal blocks. */
+  fun write(obj: JsonObject): String = buildString { block(obj, 0) }.ifEmpty { "{}\n" }
+
+  private fun StringBuilder.block(element: JsonObject, indent: Int) {
+    for ((key, value) in element) {
+      append(" ".repeat(indent)).append(if (plain(key)) key else JsonPrimitive(key).toString()).append(':')
+      value(value, indent)
+    }
+  }
+
+  private fun StringBuilder.value(value: JsonElement, indent: Int) {
+    when (value) {
+      is JsonObject ->
+        if (value.isEmpty()) append(" {}\n")
+        else {
+          append('\n')
+          block(value, indent + 2)
+        }
+      is JsonArray ->
+        if (value.isEmpty()) append(" []\n")
+        else {
+          append('\n')
+          for (item in value) {
+            append(" ".repeat(indent)).append('-')
+            if (item is JsonObject && item.isNotEmpty()) append(' ').append(buildString { block(item, indent + 2) }.trimStart()) else value(item, indent + 2)
+          }
+        }
+      JsonNull -> append(" null\n")
+      is JsonPrimitive -> if (value.isString) string(value.content, indent) else append(' ').append(value.content).append('\n')
+    }
+  }
+
+  private fun StringBuilder.string(s: String, indent: Int) {
+    when {
+      plain(s) -> append(' ').append(s).append('\n')
+      literal(s) -> {
+        val body = s.trimEnd('\n')
+        val trailing = s.length - body.length
+        append(" |").append(if (trailing == 0) "-" else if (trailing == 1) "" else "+").append('\n')
+        for (line in body.split('\n')) {
+          if (line.isNotEmpty()) append(" ".repeat(indent + 2)).append(line)
+          append('\n')
+        }
+        repeat(trailing - 1) { append('\n') }
+      }
+      else -> append(' ').append(JsonPrimitive(s).toString()).append('\n')
+    }
+  }
+
+  /** Whether [s] reads back as the same string without quotes around it. */
+  private fun plain(s: String): Boolean {
+    if (s.isEmpty() || s.trim() != s || typed(s) != null || NUMBER_LIKE.matches(s) || s.lowercase() in WORDS) return false
+    val first = s[0]
+    val starts = first.isLetterOrDigit() || first in "_/." || (first == '-' && s.length > 1 && (s[1].isLetter() || s[1] == '-') && !s.startsWith("---"))
+    return starts && s.none { it < ' ' || it == '\u007f' } && ": " !in s && " #" !in s && !s.endsWith(':')
+  }
+
+  /** Whether [s], of several lines, can be written as a literal block: nothing a block would lose or misread. */
+  private fun literal(s: String): Boolean {
+    if ('\n' !in s || s.trimEnd('\n').isEmpty()) return false
+    val lines = s.trimEnd('\n').split('\n')
+    return !lines[0].startsWith(' ') && lines.none { line -> line.any { (it < ' ' && it != '\t') || it == '\u007f' } || (line.isNotEmpty() && line.isBlank()) || line.endsWith(' ') || line.endsWith('\t') }
+  }
+
+  /** What a scalar written without quotes is when it is not a string: null, a boolean or a number. */
+  private fun typed(s: String): JsonElement? =
+    when {
+      s.isEmpty() || s == "~" || s == "null" || s == "Null" || s == "NULL" -> JsonNull
+      s == "true" || s == "True" || s == "TRUE" -> JsonPrimitive(true)
+      s == "false" || s == "False" || s == "FALSE" -> JsonPrimitive(false)
+      NUMBER.matches(s) -> KubeClient.json.parseToJsonElement(s)
+      else -> null
+    }
+
+  private fun YamlNode.json(lines: List<String>): JsonElement =
+    when (this) {
+      is YamlMap -> JsonObject(entries.entries.associate { (key, value) -> key.content to value.json(lines) })
+      is YamlList -> JsonArray(items.map { it.json(lines) })
+      is YamlNull -> JsonNull
+      is YamlTaggedNode -> innerNode.json(lines)
+      is YamlScalar -> {
+        // A scalar that starts with a quote or a block marker is a string whatever it holds.
+        val start = lines.getOrNull(location.line - 1)?.getOrNull(location.column - 1)
+        if (start != null && start in "\"'|>") JsonPrimitive(content) else typed(content) ?: JsonPrimitive(content)
+      }
+    }
+
+  private fun YamlMap.node(keys: List<String>): YamlNode? {
+    var current: YamlNode = this
+    for (k in keys) current = (current as? YamlMap)?.entries?.entries?.firstOrNull { it.key.content == k }?.value ?: return null
+    return current
+  }
+
+  private fun JsonObject.string(keys: List<String>): String? {
+    var current: JsonElement = this
+    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+    return (current as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+  }
+
+  private fun lineCount(text: String) = text.count { it == '\n' } + 1
+
+  private val SERVER_METADATA = setOf("managedFields", "resourceVersion", "uid", "generation", "creationTimestamp", "selfLink", "deletionTimestamp", "deletionGracePeriodSeconds")
+  private val IDENTITY = listOf("apiVersion", "kind", "metadata.name", "metadata.namespace")
+  private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?")
+
+  /** Strings another YAML reader could take for a number: written in quotes. */
+  private val NUMBER_LIKE = Regex("[-+]?\\.?[0-9][0-9_,.:xXoOa-fA-FeE+-]*|[-+]?\\.(inf|Inf|INF)|\\.(nan|NaN|NAN)")
+
+  /** Strings YAML 1.1 readers, kubectl among them, take for a boolean or a null: written in quotes. */
+  private val WORDS = setOf("true", "false", "null", "yes", "no", "on", "off", "y", "n")
+}

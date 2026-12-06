@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.DiffLine
 import casa.nerds.lookout.kube.DiffMark
 import casa.nerds.lookout.kube.LineDiff
+import casa.nerds.lookout.kube.ObjectChangedException
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -77,7 +79,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
     check = null
     runCatching { write(action, true) }
       .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
-      .onFailure { check = it.message; checkFailed = true }
+      .onFailure { check = said(context, it); checkFailed = true }
   }
 
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
@@ -174,7 +176,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
               write(confirmed, false)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
-              error = e.message
+              error = said(context, e)
             } finally {
               busy = false
             }
@@ -184,10 +186,15 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       ) {
         Text(stringResource(R.string.write_confirm))
       }
-      TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+      // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
+      val edit = action is WriteAction.Edit || action is WriteAction.Replace
+      TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (edit) R.string.write_back else R.string.write_cancel)) }
     }
   }
 }
+
+/** What a refusal says to the person: the API server's or the app's own words, and for an object that changed under a YAML edit, where the text is. */
+private fun said(context: Context, e: Throwable): String? = if (e is ObjectChangedException) context.getString(R.string.yaml_conflict) else e.message
 
 /** The lines an edit changes, removed ones in the error colors and added ones in the OK colors, with a copy of the whole as text. */
 @Composable
@@ -244,7 +251,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.RunCronJob -> R.string.write_run_now
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
-    is WriteAction.Edit -> R.string.edit
+    is WriteAction.Edit, is WriteAction.Replace -> R.string.edit
   }
 
 /** Where the button that starts [a] sits among a page's actions. */
@@ -270,6 +277,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.RunCronJob -> R.string.write_run_now_title
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
     is WriteAction.Rollback -> R.string.write_rollback_title
+    is WriteAction.Replace -> R.string.write_replace_title
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Image -> R.string.write_edit_image_title
@@ -313,6 +321,7 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
     is WriteAction.Rollback -> R.string.write_rollback_effect
+    is WriteAction.Replace -> R.string.write_replace_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect

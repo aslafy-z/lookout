@@ -141,7 +141,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var nodeShell by remember { mutableStateOf(false) }
   var forwarding by remember { mutableStateOf(false) }
   var draining by remember { mutableStateOf(false) }
-  var editing by remember { mutableStateOf(false) }
+  var editing by rememberSaveable { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
   LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
@@ -247,6 +247,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
                 if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly) { forwarding = true } else null,
                 createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
+                // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
+                d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
                 if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
                 if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
                 if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
@@ -257,8 +259,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 listOfNotNull(
                   if (node) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly) { draining = true } else null,
                   if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null,
-                  // One action for every targeted edit: its sheet lists the ones this kind takes.
-                  d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
                 )
             val dimmed =
               when {
@@ -330,16 +330,17 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             d.edits?.takeIf { editing }?.let { source ->
-              EditSheet(source, onCancel = { editing = false }) { edit ->
+              EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.refresh() }) { message ->
                 editing = false
-                pending = WriteAction.Edit(source.path, key.namespace.orEmpty(), key.name, source.resourceVersion, edit)
+                if (message != null) {
+                  notice = message
+                  viewModel.refresh()
+                }
               }
             }
             pending?.let { action ->
               ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
                 pending = null
-                // An edit holds to the version the page read: read it again, so one refused as stale can be redone.
-                if (message == null && action is WriteAction.Edit) viewModel.refresh()
                 if (message != null) {
                   createdJob = (action as? WriteAction.RunCronJob)?.let { ObjectKey("Job", it.namespace, it.job) }
                   notice = createdJob?.let { app.getString(R.string.write_job_created, it.name) } ?: message
