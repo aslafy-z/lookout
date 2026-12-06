@@ -105,7 +105,8 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
       }
     }
   }
-  val named = drawn.filter { it.first.label != null }
+  // Without a line drawn there is nothing for a legend to name.
+  val named = if (all.isEmpty()) emptyList() else drawn.filter { it.first.label != null }
   if (named.isNotEmpty() || levels.isNotEmpty()) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
       named.forEach { (line, values) ->
