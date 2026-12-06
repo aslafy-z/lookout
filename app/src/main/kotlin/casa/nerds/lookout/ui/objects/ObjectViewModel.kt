@@ -143,6 +143,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets") }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
+    val nodePods = async { if (key.kind == "Node") runCatching { client.podSummaries("spec.nodeName=${key.name}") }.getOrNull() else null }
+    val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
+    val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull() else null }
+    val endpointSlices =
+      async {
+        if (key.kind == "Service" && ns != null)
+          runCatching { client.raw("/apis/discovery.k8s.io/v1/namespaces/$ns/endpointslices?labelSelector=" + java.net.URLEncoder.encode("kubernetes.io/service-name=${key.name}", "UTF-8")) }.getOrNull()
+        else null
+      }
     val raw = client.raw(type.path(key.namespace, key.name))
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
@@ -195,12 +204,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
       }
       "Node" -> {
-        val onIt = runCatching { client.podSummaries("spec.nodeName=${key.name}") }.getOrNull()?.filter { it.state != PodState.DONE }
+        val onIt = nodePods.await()?.filter { it.state != PodState.DONE }
         page = KindPages.node(raw, onIt?.size, onIt?.count { it.state == PodState.FAIL })
         headline = page.stats.first().value
       }
       "PersistentVolumeClaim" -> {
-        val users = if (ns == null) emptyList() else runCatching { client.listPods(ns).items }.getOrDefault(emptyList()).filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
+        val users = namespacePods.await().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
         users.forEach { links += Link("pod", it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
         page = KindPages.pvc(raw, users.map { it.metadata.name })
         headline = page.stats.first().value
@@ -211,9 +220,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Ingress" -> page = KindPages.ingress(raw)
       "CronJob" -> {
         val jobs =
-          if (ns == null) emptyList()
-          else
-            runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty()
+          jobList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty()
               .mapNotNull { it as? JsonObject }
               .filter { j -> (j.path("metadata", "ownerReferences") as? kotlinx.serialization.json.JsonArray).orEmpty().any { (it as? JsonObject)?.path("name")?.str() == key.name } }
               .sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
@@ -222,9 +229,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Service" -> {
         facts = ObjectFacts.service(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
-        if (ns != null) {
-          endpoints = runCatching { ObjectFacts.endpoints(client.raw("/apis/discovery.k8s.io/v1/namespaces/$ns/endpointslices?labelSelector=" + java.net.URLEncoder.encode("kubernetes.io/service-name=${key.name}", "UTF-8"))) }.getOrNull()
-        }
+        endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
         val eps = endpoints.orEmpty()
         headline = if (eps.isEmpty()) "No endpoint" else "${eps.count { it.ready }} of ${eps.size} endpoints ready"
         // A selector that matches no ready pod is a Service that drops its traffic.
