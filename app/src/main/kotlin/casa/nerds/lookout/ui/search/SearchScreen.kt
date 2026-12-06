@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowOverflow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -126,10 +127,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {
-      // The empty page is a menu: each list folds, and shows its first entries until asked for the rest.
-      var browseOpen by rememberSaveable { mutableStateOf(true) }
-      var namespacesOpen by rememberSaveable { mutableStateOf(true) }
-      var recentOpen by rememberSaveable { mutableStateOf(true) }
+      // The empty page is a menu: each list shows two lines (five recent rows) until asked for the rest.
       var allKinds by rememberSaveable { mutableStateOf(false) }
       var allNamespaces by rememberSaveable { mutableStateOf(false) }
       var allRecent by rememberSaveable { mutableStateOf(false) }
@@ -145,35 +143,33 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         if (pins.isNotEmpty()) item { Text(stringResource(R.string.search_pinned), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
         if (state.kinds.isNotEmpty()) {
-          item { SectionHeader(stringResource(R.string.search_browse), browseOpen) { browseOpen = !browseOpen } }
-          if (browseOpen) item { BrowseChips(state.kinds, allKinds, { allKinds = true }) { kind ->
+          item { Text(stringResource(R.string.search_browse), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+          item { BrowseChips(state.kinds, allKinds, { allKinds = it }) { kind ->
             // Browsing reads the list, so the keyboard steps aside.
             focusManager.clearFocus()
             viewModel.query.value = "kind:${Search.short(kind)} "
           } }
           // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
-          if (browseOpen && state.otherKinds > 0) item {
+          if (state.otherKinds > 0) item {
             AssistChip(onClick = { viewModel.query.value = "kind:" }, label = { Text(stringResource(R.string.search_other_kinds, state.otherKinds)) })
           }
           // Talos resources live on the machines, not in the API server: they open the fleet view.
-          if (browseOpen && state.talos) item {
+          if (state.talos) item {
             AssistChip(onClick = { navigate(TalosFleetTypesKey) }, label = { Text(stringResource(R.string.fleet_talos_resources)) })
           }
         }
         if (state.namespaces.isNotEmpty()) {
-          item { SectionHeader(stringResource(R.string.search_namespaces), namespacesOpen) { namespacesOpen = !namespacesOpen } }
-          if (namespacesOpen) item { BrowseChips(state.namespaces, allNamespaces, { allNamespaces = true }) { ns ->
+          item { Text(stringResource(R.string.search_namespaces), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+          item { BrowseChips(state.namespaces, allNamespaces, { allNamespaces = it }) { ns ->
             focusManager.clearFocus()
             viewModel.query.value = "ns:$ns "
           } }
         }
         val recent = recents.filter { it !in pins }
-        if (recent.isNotEmpty()) item { SectionHeader(stringResource(R.string.search_recent), recentOpen) { recentOpen = !recentOpen } }
-        if (recentOpen) {
-          items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
-          if (!allRecent && recent.size > RECENT_SHOWN) item {
-            TextButton(onClick = { allRecent = true }) { Text(stringResource(R.string.search_show_more_recent, recent.size - RECENT_SHOWN)) }
-          }
+        if (recent.isNotEmpty()) item { Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        if (!allRecent && recent.size > RECENT_SHOWN) item {
+          TextButton(onClick = { allRecent = true }) { Text(stringResource(R.string.search_see_all, recent.size)) }
         }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
@@ -256,26 +252,25 @@ private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
   }
 }
 
-/** A list's title that folds the list away; the chevron points down while it is open. */
-@Composable
-private fun SectionHeader(title: String, open: Boolean, onToggle: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(onClick = onToggle).padding(top = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-  }
-}
-
-private const val CHIPS_SHOWN = 6
 private const val RECENT_SHOWN = 5
 
-/** One chip per entry with its count, the first [CHIPS_SHOWN] until [all]; a tap browses it. */
+/**
+ * One chip per entry with its count, on two lines at most until [all]; "See all" when some are
+ * left out, "Show fewer" once all are shown. A tap on a chip browses it.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onAll: () -> Unit, onPick: (String) -> Unit) {
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    (if (all) entries else entries.take(CHIPS_SHOWN)).forEach { (name, count) ->
+private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onAll: (Boolean) -> Unit, onPick: (String) -> Unit) {
+  FlowRow(
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    maxLines = if (all) Int.MAX_VALUE else CHIP_LINES,
+    overflow =
+      FlowRowOverflow.expandOrCollapseIndicator(
+        expandIndicator = { TextButton(onClick = { onAll(true) }) { Text(stringResource(R.string.search_see_all, entries.size)) } },
+        collapseIndicator = { TextButton(onClick = { onAll(false) }) { Text(stringResource(R.string.search_show_fewer)) } },
+      ),
+  ) {
+    entries.forEach { (name, count) ->
       AssistChip(
         onClick = { onPick(name) },
         label = {
@@ -289,9 +284,10 @@ private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onAll: (
         },
       )
     }
-    if (!all && entries.size > CHIPS_SHOWN) AssistChip(onClick = onAll, label = { Text(stringResource(R.string.search_more_chips, entries.size - CHIPS_SHOWN)) })
   }
 }
+
+private const val CHIP_LINES = 2
 
 @Composable
 private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {

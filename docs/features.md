@@ -79,9 +79,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
   `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
   bar above the keyboard. An empty search browses: every indexed kind and the busiest
-  namespaces with their counts, then pinned and recent objects. Each list
-  folds from its title and shows its first entries (6 chips, 5 recent rows)
-  with "+N" or "Show N more" for the rest; a kind alone lists its objects by
+  namespaces with their counts, then pinned and recent objects. Chips take
+  two lines at most, then "See all (N)"; recent objects show five rows, then
+  "See all (N)"; a kind alone lists its objects by
   namespace. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
   typing `kind:` lists the matching kinds, and a custom kind's objects are
