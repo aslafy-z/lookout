@@ -576,7 +576,13 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
-    ReasonClass.GITOPS -> stringResource(R.string.now_group_apps, n, group.trouble)
+    ReasonClass.GITOPS ->
+      when {
+        group.trouble == Reason.HEALTH_UNKNOWN -> stringResource(R.string.now_group_apps_unknown, n)
+        group.trouble == Reason.PROGRESSING -> stringResource(R.string.now_group_apps_progressing, n)
+        group.items.all { it is AttentionItem.GitOpsApp && it.condition == group.trouble } -> stringResource(R.string.now_group_apps_error, n, group.trouble)
+        else -> stringResource(R.string.now_group_apps, n, group.trouble)
+      }
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
     ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)

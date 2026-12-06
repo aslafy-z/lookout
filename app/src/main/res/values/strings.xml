@@ -98,6 +98,9 @@
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>
     <string name="now_group_apps">%1$d Argo CD apps %2$s</string>
+    <string name="now_group_apps_error">%1$d Argo CD apps with a %2$s</string>
+    <string name="now_group_apps_unknown">%1$d Argo CD apps with health Unknown</string>
+    <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates close to their end, not renewed</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
