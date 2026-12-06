@@ -21,6 +21,7 @@ object ReasonClass {
   const val FLUX = "flux"
   const val TALOS_SERVICE = "talos-service"
   const val ETCD = "etcd"
+  const val ALERT = "alert"
   const val GITOPS = "gitops"
   const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
@@ -39,6 +40,7 @@ object Reason {
   const val NO_CLASS = "no-class"
   const val SUSPENDED = "suspended"
   const val NO_MARGIN = "no-margin"
+  const val FIRING = "firing"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -63,6 +65,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NodeCordoned -> ItemId("Node", "", node, ReasonClass.CORDONED)
       is AttentionItem.StuckDeletion -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_DELETION)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
       is AttentionItem.TalosServices -> ItemId("Machine", "", machine, ReasonClass.TALOS_SERVICE)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
@@ -88,6 +91,7 @@ val AttentionItem.trouble: String
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
+      is AttentionItem.Alert -> Reason.FIRING
       // Machines with the same services down go together, and one more service down is a change.
       is AttentionItem.TalosServices -> services.joinToString("+")
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")

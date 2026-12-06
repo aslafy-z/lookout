@@ -59,6 +59,15 @@
         <item quantity="other">%1$d voting members: one failure stops every write to the cluster</item>
     </plurals>
     <string name="now_group_talos_services">%1$d machines with %2$s not healthy</string>
+    <plurals name="now_alert_detail">
+        <item quantity="one">Critical alert firing</item>
+        <item quantity="other">%1$d critical alerts firing</item>
+    </plurals>
+    <plurals name="now_alerts_on_item">
+        <item quantity="one">Alert %1$s firing</item>
+        <item quantity="other">Alerts %1$s firing</item>
+    </plurals>
+    <string name="now_group_alerts">%1$d critical alerts firing</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>

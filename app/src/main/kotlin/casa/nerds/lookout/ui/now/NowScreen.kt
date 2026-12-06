@@ -72,6 +72,7 @@ import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -368,7 +369,7 @@ private fun NowContent(
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
             Box(Modifier.padding(horizontal = 16.dp)) {
-              ItemCard(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, now, navigate) { onSnooze(SnoozeTarget(itemName(entry.item), listOf(entry.item))) }
+              ItemCard(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), now, navigate) { onSnooze(SnoozeTarget(itemName(entry.item), listOf(entry.item))) }
             }
           }
         is AttentionEntry.Group -> {
@@ -383,7 +384,7 @@ private fun NowContent(
           if (open) {
             items(entry.items, key = { it.id.key }) { item ->
               Box(Modifier.padding(start = 32.dp, end = 16.dp)) {
-                ItemCard(item, s.firstFailureLog.takeIf { item == firstFailing }, now, navigate) { onSnooze(SnoozeTarget(itemName(item), listOf(item))) }
+                ItemCard(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), now, navigate) { onSnooze(SnoozeTarget(itemName(item), listOf(item))) }
               }
             }
           }
@@ -430,27 +431,36 @@ private const val PENDING = "–"
 
 private fun fraction(part: Int?, whole: Int?) = if (part == null || whole == null) PENDING else "$part/$whole"
 
+/** [alerts] are the critical alerts firing about the item's object: one more line on its card. */
 @Composable
-private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun ItemCard(item: AttentionItem, log: String?, alerts: List<String>, now: Instant, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val health = if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN
+  val note = if (alerts.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, alerts.size, alerts.joinToString())
   when (item) {
-    is AttentionItem.FailingWorkload -> FailingCard(item, log, navigate, onSnooze)
+    is AttentionItem.FailingWorkload -> FailingCard(item, log, note, navigate, onSnooze)
+    is AttentionItem.Alert -> {
+      val n = item.instances.size
+      val first = item.instances.first()
+      val firing = pluralStringResource(R.plurals.now_alert_detail, n, n)
+      // One alert opens on its page; several of one name on the list, which groups them by name.
+      SimpleCard(health, item.name, listOfNotNull(firing, first.summary).joinToString(" · "), onSnooze = onSnooze) { navigate(if (n == 1) AlertKey(first.fingerprint) else AlertsKey) }
+    }
     is AttentionItem.FailingCronJob -> {
       val last = item.lastFailure?.let { runCatching { Instant.parse(it) }.getOrNull() }
-      SimpleCard(health, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now), item.namespace), onSnooze = onSnooze) {
+      SimpleCard(health, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now), item.namespace), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("CronJob", item.namespace, item.name))
       }
     }
     is AttentionItem.NodeNotReady ->
-      SimpleCard(health, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
+      SimpleCard(health, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
     is AttentionItem.NodePressure ->
-      SimpleCard(health, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), machine = true, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
+      SimpleCard(health, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
     is AttentionItem.NodeCordoned ->
-      SimpleCard(health, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), machine = true, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
+      SimpleCard(health, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
-      SimpleCard(health, if (n == 1) item.pods.first() else item.workload.name, detail, onSnooze = onSnooze) { navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first())) }
+      SimpleCard(health, if (n == 1) item.pods.first() else item.workload.name, detail, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first())) }
     }
     is AttentionItem.PendingClaim -> {
       val why =
@@ -459,36 +469,36 @@ private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: 
           item.classMissing -> stringResource(R.string.now_claim_class_missing, item.storageClass)
           else -> stringResource(R.string.now_claim_class, item.storageClass)
         }
-      SimpleCard(health, item.name, stringResource(R.string.now_claim_detail, item.namespace, ago(instant(item.since), now), why), onSnooze = onSnooze) {
+      SimpleCard(health, item.name, stringResource(R.string.now_claim_detail, item.namespace, ago(instant(item.since), now), why), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
       }
     }
     is AttentionItem.TalosServices ->
-      SimpleCard(health, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), machine = true, onSnooze = onSnooze) {
+      SimpleCard(health, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), machine = true, note = note, onSnooze = onSnooze) {
         navigate(MachineKey(item.node, item.machine))
       }
     is AttentionItem.Etcd -> {
       val detail =
         if (item.alarms.isNotEmpty()) stringResource(R.string.now_etcd_alarm, item.alarms.joinToString())
         else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
-      SimpleCard(health, ETCD, detail, onSnooze = onSnooze) { navigate(EtcdKey(item.node)) }
+      SimpleCard(health, ETCD, detail, note = note, onSnooze = onSnooze) { navigate(EtcdKey(item.node)) }
     }
     is AttentionItem.Flux ->
-      SimpleCard(health, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message), onSnooze = onSnooze) {
+      SimpleCard(health, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
       }
-    is AttentionItem.GitOpsApp -> SimpleCard(health, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
-    is AttentionItem.Storage -> SimpleCard(health, "Ceph ${item.health}", item.message ?: "", onSnooze = onSnooze) { navigate(CephKey) }
+    is AttentionItem.GitOpsApp -> SimpleCard(health, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
+    is AttentionItem.Storage -> SimpleCard(health, "Ceph ${item.health}", item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
-      SimpleCard(health, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message), onSnooze = onSnooze) {
+      SimpleCard(health, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER))
       }
     is AttentionItem.Database ->
-      SimpleCard(health, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message), onSnooze = onSnooze) {
+      SimpleCard(health, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
       }
     is AttentionItem.Unschedulable ->
-      SimpleCard(health, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}", onSnooze = onSnooze) {
+      SimpleCard(health, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}", note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
   }
@@ -515,6 +525,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
+    ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
     ReasonClass.GITOPS -> stringResource(R.string.now_group_apps, n, group.trouble)
@@ -600,7 +611,7 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
 }
 
 @Composable
-private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note: String?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -614,6 +625,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navig
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onErrorContainer,
             )
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
           }
         }
       }
@@ -640,13 +652,14 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, navig
 }
 
 @Composable
-private fun SimpleCard(health: Health, title: String, detail: String, machine: Boolean = false, onSnooze: () -> Unit, onClick: () -> Unit) {
+private fun SimpleCard(health: Health, title: String, detail: String, machine: Boolean = false, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
       Column(Modifier.weight(1f)) {
         Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+        if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
     }

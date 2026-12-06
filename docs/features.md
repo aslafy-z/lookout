@@ -23,6 +23,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   Argo CD apps, Ceph health, cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
+  With an Alertmanager in use it lists the alerts that page: firing with a
+  severity of `critical` or `page`, neither silenced nor inhibited, one item
+  per alert name with the count of its instances, opening the alert's page
+  (the alert list when several fire). An alert that names an object already
+  listed (a pod or its workload, a node, a claim) is not an item of its own:
+  it shows as one more line on that object's card, "Alert X firing".
+  Warnings and the other severities stay behind the alerts tile.
   It also lists what is wrong without failing yet, each only past a delay so
   that work under way stays out:
   - nodes under MemoryPressure, DiskPressure or PIDPressure, one item per
@@ -60,7 +67,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   list and the count, and the "N snoozed" line at the end of the list opens
   them, each with Unsnooze. Snoozes are kept on the device per cluster, by
   kind, namespace, name and kind of trouble, and dropped once they end; an
-  "until it changes" one holds while its item is not listed. Tiles for nodes, pods and firing alerts (or
+  "until it changes" one holds while its item is not listed. An alert is
+  snoozed by its name, every instance with it, and an alert told on an
+  object's card is set aside with that card. Tiles for nodes, pods and firing alerts (or
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members.

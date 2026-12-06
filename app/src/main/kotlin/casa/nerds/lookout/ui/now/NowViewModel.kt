@@ -90,13 +90,17 @@ sealed interface NowUiState {
     /** Talos machines with a service that is not healthy, and etcd when it raises an alarm or has no margin left. */
     val talos: List<AttentionItem> = emptyList(),
     val etcdTrouble: List<AttentionItem> = emptyList(),
+    /** The critical alerts firing, one item per alert name, before the ones about a listed object are told on its item. */
+    val alerts: List<AttentionItem> = emptyList(),
+    /** The alerts told on the item of the object they name, by the item's key. */
+    val alertsOn: Map<String, List<String>> = emptyMap(),
     /** The stored cluster's key: what is kept per cluster on the device goes by it. */
     val key: String = "",
     /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + etcdTrouble + talos + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { (it + alerts + etcdTrouble + talos + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -131,7 +135,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
@@ -145,7 +149,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts))
                 }
             }
             send(current)
@@ -180,14 +184,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val items = (s as? NowUiState.Ready)?.items ?: return@map s
         val mine = snoozes[s.key].orEmpty()
         val now = System.currentTimeMillis()
-        val (live, list) =
+        val (live, list, alertsOn) =
           withContext(Dispatchers.Default) {
-            val live = Snoozes.live(mine, items, now)
-            live to Snoozes.arrange(items, live, now)
+            val folded = Attention.foldAlerts(items)
+            val live = Snoozes.live(mine, folded.items, now)
+            Triple(live, Snoozes.arrange(folded.items, live, now), folded.alerts)
           }
         // Only the ones that ended go: a snooze made while this ran is not in [live] either.
         if (live.size != mine.size) app.snoozes.remove(s.key, mine.keys - live.keys)
-        s.copy(list = list)
+        s.copy(list = list, alertsOn = alertsOn)
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
@@ -312,6 +317,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               certificates = if (certificates) it.certificates else emptyList(),
               databases = if (databases) it.databases else emptyList(),
               flux = if (flux) it.flux else emptyList(),
+              alerts = if (alerts) it.alerts else emptyList(),
               argo = argo,
               ceph = ceph,
             )
@@ -336,7 +342,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
         val firing = l.value?.second?.count { !it.silenced }
-        update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
+        // A read that failed keeps the alerts last listed, as it keeps the count.
+        val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
+        update { it.copy(summary = it.summary.copy(firingAlerts = firing), alerts = critical ?: it.alerts) }
       }
   }
 

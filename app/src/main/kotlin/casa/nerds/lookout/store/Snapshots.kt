@@ -46,6 +46,7 @@ data class NowSnapshot(
   val flux: List<AttentionItem> = emptyList(),
   val talos: List<AttentionItem> = emptyList(),
   val etcd: List<AttentionItem> = emptyList(),
+  val alerts: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */

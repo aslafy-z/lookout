@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
@@ -72,6 +73,16 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /**
+   * A critical alert firing, neither silenced nor inhibited: every instance of one alert name
+   * that is not told on the item of the object it names.
+   */
+  @Serializable
+  data class Alert(val name: String, val instances: List<AlertInstance>) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
+
   /** A Talos machine with [services] that are not healthy; [node] is where the Talos API reaches it. */
   @Serializable
   data class TalosServices(val machine: String, val node: String?, val services: List<String>) : AttentionItem {
@@ -125,6 +136,15 @@ sealed interface AttentionItem {
   }
 }
 
+/** One firing instance of an alert: the fingerprint its page goes by, what it says, and the object it names. */
+@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null)
+
+/** An object as an alert or an item names it; [namespace] is empty for a cluster-wide one. */
+@Serializable data class Subject(val kind: String, val namespace: String, val name: String)
+
+/** Items with the alerts about their objects taken in: [alerts] names them by [ItemId.key]. */
+data class Folded(val items: List<AttentionItem>, val alerts: Map<String, List<String>>)
+
 enum class Severity {
   FAIL,
   WARN,
@@ -143,6 +163,13 @@ object Attention {
 
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
+
+  /** The severities that page a person; the others stay behind the alerts tile. */
+  val PAGING = setOf("critical", "page")
+
+  /** The alert labels that name an object an item can be about, with its kind. */
+  private val ALERT_KINDS =
+    mapOf("persistentvolumeclaim" to "PersistentVolumeClaim", "deployment" to "Deployment", "statefulset" to "StatefulSet", "daemonset" to "DaemonSet", "pod" to "Pod", "node" to "Node")
 
   private const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
 
@@ -226,6 +253,65 @@ object Attention {
       .sortedBy { it.first }
       .map { it.second }
   }
+
+  /**
+   * The alerts of [alerts] worth an interruption, one item per alert name, by name: firing with
+   * a severity of [PAGING], neither silenced nor inhibited. Its instances are the oldest first.
+   */
+  fun alerts(alerts: List<AmAlert>): List<AttentionItem.Alert> =
+    alerts
+      .filter { it.severity?.lowercase() in PAGING && !it.silenced && it.status.inhibitedBy.isEmpty() && it.status.state != "suppressed" }
+      .sortedWith(compareBy({ it.startsAt.orEmpty() }, { it.fingerprint }))
+      .groupBy { it.name }
+      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it)) }) }
+      .sortedBy { it.name }
+
+  /** The object [alert] names, when it is of a kind an item can be about; a namespaced one needs the alert's namespace. */
+  private fun subjectOf(alert: AmAlert): Subject? {
+    val name = alert.target ?: return null
+    val kind = ALERT_KINDS[alert.targetLabel] ?: return null
+    if (kind == "Node") return Subject(kind, "", name)
+    return alert.targetNamespace?.let { Subject(kind, it, name) }
+  }
+
+  /**
+   * [items] with each alert instance about an object that has an item of its own told there
+   * instead: that item is the thing to open, and the alert is one more line on it. An alert
+   * keeps the instances that name no listed object, and leaves the list when none is left.
+   */
+  fun foldAlerts(items: List<AttentionItem>): Folded {
+    if (items.none { it is AttentionItem.Alert }) return Folded(items, emptyMap())
+    val owner = HashMap<Subject, String>()
+    for (item in items) item.subjects.forEach { owner.putIfAbsent(it, item.id.key) }
+    val told = LinkedHashMap<String, MutableList<String>>()
+    val kept =
+      items.mapNotNull { item ->
+        if (item !is AttentionItem.Alert) return@mapNotNull item
+        val (folded, own) = item.instances.partition { it.target in owner }
+        folded.forEach { i -> told.getOrPut(owner.getValue(i.target!!)) { mutableListOf() }.let { if (item.name !in it) it += item.name } }
+        if (own.size == item.instances.size) item else if (own.isEmpty()) null else item.copy(instances = own)
+      }
+    return Folded(kept, told)
+  }
+
+  /** The objects an item is about, as an alert would name them: a workload and its pods, a node, a claim. */
+  private val AttentionItem.subjects: List<Subject>
+    get() =
+      when (this) {
+        is AttentionItem.FailingWorkload -> subjects(workload, pods.map { it.metadata.name })
+        is AttentionItem.Unschedulable -> subjects(workload, pods.map { it.metadata.name })
+        is AttentionItem.StuckDeletion -> subjects(workload, pods)
+        is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
+        is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
+        is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
+        is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
+        is AttentionItem.TalosServices -> listOf(Subject("Node", "", machine))
+        is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        else -> emptyList()
+      }
+
+  private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
+    listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
   /** The Talos machines with a service that is not healthy, from what each one answered: its name, where it is reached, its unhealthy services. */
   fun talosServices(machines: List<Triple<String, String?, List<String>>>): List<AttentionItem> =
