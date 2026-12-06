@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * A "Details" row that unfolds [lines] under it, folded until it is tapped. A sheet says what
@@ -44,7 +44,7 @@ fun Details(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
   Column(modifier.fillMaxWidth()) {
     Row(
       Modifier.fillMaxWidth()
-        .clip(RoundedCornerShape(12.dp))
+        .clip(Corners.inset)
         .clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }
         .heightIn(min = 48.dp),
       verticalAlignment = Alignment.CenterVertically,

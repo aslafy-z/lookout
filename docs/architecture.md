@@ -25,8 +25,7 @@ package `casa.nerds.lookout`).
   same unlock; the Talos API has no dry run either, so its two calls are
   shown field by field before the unlock. The same holds for the changes
   asked of a Talos machine (`ClusterData.talosWrites`: a service restart, a
-  reboot, etcd leadership handed over), each also recorded in the cluster's
-  encrypted journal next to the shell sessions. A drain (`ClusterData.drain`,
+  reboot, etcd leadership handed over). A drain (`ClusterData.drain`,
   `data/NodeDrain.kt`) is a cordon and one Eviction per pod, every one of
   them a `WriteAction` through `ClusterData.write`, dry run first, under one
   unlock for the whole drain.

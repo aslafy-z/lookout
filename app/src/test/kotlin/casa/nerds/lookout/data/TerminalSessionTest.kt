@@ -4,8 +4,6 @@ import casa.nerds.lookout.kube.ExecChannel
 import casa.nerds.lookout.kube.KubeExec
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -16,8 +14,6 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,8 +22,6 @@ class TerminalSessionTest {
 
   private val server = MockWebServer()
   private var readOnly = false
-  private var stored = emptyList<ExecRecord>()
-  private var now = 1_000L
   private val target = ExecTarget("media", "web-1", "app")
 
   @Before fun start() = server.start()
@@ -35,7 +29,7 @@ class TerminalSessionTest {
   @After fun stop() = server.close()
 
   private fun sessions() =
-    ExecSessions("lab", WriteGate { readOnly }, ExecJournal({ stored }, { stored = it }), { KubeExec(server.url("").toString().trimEnd('/'), OkHttpClient()) }, { now })
+    ExecSessions(WriteGate { readOnly }) { KubeExec(server.url("").toString().trimEnd('/'), OkHttpClient()) }
 
   /** A shell that prints a prompt, echoes what is typed with a secret after it, and exits with [code] once "exit" is typed. */
   private fun shell(code: Int): MockResponse =
@@ -66,10 +60,9 @@ class TerminalSessionTest {
       .build()
 
   @Test
-  fun aTerminalSessionRecordsItsCommandAndExitCodeAndNothingTypedOrPrinted() = runTest {
+  fun aTerminalSessionConnectsWhenCollectedAndEndsOnItsExitCode() = runTest {
     server.enqueue(shell(code = 3))
     val session = sessions().terminal(target, listOf("sh"))
-    assertEquals(ExecRecord.MODE_TERMINAL, stored.single().mode)
     assertEquals(0, server.requestCount)
 
     val printed = StringBuilder()
@@ -80,30 +73,15 @@ class TerminalSessionTest {
         is TerminalEvent.Output -> {
           printed.append(event.bytes.decodeToString())
           if (typed == 0) assertTrue(session.write("cat /etc/token\n".toByteArray()))
-          if (typed == 1) {
-            now = 4_000L
-            assertTrue(session.write("exit\n".toByteArray()))
-          }
+          if (typed == 1) assertTrue(session.write("exit\n".toByteArray()))
           typed++
         }
         is TerminalEvent.End -> end = event
       }
     }
-    session.close(ShellWindow.ENDED)
-
     assertEquals("/api/v1/namespaces/media/pods/web-1/exec?container=app&command=sh&stdin=true&stdout=true&tty=true", server.takeRequest().target)
     assertTrue(printed.contains("top-secret"))
     assertEquals(TerminalEvent.End(3), end)
-    val record = stored.single()
-    assertEquals(target, ExecTarget(record.namespace, record.pod, record.container))
-    assertEquals(listOf("sh"), record.argv)
-    assertEquals(3, record.exit)
-    assertNull(record.drop)
-    assertEquals(3_000L, record.durationMs)
-    assertTrue(record.commands.isEmpty())
-    val onDisk = Json.encodeToString(ListSerializer(ExecRecord.serializer()), stored)
-    assertFalse(onDisk.contains("top-secret"))
-    assertFalse(onDisk.contains("/etc/token"))
   }
 
   @Test
@@ -111,7 +89,6 @@ class TerminalSessionTest {
     readOnly = true
     val error = runCatching { sessions().terminal(target, listOf("sh")) }.exceptionOrNull()
     assertTrue(error is ReadOnlyException)
-    assertTrue(stored.isEmpty())
     assertEquals(0, server.requestCount)
   }
 
@@ -129,18 +106,5 @@ class TerminalSessionTest {
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"pods \"web-1\" is forbidden"}"""))
     val session = sessions().terminal(target, listOf("sh"))
     assertEquals(TerminalEvent.End(null, "pods \"web-1\" is forbidden"), session.events.first())
-    assertEquals("pods \"web-1\" is forbidden", stored.single().drop)
-  }
-
-  @Test
-  fun aSessionLeftOrLockedIsRecordedWithoutAnExitCode() = runTest {
-    server.enqueue(shell(code = 0))
-    val session = sessions().terminal(target, listOf("bash"))
-    session.events.first()
-    now = 61_000L
-    session.close(ShellWindow.ENDED)
-    assertEquals(ShellWindow.ENDED, stored.single().drop)
-    assertNull(stored.single().exit)
-    assertEquals(60_000L, stored.single().durationMs)
   }
 }

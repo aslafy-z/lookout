@@ -3,15 +3,10 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.kube.ExecEvent
 import casa.nerds.lookout.kube.ExecStatus
 import casa.nerds.lookout.kube.KubeExec
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 /** A container a shell opens in. */
 data class ExecTarget(val namespace: String, val pod: String, val container: String)
@@ -24,50 +19,35 @@ sealed interface ShellEvent {
   data class End(val exit: Int?, val problem: String? = null) : ShellEvent
 }
 
-/** Opens the shell sessions of one cluster: each passes the [gate] and leaves a record in the [journal]. */
-class ExecSessions(
-  private val cluster: String,
-  private val gate: WriteGate,
-  private val journal: ExecJournal,
-  private val exec: suspend () -> KubeExec,
-  private val clock: () -> Long = System::currentTimeMillis,
-) {
-  /** A line-mode session in [target], where every line runs as `shell + line`. [node] names the node when [target] is a node shell pod. Refused on a read-only cluster. */
-  suspend fun open(target: ExecTarget, shell: List<String>, node: String? = null): ExecSession {
+/** Opens the shell sessions of one cluster: each passes the [gate]. Nothing of a session is stored. */
+class ExecSessions(private val gate: WriteGate, private val exec: suspend () -> KubeExec) {
+  /** A line-mode session in [target], where every line runs as `shell + line`. Refused on a read-only cluster. */
+  fun open(target: ExecTarget, shell: List<String>): ExecSession {
     gate.check()
-    val record = ExecRecord(UUID.randomUUID().toString(), clock(), cluster, target.namespace, target.pod, target.container, shell, ExecRecord.MODE_LINE, node = node)
-    journal.put(record)
-    return ExecSession(record, gate, journal, exec, clock)
+    return ExecSession(target, shell, gate, exec)
   }
 
-  /** A terminal session in [target] running [argv], which connects when its events are collected. [node] names the node when [target] is a node shell pod. Refused on a read-only cluster. */
-  suspend fun terminal(target: ExecTarget, argv: List<String>, node: String? = null): TerminalSession {
+  /** A terminal session in [target] running [argv], which connects when its events are collected. Refused on a read-only cluster. */
+  suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession {
     gate.check()
-    val tty = exec().tty(target.namespace, target.pod, target.container, argv)
-    val record = ExecRecord(UUID.randomUUID().toString(), clock(), cluster, target.namespace, target.pod, target.container, argv, ExecRecord.MODE_TERMINAL, node = node)
-    journal.put(record)
-    return TerminalSession(record, gate, journal, tty, clock)
+    return TerminalSession(gate, exec().tty(target.namespace, target.pod, target.container, argv))
   }
 }
 
 /**
  * A line-mode shell session: each line is a command of its own, with no terminal and no stdin,
- * so nothing carries over from one line to the next. The session's record follows it: every
- * line that reached the cluster, how it ended, and how long the session lasted.
+ * so nothing carries over from one line to the next.
  */
 class ExecSession internal constructor(
-  private var record: ExecRecord,
+  private val target: ExecTarget,
+  private val shell: List<String>,
   private val gate: WriteGate,
-  private val journal: ExecJournal,
   private val exec: suspend () -> KubeExec,
-  private val clock: () -> Long,
 ) {
-  private val noting = Mutex()
-
   /**
    * Runs [line] and gives its output line by line, then how it ended. A refused upgrade or a
-   * dropped connection ends it with a problem; only the read-only gate throws, before anything is sent. Cancelling the
-   * collection closes the connection, and the line is recorded as stopped.
+   * dropped connection ends it with a problem; only the read-only gate throws, before anything
+   * is sent. Cancelling the collection closes the connection.
    */
   fun run(line: String): Flow<ShellEvent> = flow {
     gate.check()
@@ -83,44 +63,24 @@ class ExecSession internal constructor(
         emit(ShellEvent.End(null, e.message ?: e::class.simpleName))
         return@flow
       }
-    try {
-      kube
-        .run(record.namespace, record.pod, record.container, record.argv + line)
-        .catch { end = ShellEvent.End(null, it.message ?: it::class.simpleName) }
-        .collect { event ->
-          when (event) {
-            is ExecEvent.Output -> (if (event.stderr) err else out).feed(event.bytes).forEach { emit(ShellEvent.Line(it, event.stderr)) }
-            is ExecEvent.Exit ->
-              end =
-                when (val status = event.status) {
-                  ExecStatus.Success -> ShellEvent.End(0)
-                  is ExecStatus.Exit -> ShellEvent.End(status.code)
-                  is ExecStatus.Failure -> ShellEvent.End(null, status.message)
-                }
-          }
+    kube
+      .run(target.namespace, target.pod, target.container, shell + line)
+      .catch { end = ShellEvent.End(null, it.message ?: it::class.simpleName) }
+      .collect { event ->
+        when (event) {
+          is ExecEvent.Output -> (if (event.stderr) err else out).feed(event.bytes).forEach { emit(ShellEvent.Line(it, event.stderr)) }
+          is ExecEvent.Exit ->
+            end =
+              when (val status = event.status) {
+                ExecStatus.Success -> ShellEvent.End(0)
+                is ExecStatus.Exit -> ShellEvent.End(status.code)
+                is ExecStatus.Failure -> ShellEvent.End(null, status.message)
+              }
         }
-    } finally {
-      // Still without an end here, the collection was cancelled: the person stopped the line.
-      val ended = end
-      withContext(NonCancellable) { note(ExecCommand(line, ended?.exit, if (ended == null) STOPPED else ended.problem)) }
-    }
+      }
     out.rest()?.let { emit(ShellEvent.Line(it, stderr = false)) }
     err.rest()?.let { emit(ShellEvent.Line(it, stderr = true)) }
     end?.let { emit(it) }
-  }
-
-  /** Ends the session's record; [drop] says why when it was not the person closing it. */
-  suspend fun close(drop: String? = null) = noting.withLock { store(record.copy(drop = drop)) }
-
-  private suspend fun note(command: ExecCommand) = noting.withLock { store(record.copy(commands = record.commands + command)) }
-
-  private suspend fun store(next: ExecRecord) {
-    record = next.copy(durationMs = clock() - next.startedAt)
-    journal.put(record)
-  }
-
-  companion object {
-    const val STOPPED = "stopped"
   }
 }
 

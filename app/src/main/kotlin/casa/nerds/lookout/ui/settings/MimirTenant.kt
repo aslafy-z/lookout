@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,18 +39,17 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
-/** The tenant the Mimir of the cluster in use is asked as, and the way to name another. */
+/** The tenant the Mimir of the cluster in use is asked as, and the way to name another: one more line of Mimir's row. */
 @Composable
 internal fun MimirTenantRow(app: LookoutApplication) {
   val tenant by app.integrations.mimirTenant.collectAsStateWithLifecycle()
   var editing by rememberSaveable { mutableStateOf(false) }
-  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(stringResource(R.string.mimir_tenant), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Selectable(Modifier.weight(1f)) { Text(tenant, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-      TextButton(onClick = { editing = true }) { Text(stringResource(R.string.mimir_tenant_change)) }
-    }
+  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(stringResource(R.string.mimir_tenant), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Selectable(Modifier.weight(1f)) { Text(tenant, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    TextButton(onClick = { editing = true }) { Text(stringResource(R.string.mimir_tenant_change)) }
   }
   if (editing) MimirTenantSheet(tenant, onSave = app.integrations::setMimirTenant) { editing = false }
 }
@@ -71,7 +69,7 @@ private fun MimirTenantSheet(current: String, onSave: (String) -> Unit, onDone: 
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(stringResource(R.string.mimir_tenant_title), style = MaterialTheme.typography.headlineSmall)
       Text(stringResource(R.string.mimir_tenant_hint, Mimir.TENANT_HEADER, Mimir.DEFAULT_TENANT), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
           BasicTextField(
             value = typed,

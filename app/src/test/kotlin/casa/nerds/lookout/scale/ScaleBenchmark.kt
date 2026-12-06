@@ -153,9 +153,7 @@ class ScaleBenchmark {
         val live = Snoozes.live(snoozes, all, nowMs)
         Snoozes.arrange(all, live, nowMs)
       },
-      Case("Now: warnings of the last hour, three newest rows", REFRESH) {
-        EventFold.rows(EventFold.warningsSince(cluster.events, cluster.now.minus(Duration.ofHours(1))), warningsOnly = true, foldRepeats = true).take(3)
-      },
+      Case("Now: warnings of the last hour, counted", REFRESH) { EventFold.warningsSince(cluster.events, cluster.now.minus(Duration.ofHours(1))).size },
       Case("Machines: ${machines.size} rows from nodes", REFRESH) { cluster.nodes.map { Fleet.machine(it, cluster.now) } },
       Case("Machines: pods counted on each machine", REFRESH) { Fleet.withPods(machines, pods) },
       Case("Machines: summary line and sites, per composition", FRAME) { Fleet.summary(counted) to Fleet.sites(counted) },

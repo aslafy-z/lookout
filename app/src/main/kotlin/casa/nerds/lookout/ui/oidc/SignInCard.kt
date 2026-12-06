@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +25,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * The OpenID Connect session of [cluster]; null for a cluster that signs in another way, and
@@ -62,7 +62,7 @@ fun SignInCard(cluster: StoredCluster, modifier: Modifier = Modifier) {
   var signingIn by rememberSaveable(cluster.key) { mutableStateOf(false) }
   if (status.needsSignIn()) {
     val again = status != OidcStatus.SignedOut
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+    Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
       Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(if (again) R.string.oidc_card_lapsed else R.string.oidc_card_signed_out), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.oidc_card_text, cluster.oidcIssuer.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

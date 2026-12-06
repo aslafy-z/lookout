@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +54,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * Names where a shell is about to open and with which command, checks what can be checked
@@ -94,7 +94,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Text(stringResource(R.string.shell_connect_title), style = MaterialTheme.typography.headlineSmall)
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(target.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -145,7 +145,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         FilterChip(selected = custom != null, onClick = { custom = custom ?: argv.joinToString(" ") }, label = { Text(stringResource(R.string.shell_custom)) })
       }
       custom?.let { typed ->
-        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
           Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
             NoImeLearning {
               BasicTextField(

@@ -54,19 +54,19 @@ What stays out of the bar:
   can be undone). The rest goes under a "Details" row (`Details` in
   `ui/components/Details.kt`), folded until tapped, so the button is in
   reach without scrolling.
-- **Cards in lists** keep their shortcuts in the card (Logs and Open on a
-  failing workload and Snooze on every card on Now, Machine, Node and Its
-  pods on a machine card, File and Paste on an "add a config" card, Silence
+- **Cards and rows in lists** keep their shortcuts in them (Logs and Open on
+  a failing workload and Snooze on every item of Now, Machine, Node and Its
+  pods on a machine card, File and Paste where a config is added, Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
-  node shell pod of a cluster's Safety section). They act on that card, not on the page.
+  node shell pod of a cluster's Safety section). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
   Retry on a pod a drain could not evict, and every copy button, which sits
   next to what it copies.
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
-- **The header** holds Back and markers of the page's state (the pin, "in
-  use"), never an action. On the Machine page and the Talos resource pages a
+- **The header** holds Back and markers of the page's state (the pin),
+  never an action. On the Machine page and the Talos resource pages a
   hairline (`ScrollEdge`) shows under it once the list has left its top, so
   rows cut there read as scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
@@ -95,7 +95,7 @@ turns selection on; there is no app-wide selection.
   title, section titles, field labels (the "Image" over an image name),
   status pills, hints and explanations, empty states, the chrome of dialogs
   and sheets, the action bar and its notice.
-- **Rows and cards that open something** (Now cards, Search rows, list rows,
+- **Rows and cards that open something** (Now items, Search rows, list rows,
   event cards on Events, alert rows, a pod of a workload) are tap targets
   and select nothing: their data is selectable on the page they open.
 - **A labelled value** wraps the value alone, so a long press on the label
@@ -121,7 +121,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 
 | Fact | Owner | Elsewhere |
 |---|---|---|
-| What needs a person, and how many | Now (headline and cards) | Nowhere |
+| What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows) | Now tile, opens Machines |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
@@ -129,10 +129,14 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Ceph health and fill | Ceph | Now tile; a chip on Machines and in Search, by name |
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
 | Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |
-| Warnings of the last hour | Events | Now: the three newest, and their count on a tile when no Alertmanager is in use |
-| Clusters on the phone: pick, add, open one | Settings, and the cluster sheet of Now with the same rows | The pill on Now names the one in use |
+| Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
+| Clusters on the phone: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
+| Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
 | Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
+| The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
+| The state of an object in a word (a Node's "Ready", a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
+| The state of a pod | Its page: how many containers are ready in the headline, what is wrong under it, each container's state on its card | Details leaves the phase out once the cards are there; a card leaves out the reason the page gives under its headline |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
@@ -140,3 +144,39 @@ opens the screen that owns the detail. No third surface repeats a tile.
 A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
+
+## Lists are flat, containers are few
+
+A list of rows is one surface: each row lies on the page, a hairline
+(`Hairline`, `FlatRows` in `ui/components/Rows.kt`) between two of them, and
+no card around a row. That holds for the sections of Settings, a cluster's
+page (versions, sign-in, integrations, Talos, safety), the Argo CD apps and
+the items of Now.
+
+A container is for what must stand apart from its page:
+
+- On Now, the stat tiles and the failing card: a failing workload, or the
+  group of them. Every other item, every other group and the items of an
+  open group are flat rows; a failing workload inside its group keeps Logs
+  on its row.
+- Elsewhere, a block that is one thing with its own content (a container of
+  a pod, an alert's labels, a request about to be sent, a machine).
+
+Corners come from `Corners` in `ui/theme/Shape.kt`, one radius per role:
+`card` (20 dp), `tile` (16 dp), `inset` for a block inside a card or a row
+and for the pressed shape of a row (12 dp), `pill`. A screen names the role
+and never a radius.
+
+## A healthy screen says nothing
+
+A pill, a badge or a status word is for the exception. What is as expected
+gets none:
+
+- An Argo CD app shows a sync pill only when it is not Synced and a health
+  pill only when it is not Healthy; a row without a pill is fine.
+- The Events header names the cluster and the count; a third part shows only
+  while the stream does not follow the cluster ("reconnecting", "updating",
+  "as of 14:02, updating").
+- The cluster in use says so in the subtitle of its page, as text.
+- An integration row carries its name, where it was found, and a switch
+  when it has one. Being listed is what says it was found.

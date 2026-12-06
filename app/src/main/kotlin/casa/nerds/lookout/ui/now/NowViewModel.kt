@@ -9,7 +9,6 @@ import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
-import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
@@ -75,7 +74,6 @@ sealed interface NowUiState {
     /** Last log line of the first failing pod, so the card shows the error at once. */
     val firstFailureLog: String? = null,
     val summary: NowSummary = NowSummary(),
-    val recent: List<EventRow> = emptyList(),
     /** Why pods or nodes could not be read on the last poll. */
     val problem: String? = null,
     /** Set while the screen shows a snapshot saved by an earlier run: when it was taken. */
@@ -233,12 +231,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     launch {
       // Warnings of the last hour, refolded as the watch brings more.
       data.events.state.mapNotNull { it.events }.distinctUntilChanged { a, b -> a === b }.collectLatest { events ->
-        val (count, recent) =
-          withContext(Dispatchers.Default) {
-            val warnings = EventFold.warningsSince(events, Instant.now().minus(Duration.ofHours(1)))
-            warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
-          }
-        update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
+        val count = withContext(Dispatchers.Default) { EventFold.warningsSince(events, Instant.now().minus(Duration.ofHours(1))).size }
+        update { it.copy(summary = it.summary.copy(warningsLastHour = count)) }
         // A pod that does not start says why only in its events: the last warning goes on its card.
         val last = withContext(Dispatchers.Default) { lastPodWarnings(events) }
         if (last != warnings) {

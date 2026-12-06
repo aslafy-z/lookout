@@ -64,8 +64,5 @@ class ShellWindow(private val clock: () -> Long) {
   companion object {
     const val IDLE_MS = 10 * 60_000L
     const val AWAY_MS = 60_000L
-
-    /** Why a session's record says it ended when its window did. */
-    const val ENDED = "window ended"
   }
 }

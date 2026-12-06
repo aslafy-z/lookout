@@ -12,10 +12,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,8 +20,6 @@ import org.junit.Test
 class TalosDebugShellsTest {
 
   private var readOnly = false
-  private var stored = emptyList<ExecRecord>()
-  private var now = 1_000L
   private var pulled = 0
   private var ran = 0
   private var hungUp = false
@@ -46,9 +41,7 @@ class TalosDebugShellsTest {
 
   private fun shells(pulls: Flow<Image.ImageServicePullResponse> = flowOf(Image.ImageServicePullResponse.newBuilder().setName("docker.io/library/busybox:stable").build())) =
     TalosDebugShells(
-      "lab",
       WriteGate { readOnly },
-      ExecJournal({ stored }, { stored = it }),
       {
         pulled++
         pulls
@@ -57,17 +50,15 @@ class TalosDebugShellsTest {
         ran++
         tty
       },
-      { now },
     )
 
   @Test
   fun aReadOnlyClusterPullsNothingAndRunsNothing() = runTest {
     readOnly = true
     assertTrue(runCatching { shells().pull(run).toList() }.exceptionOrNull() is ReadOnlyException)
-    assertTrue(runCatching { shells().terminal("cp-1", run, "busybox:stable") }.exceptionOrNull() is ReadOnlyException)
+    assertTrue(runCatching { shells().terminal(run, "busybox:stable") }.exceptionOrNull() is ReadOnlyException)
     assertEquals(0, pulled)
     assertEquals(0, ran)
-    assertTrue(stored.isEmpty())
   }
 
   @Test
@@ -85,45 +76,23 @@ class TalosDebugShellsTest {
   }
 
   @Test
-  fun aSessionIsRecordedAsATalosDebugSessionOfItsMachineWithNothingPrinted() = runTest {
-    val session = shells().terminal("cp-1", run, "docker.io/library/busybox:stable")
-    assertEquals(1, stored.size)
-    now = 5_000L
-    val events = session.events.toList()
-    assertEquals(TerminalEvent.End(0), events.last())
-
-    val record = stored.single()
-    assertEquals(TalosDebugNote("docker.io/library/busybox:stable", "PRIVILEGED"), record.talosDebug)
-    assertEquals("cp-1", record.node)
-    assertEquals("lab", record.cluster)
-    assertEquals(listOf("sh"), record.argv)
-    assertEquals(ExecRecord.MODE_TERMINAL, record.mode)
-    assertEquals(0, record.exit)
-    assertEquals(4_000L, record.durationMs)
-    assertEquals("", record.namespace + record.pod + record.container)
-    assertFalse(Json.encodeToString(ListSerializer(ExecRecord.serializer()), stored).contains("top-secret"))
+  fun aSessionRunsTheContainerWhenCollectedAndEndsOnItsExitCode() = runTest {
+    val session = shells().terminal(run, "docker.io/library/busybox:stable")
+    assertEquals(1, ran)
+    assertEquals(TerminalEvent.End(0), session.events.toList().last())
   }
 
   @Test
-  fun aSessionLeftIsHungUpAndRecordedWithoutAnExitCode() = runTest {
-    val session = shells().terminal("cp-1", run, "busybox:stable")
-    session.close(ShellWindow.ENDED)
+  fun aSessionLeftIsHungUp() = runTest {
+    shells().terminal(run, "busybox:stable").close()
     assertTrue(hungUp)
-    assertEquals(ShellWindow.ENDED, stored.single().drop)
-    assertNull(stored.single().exit)
   }
 
   @Test
   fun aClusterTurnedReadOnlyRefusesWhatIsTypedNext() = runTest {
-    val session = shells().terminal("cp-1", run, "busybox:stable")
+    val session = shells().terminal(run, "busybox:stable")
     readOnly = true
     assertTrue(runCatching { session.write("reboot\n".toByteArray()) }.exceptionOrNull() is ReadOnlyException)
-  }
-
-  @Test
-  fun anOlderRecordWithoutTheMarkStillReads() {
-    val old = """[{"id":"1","startedAt":1,"cluster":"lab","namespace":"media","pod":"web-1","container":"app","argv":["sh"],"mode":"terminal"}]"""
-    assertNull(Json.decodeFromString(ListSerializer(ExecRecord.serializer()), old).single().talosDebug)
   }
 
   @Test

@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -81,6 +80,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.flow.drop
+import casa.nerds.lookout.ui.theme.Corners
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -211,7 +211,7 @@ private fun FacetChip(facet: EventFacet, selected: Set<String>, open: Boolean, o
 private fun FacetPanel(chips: List<EventChip>, selected: Set<String>, onToggle: (String) -> Unit) {
   var all by rememberSaveable { mutableStateOf(false) }
   val (shown, more) = remember(chips, selected, all) { EventIndex.shown(chips, selected, if (all) Int.MAX_VALUE else EventIndex.SHOWN) }
-  Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+  Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = Corners.card, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
     FlowRow(
       Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -237,20 +237,19 @@ private fun subtitle(state: EventsUiState): String =
     EventsUiState.NoCluster -> stringResource(R.string.events_state_no_cluster)
     is EventsUiState.Loading -> stringResource(R.string.events_state_loading, state.cluster)
     is EventsUiState.Failed -> stringResource(R.string.events_state_failed, state.cluster)
-    is EventsUiState.Live ->
-      stringResource(
-        R.string.events_state_live,
-        state.cluster,
-        pluralStringResource(R.plurals.events_count, state.total, state.total),
+    is EventsUiState.Live -> {
+      // A stream that follows the cluster says nothing; one that does not says how far behind it is.
+      val behind =
         when {
           // Saved events carry their time, so they cannot pass for the current ones.
           state.stale && state.asOf != null ->
             stringResource(R.string.events_as_of, java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault())))
           state.stale -> stringResource(R.string.events_updating)
-          state.connected -> stringResource(R.string.events_live)
+          state.connected -> null
           else -> stringResource(R.string.events_reconnecting)
-        },
-      )
+        }
+      listOfNotNull(state.cluster, pluralStringResource(R.plurals.events_count, state.total, state.total), behind).joinToString(" · ")
+    }
   }
 
 @Composable
@@ -298,7 +297,7 @@ private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -
     onClick = { target?.let(navigate) },
     enabled = target != null,
     color = if (row.isWarning) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
-    shape = RoundedCornerShape(20.dp),
+    shape = Corners.card,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -320,7 +319,7 @@ private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -
         if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           if (row.occurrences > 1) {
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
               Text("×${row.occurrences}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
             }
           }

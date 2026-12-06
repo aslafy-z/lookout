@@ -8,7 +8,6 @@ import casa.nerds.lookout.data.ExecSession
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.ShellEvent
 import casa.nerds.lookout.data.ShellPlace
-import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.data.batched
 import casa.nerds.lookout.navigation.ShellKey
 import kotlinx.coroutines.CancellationException
@@ -89,7 +88,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
         val unlocked = place != null && open == place
         if (!unlocked) {
           running?.cancel()
-          endSession(ShellWindow.ENDED)
+          session = null
         }
         _state.update { it.copy(unlocked = unlocked) }
       }
@@ -115,7 +114,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
   fun useDebugContainer(name: String) {
     val from = place ?: return
     running?.cancel()
-    endSession(null)
+    session = null
     val next = from.copy(target = from.target.copy(container = name))
     place = next
     shell = DEBUG_SHELL
@@ -135,7 +134,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     running =
       viewModelScope.launch {
         try {
-          val open = session ?: app.data(cluster).exec(at.target, argv, key.node).also { session = it }
+          val open = session ?: app.data(cluster).exec(at.target, argv).also { session = it }
           open.run(line).batched(BATCH_MS).collect { events ->
             app.shell.active()
             val lines = events.filterIsInstance<ShellEvent.Line>().map { ShellLine(it.text, it.stderr) }
@@ -161,15 +160,6 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
 
   private fun finish(id: Int, end: ShellEnd) =
     _state.update { s -> s.copy(blocks = s.blocks.map { if (it.id == id && it.end == null) it.copy(end = end) else it }, noShell = NoShell.missing(end.problem)) }
-
-  // On the app's scope: the record is completed even though this screen is going away.
-  private fun endSession(drop: String?) {
-    val open = session ?: return
-    session = null
-    app.appScope.launch { open.close(drop) }
-  }
-
-  override fun onCleared() = endSession(null)
 
   private companion object {
     const val BATCH_MS = 150L

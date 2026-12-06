@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.store.StoredCluster
-import casa.nerds.lookout.data.ExecRecord
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,10 +55,10 @@ import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
-import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
-import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.oidc.OidcConfig
@@ -70,6 +67,7 @@ import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcSession
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import androidx.compose.runtime.saveable.rememberSaveable
 import casa.nerds.lookout.ui.components.Selectable
@@ -98,9 +96,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var signingIn by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), cluster?.server, onBack, titleIsData = true, subtitleIsData = true) {
-      if (inUse) Box(Modifier.padding(end = 8.dp)) { StatusPill(stringResource(R.string.cluster_in_use), Health.OK) }
-    }
+    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, cluster?.server.orEmpty()) else cluster?.server, onBack, titleIsData = true, subtitleIsData = true)
     if (cluster == null) {
       Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
       return@Column
@@ -112,22 +108,26 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         item {
           val versions = clusterVersions()
           if (versions.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
               Section(stringResource(R.string.about_versions))
               VersionRows(versions)
             }
           }
         }
         item { Section(stringResource(R.string.fleet_integrations)) }
-        item { IntegrationList(app, navigate) }
-        item { Box(Modifier.padding(top = 16.dp)) { TalosRow(app) { navigate(TalosKey) } } }
+        item {
+          Column {
+            IntegrationList(app, navigate)
+            Hairline()
+            TalosRow(app) { navigate(TalosKey) }
+          }
+        }
       } else {
         item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
       }
       item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
       item { ReadOnlyRow(app, cluster.key) }
       if (inUse) item { NodeShellPods(app, cluster) }
-      if (inUse) item { ShellSessions(app, cluster) }
     }
     val needsSignIn = signIn?.needsSignIn() == true
     ActionBar(
@@ -188,7 +188,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
 /**
  * What discovery found, Talos aside. A row whose integration adds a view opens it; a switch
- * shows where turning it off changes the app, "found" otherwise.
+ * shows where turning it off changes the app.
  */
 @Composable
 private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit) {
@@ -197,13 +197,13 @@ private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit)
   val problem by app.integrations.problem.collectAsStateWithLifecycle()
   val views = rememberViews()
   val list = found?.filter { it.kind != IntegrationKind.TALOS }
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  Column {
     problem?.let { Text(stringResource(R.string.integrations_problem, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
     when {
       list == null -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       list.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       else -> {
-        list.forEach { integration ->
+        FlatRows(list) { integration ->
           IntegrationRow(integration, enabled = integration.id !in disabled, view = views.firstOrNull { it.kind == integration.kind }, onOpen = navigate) { app.integrations.setEnabled(integration, it) }
           if (integration.kind == IntegrationKind.MIMIR) MimirTenantRow(app)
         }
@@ -215,19 +215,15 @@ private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit)
 /** [view] is the screen the integration adds while it is on: the row opens it, behind a chevron. */
 @Composable
 private fun IntegrationRow(integration: Integration, enabled: Boolean, view: View?, onOpen: (NavKey) -> Unit, onToggle: (Boolean) -> Unit) {
-  val shape = RoundedCornerShape(16.dp)
-  val open = view?.let { Modifier.clip(shape).clickable(onClickLabel = stringResource(R.string.cluster_integration_open, it.title)) { onOpen(it.key) } } ?: Modifier
-  Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).then(open)) {
-    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text(integration.kind.title, style = MaterialTheme.typography.titleSmall)
-        Text(integration.service?.toString() ?: integration.detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      }
-      // Before the switch, so the switches of every row stay in one column.
-      if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-      if (integration.kind.switchable) Switch(checked = enabled, onCheckedChange = onToggle)
-      else Text(stringResource(R.string.cluster_integration_found), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
+  val open = view?.let { Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(R.string.cluster_integration_open, it.title)) { onOpen(it.key) } } ?: Modifier
+  Row(Modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.weight(1f)) {
+      Text(integration.kind.title, style = MaterialTheme.typography.titleSmall)
+      Text(integration.service?.toString() ?: integration.detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
+    // Before the switch, so the switches of every row stay in one column.
+    if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (integration.kind.switchable) Switch(checked = enabled, onCheckedChange = onToggle)
   }
 }
 
@@ -243,40 +239,40 @@ private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
   val who = (status as? OidcStatus.SignedIn)?.who ?: (status as? OidcStatus.Lapsed)?.who
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.oidc_section))
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-      Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
-        SignInFact(stringResource(R.string.oidc_issuer), config.issuer, mono = true)
-        SignInFact(stringResource(R.string.oidc_client), config.clientId, mono = true)
-        when {
-          status == OidcStatus.SignedOut -> SignInFact(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_signed_out))
-          status.needsSignIn(now) -> SignInFact(stringResource(R.string.oidc_state), if (who != null) stringResource(R.string.oidc_state_lapsed, who) else stringResource(R.string.oidc_state_lapsed_unknown))
-          else -> SignInFact(stringResource(R.string.oidc_signed_in_as), who ?: stringResource(R.string.oidc_who_unknown), mono = who != null)
-        }
-        if (status is OidcStatus.SignedIn && !status.needsSignIn(now)) {
-          val left = status.expiresAt?.let { it - now }
-          SignInFact(
-            stringResource(R.string.oidc_expires),
-            when {
-              left == null -> stringResource(R.string.oidc_expires_unknown)
-              left <= 0 -> stringResource(R.string.oidc_expires_renewing)
-              status.renews -> stringResource(R.string.oidc_expires_renews, timeLeft(left))
-              else -> stringResource(R.string.oidc_expires_ends, timeLeft(left))
-            },
-          )
-        }
+    val state =
+      when {
+        status == OidcStatus.SignedOut -> SignInRow(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_signed_out))
+        status.needsSignIn(now) -> SignInRow(stringResource(R.string.oidc_state), if (who != null) stringResource(R.string.oidc_state_lapsed, who) else stringResource(R.string.oidc_state_lapsed_unknown))
+        else -> SignInRow(stringResource(R.string.oidc_signed_in_as), who ?: stringResource(R.string.oidc_who_unknown), mono = who != null)
       }
-    }
+    val expires =
+      if (status is OidcStatus.SignedIn && !status.needsSignIn(now)) {
+        val left = status.expiresAt?.let { it - now }
+        SignInRow(
+          stringResource(R.string.oidc_expires),
+          when {
+            left == null -> stringResource(R.string.oidc_expires_unknown)
+            left <= 0 -> stringResource(R.string.oidc_expires_renewing)
+            status.renews -> stringResource(R.string.oidc_expires_renews, timeLeft(left))
+            else -> stringResource(R.string.oidc_expires_ends, timeLeft(left))
+          },
+        )
+      } else null
+    FlatRows(listOfNotNull(SignInRow(stringResource(R.string.oidc_issuer), config.issuer, mono = true), SignInRow(stringResource(R.string.oidc_client), config.clientId, mono = true), state, expires)) { SignInFact(it) }
   }
 }
 
+/** One fact of a sign-in: its label, and the value to read and copy. */
+private data class SignInRow(val label: String, val value: String, val mono: Boolean = false)
+
 @Composable
-private fun SignInFact(label: String, value: String, mono: Boolean = false) {
-  Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SignInFact(row: SignInRow) {
+  Row(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
-      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Selectable { Text(value, fontFamily = if (mono) Mono else null, style = MaterialTheme.typography.bodyMedium) }
+      Text(row.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Selectable { Text(row.value, fontFamily = if (row.mono) Mono else null, style = MaterialTheme.typography.bodyMedium) }
     }
-    CopyButton(label) { value }
+    CopyButton(row.label) { row.value }
   }
 }
 
@@ -285,20 +281,18 @@ private fun SignInFact(label: String, value: String, mono: Boolean = false) {
 private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
   val on = clusterKey in readOnly
-  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.cluster_read_only), style = MaterialTheme.typography.titleSmall)
-        Text(stringResource(R.string.cluster_read_only_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      Switch(checked = on, onCheckedChange = { app.clusters.setReadOnly(clusterKey, it) })
+  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(R.string.cluster_read_only), style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.cluster_read_only_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    Switch(checked = on, onCheckedChange = { app.clusters.setReadOnly(clusterKey, it) })
   }
 }
 
 /**
  * The node shell pods Lookout created on this cluster and that are still there: each is a
- * privileged pod, so each is shown until it is gone, with Delete on its card.
+ * privileged pod, so each is shown until it is gone, with Delete on its row.
  */
 @Composable
 private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
@@ -315,18 +309,16 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
     Section(stringResource(R.string.cluster_node_shells, list.size))
     failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
     if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-    list.forEach { pod ->
-      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Selectable(Modifier.weight(1f)) {
-            Column {
-              Text(pod.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-              Text(listOfNotNull(pod.namespace, pod.node, pod.phase, pod.created).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    FlatRows(list) { pod ->
+      Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Selectable(Modifier.weight(1f)) {
+          Column {
+            Text(pod.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            Text(listOfNotNull(pod.namespace, pod.node, pod.phase, pod.created).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          CopyButton(pod.name) { "${pod.namespace}/${pod.name}" }
-          TextButton(onClick = { deleting = pod }, enabled = cluster.key !in readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_delete), color = if (cluster.key in readOnly) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
         }
+        CopyButton(pod.name) { "${pod.namespace}/${pod.name}" }
+        TextButton(onClick = { deleting = pod }, enabled = cluster.key !in readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_delete), color = if (cluster.key in readOnly) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
       }
     }
   }
@@ -337,52 +329,6 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
     }
   }
 }
-
-/** The shell sessions opened on this cluster and the changes asked of its Talos machines, newest first: where, what was run, how it ended. Never output. */
-@Composable
-private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
-  val records by produceState(emptyList<ExecRecord>(), cluster.key) { value = app.data(cluster).execRecords().asReversed() }
-  if (records.isEmpty()) return
-  Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.weight(1f)) { Section(stringResource(R.string.cluster_shell_sessions, records.size)) }
-      CopyButton(stringResource(R.string.cluster_shell_sessions_copy)) { records.joinToString("\n\n") { describe(it) } }
-    }
-    records.take(SHOWN_SESSIONS).forEach { record ->
-      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Selectable(Modifier.padding(12.dp)) { Text(describe(record), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-      }
-    }
-  }
-}
-
-/** One session as plain text, ready to paste. */
-private fun describe(r: ExecRecord): String = buildString {
-  append(java.time.Instant.ofEpochMilli(r.startedAt).atZone(java.time.ZoneId.systemDefault()).format(SESSION_TIME))
-  append("  ")
-  val talos = r.talosDebug
-  if (r.mode == ExecRecord.MODE_TALOS_CALL) {
-    // One call, not a session: the machine, the call with its fields, and how the machine answered.
-    append("Talos call · machine ").append(r.node.orEmpty()).append("\n").append(r.argv.joinToString(" · "))
-    append(" · ").append(r.drop ?: if (r.exit == 0) "accepted" else "no answer kept")
-    return@buildString
-  }
-  if (talos != null) {
-    append("Talos debug · machine ").append(r.node.orEmpty()).append(" · ").append(talos.image).append(" · ").append(talos.profile)
-  } else {
-    r.node?.let { append("node ").append(it).append(" · ") }
-    append(r.namespace).append('/').append(r.pod).append(" · ").append(r.container)
-  }
-  append("\n").append(r.argv.joinToString(" ").ifEmpty { "(the image's own command)" }).append(" · ").append(r.durationMs / 1000).append(" s")
-  r.exit?.let { append(" · exit ").append(it) }
-  r.drop?.let { append(" · ").append(it) }
-  r.commands.forEach { c -> append("\n$ ").append(c.line).append(c.exit?.let { "  (exit $it)" } ?: c.drop?.let { "  ($it)" }.orEmpty()) }
-}
-
-private val SESSION_TIME = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-
-/** The newest sessions shown; Copy takes them all. */
-private const val SHOWN_SESSIONS = 20
 
 @Composable
 private fun TalosRow(app: LookoutApplication, onClick: () -> Unit) {

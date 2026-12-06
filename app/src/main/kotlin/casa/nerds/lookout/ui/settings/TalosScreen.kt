@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -46,6 +45,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * The Talos integration of the cluster in use: whether its nodes run Talos, which talosconfig
@@ -80,7 +80,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       item { Section(stringResource(R.string.talos_api)) }
       if (paired != null) {
         item {
-          Surface(shape = RoundedCornerShape(20.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+          Surface(shape = Corners.card, color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
             Selectable(Modifier.fillMaxWidth().padding(16.dp)) {
               Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(paired.context, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
@@ -106,7 +106,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         item { Section(stringResource(R.string.talos_on_phone)) }
         item { Text(stringResource(R.string.talos_pick), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
         items(configs.groupBy { it.fileId }.toList(), key = { it.first }) { (fileId, contexts) ->
-          Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
                 contexts.forEach { t ->

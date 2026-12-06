@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +38,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * The keys a phone keyboard lacks, in one row meant to sit on top of it. A key with a second
@@ -131,7 +131,7 @@ private fun RowScope.Key(label: String, name: String, hint: String?, wide: Boole
     Modifier.weight(if (wide) WIDE else 1f)
       .height(48.dp)
       .padding(horizontal = 1.dp, vertical = 4.dp)
-      .clip(RoundedCornerShape(8.dp))
+      .clip(Corners.inset)
       .background(if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
       .semantics {
         role = Role.Button

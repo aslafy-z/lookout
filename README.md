@@ -236,8 +236,7 @@ Lookout signs in at its OIDC issuer itself, see
 ## Privacy and security
 
 - Configs stay on the phone, encrypted (AES-GCM) with a key held in the
-  Android Keystore. So are the last Now and Events states and the shell
-  records.
+  Android Keystore. So are the last Now and Events states.
 - Nothing is installed in the cluster. Lookout talks to the Kubernetes API
   server, reaches integrations through the API server proxy, and talks to the
   Talos API directly.
@@ -249,9 +248,8 @@ Lookout signs in at its OIDC issuer itself, see
 - A cluster can be set read-only (Settings, the cluster's page, **Safety**):
   every write and every shell is then refused before anything is sent.
 - Secret values stay hidden until **Show**, and are copied as sensitive
-  content. A shell session records its command and exit codes, never what
-  was typed into a terminal and never the
-  output.
+  content. Nothing of a shell session is stored: not its commands, not
+  what was typed, not the output.
 - "Report a problem" sends versions only, nothing that names a cluster.
 
 ## Development

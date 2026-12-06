@@ -47,6 +47,11 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,
   `LookoutTheme.colors`); light and dark both exist, guarded by
   `ContrastTest`.
+- Lists are flat: rows lie on the page with a hairline between two
+  (`ui/components/Rows.kt`), and a card is for what must stand apart.
+  Corners come from `Corners` (`ui/theme/Shape.kt`), one radius per role,
+  never a literal radius. `docs/ui.md`, "Lists are flat, containers are
+  few", has the rule.
 - The actions of a page go in the shared bottom bar
   (`ui/components/ActionBar.kt`); `docs/ui.md` says what goes in it and what
   stays out.

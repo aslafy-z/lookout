@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +64,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 /** The silences Alertmanager keeps: the active ones, those that wait to start, and those that ended lately. */
 @Composable
@@ -131,7 +131,7 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 /** One silence of the list: why, who, from when to when, what it matches and how many alerts it covers. */
 @Composable
 private fun SilenceCard(silence: AmSilence, state: SilenceState, alerts: List<AmAlert>?, now: Instant, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = onClick, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text(silence.comment.ifBlank { stringResource(R.string.silence_no_comment) }, style = MaterialTheme.typography.titleSmall, maxLines = 3)
       Text(silence.matchers.joinToString("\n") { it.text }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
@@ -243,7 +243,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
       }
     }
     item(key = "facts") {
-      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
           val facts =
             listOfNotNull(
@@ -263,7 +263,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
     item(key = "matchers") {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.silence_matchers), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
             silence.matchers.forEachIndexed { i, m ->
               if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(end = 12.dp))
@@ -287,7 +287,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           if (covered.isNotEmpty()) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
               Column(Modifier.padding(vertical = 4.dp)) {
                 covered.forEachIndexed { i, a ->
                   if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))

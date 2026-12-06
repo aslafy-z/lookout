@@ -9,9 +9,9 @@ Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now. Back from another tab
 returns to Now; Back from Now leaves the app.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
-cluster sheet: the clusters on the phone, each with a radio that puts it in
-use and a row that opens its page, and the card that adds a kubeconfig. It
-tells nothing Now already shows about the cluster in use. Every
+cluster sheet, which only switches: a tap on a cluster puts it in use and
+closes the sheet, and its last row opens Settings, where clusters are added
+and each has its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
@@ -70,12 +70,14 @@ opens on it, marked with the time it was read, while fresh data loads.
     it.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
-  apps out of sync, ...) show as one card with their count and namespaces,
+  apps out of sync, ...) show as one entry with their count and namespaces,
   as bad as the worst of them; a tap opens it in place on each item. The
-  snooze button on the right edge of a card sets it aside for 1 h, 8 h,
+  snooze button on the right edge of an item sets it aside for 1 h, 8 h,
   24 h, or until its trouble or its severity changes (a crash loop that
   becomes a pull failure, an app that goes from out of sync to degraded);
-  on a group it snoozes every item of the group. A snoozed item leaves the
+  on a group it snoozes every item of the group. A failing workload, or
+  the group of them, is a red card; every other item is a flat row, with
+  hairlines between rows, and so are the items of an open group. A snoozed item leaves the
   list and the count, and the "N snoozed" line at the end of the list opens
   them, each with Unsnooze. Snoozes are kept on the device per cluster, by
   kind, namespace, name and kind of trouble, and dropped once they end; an
@@ -84,7 +86,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   object's card is set aside with that card. Tiles for nodes, pods and firing alerts (or
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
-  members.
+  members. Now lists no event: the warnings tile and the Events tab open
+  them.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
@@ -103,9 +106,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
-  (how many pods of a workload are ready is the page's headline, not a
-  tile):
-  workloads (rollout, strategy, containers with images and resources), Pods,
+  (what the headline says is not a tile too: how many pods of a workload
+  are ready, a Node's "Ready", a claim's "Bound"):
+  workloads (rollout, strategy, containers with images and resources), Pods
+  (containers ready in the headline, each container's state on its card, the
+  phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
   kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each
   copyable), Secrets (keys and sizes; a value shows on Show and copies as
@@ -127,7 +132,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
-  Chips link the objects around it, and an "alerts N" chip opens Alerts while
+  Chips link the objects around it (its owner, its node, the configs and
+  claims it mounts, its Services), never one the Overview lists: the pods of
+  a workload are under "Pods", once. An "alerts N" chip opens Alerts while
   firing alerts name it.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
@@ -265,7 +272,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   (degraded or missing, then out of sync or with an error condition, such
   as an app Argo CD cannot compare with its source, then progressing), each
   with its project, its namespace and the first error Argo CD reports on
-  it. A text field narrows it by name, namespace or project, and chips by
+  it, and a pill for its sync or its health only when that is not Synced or
+  Healthy. A text field narrows it by name, namespace or project, and chips by
   state (out of sync, degraded or missing, progressing) and by project when
   the apps span several; each chip carries the count it would show. An
   app's page says why it is not synced or healthy: its
@@ -369,9 +377,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
   what was kept for the cluster. Clear cache forgets what was read for the
   cluster (the saved Now and Events, every read in memory, the integrations
-  found) and keeps the person's choices and records (pins, snoozes, recent
-  objects, switches, read-only, shell and Talos journal, sign-in,
-  talosconfig). A cluster that is not in use only offers to be used,
+  found) and keeps the person's choices (pins, snoozes, recent
+  objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
   cleared or removed.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
@@ -731,15 +738,8 @@ the pod and its deletion.
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
 spends more than 60 s in the background. Output stays on the screen and in
-memory only; each session leaves an encrypted record per cluster (target,
-the node for a node shell, the machine, image and profile for a Talos debug
-shell, command, duration and exit code, in line mode every line with its
-exit code;
-never what was typed into a terminal, never output), the last 200 kept.
-A restart, a reboot or a leadership hand-off asked of a Talos machine is
-kept in the same list (the machine, the call with its fields, and whether
-the machine accepted it or what it answered), written before the call is
-sent. A
+memory only, and nothing of a session or of a call to a Talos machine is
+stored on the phone. A
 cluster can be set read-only: the data layer then refuses every write and
 every shell before anything is sent, and the buttons are dimmed with the
 reason.
@@ -751,6 +751,6 @@ and a menu for those that do not fit. The rule, and what stays out of the
 bar, is in [`ui.md`](ui.md).
 
 Each fact has one place: Now's tiles give one number each and open the screen
-that owns the detail; the cluster sheet, the cluster's page, Machines and
+that owns the detail; the cluster's page, Machines and
 Search link to those screens by name without repeating their numbers. The
 table of which surface owns what is in [`ui.md`](ui.md), "One place per fact".
