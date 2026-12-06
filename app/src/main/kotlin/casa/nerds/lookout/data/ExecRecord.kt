@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 /** One line run in a line-mode session: its exit code, or in [drop] why it has none (stopped, dropped, never started). */
 @Serializable data class ExecCommand(val line: String, val exit: Int? = null, val drop: String? = null)
 
+/** What a Talos debug session ran: the [image] of its container on the machine and the [profile] it had (`PRIVILEGED`, `HOST_NS`). */
+@Serializable data class TalosDebugNote(val image: String, val profile: String)
+
 /**
  * What is kept of one shell session: who opened it where, with which command, for how long, and
  * in line mode each line with its exit code. Never what was typed into a terminal, and never
@@ -32,6 +35,8 @@ data class ExecRecord(
   val commands: List<ExecCommand> = emptyList(),
   /** The node the shell is on, when [pod] is a node shell pod: a shell on the machine itself. */
   val node: String? = null,
+  /** Set when the session is a Talos debug container on the machine [node]: it has no namespace, pod or container. */
+  val talosDebug: TalosDebugNote? = null,
 ) {
   companion object {
     const val MODE_LINE = "line"

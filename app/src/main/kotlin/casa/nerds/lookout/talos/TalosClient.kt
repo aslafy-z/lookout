@@ -1,6 +1,7 @@
 package casa.nerds.lookout.talos
 
 import com.google.protobuf.Empty
+import dev.talos.api.machine.Image
 import dev.talos.api.machine.Machine
 import java.io.StringReader
 import java.security.KeyStore
@@ -18,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transform
 import okhttp3.OkHttpClient
@@ -270,6 +272,19 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     }
     if (carry.isNotBlank()) emit(carry.toString())
   }
+
+  /**
+   * Pulls [image] into Talos's own containerd on [node]: each step as the machine reports it,
+   * then the name it stored the image under. A change to the machine: callers pass the write gate first.
+   */
+  fun pullImage(node: String?, image: String): Flow<Image.ImageServicePullResponse> =
+    grpc.follow(TalosDebug.PULL, TalosDebug.pull(image).toByteArray(), headersFor(node)).map(Image.ImageServicePullResponse::parseFrom)
+
+  /**
+   * The debug container of [run], made from [image] as the pull named it. Nothing is sent
+   * before its events are collected. A root shell on the machine: callers pass the write gate first.
+   */
+  fun debug(run: TalosDebugRun, image: String): TalosDebugTty = TalosDebugTty(grpc.duplex(TalosDebug.RUN, headersFor(run.node)), TalosDebug.spec(run, image))
 
   private fun headersFor(node: String?) = if (node != null) mapOf("node" to node) else emptyMap()
 

@@ -132,6 +132,9 @@ class ClusterData(
   /** Node shell pods, for a shell on a machine itself; creating one passes the same gate as [write]. */
   val nodeShells = NodeShells(gate) { kube().nodeShell }
 
+  /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling and running pass the same gate as [write]. */
+  val talosDebug = TalosDebugShells(key.substringAfter('/'), gate, journal, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
+
   /** The node shell pods Lookout created in this cluster and that are still there, running or not. */
   fun nodeShellPods(): Resource<List<NodeShellPod>> = read("nodeShellPods") { kube().nodeShell.list() }
 

@@ -156,10 +156,28 @@ private fun ProducerScope<ExecEvent>.listener(onEnd: () -> Unit = {}, onOpen: (s
   }
 
 /**
+ * A command running in a terminal of its own, as a terminal session drives it: its output and
+ * its end, what is typed, the size of the screen, and the hang-up.
+ */
+interface Tty {
+  /** What the terminal prints, then how the command ended; collected once. Collecting connects. */
+  val events: Flow<ExecEvent>
+
+  /** Sends [bytes] to the command's stdin; false when no connection is open to take them. */
+  fun write(bytes: ByteArray): Boolean
+
+  /** Tells the command its terminal is [columns] wide and [rows] high, now or once connected. */
+  fun resize(columns: Int, rows: Int)
+
+  /** Ends a command that still runs, as closing a terminal window would. */
+  suspend fun hangUp()
+}
+
+/**
  * A command running in a terminal of its own inside a container. What is written goes to its
  * stdin, and the terminal's size follows [resize]. Nothing here is a dry run.
  */
-class ExecTty internal constructor(private val sockets: OkHttpClient, private val request: Request) {
+class ExecTty internal constructor(private val sockets: OkHttpClient, private val request: Request) : Tty {
   private val lock = Any()
   private var socket: WebSocket? = null
   private var closesStdin = false
@@ -172,7 +190,7 @@ class ExecTty internal constructor(private val sockets: OkHttpClient, private va
    * (`v5.channel.k8s.io`), then the socket. Neither ends a shell that has a terminal: [hangUp]
    * first for that.
    */
-  val events: Flow<ExecEvent> = callbackFlow {
+  override val events: Flow<ExecEvent> = callbackFlow {
     val opened =
       sockets.newWebSocket(
         request,
@@ -193,11 +211,9 @@ class ExecTty internal constructor(private val sockets: OkHttpClient, private va
     }
   }
 
-  /** Sends [bytes] to the command's stdin; false when no connection is open to take them. */
-  fun write(bytes: ByteArray): Boolean = synchronized(lock) { socket?.send(ExecChannel.frame(ExecChannel.STDIN, bytes).toByteString()) ?: false }
+  override fun write(bytes: ByteArray): Boolean = synchronized(lock) { socket?.send(ExecChannel.frame(ExecChannel.STDIN, bytes).toByteString()) ?: false }
 
-  /** Tells the command its terminal is [columns] wide and [rows] high, now or once connected. */
-  fun resize(columns: Int, rows: Int) {
+  override fun resize(columns: Int, rows: Int) {
     synchronized(lock) {
       if (size == columns to rows) return
       size = columns to rows
@@ -213,7 +229,7 @@ class ExecTty internal constructor(private val sockets: OkHttpClient, private va
    * stays there all the same. Returns once both keys had time to arrive; at once when no
    * connection is open.
    */
-  suspend fun hangUp() {
+  override suspend fun hangUp() {
     if (!write(byteArrayOf(CTRL_C))) return
     delay(HANG_UP_PAUSE_MS)
     write(byteArrayOf(CTRL_D))
