@@ -72,6 +72,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.NotSelectable
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.requireUnlock
@@ -95,7 +97,7 @@ internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shel
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
     Column(Modifier.weight(1f)) {
-      Text(key.node ?: key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+      Selectable { Text(key.node ?: key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
       Text(
         when {
           key.talos != null -> listOf(stringResource(R.string.talos_debug_header), key.talos.run.profile.name, key.talos.run.image, cluster)
@@ -154,8 +156,10 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
       if (rows.isEmpty()) {
         Text(stringResource(R.string.shell_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
       } else {
-        // Laid out from the bottom, so the list stays on the newest line as output comes in.
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) { items(rows) { RowOf(it) } }
+        // Laid out from the bottom, so the list stays on the newest line as output comes in. One selection runs across the session.
+        Selectable(Modifier.fillMaxSize()) {
+          LazyColumn(state = list, modifier = Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(vertical = 8.dp)) { items(rows) { RowOf(it) } }
+        }
       }
     }
     if (!state.unlocked) {
@@ -311,7 +315,7 @@ private fun RowOf(row: ShellRow) {
         CopyButton(stringResource(R.string.shell_block)) { textOf(context, row.block) }
       }
     is ShellRow.Cut ->
-      Text(pluralStringResource(R.plurals.shell_cut, row.count, row.count), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 16.dp))
+      NotSelectable { Text(pluralStringResource(R.plurals.shell_cut, row.count, row.count), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 16.dp)) }
     is ShellRow.Output ->
       Text(
         row.line.text,

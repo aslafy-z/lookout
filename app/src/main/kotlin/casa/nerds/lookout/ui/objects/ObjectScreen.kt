@@ -86,6 +86,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.PodMetrics
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.highlightedYaml
@@ -120,9 +121,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
-      Column(Modifier.weight(1f)) {
-        Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-        Text(listOfNotNull(key.kind, key.namespace).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Selectable(Modifier.weight(1f)) {
+        Column {
+          Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+          Text(listOfNotNull(key.kind, key.namespace).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
       val context = app.clusters.selected.collectAsStateWithLifecycle().value?.context
       CopyMenu(key.name, listOf(stringResource(R.string.copy_name) to { key.name }, stringResource(R.string.copy_link) to { Links.text(key, context) }))
@@ -136,7 +139,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     }
     when (val s = state) {
       ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-      is ObjectUiState.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+      is ObjectUiState.Failed -> Selectable(Modifier.padding(20.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
@@ -161,8 +164,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
               }
             }
-            Text(d.headline, style = MaterialTheme.typography.headlineSmall)
-            if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            Selectable {
+              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(d.headline, style = MaterialTheme.typography.headlineSmall)
+                if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+              }
+            }
             // Links on one line that scrolls sideways: the tabs below need the height.
             val alerts = rememberFiringAlerts(key)
             if (d.links.isNotEmpty() || alerts > 0) {
@@ -377,8 +384,10 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         Surface(onClick = { target?.let(navigate) }, enabled = target != null, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HealthGlyph(if (e.ready) Health.OK else Health.WARN)
-            Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-            Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable(Modifier.weight(1f), enabled = target == null) {
+              Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+            }
+            Selectable(enabled = target == null) { Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
         }
       }
@@ -392,20 +401,22 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
       items(d.conditions, key = { "k-" + it.type }) { c ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 2.dp)) {
           HealthGlyph(if (c.healthy) Health.OK else Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp)
-          Column(Modifier.weight(1f)) {
-            Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-            c.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          Selectable(Modifier.weight(1f)) {
+            Column {
+              Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+              c.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
           }
         }
       }
     }
     if (d.labels.isNotEmpty()) {
       item { Section(stringResource(R.string.object_labels)) }
-      item { Facts(d.labels.toList()) }
+      item { Facts(d.labels.toList(), keysAreData = true) }
     }
     if (d.annotations.isNotEmpty()) {
       item { Section(stringResource(R.string.object_annotations)) }
-      item { Facts(d.annotations.toList()) }
+      item { Facts(d.annotations.toList(), keysAreData = true) }
     }
   }
 }
@@ -419,7 +430,7 @@ private fun Stats(stats: List<Stat>) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
           val value = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGrotesk, color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
-          BasicText(s.value, style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize))
+          Selectable { BasicText(s.value, style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
           val label = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
           BasicText(s.label, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = label.fontSize))
         }
@@ -450,18 +461,19 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
     Column(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = if (value != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
-        Text(
-          buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(e.title) }
-            if (value != null && oneLine) {
-              append(": ")
-              withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(if (shown) value.trimEnd() else MASK) }
-            }
-          },
-          fontFamily = Mono,
-          style = MaterialTheme.typography.bodyMedium,
-          modifier = Modifier.weight(1f).padding(vertical = if (value != null) 0.dp else 4.dp),
-        )
+        Selectable(Modifier.weight(1f).padding(vertical = if (value != null) 0.dp else 4.dp), enabled = target == null) {
+          Text(
+            buildAnnotatedString {
+              withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(e.title) }
+              if (value != null && oneLine) {
+                append(": ")
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(if (shown) value.trimEnd() else MASK) }
+              }
+            },
+            fontFamily = Mono,
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        }
         if (value != null) {
           if (e.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
           CopyMenu(
@@ -476,20 +488,21 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
         }
       }
       // A value on the key's line says enough; size and line count are for the longer ones.
-      if (!oneLine) e.detail?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (!oneLine) e.detail?.let { Selectable(enabled = target == null) { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       if (value != null && !oneLine) {
         val lines = value.lines()
         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
-          Text(
-            when {
-              !shown -> MASK
-              all || lines.size <= PREVIEW_LINES -> value
-              else -> lines.take(PREVIEW_LINES).joinToString("\n")
-            },
-            fontFamily = Mono,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(10.dp),
-          )
+          Selectable(Modifier.padding(10.dp), enabled = target == null) {
+            Text(
+              when {
+                !shown -> MASK
+                all || lines.size <= PREVIEW_LINES -> value
+                else -> lines.take(PREVIEW_LINES).joinToString("\n")
+              },
+              fontFamily = Mono,
+              style = MaterialTheme.typography.bodySmall,
+            )
+          }
         }
         if (shown && lines.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, lines.size)) }
       }
@@ -509,15 +522,20 @@ private fun Section(title: String) {
   Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 }
 
-/** Key and value rows, values in mono: the kind of text one copies. */
+/**
+ * Key and value rows, values in mono. With [keysAreData] (labels, annotations) the card selects
+ * as one block, keys included. Otherwise the keys are field labels and each value selects alone.
+ */
 @Composable
-private fun Facts(rows: List<Pair<String, String>>) {
+private fun Facts(rows: List<Pair<String, String>>, keysAreData: Boolean = false) {
   Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      rows.forEach { (k, v) ->
-        Column {
-          Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Text(v, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+    Selectable(Modifier.padding(12.dp), enabled = keysAreData) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEach { (k, v) ->
+          Column {
+            Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable(enabled = !keysAreData) { Text(v, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          }
         }
       }
     }
@@ -532,9 +550,11 @@ private fun Events(d: ObjectDetail) {
     items(d.events, key = { it.key }) { e ->
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(6.dp))
-        Column(Modifier.weight(1f)) {
-          Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)
-          Text(e.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Selectable(Modifier.weight(1f)) {
+          Column {
+            Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)
+            Text(e.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
         }
         Text(ago(e.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
       }
@@ -548,7 +568,7 @@ private fun Yaml(yaml: String) {
     item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
     item {
       // Long lines wrap: a sideways drag in a tab always means the next tab.
-      Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+      Selectable { Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
     }
   }
 }

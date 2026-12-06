@@ -64,6 +64,39 @@ What stays out of the bar:
   input (line mode) or the keys row glued to the keyboard (terminal mode), so
   text size (A-, A+) and Copy all sit in the header.
 
+## What text can be selected
+
+One rule: **only data is selectable**. A long press on data selects it, and
+the selection copies; a long press on anything else selects nothing. Data
+goes in `Selectable` (`ui/components/Selectable.kt`), the one place that
+turns selection on; there is no app-wide selection.
+
+- **Data**: what was read from the cluster or a machine. The name and
+  namespace a page is about (its header), the value of a field, a message,
+  a condition, an event's reason and message, label and annotation keys and
+  values, addresses, versions, image names, revisions, YAML, a diff, log
+  lines, shell output and the request a sheet is about to send, alert
+  labels and annotations, the fields of a Talos resource, the text of a
+  file, what Argo CD or Ceph reports.
+- **Not data**: buttons, chips, tabs, the navigation bar, a screen's own
+  title, section titles, field labels (the "Image" over an image name),
+  status pills, hints and explanations, empty states, the chrome of dialogs
+  and sheets, the action bar and its notice.
+- **Rows and cards that open something** (Now cards, Search rows, list rows,
+  event cards on Events, alert rows, a pod of a workload) are tap targets
+  and select nothing: their data is selectable on the page they open.
+- **A labelled value** wraps the value alone, so a long press on the label
+  does nothing. A block that is data throughout (a log, YAML, a label with
+  its value, a condition with its message) shares one `Selectable`, and a
+  selection runs across it.
+- **One selection at a time.** Selecting elsewhere drops it, and so does a
+  tap anywhere outside it (`dropsSelectionOnTapOutside`, on the app's root
+  and on each sheet); a scroll leaves it.
+- **Copy buttons stay** next to what they copy: they take the whole value,
+  the selection takes a part of it.
+- **The terminal** has its own selection, from its emulator: a long press
+  on the grid selects, and nothing in its header or its keys row does.
+
 ## One place per fact
 
 A fact (a count, a status, a list, an action) is shown where it belongs.

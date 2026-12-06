@@ -177,7 +177,7 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val scope = rememberCoroutineScope()
   val readOnly = cluster?.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.name, stringResource(R.string.argo_app_subtitle), onBack)
+    ScreenHeader(key.name, stringResource(R.string.argo_app_subtitle), onBack, titleIsData = true)
     WhenOn(IntegrationKind.ARGO_CD) { Column(Modifier.fillMaxSize()) {
     Box(Modifier.weight(1f)) { ArgoAppContent(argoApp, readOnly, navigate) { entry -> pending = WriteAction.ArgoRollback(key.namespace, key.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }) } }
     if (current != null) {

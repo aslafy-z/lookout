@@ -51,6 +51,7 @@ import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ScrollEdge
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.highlightedYaml
@@ -79,7 +80,7 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
   val listState = rememberLazyListState()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.id, "${key.machine} · ${key.type.substringBefore('.')}", onBack) { if (read != null) LiveMarker(loaded(read)) }
+    ScreenHeader(key.id, "${key.machine} · ${key.type.substringBefore('.')}", onBack, titleIsData = true, subtitleIsData = true) { if (read != null) LiveMarker(loaded(read)) }
     ScrollEdge(listState)
     Box(Modifier.weight(1f)) {
       if (type == null) {
@@ -126,9 +127,11 @@ private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean, listSt
         Card {
           r.labels.toSortedMap().forEach { (k, v) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                Text(k, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (v.isNotEmpty()) Text(v, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+              Selectable(Modifier.weight(1f)) {
+                Column {
+                  Text(k, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  if (v.isNotEmpty()) Text(v, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+                }
               }
               CopyMenu(k, listOf(stringResource(R.string.copy_value) to { v }, stringResource(R.string.copy_key) to { k }, stringResource(R.string.copy_pair) to { "$k=$v" }))
             }
@@ -170,7 +173,7 @@ private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean, listSt
     }
     item(key = "yaml") {
       Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+        Selectable(Modifier.padding(12.dp)) { Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }
   }
@@ -188,14 +191,17 @@ private fun Card(content: @Composable () -> Unit) {
   }
 }
 
-/** A name over its value, with the button that copies the value ([copy] when it differs from what is shown). Nothing for an empty value. */
+/**
+ * A name over its value, which is selectable, with the button that copies the value ([copy] when
+ * it differs from what is shown). Nothing for an empty value.
+ */
 @Composable
 private fun Field(label: String, value: String, mono: Boolean = false, sensitive: Boolean = false, copy: String = value) {
   if (value.isEmpty()) return
   Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(label, fontFamily = if (mono) Mono else null, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+      Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
     }
     CopyButton(label, sensitive = sensitive) { copy }
   }
@@ -220,7 +226,7 @@ private fun Fold(row: SpecRow, open: Boolean, sensitive: Boolean, onToggle: () -
     }
     if (open) {
       Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp)) {
-        Text(highlightedYaml(nested), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp))
+        Selectable(Modifier.padding(8.dp)) { Text(highlightedYaml(nested), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }
   }

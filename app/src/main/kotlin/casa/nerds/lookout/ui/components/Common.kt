@@ -25,15 +25,21 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
-/** Back arrow, title and one line under it: the header of every pushed screen. */
+/**
+ * Back arrow, title and one line under it: the header of every pushed screen. A title that names
+ * what the page is about (an object, a machine, an alert) is data, [titleIsData], and so is a
+ * subtitle read from the cluster, [subtitleIsData]; a screen's own name is neither.
+ */
 @Composable
-fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsData: Boolean = false, subtitleIsData: Boolean = false, trailing: @Composable () -> Unit = {}) {
   // The bottom gap keeps a scrolled list from touching the subtitle.
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
     Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-      if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+      if (subtitle != null) {
+        Selectable(enabled = subtitleIsData) { Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+      }
     }
     trailing()
   }

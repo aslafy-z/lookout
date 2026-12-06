@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +60,8 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -100,7 +101,7 @@ fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (Na
             if (a.autoSync) StatusPill(stringResource(R.string.argo_auto_sync), Health.PENDING)
             if (a.busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
           }
-          a.status.health.message?.takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+          a.status.health.message?.takeIf { it.isNotBlank() }?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         }
       }
       itemsIndexed(v.conditions, key = { i, _ -> "c-$i" }) { _, c -> ConditionCard(c, now) }
@@ -176,7 +177,7 @@ private fun ConditionCard(c: ArgoCondition, now: Instant) {
           Text(c.type, style = MaterialTheme.typography.labelLarge, color = content, modifier = Modifier.weight(1f))
           Text(agoPhrase(instant(c.lastTransitionTime), now), style = MaterialTheme.typography.labelSmall, color = content)
         }
-        SelectionContainer { Text(c.message, style = MaterialTheme.typography.bodySmall, color = content) }
+        Selectable { Text(c.message, style = MaterialTheme.typography.bodySmall, color = content) }
       }
       CopyButton(c.type) { c.message }
     }
@@ -189,7 +190,7 @@ private fun SourceCard(line: ArgoSourceLine) {
   val s = line.source
   Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-      SelectionContainer(Modifier.weight(1f).padding(vertical = 10.dp)) {
+      Selectable(Modifier.weight(1f).padding(vertical = 10.dp)) {
         Column {
           Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
           Text(
@@ -215,7 +216,7 @@ private fun OperationCard(op: ArgoOperation, now: Instant) {
           StatusPill(op.phase ?: stringResource(R.string.argo_unknown), healthOf(op.phase))
           Text(agoPhrase(instant(op.finishedAt ?: op.startedAt), now), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        op.message?.takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+        op.message?.takeIf { it.isNotBlank() }?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       }
       if (!op.message.isNullOrBlank()) CopyButton(stringResource(R.string.argo_last_op)) { op.message.orEmpty() }
     }
@@ -316,7 +317,7 @@ private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: 
 @Composable
 private fun HistorySheet(entry: ArgoHistory, reason: String?, now: Instant, onDismiss: () -> Unit, onRollback: () -> Unit) {
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(stringResource(R.string.argo_history_title, entry.id), style = MaterialTheme.typography.headlineSmall)
       val deployed = instant(entry.deployedAt)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -337,7 +338,7 @@ private fun HistorySheet(entry: ArgoHistory, reason: String?, now: Instant, onDi
 private fun Fact(label: String, value: String) {
   Column {
     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    SelectionContainer { Text(value, style = MaterialTheme.typography.bodyMedium) }
+    Selectable { Text(value, style = MaterialTheme.typography.bodyMedium) }
   }
 }
 
@@ -346,7 +347,7 @@ private fun Fact(label: String, value: String) {
 private fun RevisionCard(line: ArgoSourceLine?, revision: String?) {
   Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-      SelectionContainer(Modifier.weight(1f).padding(vertical = 10.dp)) {
+      Selectable(Modifier.weight(1f).padding(vertical = 10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           line?.source?.let { s ->
             Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +44,8 @@ import casa.nerds.lookout.talos.PullState
 import casa.nerds.lookout.talos.TalosDebug
 import casa.nerds.lookout.talos.TalosDebugRun
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
@@ -82,85 +83,83 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
   // What happens after the button shows under it: the sheet stays there while the image comes and when it fails.
   LaunchedEffect(pull != null, error) { if (pull != null || error != null) scroll.animateScrollTo(Int.MAX_VALUE) }
   ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
-    SelectionContainer {
-      Column(
-        Modifier.verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-              Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-              Text(
-                listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), node).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            CopyButton(machine) { machine }
+    Column(
+      Modifier.dropsSelectionOnTapOutside().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text(title, style = MaterialTheme.typography.headlineSmall)
+      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Selectable { Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+            Text(
+              listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), node).joinToString(" · "),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
+          CopyButton(machine) { machine }
         }
-        Text(stringResource(R.string.talos_debug_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          DebugProfile.entries.forEach { p -> FilterChip(selected = profile == p, onClick = { profile = p }, enabled = !busy, label = { Text(p.name, fontFamily = Mono) }) }
-        }
-        Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged else R.string.talos_debug_host_ns), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { images = images + (profile to it) }
-        Field(stringResource(R.string.talos_debug_args), arguments.getValue(profile), enabled = !busy, KeyboardType.Ascii) { arguments = arguments + (profile to it) }
-        Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_args_hint else R.string.talos_debug_args_hint_host), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.talos_debug_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val shown = TalosDebug.shown(run)
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-            }
-            CopyButton(stringResource(R.string.write_request)) { shown }
-          }
-        }
-        if (!Terminals.available) Text(stringResource(R.string.talos_debug_no_terminal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        if (image.isBlank()) Text(stringResource(R.string.talos_debug_image_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        pull?.let { state ->
-          Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          if (state.total > 0) LinearProgressIndicator(progress = { (state.bytes.toFloat() / state.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-        Button(
-          enabled = !busy && image.isNotBlank() && Terminals.available,
-          onClick = {
-            busy = true
-            error = null
-            scope.launch {
-              try {
-                val asked = run
-                requireUnlock(context, title, "$machine · ${cluster.context}")
-                var last = PullState()
-                data.talosDebug.pull(asked).conflate().collect {
-                  last = it
-                  pull = it
-                }
-                val stored = last.name?.takeIf { it.isNotEmpty() } ?: asked.image
-                // Kept once the machine has the image: a mistyped one is not offered again.
-                app.shellSettings.setTalosDebugImage(cluster.key, asked.profile.name, asked.image)
-                // The owner has just confirmed for this machine: its shell opens without a second prompt.
-                app.shell.unlock(ShellPlace(cluster.key, TalosDebugShells.target(machine)))
-                onOpen(ShellKey(namespace = "", pod = machine, container = TalosDebugShells.CONTAINER, shell = asked.args, terminal = true, talos = TalosDebugTarget(machine, asked, stored)))
-              } catch (e: Exception) {
-                error = e.message
-              } finally {
-                busy = false
-                pull = null
-              }
-            }
-          },
-          modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        ) {
-          Text(stringResource(R.string.talos_debug_unlock_run))
-        }
-        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
       }
+      Text(stringResource(R.string.talos_debug_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DebugProfile.entries.forEach { p -> FilterChip(selected = profile == p, onClick = { profile = p }, enabled = !busy, label = { Text(p.name, fontFamily = Mono) }) }
+      }
+      Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged else R.string.talos_debug_host_ns), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { images = images + (profile to it) }
+      Field(stringResource(R.string.talos_debug_args), arguments.getValue(profile), enabled = !busy, KeyboardType.Ascii) { arguments = arguments + (profile to it) }
+      Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_args_hint else R.string.talos_debug_args_hint_host), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(stringResource(R.string.talos_debug_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      val shown = TalosDebug.shown(run)
+      Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+          Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          }
+          CopyButton(stringResource(R.string.write_request)) { shown }
+        }
+      }
+      if (!Terminals.available) Text(stringResource(R.string.talos_debug_no_terminal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+      if (image.isBlank()) Text(stringResource(R.string.talos_debug_image_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      pull?.let { state ->
+        Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.total > 0) LinearProgressIndicator(progress = { (state.bytes.toFloat() / state.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+      }
+      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      Button(
+        enabled = !busy && image.isNotBlank() && Terminals.available,
+        onClick = {
+          busy = true
+          error = null
+          scope.launch {
+            try {
+              val asked = run
+              requireUnlock(context, title, "$machine · ${cluster.context}")
+              var last = PullState()
+              data.talosDebug.pull(asked).conflate().collect {
+                last = it
+                pull = it
+              }
+              val stored = last.name?.takeIf { it.isNotEmpty() } ?: asked.image
+              // Kept once the machine has the image: a mistyped one is not offered again.
+              app.shellSettings.setTalosDebugImage(cluster.key, asked.profile.name, asked.image)
+              // The owner has just confirmed for this machine: its shell opens without a second prompt.
+              app.shell.unlock(ShellPlace(cluster.key, TalosDebugShells.target(machine)))
+              onOpen(ShellKey(namespace = "", pod = machine, container = TalosDebugShells.CONTAINER, shell = asked.args, terminal = true, talos = TalosDebugTarget(machine, asked, stored)))
+            } catch (e: Exception) {
+              error = e.message
+            } finally {
+              busy = false
+              pull = null
+            }
+          }
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      ) {
+        Text(stringResource(R.string.talos_debug_unlock_run))
+      }
+      TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
 }

@@ -44,6 +44,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.rememberRead
@@ -73,12 +74,14 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
     Box(Modifier.weight(1f)) { LoadContent(etcd) { r ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-          Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-            Text(
-              if (r.tolerates == 0) stringResource(R.string.etcd_tolerates_none, r.members.size, r.quorum) else stringResource(R.string.etcd_tolerates, r.members.size, r.quorum, r.tolerates),
-              style = MaterialTheme.typography.titleLarge,
-            )
-            Text(r.leader?.let { stringResource(R.string.etcd_leader, it) } ?: stringResource(R.string.etcd_no_leader), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Selectable(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+            Column {
+              Text(
+                if (r.tolerates == 0) stringResource(R.string.etcd_tolerates_none, r.members.size, r.quorum) else stringResource(R.string.etcd_tolerates, r.members.size, r.quorum, r.tolerates),
+                style = MaterialTheme.typography.titleLarge,
+              )
+              Text(r.leader?.let { stringResource(R.string.etcd_leader, it) } ?: stringResource(R.string.etcd_no_leader), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
           }
         }
         if (r.findings.isEmpty()) {
@@ -88,7 +91,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
           Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
               HealthGlyph(Health.WARN)
-              Text(f, style = MaterialTheme.typography.bodyMedium)
+              Selectable { Text(f, style = MaterialTheme.typography.bodyMedium) }
             }
           }
         }
@@ -142,23 +145,28 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean) {
             else -> Health.OK
           }
         )
-        Text(v.member.hostname, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer, modifier = Modifier.weight(1f))
+        Selectable(Modifier.weight(1f)) { Text(v.member.hostname, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer) }
         val role = listOfNotNull(stringResource(R.string.etcd_role_leader).takeIf { isLeader }, stringResource(R.string.etcd_role_learner).takeIf { v.member.isLearner }).joinToString(" · ")
         if (role.isNotEmpty()) Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
       }
-      Text(
-        listOfNotNull(v.member.address, "id %x".format(v.member.id), s?.protocolVersion?.takeIf { it.isNotEmpty() }?.let { "etcd $it" }).joinToString(" · "),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-      if (s == null) {
-        Text(v.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        return@Column
+      // What the member reports selects as one block, under its name and its role.
+      Selectable {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            listOfNotNull(v.member.address, "id %x".format(v.member.id), s?.protocolVersion?.takeIf { it.isNotEmpty() }?.let { "etcd $it" }).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          if (s == null) {
+            Text(v.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            return@Column
+          }
+          Text(stringResource(R.string.etcd_db, bytes(s.dbSizeInUse.toDouble()), bytes(s.dbSize.toDouble())), style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
+          if (s.dbSize > 0) LinearProgressIndicator(progress = { (s.dbSizeInUse.toFloat() / s.dbSize).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+          Text(stringResource(R.string.etcd_raft, s.raftTerm, s.raftIndex, s.raftIndex - s.raftAppliedIndex), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          v.alarms.forEach { Text(stringResource(R.string.etcd_alarm, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
       }
-      Text(stringResource(R.string.etcd_db, bytes(s.dbSizeInUse.toDouble()), bytes(s.dbSize.toDouble())), style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
-      if (s.dbSize > 0) LinearProgressIndicator(progress = { (s.dbSizeInUse.toFloat() / s.dbSize).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-      Text(stringResource(R.string.etcd_raft, s.raftTerm, s.raftIndex, s.raftIndex - s.raftAppliedIndex), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      v.alarms.forEach { Text(stringResource(R.string.etcd_alarm, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
   }
 }

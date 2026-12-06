@@ -16,7 +16,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -82,6 +81,7 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.integrationScreen
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
@@ -171,7 +171,7 @@ fun LookoutApp() {
     }
     app.pendingLink.compareAndSet(link, null)
   }
-  Box(Modifier.fillMaxSize()) {
+  Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     NavigationSuiteScaffold(
       navigationSuiteItems = {
         TopLevel.entries.forEach { tab ->
@@ -184,66 +184,63 @@ fun LookoutApp() {
         }
       }
     ) {
-      // Every text can be long-pressed, selected and copied: names, messages, log lines, YAML.
-      SelectionContainer {
-        NavDisplay(
-          backStack = backStack,
-          onBack = back,
-          // View models live as long as their screen is on the stack, so a screen opened again
-          // (Search after a cluster switch, say) starts fresh.
-          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
-          transitionSpec = { push() },
-          popTransitionSpec = { pop() },
-          predictivePopTransitionSpec = { pop() },
-          entryProvider =
-            entryProvider {
-              entry<Tabs> {
-                HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
-                  when (TopLevel.entries[page]) {
-                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
-                    TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
-                    TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
-                    TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
-                  }
+      NavDisplay(
+        backStack = backStack,
+        onBack = back,
+        // View models live as long as their screen is on the stack, so a screen opened again
+        // (Search after a cluster switch, say) starts fresh.
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
+        transitionSpec = { push() },
+        popTransitionSpec = { pop() },
+        predictivePopTransitionSpec = { pop() },
+        entryProvider =
+          entryProvider {
+            entry<Tabs> {
+              HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
+                when (TopLevel.entries[page]) {
+                  TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
+                  TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
+                  TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
+                  TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
                 }
               }
-              entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
-              entry<ClusterKey> { key -> ClusterScreen(key, onBack = back, navigate = navigate) }
-              entry<LicensesKey> { LicensesScreen(onBack = back) }
-              entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
-              entry<ObjectKey> { key ->
-                when (val screen = integrationScreen(key)) {
-                  is ArgoAppKey -> ArgoAppScreen(screen, onBack = back, navigate = navigate)
-                  CephKey -> CephScreen(onBack = back)
-                  ArgoAppsKey -> ArgoAppsScreen(onBack = back, navigate = navigate)
-                  AlertsKey -> AlertsScreen(onBack = back, navigate = navigate)
-                  else -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
-                }
+            }
+            entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
+            entry<ClusterKey> { key -> ClusterScreen(key, onBack = back, navigate = navigate) }
+            entry<LicensesKey> { LicensesScreen(onBack = back) }
+            entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
+            entry<ObjectKey> { key ->
+              when (val screen = integrationScreen(key)) {
+                is ArgoAppKey -> ArgoAppScreen(screen, onBack = back, navigate = navigate)
+                CephKey -> CephScreen(onBack = back)
+                ArgoAppsKey -> ArgoAppsScreen(onBack = back, navigate = navigate)
+                AlertsKey -> AlertsScreen(onBack = back, navigate = navigate)
+                else -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
               }
-              entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
-              entry<ShellKey> { key -> ShellScreen(key, onBack = back) }
-              entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
-              entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
-              entry<AlertLinkKey> { key -> AlertsScreen(onBack = back, navigate = navigate, wanted = key.fingerprint) }
-              entry<AlertKey> { key -> AlertScreen(key, onBack = back, navigate = navigate) }
-              entry<SilencesKey> { SilencesScreen(onBack = back, navigate = navigate) }
-              entry<SilenceKey> { key -> SilenceScreen(key, onBack = back, navigate = navigate) }
-              entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
-              entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
-              entry<CephKey> { CephScreen(onBack = back) }
-              entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
-              entry<MachineLinkKey> { key -> MachineLinkScreen(key, onBack = back, navigate = navigate, openTab = open) }
-              entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
-              entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }
-              entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
-              entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = back, navigate = navigate) }
-              entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back, navigate = navigate) }
-              entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = back) }
-              entry<TalosFleetTypesKey> { TalosFleetTypesScreen(onBack = back, navigate = navigate) }
-              entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = back, navigate = navigate) }
-            },
-        )
-      }
+            }
+            entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
+            entry<ShellKey> { key -> ShellScreen(key, onBack = back) }
+            entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
+            entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
+            entry<AlertLinkKey> { key -> AlertsScreen(onBack = back, navigate = navigate, wanted = key.fingerprint) }
+            entry<AlertKey> { key -> AlertScreen(key, onBack = back, navigate = navigate) }
+            entry<SilencesKey> { SilencesScreen(onBack = back, navigate = navigate) }
+            entry<SilenceKey> { key -> SilenceScreen(key, onBack = back, navigate = navigate) }
+            entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
+            entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
+            entry<CephKey> { CephScreen(onBack = back) }
+            entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
+            entry<MachineLinkKey> { key -> MachineLinkScreen(key, onBack = back, navigate = navigate, openTab = open) }
+            entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
+            entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }
+            entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
+            entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = back, navigate = navigate) }
+            entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back, navigate = navigate) }
+            entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = back) }
+            entry<TalosFleetTypesKey> { TalosFleetTypesScreen(onBack = back, navigate = navigate) }
+            entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = back, navigate = navigate) }
+          },
+      )
     }
     // Over whatever screen is open, under the status bar.
     UpdatePrompt(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp))

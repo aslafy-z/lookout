@@ -56,6 +56,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -90,7 +91,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(alert?.name ?: stringResource(R.string.alert_title), stringResource(R.string.alert_subtitle), onBack)
+    ScreenHeader(alert?.name ?: stringResource(R.string.alert_title), stringResource(R.string.alert_subtitle), onBack, titleIsData = alert != null)
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
@@ -149,8 +150,8 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
         if (alert.inhibited) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
       }
     }
-    if (summary != null) item(key = "summary") { Text(summary, style = MaterialTheme.typography.titleMedium) }
-    if (description != null) item(key = "description") { Text(description, style = MaterialTheme.typography.bodyMedium) }
+    if (summary != null) item(key = "summary") { Selectable { Text(summary, style = MaterialTheme.typography.titleMedium) } }
+    if (description != null) item(key = "description") { Selectable { Text(description, style = MaterialTheme.typography.bodyMedium) } }
     if (started != null) {
       item(key = "since") { Text(stringResource(R.string.alert_since, agoPhrase(started, now), clock(started)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
@@ -165,7 +166,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
     item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, link) }
     if (alert.annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), alert.annotations.toSortedMap(), open) }
     alert.generatorURL?.takeIf { it.isNotBlank() }?.let { url ->
-      item(key = "source") { Pairs(stringResource(R.string.alert_source_title), mapOf(stringResource(R.string.alert_generator) to url), open) }
+      item(key = "source") { Pairs(stringResource(R.string.alert_source_title), mapOf(stringResource(R.string.alert_generator) to url), open, namesAreData = false) }
     }
   }
 }
@@ -193,7 +194,7 @@ private fun InhibitorsOf(alert: AmAlert, alerts: List<AmAlert>, now: Instant, na
     }
     gone.forEach { id ->
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.alert_inhibitor_gone, id), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Selectable(Modifier.weight(1f)) { Text(stringResource(R.string.alert_inhibitor_gone, id), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         CopyButton(stringResource(R.string.alert_fingerprint)) { id }
       }
     }
@@ -226,11 +227,11 @@ private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire
   }
 }
 
-/** The matchers of [silence], who made it, until when and why. */
+/** The matchers of [silence], who made it, until when and why, selectable as one block. */
 @Composable
 fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier) {
   val ends = silence.endsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-  Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  Selectable(modifier) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Text(silence.comment, style = MaterialTheme.typography.bodyMedium)
     Text(
       listOfNotNull(stringResource(R.string.silence_by, silence.createdBy), ends?.let { stringResource(R.string.silence_until_left, clock(it), ago(now, it)) }).joinToString(" · "),
@@ -238,12 +239,16 @@ fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(silence.matchers.joinToString("\n") { it.text }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-  }
+  } }
 }
 
-/** [pairs] under [title], each value with its copies; a web address opens in the browser. The first pair also copies [link], when there is one. */
+/**
+ * [pairs] under [title], each value with its copies; a web address opens in the browser. With
+ * [namesAreData] (labels, annotations) a pair selects as one block; otherwise the name is a field
+ * label and the value selects alone. The first pair also copies [link], when there is one.
+ */
 @Composable
-private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, link: String? = null) {
+private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, link: String? = null, namesAreData: Boolean = true) {
   val openLabel = stringResource(R.string.alert_open_link)
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
@@ -252,16 +257,20 @@ private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> U
         pairs.entries.forEachIndexed { i, (name, value) ->
           if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(end = 12.dp))
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-              Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              val url = AlertTargets.webUrl(value)
-              Text(
-                value,
-                fontFamily = Mono,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (url != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                modifier = if (url != null) Modifier.clickable(onClickLabel = openLabel) { open(url) } else Modifier,
-              )
+            Selectable(Modifier.weight(1f).padding(vertical = 6.dp), enabled = namesAreData) {
+              Column {
+                Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val url = AlertTargets.webUrl(value)
+                Selectable(enabled = !namesAreData) {
+                  Text(
+                    value,
+                    fontFamily = Mono,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (url != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    modifier = if (url != null) Modifier.clickable(onClickLabel = openLabel) { open(url) } else Modifier,
+                  )
+                }
+              }
             }
             CopyMenu(
               name,

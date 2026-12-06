@@ -46,6 +46,8 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -79,11 +81,11 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
 
   // An edit's diff is what the sheet is opened for: it opens at full height so the diff is not under the fold.
   ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = initial is WriteAction.Edit)) {
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
       Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-          Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+          Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
           Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
@@ -127,7 +129,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
               listOf(stringResource(R.string.write_rollback_now, a.from) to a.fromImages, stringResource(R.string.write_rollback_after, a.revision) to a.images).forEach { (label, images) ->
                 Column {
                   Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  Text(images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                  Selectable { Text(images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
                 }
               }
             }
@@ -143,13 +145,18 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-            sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+            Selectable {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+              }
+            }
           }
         }
       }
-      Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-      error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
+      Selectable(enabled = checkFailed) { Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       Button(
         enabled = !busy && check != null && !checkFailed && !(action.let { it is WriteAction.Scale && it.to == it.from }),
         onClick = {
@@ -189,7 +196,7 @@ private fun DiffBlock(lines: List<DiffLine>) {
       }
       if (lines.isEmpty()) Text(stringResource(R.string.write_diff_none), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
       else Text(stringResource(R.string.write_diff_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
-      lines.forEach { line ->
+      Selectable { Column { lines.forEach { line ->
         val (sign, background, color) =
           when (line.mark) {
             DiffMark.ADDED -> Triple("+ ", colors.healthOkContainer, colors.onHealthOkContainer)
@@ -199,7 +206,7 @@ private fun DiffBlock(lines: List<DiffLine>) {
           }
         if (line.mark == DiffMark.WHERE) Text(line.text, style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         else Text(sign + line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 12.dp))
-      }
+      } } }
     }
   }
 }

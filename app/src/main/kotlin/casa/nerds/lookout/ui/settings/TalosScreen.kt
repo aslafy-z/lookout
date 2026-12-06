@@ -42,6 +42,7 @@ import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -80,9 +81,11 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       if (paired != null) {
         item {
           Surface(shape = RoundedCornerShape(20.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(paired.context, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
-              Text(endpoints(paired), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable(Modifier.fillMaxWidth().padding(16.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(paired.context, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
+                Text(endpoints(paired), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
             }
           }
         }
