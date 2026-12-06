@@ -103,7 +103,9 @@ The full description of every screen is in
 
 **Events**
 
-- Events listed then watched live, with warnings and fold filters.
+- Events listed then watched live, with warnings and fold filters, chips by
+  namespace, kind and reason built from the events listed, and a text
+  filter; a long message opens whole in place.
 
 **Search and browse**
 
@@ -131,9 +133,11 @@ The full description of every screen is in
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
   source), its resources by kind, each opening its object, and its history.
-- Alerts grouped by name, filtered by severity or silenced; an alert's page
-  has its labels and annotations, the runbook link, its silences and the
-  objects it names.
+- Alerts grouped by name, filtered by severity, silenced or inhibited; an
+  alert's page has its labels and annotations, the runbook link, its
+  silences, the alerts that inhibit it and the objects it names.
+- Silences, active, pending and lately expired, each with its matchers,
+  comment, author, times and the alerts it covers.
 - Every value on screen can be copied.
 
 **Actions and shell**

@@ -1,5 +1,31 @@
 package casa.nerds.lookout.ui.events
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import casa.nerds.lookout.kube.EventChip
+import casa.nerds.lookout.kube.EventChips
+import casa.nerds.lookout.kube.EventIndex
+import casa.nerds.lookout.kube.EventQuery
+import casa.nerds.lookout.ui.components.FilterField
+import casa.nerds.lookout.ui.components.keyboardPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +79,7 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
+import kotlinx.coroutines.flow.drop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,15 +89,36 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val filters by viewModel.filters.collectAsStateWithLifecycle()
   val pulling by viewModel.pulling.collectAsStateWithLifecycle()
+  // Typed here and handed to the model, so the field never waits for the list.
+  var text by rememberSaveable { mutableStateOf(filters.query.text) }
+  var facet by rememberSaveable { mutableStateOf<EventFacet?>(null) }
+  val clear = {
+    text = ""
+    viewModel.clearQuery()
+  }
 
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)) {
       Text(stringResource(R.string.tab_events), style = MaterialTheme.typography.headlineMedium)
       Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings)
-      Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold)
+    val live = state as? EventsUiState.Live
+    if (state != EventsUiState.NoCluster) {
+      FilterField(text, stringResource(R.string.events_filter_placeholder)) {
+        text = it
+        viewModel.setText(it)
+      }
+    }
+    LazyRow(Modifier.nestedScroll(KeepSideways), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      item(key = "warnings") { Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings) }
+      item(key = "fold") { Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold) }
+      if (live != null) {
+        items(EventFacet.entries, key = { it.name }) { f -> FacetChip(f, selectedOf(filters.query, f), open = facet == f) { facet = if (facet == f) null else f } }
+      }
+    }
+    val opened = facet
+    if (live != null && opened != null) {
+      FacetPanel(chipsOf(live.chips, opened), selectedOf(filters.query, opened)) { viewModel.toggle(opened, it) }
     }
     when (val s = state) {
       EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
@@ -76,12 +126,37 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       is EventsUiState.Failed -> Message(stringResource(R.string.events_failed, s.message), null, null)
       is EventsUiState.Live ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
-          if (s.rows.isEmpty()) Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
-          else EventList(s, navigate)
+          when {
+            s.rows.isNotEmpty() -> EventList(s, onClear = clear, navigate = navigate)
+            !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match, s.unfiltered), stringResource(R.string.events_clear_filters), clear)
+            else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
+          }
         }
     }
   }
 }
+
+/** Keeps what the chip row has left of a sideways drag or fling, which would otherwise turn the page to the next tab. */
+private val KeepSideways =
+  object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = available.copy(y = 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available.copy(y = 0f)
+  }
+
+private fun selectedOf(query: EventQuery, facet: EventFacet): Set<String> =
+  when (facet) {
+    EventFacet.NAMESPACE -> query.namespaces
+    EventFacet.KIND -> query.kinds
+    EventFacet.REASON -> query.reasons
+  }
+
+private fun chipsOf(chips: EventChips, facet: EventFacet): List<EventChip> =
+  when (facet) {
+    EventFacet.NAMESPACE -> chips.namespaces
+    EventFacet.KIND -> chips.kinds
+    EventFacet.REASON -> chips.reasons
+  }
 
 @Composable
 private fun Toggle(selected: Boolean, onClick: () -> Unit, label: Int) {
@@ -91,6 +166,68 @@ private fun Toggle(selected: Boolean, onClick: () -> Unit, label: Int) {
     label = { Text(stringResource(label)) },
     leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
   )
+}
+
+/** One kind of chips, folded into a chip that says what is chosen and opens the values under the row. */
+@Composable
+private fun FacetChip(facet: EventFacet, selected: Set<String>, open: Boolean, onClick: () -> Unit) {
+  val name =
+    stringResource(
+      when (facet) {
+        EventFacet.NAMESPACE -> R.string.events_facet_namespace
+        EventFacet.KIND -> R.string.events_facet_kind
+        EventFacet.REASON -> R.string.events_facet_reason
+      }
+    )
+  FilterChip(
+    selected = selected.isNotEmpty(),
+    onClick = onClick,
+    label = {
+      Text(
+        when (selected.size) {
+          0 -> name
+          1 -> stringResource(R.string.events_facet_one, name, selected.first())
+          else -> stringResource(R.string.events_facet_several, name, selected.size)
+        },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = 220.dp),
+      )
+    },
+    trailingIcon = {
+      Icon(
+        painterResource(R.drawable.ic_chevron),
+        contentDescription = stringResource(if (open) R.string.events_facet_close else R.string.events_facet_open),
+        modifier = Modifier.size(18.dp).rotate(if (open) -90f else 90f),
+      )
+    },
+  )
+}
+
+/** The values of one kind of chips, the most frequent first with their count, the rest behind "more". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FacetPanel(chips: List<EventChip>, selected: Set<String>, onToggle: (String) -> Unit) {
+  var all by rememberSaveable { mutableStateOf(false) }
+  val (shown, more) = remember(chips, selected, all) { EventIndex.shown(chips, selected, if (all) Int.MAX_VALUE else EventIndex.SHOWN) }
+  Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    FlowRow(
+      Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (shown.isEmpty()) Text(stringResource(R.string.events_facet_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
+      shown.forEach { chip ->
+        FilterChip(
+          selected = chip.value in selected,
+          onClick = { onToggle(chip.value) },
+          label = { Text(stringResource(R.string.events_chip, chip.value, chip.count), maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 260.dp)) },
+        )
+      }
+      if (more > 0) TextButton(onClick = { all = true }) { Text(stringResource(R.string.events_more, more)) }
+      else if (all && chips.size > EventIndex.SHOWN) TextButton(onClick = { all = false }) { Text(stringResource(R.string.events_fewer)) }
+    }
+  }
 }
 
 @Composable
@@ -116,23 +253,41 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, navigate: (NavKey) -> Unit) {
+private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
   val now = Instant.now()
+  val list = rememberLazyListState()
+  // Rows narrowed otherwise start again from their top, where the line that counts them is. Not
+  // on the way back from an object, when they are the rows that were left.
+  val narrowedBy by rememberUpdatedState(state.query)
+  LaunchedEffect(list) { snapshotFlow { narrowedBy }.drop(1).collect { list.scrollToItem(0) } }
+  // The rows whose message shows whole, by key: a row scrolled away and back stays as it was left.
+  var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
+    state = list,
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     if (state.problem != null) {
-      item { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
+      item(key = "problem") { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
     }
-    items(state.rows, key = { it.key }) { row -> EventCard(row, now, navigate) }
+    if (!state.query.isEmpty) {
+      item(key = "narrowed") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(stringResource(R.string.events_shown, state.rows.size, state.unfiltered), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))
+          TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.events_clear_filters)) }
+        }
+      }
+    }
+    items(state.rows, key = { "row|" + it.key }) { row ->
+      EventCard(row, now, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }, navigate = navigate)
+    }
   }
 }
 
 @Composable
-private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
-  // The object the event is about opens on tap; Nodes and Namespaces have no namespace.
+private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
+  // The object the event is about opens on a tap of the card; Nodes and Namespaces have no namespace.
   val target =
     row.objectName?.let { name ->
       val kind = row.objectKind ?: return@let null
@@ -161,9 +316,7 @@ private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
             maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
           )
         }
-        if (row.message.isNotEmpty()) {
-          Text(row.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
-        }
+        if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           if (row.occurrences > 1) {
             Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
@@ -176,6 +329,30 @@ private fun EventCard(row: EventRow, now: Instant, navigate: (NavKey) -> Unit) {
     }
   }
 }
+
+/**
+ * The message of an event: its first lines, and the rest on a tap of it when it is longer. A
+ * message that fits takes no tap, which then opens the object like the rest of the card.
+ */
+@Composable
+private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit) {
+  var cut by remember(message) { mutableStateOf(false) }
+  val label = stringResource(if (whole) R.string.events_message_less else R.string.events_message_more)
+  Column(if (whole || cut) Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = onWhole) else Modifier.fillMaxWidth()) {
+    Text(
+      message,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = if (whole) Int.MAX_VALUE else MESSAGE_LINES,
+      overflow = TextOverflow.Ellipsis,
+      onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
+    )
+    if (whole || cut) Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+  }
+}
+
+/** How many lines of a message show before it is opened whole. */
+private const val MESSAGE_LINES = 3
 
 private val CLUSTER_SCOPED = setOf("Node", "Namespace", "PersistentVolume", "StorageClass", "ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition")
 

@@ -434,6 +434,12 @@ were, once counted 10 times for a phone, or ran on the main thread:
   again in composition. The pods are sorted by machine once, off the main
   thread, and a pod line works out its state once.
 
+The Events filters came after these numbers (same laptop, one run):
+making 15 000 unfolded rows ready to narrow, with their chips, takes
+4.89 ms and 13 MiB at each refresh; a keystroke in the text filter over
+them takes 0.36 ms, and a namespace chip, a reason chip and a text
+together 0.07 ms.
+
 The snapshot of the events, written every 5 s while they change, cost 20 ms
 and 58 MiB with all 15 000 events; it now keeps the newest 1000, enough for
 a cold start that a list answer replaces soon after.

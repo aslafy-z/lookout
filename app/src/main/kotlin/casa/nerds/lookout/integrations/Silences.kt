@@ -14,6 +14,13 @@ sealed interface AlertWrite {
   data class Expire(val id: String) : AlertWrite
 }
 
+/** Where a silence stands: holding alerts back, not started yet, or over. */
+enum class SilenceState {
+  ACTIVE,
+  PENDING,
+  EXPIRED,
+}
+
 /** Why a silence cannot be sent as it stands. */
 enum class SilenceProblem {
   NO_MATCHER,
@@ -77,6 +84,61 @@ object Silences {
     val hit = if (m.isRegex) (runCatching { Regex(m.value) }.getOrNull() ?: return null).matches(value) else m.value == value
     return hit == m.isEqual
   }
+
+  /**
+   * The state Alertmanager gives [silence]; when it gives none, the one its start and end
+   * make at [now].
+   */
+  fun stateOf(silence: AmSilence, now: Instant): SilenceState =
+    when (silence.status.state.lowercase()) {
+      "active" -> SilenceState.ACTIVE
+      "pending" -> SilenceState.PENDING
+      "expired" -> SilenceState.EXPIRED
+      else -> {
+        val starts = instant(silence.startsAt)
+        val ends = instant(silence.endsAt)
+        when {
+          ends != null && !ends.isAfter(now) -> SilenceState.EXPIRED
+          starts != null && starts.isAfter(now) -> SilenceState.PENDING
+          else -> SilenceState.ACTIVE
+        }
+      }
+    }
+
+  /**
+   * The alerts of [alerts] that [silence] covers at [now]. For an active silence, those
+   * Alertmanager says it holds back. For a pending one, those its matchers match, counted here:
+   * the ones it would hold back if it started now. An expired silence covers none.
+   */
+  fun covered(silence: AmSilence, alerts: List<AmAlert>, now: Instant): List<AmAlert> =
+    when (stateOf(silence, now)) {
+      SilenceState.ACTIVE -> alerts.filter { silence.id in it.status.silencedBy }
+      SilenceState.PENDING -> if (silence.matchers.isEmpty()) emptyList() else alerts.filter { a -> silence.matchers.all { matches(it, a.labels) == true } }
+      SilenceState.EXPIRED -> emptyList()
+    }
+
+  /**
+   * The silences of [silences] in [state], in the order that matters for it: the active ones
+   * that end first, the pending ones that start first, the expired ones that ended last. Of the
+   * expired ones, only those that ended within [recent] before [now], unless it is null.
+   */
+  fun listed(silences: List<AmSilence>, state: SilenceState, now: Instant, recent: Duration? = RECENT): List<AmSilence> {
+    val inState = silences.filter { stateOf(it, now) == state }
+    return when (state) {
+      SilenceState.ACTIVE -> inState.sortedWith(compareBy<AmSilence> { instant(it.endsAt) ?: Instant.MAX }.thenBy { it.id })
+      SilenceState.PENDING -> inState.sortedWith(compareBy<AmSilence> { instant(it.startsAt) ?: Instant.MAX }.thenBy { it.id })
+      SilenceState.EXPIRED ->
+        inState
+          .filter { s -> recent == null || (instant(s.endsAt) ?: Instant.MIN).isAfter(now.minus(recent)) }
+          .sortedWith(compareByDescending<AmSilence> { instant(it.endsAt) ?: Instant.MIN }.thenBy { it.id })
+    }
+  }
+
+  /** A time as Alertmanager writes it, null when it is absent or not one. */
+  fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+  /** How long an expired silence stays listed before it goes behind "show older". */
+  val RECENT: Duration = Duration.ofHours(24)
 
   /** How many of [alerts] every one of [matchers] matches; null when a matcher cannot be read. */
   fun coverage(matchers: List<AmMatcher>, alerts: List<AmAlert>): Int? {

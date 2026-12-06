@@ -96,7 +96,7 @@ class Integrations(context: Context) {
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
-      client.get(am.service!!.proxyPath("/api/v2/alerts?active=true&silenced=true&inhibited=false"), ListSerializer(AmAlert.serializer()))
+      client.get(am.service!!.proxyPath("/api/v2/alerts?active=true&silenced=true&inhibited=true"), ListSerializer(AmAlert.serializer()))
 
     suspend fun silences(client: KubeClient, am: Integration): List<AmSilence> =
       client.get(am.service!!.proxyPath("/api/v2/silences"), ListSerializer(AmSilence.serializer()))

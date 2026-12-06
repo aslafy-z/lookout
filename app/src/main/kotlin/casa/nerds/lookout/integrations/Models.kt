@@ -22,6 +22,14 @@ data class AmAlert(
   val silenced: Boolean
     get() = status.silencedBy.isNotEmpty()
 
+  /** Held back by another alert that fires, under an inhibit rule of Alertmanager. */
+  val inhibited: Boolean
+    get() = status.inhibitedBy.isNotEmpty()
+
+  /** Notified for: neither silenced nor inhibited. */
+  val firing: Boolean
+    get() = !silenced && !inhibited
+
   val summary: String?
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]
 
@@ -45,6 +53,7 @@ data class AmAlert(
 
 private val TARGET_LABELS = listOf("persistentvolumeclaim", "deployment", "statefulset", "daemonset", "pod", "node", "instance", "service", "job_name")
 
+/** [silencedBy] holds the ids of silences, [inhibitedBy] the fingerprints of the alerts that inhibit this one. */
 @Serializable
 data class AmStatus(val state: String = "", val silencedBy: List<String> = emptyList(), val inhibitedBy: List<String> = emptyList())
 

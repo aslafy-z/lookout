@@ -108,14 +108,30 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by
-  severity. An alert opens on a page of its own: severity and state, summary
+  severity. An "Inhibited N" chip shows while Alertmanager holds alerts back
+  under an inhibit rule: they are listed there, each with the alert that
+  inhibits it, and count neither as firing (the Now tile, a view's line, an
+  object's "alerts N" chip) nor as silenced; an alert both silenced and
+  inhibited is filed under silenced. An alert opens on a page of its own: severity and state, summary
   and description, since when (age and time), the objects it names
   (namespace, pod, workload, CronJob, Job, claim, node) as chips that open
   them, the silences that hold it back (comment, author, end, matchers),
-  every label and annotation with its copy button, and the generator address.
-  Runbook (`runbook_url`) and Generator open in the browser. Inhibited alerts
-  are left out. Silence, on an alert or a group, and Expire, on a silence,
-  are described under Actions.
+  the alerts that inhibit it, each opening its own page (one Alertmanager no
+  longer lists shows as its fingerprint), every label and annotation with
+  its copy button, and the generator address. Runbook (`runbook_url`) and
+  Generator open in the browser. Silence, on an alert or a group, and
+  Expire, on a silence, are described under Actions.
+- **Silences**: opened from the bar of Alerts. Chips choose the active
+  silences (the one that ends first on top), the pending ones (the one that
+  starts first) or the expired ones (the last ended first; those that ended
+  more than 24 hours ago wait behind "Show N older", until Alertmanager's
+  retention drops them). A card shows the comment, the matchers, the author,
+  start and end, what is left, and how many of the current alerts it
+  covers: for an active silence those Alertmanager says it holds back, for a
+  pending one those its matchers match, counted on the phone. A silence
+  opens on a page of its own with each of these and its id to copy, the
+  alerts it covers, each opening its page, and Expire in the bar, dimmed
+  once the silence has ended or on a read-only cluster.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics or Prometheus (cAdvisor
   series). On windows past an hour each point's CPU rate covers its whole
@@ -171,7 +187,17 @@ opens on it, marked with the time it was read, while fresh data loads.
     behind its Service, unreachable from the API server, overloaded, the
     query refused (with what the store said), a login or a tenant Lookout
     does not send, no answer in 20 s.
-- **Events**: list then watch, paged, warnings and fold filters.
+- **Events**: list then watch, paged. Warnings and Fold repeats are two
+  toggles; next to them Namespace, Kind and Reason each open the values the
+  listed events carry as chips, the most frequent first with its count, the
+  rest behind "more". The values of one kind add up, the kinds narrow each
+  other, and a text field looks for every word typed in the object's name,
+  the reason and the message. All of them combine; a line says how many
+  rows show and clears the chips and the text. Narrowing runs off the main
+  thread over rows folded once, so a keystroke does not fold again. A
+  message shows 3 lines; a tap on a longer one opens it whole in place, and
+  again closes it. A tap anywhere else on the card opens the object, and
+  the text is selected and copied with a long press, as everywhere.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned
@@ -422,7 +448,7 @@ each integration's own tool does:
   into a regular expression, which starts as the escaped value and can then
   be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
   `3d`), needs a comment, and is created by `lookout`. Expire, on a silence
-  of an alert's page, ends it. Both go through the API server's service proxy
+  of an alert's page or in the bar of a silence's own page, ends it. Both go through the API server's service proxy
   to Alertmanager's API v2 (`POST /api/v2/silences`,
   `DELETE /api/v2/silence/{id}`), which vmalertmanager serves too.
 

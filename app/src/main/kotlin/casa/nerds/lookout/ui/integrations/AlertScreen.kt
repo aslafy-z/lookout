@@ -97,7 +97,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
-              AlertContent(alert, readOnly, navigate, open) { expiring = it }
+              AlertContent(alert, alerts, readOnly, navigate, open) { expiring = it }
             }
           }
         }
@@ -132,7 +132,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlertContent(alert: AmAlert, readOnly: Boolean, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
+private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolean, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
   val now = Instant.now()
   val objects = remember(alert) { AlertTargets.objects(alert) }
   val summary = alert.annotations["summary"]
@@ -142,8 +142,9 @@ private fun AlertContent(alert: AmAlert, readOnly: Boolean, navigate: (NavKey) -
     item(key = "state") {
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
-        StatusPill(stringResource(if (alert.silenced) R.string.alert_state_silenced else R.string.alert_state_firing), if (alert.silenced) Health.PENDING else Health.WARN)
-        if (alert.status.inhibitedBy.isNotEmpty()) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
+        if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), Health.WARN)
+        if (alert.silenced) StatusPill(stringResource(R.string.alert_state_silenced), Health.PENDING)
+        if (alert.inhibited) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
       }
     }
     if (summary != null) item(key = "summary") { Text(summary, style = MaterialTheme.typography.titleMedium) }
@@ -157,10 +158,41 @@ private fun AlertContent(alert: AmAlert, readOnly: Boolean, navigate: (NavKey) -
       }
     }
     if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onExpire) }
+    if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
     item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open) }
     if (alert.annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), alert.annotations.toSortedMap(), open) }
     alert.generatorURL?.takeIf { it.isNotBlank() }?.let { url ->
       item(key = "source") { Pairs(stringResource(R.string.alert_source_title), mapOf(stringResource(R.string.alert_generator) to url), open) }
+    }
+  }
+}
+
+/**
+ * The alerts that inhibit [alert], each opening its page. Alertmanager names them by
+ * fingerprint: one it no longer lists shows as that fingerprint.
+ */
+@Composable
+private fun InhibitorsOf(alert: AmAlert, alerts: List<AmAlert>, now: Instant, navigate: (NavKey) -> Unit) {
+  val found = remember(alert, alerts) { AlertGroups.inhibitors(alert, alerts) }
+  val gone = alert.status.inhibitedBy.filter { id -> found.none { it.fingerprint == id } }
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(stringResource(R.string.alert_inhibited_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text(stringResource(R.string.alert_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (found.isNotEmpty()) {
+      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+          found.forEachIndexed { i, by ->
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            AlertRow(by, now, listOf(by.name, AlertGroups.severityOf(by)).joinToString(" · ")) { navigate(AlertKey(by.fingerprint)) }
+          }
+        }
+      }
+    }
+    gone.forEach { id ->
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.alert_inhibitor_gone, id), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        CopyButton(stringResource(R.string.alert_fingerprint)) { id }
+      }
     }
   }
 }
