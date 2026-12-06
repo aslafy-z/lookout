@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,7 +160,7 @@ fun EditSheet(source: ObjectEdits.Source, onCancel: () -> Unit, onReview: (Objec
             }
           }
         val refusal = remember(source.obj, edit) { ObjectEdits.refusal(source.obj, edit) }
-        if (touched && refusal != null) Text(refusal, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (touched && refusal != null) Text(refusal.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         Button(enabled = refusal == null, onClick = { onReview(edit) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.edit_review)) }
         if (source.kinds.size > 1) TextButton(onClick = { kind = null }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.edit_back)) }
       }

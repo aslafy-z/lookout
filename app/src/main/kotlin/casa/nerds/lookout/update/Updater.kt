@@ -292,7 +292,7 @@ class Updater(
     }
 
   private fun installFailed(release: ReleaseManifest, why: String?) {
-    _error.value = "Android did not install ${release.versionName}: ${why ?: "no reason given"}"
+    _error.value = context.getString(R.string.update_not_installed, release.versionName, why ?: context.getString(R.string.update_no_reason))
     settle(release)
   }
 

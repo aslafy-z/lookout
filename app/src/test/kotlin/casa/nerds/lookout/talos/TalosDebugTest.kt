@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.en
 import dev.talos.api.common.Common
 import dev.talos.api.machine.Debug
 import dev.talos.api.machine.Image
@@ -85,24 +86,24 @@ class TalosDebugTest {
         tty: true
       """
         .trimIndent(),
-      TalosDebug.shown(run),
+      TalosDebug.shown(run).en(),
     )
-    assertFalse(TalosDebug.shown(run.copy(node = null)).contains("node:"))
-    assertTrue(TalosDebug.shown(run.copy(args = emptyList())).contains("args: []"))
+    assertFalse(TalosDebug.shown(run.copy(node = null)).en().contains("node:"))
+    assertTrue(TalosDebug.shown(run.copy(args = emptyList())).en().contains("args: []"))
   }
 
   @Test
   fun aRefusalNamesTheRoleAndAMissingImageSaysSo() {
-    assertEquals("The Talos API refused: a debug shell needs a talosconfig with the os:admin role", TalosDebug.failure(GrpcException(7, "rpc error: code = PermissionDenied desc = not authorized")))
-    assertEquals("The machine did not find the image: image busybox:stable not found: not found", TalosDebug.failure(GrpcException(5, "rpc error: code = NotFound desc = image busybox:stable not found: not found")))
-    assertEquals("This version of Talos does not have this call", TalosDebug.failure(GrpcException(12, "unknown service machine.DebugService")))
-    assertEquals("The machine answered: failed to create task: no runtime", TalosDebug.failure(GrpcException(2, "failed to create task: no runtime")))
+    assertEquals("The Talos API refused: a debug shell needs a talosconfig with the os:admin role", TalosDebug.failure(GrpcException(7, "rpc error: code = PermissionDenied desc = not authorized")).en())
+    assertEquals("The machine did not find the image: image busybox:stable not found: not found", TalosDebug.failure(GrpcException(5, "rpc error: code = NotFound desc = image busybox:stable not found: not found")).en())
+    assertEquals("This version of Talos does not have this call", TalosDebug.failure(GrpcException(12, "unknown service machine.DebugService")).en())
+    assertEquals("The machine answered: failed to create task: no runtime", TalosDebug.failure(GrpcException(2, "failed to create task: no runtime")).en())
     val long = "failed to pull image: " + "x".repeat(300) + ": lookup registry-1.docker.io: server misbehaving"
-    val shown = TalosDebug.failure(GrpcException(2, long))
+    val shown = TalosDebug.failure(GrpcException(2, long)).en()
     assertTrue(shown.startsWith("The machine answered: failed to pull image: "))
     assertTrue(shown.endsWith("lookup registry-1.docker.io: server misbehaving"))
     assertTrue(shown.length < 280)
-    assertEquals("Add a talosconfig for this cluster in Settings, Talos", TalosDebug.failure(IllegalStateException("Add a talosconfig for this cluster in Settings, Talos")))
+    assertEquals("Add a talosconfig for this cluster in Settings, Talos", TalosDebug.failure(IllegalStateException("Add a talosconfig for this cluster in Settings, Talos")).en())
   }
 
   @Test

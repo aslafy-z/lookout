@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -42,7 +46,7 @@ object ObjectEdits {
   }
 
   /** An environment variable as the pod template holds it: a plain [value], or a reference described by [source]. */
-  data class EnvVar(val name: String, val value: String?, val source: String?)
+  data class EnvVar(val name: String, val value: String?, val source: Txt?)
 
   /** What the edits of a container start from. [resources] is keyed `requests.cpu`, `limits.memory`. */
   data class Container(val name: String, val image: String, val env: List<EnvVar>, val resources: Map<String, String>)
@@ -79,15 +83,15 @@ object ObjectEdits {
   fun annotations(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "annotations"))
 
   /** Why [edit] is not made on [obj], in words for the person; null when it can be sent. */
-  fun refusal(obj: JsonObject, edit: ObjectEdit): String? =
+  fun refusal(obj: JsonObject, edit: ObjectEdit): Txt? =
     when (edit) {
       is ObjectEdit.Image -> {
         val c = containers(obj).firstOrNull { it.name == edit.container }
         when {
           c == null -> noContainer(edit.container)
-          edit.image.isBlank() -> "Type the image to run."
-          edit.image.any { it.isWhitespace() } -> "An image reference has no space in it."
-          edit.image == c.image -> "${c.name} already runs this image."
+          edit.image.isBlank() -> txt(R.string.edit_refused_image_blank)
+          edit.image.any { it.isWhitespace() } -> txt(R.string.edit_refused_image_space)
+          edit.image == c.image -> txt(R.string.edit_refused_image_same, c.name)
           else -> null
         }
       }
@@ -96,28 +100,25 @@ object ObjectEdits {
         val now = c?.env?.firstOrNull { it.name == edit.variable }
         when {
           c == null -> noContainer(edit.container)
-          edit.variable.isBlank() -> "Type the name of the variable."
-          edit.variable.any { it.isWhitespace() || it == '=' } -> "A variable name has no space and no = in it."
-          now?.source != null -> "${edit.variable} takes its value from ${now.source} (valueFrom), not from a value written here. Lookout does not edit references: change what it points to, or the manifest."
-          edit.value == null && now == null -> "${c.name} has no variable ${edit.variable} to remove."
-          edit.value != null && now?.value == edit.value -> "${edit.variable} already has this value."
+          edit.variable.isBlank() -> txt(R.string.edit_refused_variable_blank)
+          edit.variable.any { it.isWhitespace() || it == '=' } -> txt(R.string.edit_refused_variable_name)
+          now?.source != null -> txt(R.string.edit_refused_variable_reference, edit.variable, now.source)
+          edit.value == null && now == null -> txt(R.string.edit_refused_variable_absent, c.name, edit.variable)
+          edit.value != null && now?.value == edit.value -> txt(R.string.edit_refused_same_value, edit.variable)
           else -> null
         }
       }
       is ObjectEdit.Meta -> {
-        val what = if (edit.annotation) "annotation" else "label"
         val now = (if (edit.annotation) annotations(obj) else labels(obj))[edit.key]
         val prefix = edit.key.substringBefore('/', "")
         val name = edit.key.substringAfter('/')
         when {
-          edit.key.isBlank() -> "Type the key of the $what."
-          systemOwned(edit.key) -> "${edit.key} is under $prefix/, a prefix Kubernetes and its components own: they write it and act on it. Lookout does not change it."
-          !NAME.matches(name) || name.length > NAME_MAX || ('/' in edit.key && !DNS.matches(prefix)) ->
-            "${edit.key} is not a valid key: an optional DNS prefix and a slash, then at most 63 letters, digits, - _ or . that start and end with a letter or digit."
-          edit.value == null && now == null -> "This object has no $what ${edit.key} to remove."
-          edit.value != null && now == edit.value -> "${edit.key} already has this value."
-          edit.value != null && !edit.annotation && edit.value.isNotEmpty() && (!NAME.matches(edit.value) || edit.value.length > NAME_MAX) ->
-            "A label value is at most 63 letters, digits, - _ or . that start and end with a letter or digit."
+          edit.key.isBlank() -> txt(if (edit.annotation) R.string.edit_refused_annotation_key_blank else R.string.edit_refused_label_key_blank)
+          systemOwned(edit.key) -> txt(R.string.edit_refused_system_key, edit.key, prefix)
+          !NAME.matches(name) || name.length > NAME_MAX || ('/' in edit.key && !DNS.matches(prefix)) -> txt(R.string.edit_refused_key_invalid, edit.key)
+          edit.value == null && now == null -> txt(if (edit.annotation) R.string.edit_refused_annotation_absent else R.string.edit_refused_label_absent, edit.key)
+          edit.value != null && now == edit.value -> txt(R.string.edit_refused_same_value, edit.key)
+          edit.value != null && !edit.annotation && edit.value.isNotEmpty() && (!NAME.matches(edit.value) || edit.value.length > NAME_MAX) -> txt(R.string.edit_refused_label_value)
           else -> null
         }
       }
@@ -125,13 +126,12 @@ object ObjectEdits {
         val c = containers(obj).firstOrNull { it.name == edit.container }
         val part = if (edit.limit) "limits" else "requests"
         val now = c?.resources?.get("$part.${edit.resource}")
-        val word = "${edit.resource} ${if (edit.limit) "limit" else "request"}"
         when {
           c == null -> noContainer(edit.container)
-          edit.resource !in RESOURCES -> "Only cpu and memory are edited here."
-          edit.quantity == null && now == null -> "${c.name} has no $word to remove."
-          edit.quantity != null && !QUANTITY.matches(edit.quantity) -> "${edit.quantity} is not a quantity. Write it as 250m or 0.5 for CPU, 128Mi or 1Gi for memory."
-          edit.quantity != null && now == edit.quantity -> "The $word of ${c.name} is already ${edit.quantity}."
+          edit.resource !in RESOURCES -> txt(R.string.edit_refused_resource)
+          edit.quantity == null && now == null -> txt(if (edit.limit) R.string.edit_refused_limit_absent else R.string.edit_refused_request_absent, c.name, edit.resource)
+          edit.quantity != null && !QUANTITY.matches(edit.quantity) -> txt(R.string.edit_refused_quantity, edit.quantity)
+          edit.quantity != null && now == edit.quantity -> txt(if (edit.limit) R.string.edit_refused_limit_same else R.string.edit_refused_request_same, edit.resource, c.name, edit.quantity)
           else -> null
         }
       }
@@ -148,8 +148,8 @@ object ObjectEdits {
    * patches, which every kind takes, custom resources included.
    */
   fun patch(obj: JsonObject, edit: ObjectEdit, resourceVersion: String): Patch {
-    check(obj.text("metadata", "resourceVersion") == resourceVersion) { CONFLICT }
-    refusal(obj, edit)?.let { error(it) }
+    if (obj.text("metadata", "resourceVersion") != resourceVersion) throw TxtException(CONFLICT)
+    refusal(obj, edit)?.let { throw TxtException(it) }
     return when (edit) {
       is ObjectEdit.Image -> template(obj, resourceVersion, edit.container) { put("image", edit.image) }
       is ObjectEdit.Env ->
@@ -200,7 +200,7 @@ object ObjectEdits {
     return SYSTEM.any { prefix == it || prefix.endsWith(".$it") }
   }
 
-  const val CONFLICT = "This object changed since the page read it, so nothing was sent. Close this, look at it again, then redo the edit."
+  val CONFLICT: Txt = txt(R.string.edit_conflict)
 
   /** One container of the pod template, in the list that holds it, with [field] set on it. */
   private fun template(obj: JsonObject, resourceVersion: String, container: String, field: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): Patch {
@@ -227,15 +227,15 @@ object ObjectEdits {
     )
   }
 
-  private fun noContainer(name: String) = "This object has no container $name any more."
+  private fun noContainer(name: String) = txt(R.string.edit_refused_no_container, name)
 
   /** What a `valueFrom` points to, named so the refusal says where the value lives. */
-  private fun sourceOf(from: JsonObject): String =
-    from.text("secretKeyRef", "name")?.let { "the Secret $it" }
-      ?: from.text("configMapKeyRef", "name")?.let { "the ConfigMap $it" }
-      ?: from.text("fieldRef", "fieldPath")?.let { "the pod's field $it" }
-      ?: from.text("resourceFieldRef", "resource")?.let { "the container's $it" }
-      ?: "a reference"
+  private fun sourceOf(from: JsonObject): Txt =
+    from.text("secretKeyRef", "name")?.let { txt(R.string.edit_source_secret, it) }
+      ?: from.text("configMapKeyRef", "name")?.let { txt(R.string.edit_source_config_map, it) }
+      ?: from.text("fieldRef", "fieldPath")?.let { txt(R.string.edit_source_field, it) }
+      ?: from.text("resourceFieldRef", "resource")?.let { txt(R.string.edit_source_resource, it) }
+      ?: txt(R.string.edit_source_reference)
 
   private fun strings(element: JsonElement?): Map<String, String> = (element as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }
 

@@ -1,5 +1,12 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.kube.ExecEvent
 import casa.nerds.lookout.kube.ExecStatus
 import casa.nerds.lookout.kube.Tty
@@ -90,34 +97,34 @@ object TalosDebug {
   fun args(typed: String): List<String> = typed.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 
   /** The two calls [run] makes, field by field as they are sent, for a person to read before confirming. */
-  fun shown(run: TalosDebugRun): String =
+  fun shown(run: TalosDebugRun): Txt =
     listOfNotNull(
-        run.node?.let { "node: $it" },
-        PULL,
-        "  containerd: ${containerd.driver.name} / ${containerd.namespace.name}",
-        "  image_ref: ${run.image}",
-        RUN,
-        "  containerd: ${containerd.driver.name} / ${containerd.namespace.name}",
-        "  image_name: as the pull names it",
-        "  args: ${run.args.joinToString(", ", "[", "]") { "\"$it\"" }}",
-        "  env: ${ENV.entries.joinToString(", ") { "${it.key}=${it.value}" }}",
-        "  profile: ${run.profile.wire.name}",
-        "  tty: true",
+        run.node?.let { raw("node: $it") },
+        raw(PULL),
+        raw("  containerd: ${containerd.driver.name} / ${containerd.namespace.name}"),
+        raw("  image_ref: ${run.image}"),
+        raw(RUN),
+        raw("  containerd: ${containerd.driver.name} / ${containerd.namespace.name}"),
+        raw("  image_name: ") + txt(R.string.talos_debug_image_as_pulled),
+        raw("  args: ${run.args.joinToString(", ", "[", "]") { "\"$it\"" }}"),
+        raw("  env: ${ENV.entries.joinToString(", ") { "${it.key}=${it.value}" }}"),
+        raw("  profile: ${run.profile.wire.name}"),
+        raw("  tty: true"),
       )
-      .joinToString("\n")
+      .joined("\n")
 
   /**
    * Why a pull or a run failed: a refusal names the role a debug shell needs, and anything else
    * is the machine's own words, which name the registry, the image or the runtime at fault.
    */
-  fun failure(e: Throwable): String {
-    val grpc = e as? GrpcException ?: return e.message ?: e::class.simpleName.orEmpty()
+  fun failure(e: Throwable): Txt {
+    val grpc = e as? GrpcException ?: return e.txt()
     val said = grpc.message.orEmpty().substringAfterLast("desc = ").trim('"', ' ')
     return when (grpc.code) {
-      GRPC_PERMISSION_DENIED -> "The Talos API refused: a debug shell needs a talosconfig with the os:admin role"
-      GRPC_NOT_FOUND -> "The machine did not find the image: ${brief(said)}"
+      GRPC_PERMISSION_DENIED -> txt(R.string.talos_debug_role)
+      GRPC_NOT_FOUND -> txt(R.string.talos_debug_image_not_found, brief(said))
       GRPC_UNIMPLEMENTED -> grpcFailure(grpc.code, grpc.message.orEmpty())
-      else -> "The machine answered: ${brief(said.ifEmpty { "status ${grpc.code}" })}"
+      else -> txt(R.string.talos_machine_answered, brief(said.ifEmpty { "status ${grpc.code}" }))
     }
   }
 
@@ -155,7 +162,7 @@ class TalosDebugTty internal constructor(private val call: GrpcDuplex, spec: Deb
         }
       }
     } catch (e: GrpcException) {
-      throw IllegalStateException(TalosDebug.failure(e))
+      throw TxtException(TalosDebug.failure(e))
     } finally {
       live = false
     }

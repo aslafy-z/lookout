@@ -89,6 +89,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.breakable
 import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.rememberConfigImports
@@ -509,17 +510,17 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, ETCD, detail, note = note, onSnooze = onSnooze) { navigate(EtcdKey(item.node)) }
     }
     is AttentionItem.Flux ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
       }
     is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
     is AttentionItem.Storage -> SimpleRow(health, nested, "Ceph ${item.health}", item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER))
       }
     is AttentionItem.Database ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
       }
     is AttentionItem.AlertRules -> {

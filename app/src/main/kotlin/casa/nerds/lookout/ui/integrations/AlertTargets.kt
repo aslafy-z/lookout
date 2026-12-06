@@ -8,7 +8,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.objects.Link
 
 object AlertTargets {
@@ -35,15 +37,15 @@ object AlertTargets {
   /** The labels that name an object with a page, in the order their chips show, each with its chip's word. */
   private val named =
     listOf(
-      "namespace" to "namespace",
-      "persistentvolumeclaim" to "claim",
-      "deployment" to "deployment",
-      "statefulset" to "statefulset",
-      "daemonset" to "daemonset",
-      "cronjob" to "cronjob",
-      "job_name" to "job",
-      "pod" to "pod",
-      "node" to "node",
+      "namespace" to txt(R.string.link_namespace),
+      "persistentvolumeclaim" to txt(R.string.link_claim),
+      "deployment" to txt(R.string.link_deployment),
+      "statefulset" to txt(R.string.link_statefulset),
+      "daemonset" to txt(R.string.link_daemonset),
+      "cronjob" to txt(R.string.link_cronjob),
+      "job_name" to txt(R.string.link_job),
+      "pod" to txt(R.string.link_pod),
+      "node" to txt(R.string.link_node),
     )
 
   private val moreKinds = mapOf("namespace" to ("Namespace" to false), "cronjob" to ("CronJob" to true), "job_name" to ("Job" to true))

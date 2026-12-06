@@ -1,5 +1,11 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -20,7 +26,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /** A debug container could not be started; the message says why, in the cluster's words where it gave any. */
-class DebugContainerException(message: String) : Exception(message)
+class DebugContainerException(txt: Txt) : TxtException(txt)
 
 /** Where a debug container stands: [running], or not yet or no longer, with the kubelet's [reason] and [message]. */
 data class DebugState(val running: Boolean, val terminated: Boolean = false, val reason: String? = null, val message: String? = null)
@@ -60,10 +66,10 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
     repeat(START_POLLS) {
       last = state(get(namespace, pod), name)
       if (last.running) return
-      if (last.terminated || last.reason in FATAL_REASONS) throw DebugContainerException(listOfNotNull(last.reason, last.message).joinToString(": ").ifEmpty { "The debug container stopped at once" })
+      if (last.terminated || last.reason in FATAL_REASONS) throw DebugContainerException(listOfNotNull(last.reason, last.message).joinToString(": ").ifEmpty { null }?.let(::raw) ?: txt(R.string.debug_container_stopped_at_once))
       delay(POLL_MS)
     }
-    throw DebugContainerException("The debug container $name was added but is not running yet" + last.reason?.let { " ($it)" }.orEmpty())
+    throw DebugContainerException(txt(R.string.debug_container_not_running_yet, name) + last.reason?.let { " ($it)" }.orEmpty())
   }
 
   private suspend fun get(namespace: String, pod: String): JsonObject =

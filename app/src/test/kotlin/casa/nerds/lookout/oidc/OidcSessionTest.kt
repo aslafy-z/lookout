@@ -1,5 +1,6 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.text.en
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +86,7 @@ class OidcSessionTest {
     reply = { RefreshReply.Refused("invalid_grant") }
     val s = session()
     val e = assertThrows(SignInRequired::class.java) { s.token(null) }
-    assertEquals(OidcSession.LAPSED, e.message)
+    assertEquals(OidcSession.LAPSED.en(), e.en())
     assertEquals(OidcStatus.Lapsed("ada@example.com"), s.status.value)
     assertNull(stored?.refreshToken)
     // No further call to the issuer until the person signs in again.
@@ -142,6 +143,6 @@ class OidcSessionTest {
     s.signOut()
     assertNull(stored)
     assertEquals(OidcStatus.SignedOut, s.status.value)
-    assertEquals(OidcSession.NOT_SIGNED_IN, assertThrows(SignInRequired::class.java) { s.token(null) }.message)
+    assertEquals(OidcSession.NOT_SIGNED_IN.en(), assertThrows(SignInRequired::class.java) { s.token(null) }.en())
   }
 }

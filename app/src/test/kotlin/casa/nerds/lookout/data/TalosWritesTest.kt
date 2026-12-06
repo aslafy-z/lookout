@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosOp
 import dev.talos.api.machine.Machine
@@ -23,7 +24,7 @@ class TalosWritesTest {
   @Test
   fun aCallIsSentAndItsAnswerToldInAFewWords() = runTest {
     val said = writes().send(TalosOp.Reboot("10.5.0.3"))
-    assertEquals("The machine accepted the reboot", said)
+    assertEquals("The machine accepted the reboot", said.en())
     assertEquals(listOf<TalosOp>(TalosOp.Reboot("10.5.0.3")), called)
   }
 
@@ -40,6 +41,6 @@ class TalosWritesTest {
     answer = { throw GrpcException(7, "rpc error: code = PermissionDenied desc = not authorized") }
     val e = runCatching { writes().send(TalosOp.ForfeitLeadership(null)) }.exceptionOrNull()
     assertTrue(e is IllegalStateException)
-    assertTrue(e!!.message!!.contains("os:admin or os:operator"))
+    assertTrue(e!!.en().contains("os:admin or os:operator"))
   }
 }

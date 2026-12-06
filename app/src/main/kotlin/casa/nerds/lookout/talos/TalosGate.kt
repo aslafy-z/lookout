@@ -1,7 +1,11 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.TxtException
+
 /** A read Lookout declines to send: the type is unknown to the cluster, or holds secrets. */
-class TalosRefused(type: String) : IllegalStateException("Lookout does not read $type: the cluster does not list it, or it holds secrets")
+class TalosRefused(type: String) : TxtException(txt(R.string.talos_resource_refused, type))
 
 /**
  * What Lookout reads of a machine's resources. A talosconfig is usually `os:admin`, so the

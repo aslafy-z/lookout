@@ -1,5 +1,6 @@
 package casa.nerds.lookout.update
 
+import casa.nerds.lookout.text.en
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -33,7 +34,7 @@ class UpdateClientTest {
   private fun manifest(name: String, channel: String, sha256: String = sha, size: Long = 4) =
     """{"versionCode":140,"versionName":"$name","channel":"$channel","apk":"lookout-$name.apk","sha256":"$sha256","size":$size}"""
 
-  private fun fails(block: suspend () -> Unit): String = assertThrows(UpdateException::class.java) { runTest { block() } }.message!!
+  private fun fails(block: suspend () -> Unit): String = assertThrows(UpdateException::class.java) { runTest { block() } }.en()
 
   @Test
   fun edgeReadsTheManifestOfTheEdgeReleaseWithoutTheApi() = runTest {

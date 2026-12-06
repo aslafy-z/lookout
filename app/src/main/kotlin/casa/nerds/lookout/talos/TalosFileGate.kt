@@ -1,7 +1,12 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
+
 /** A path Lookout does not ask for, with the reason in plain words. */
-class TalosFileRefused(path: String, why: String) : IllegalStateException("Lookout does not read $path: $why")
+class TalosFileRefused(path: String, why: Txt) : TxtException(txt(R.string.talos_file_refused, path, why))
 
 /**
  * Which files of a machine Lookout reads. The Talos API hands any file to an `os:admin`
@@ -13,18 +18,18 @@ object TalosFileGate {
   /** The most of one file that is read and shown. */
   const val READ_CAP = 256 * 1024
 
-  private const val SECRETS = "it holds keys or secrets"
-  private const val CONFIG = "it holds the machine configuration"
-  private const val CREDENTIALS = "it holds credentials"
-  private const val PROCESS = "it shows a process's memory, environment or files"
-  private const val DEVICE = "devices are not files to read"
+  private val SECRETS = txt(R.string.talos_file_secrets)
+  private val CONFIG = txt(R.string.talos_file_config)
+  private val CREDENTIALS = txt(R.string.talos_file_credentials)
+  private val PROCESS = txt(R.string.talos_file_process)
+  private val DEVICE = txt(R.string.talos_file_device)
 
   /** Refused wherever they appear in a path, so a view of the root under `/proc/1/root` is covered too. */
   private val DENIED_TREES =
     listOf(
       listOf("system", "secrets") to SECRETS,
       listOf("system", "state") to CONFIG,
-      listOf("var", "lib", "etcd") to "it holds the etcd database, Secrets included",
+      listOf("var", "lib", "etcd") to txt(R.string.talos_file_etcd),
       listOf("var", "lib", "kubelet", "pki") to SECRETS,
       listOf("etc", "kubernetes", "pki") to SECRETS,
     )
@@ -53,7 +58,7 @@ object TalosFileGate {
   fun resolve(dir: String, target: String): String = normalize(if (target.startsWith("/")) target else "$dir/$target")
 
   /** Why [path] is not read, or null when it may be. */
-  fun refusal(path: String): String? {
+  fun refusal(path: String): Txt? {
     val segments = normalize(path).lowercase().split('/').filter { it.isNotEmpty() }
     DENIED_TREES.forEach { (tree, why) -> if (segments.windowed(tree.size).any { it == tree }) return why }
     if (segments.any { "secret" in it || it in DENIED_SEGMENTS }) return SECRETS
@@ -84,9 +89,9 @@ object TalosFileGate {
    * may be: a key, a machine configuration, a kubeconfig or a registry login under a name the
    * path rules did not catch.
    */
-  fun contentRefusal(text: String): String? =
+  fun contentRefusal(text: String): Txt? =
     when {
-      "PRIVATE KEY-----" in text -> "it holds a private key"
+      "PRIVATE KEY-----" in text -> txt(R.string.talos_file_private_key)
       MACHINE_KEY.containsMatchIn(text) && (CLUSTER_KEY.containsMatchIn(text) || "version: v1alpha1" in text) -> CONFIG
       "clusters:" in text && "users:" in text && CREDENTIAL_KEY.containsMatchIn(text) -> CREDENTIALS
       TOML_CREDENTIAL.containsMatchIn(text) -> CREDENTIALS

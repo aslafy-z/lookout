@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -115,7 +116,7 @@ class KubeNodeShellTest {
   fun deletingAPodLookoutDidNotCreateIsRefused() {
     val error = runCatching { KubeNodeShell.deleteOptions(json("""{"metadata":{"name":"lookout-node-worker-1-ab12c","uid":"u-1","labels":{"app":"x"}}}""")) }.exceptionOrNull()
     assertTrue(error is IllegalStateException)
-    assertTrue(error!!.message!!.contains("lookout-node-worker-1-ab12c"))
+    assertTrue(error!!.en().contains("lookout-node-worker-1-ab12c"))
   }
 
   @Test
@@ -150,18 +151,18 @@ class KubeNodeShellTest {
     val state =
       KubeNodeShell.state(json("""{"status":{"phase":"Pending","containerStatuses":[{"name":"shell","state":{"waiting":{"reason":"ErrImagePull","message":"failed to pull nope:1"}}}]}}"""))
     assertEquals(NodeShellState(running = false, reason = "ErrImagePull", message = "failed to pull nope:1"), state)
-    assertEquals("The node cannot pull the image (ErrImagePull): failed to pull nope:1", KubeNodeShell.explain(state))
+    assertEquals("The node cannot pull the image (ErrImagePull): failed to pull nope:1", KubeNodeShell.explain(state).en())
   }
 
   @Test
   fun aPodThatEndedSaysWhy() {
     val evicted = KubeNodeShell.state(json("""{"status":{"phase":"Failed","reason":"Evicted","message":"The node was low on resource: memory."}}"""))
     assertEquals(NodeShellState(running = false, ended = true, reason = "Evicted", message = "The node was low on resource: memory."), evicted)
-    assertEquals("The node evicted the pod (Evicted): The node was low on resource: memory.", KubeNodeShell.explain(evicted))
+    assertEquals("The node evicted the pod (Evicted): The node was low on resource: memory.", KubeNodeShell.explain(evicted).en())
     val done = KubeNodeShell.state(json("""{"status":{"phase":"Succeeded","containerStatuses":[{"name":"shell","state":{"terminated":{"reason":"Completed","exitCode":0}}}]}}"""))
     assertTrue(done.ended)
-    assertEquals("The pod's command ended (Completed)", KubeNodeShell.explain(done))
-    assertEquals("The pod stopped at once", KubeNodeShell.explain(NodeShellState(running = false, ended = true)))
+    assertEquals("The pod's command ended (Completed)", KubeNodeShell.explain(done).en())
+    assertEquals("The pod stopped at once", KubeNodeShell.explain(NodeShellState(running = false, ended = true)).en())
   }
 
   @Test
@@ -184,7 +185,7 @@ class KubeNodeShellTest {
     val message = """pods "lookout-node-worker-1-ab12c" is forbidden: violates PodSecurity "restricted:latest": host namespaces, privileged"""
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":${JsonPrimitive(message)}}"""))
     val error = runCatching { shell().create("shell-restricted", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = true) }.exceptionOrNull()
-    assertEquals(message, error!!.message)
+    assertEquals(message, error!!.en())
   }
 
   @Test
@@ -201,7 +202,7 @@ class KubeNodeShellTest {
     server.enqueue(MockResponse(body = """{"status":{"phase":"Pending","containerStatuses":[{"name":"shell","state":{"waiting":{"reason":"ImagePullBackOff","message":"Back-off pulling image"}}}]}}"""))
     val error = runCatching { shell().awaitRunning("default", "lookout-node-worker-1-ab12c") }.exceptionOrNull()
     assertTrue(error is NodeShellException)
-    assertEquals("The node cannot pull the image (ImagePullBackOff): Back-off pulling image", error!!.message)
+    assertEquals("The node cannot pull the image (ImagePullBackOff): Back-off pulling image", error!!.en())
   }
 
   @Test

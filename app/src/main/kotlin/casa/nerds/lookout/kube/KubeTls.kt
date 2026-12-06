@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.oidc.OidcBearer
 import casa.nerds.lookout.oidc.OidcConfig
 import java.io.StringReader
@@ -96,7 +98,7 @@ object KubeTls {
   fun parseCertificates(pem: String): List<X509Certificate> {
     val certificates =
       CertificateFactory.getInstance("X.509").generateCertificates(pem.byteInputStream()).map { it as X509Certificate }
-    if (certificates.isEmpty()) throw KubeconfigException("No certificate found in PEM data")
+    if (certificates.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_pem_no_certificate))
     return certificates
   }
 
@@ -107,8 +109,8 @@ object KubeTls {
       when (parsed) {
         is PEMKeyPair -> parsed.privateKeyInfo
         is PrivateKeyInfo -> parsed
-        null -> throw KubeconfigException("No private key found in PEM data")
-        else -> throw KubeconfigException("Unsupported private key format: ${parsed::class.simpleName}")
+        null -> throw KubeconfigException(txt(R.string.kubeconfig_pem_no_key))
+        else -> throw KubeconfigException(txt(R.string.kubeconfig_pem_key_format, parsed::class.simpleName.orEmpty()))
       }
     return JcaPEMKeyConverter().getPrivateKey(info)
   }

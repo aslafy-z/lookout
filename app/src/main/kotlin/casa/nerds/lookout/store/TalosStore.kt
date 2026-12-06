@@ -1,5 +1,7 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
 import android.content.Context
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.Talosconfig
@@ -56,7 +58,7 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
   suspend fun import(text: String, cluster: String?): List<String> =
     withContext(Dispatchers.IO) {
       val config = Talosconfig.parse(text)
-      val current = config.context ?: config.contexts.keys.firstOrNull() ?: throw TalosconfigException("This talosconfig has no context")
+      val current = config.context ?: config.contexts.keys.firstOrNull() ?: throw TalosconfigException(txt(R.string.talosconfig_no_context))
       config.resolve(current)
       val shape = config.contexts.map { (name, c) -> name to c.endpoints }.toSet()
       val id =

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -46,10 +47,10 @@ class SnoozeTest {
 
   @Test
   fun aSeverityChangeAloneEndsUntilItChanges() {
-    val expiring = AttentionItem.Certificate("edge", "site", "Expires in 3 d, not renewed", failing = false)
+    val expiring = AttentionItem.Certificate("edge", "site", raw("Expires in 3 d, not renewed"), failing = false)
     val snoozes = Snoozes.of(listOf(expiring), now, null)
-    assertEquals(snoozes, Snoozes.live(snoozes, listOf(expiring.copy(message = "Expires in 2 d, not renewed")), now + 1))
-    assertEquals(emptyMap<String, Snooze>(), Snoozes.live(snoozes, listOf(expiring.copy(message = "Expired 1 h ago", failing = true)), now + 1))
+    assertEquals(snoozes, Snoozes.live(snoozes, listOf(expiring.copy(message = raw("Expires in 2 d, not renewed"))), now + 1))
+    assertEquals(emptyMap<String, Snooze>(), Snoozes.live(snoozes, listOf(expiring.copy(message = raw("Expired 1 h ago"), failing = true)), now + 1))
   }
 
   @Test

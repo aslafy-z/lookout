@@ -62,8 +62,14 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 - Every value a person reads can be copied. Only data is selectable: it
   goes in `Selectable` (`ui/components/Selectable.kt`), and labels, titles,
   buttons and the rows that open something stay out of it; `docs/ui.md`,
-  "What text can be selected", has the rule. Strings live in
-  `res/values/strings.xml`.
+  "What text can be selected", has the rule.
+- Every word a person reads comes from `res/values/strings.xml`. Code
+  outside the UI (`kube/`, `talos/`, `integrations/`, `data/`, view models)
+  returns text as data, a `Txt` (`text/Txt.kt`: a string id with its
+  arguments, a plural, or `raw` for what the cluster said), and a
+  composable puts it in words with `Txt.text()`. A failure Lookout words
+  itself is a `TxtException`. Unit tests read a `Txt` in English with
+  `en()` (`app/src/test/.../text/English.kt`).
 - An object of an integration opens on the screen that knows it
   (`navigation/Routes.kt`); integration kinds without a screen get a page in
   `kube/IntegrationPages.kt`.

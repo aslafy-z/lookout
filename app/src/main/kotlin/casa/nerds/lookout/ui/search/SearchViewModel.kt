@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -82,7 +83,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   private val index: Flow<Pair<List<IndexedObject>?, String?>> =
     clusterData
       .flatMapLatest { data ->
-        if (data == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to "No cluster selected")
+        if (data == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to app.getString(R.string.error_no_cluster))
         // A list that failed before it ever answered counts as empty, so the other still searches.
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }

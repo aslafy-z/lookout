@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.kube.Tty
 import casa.nerds.lookout.talos.PullState
 import casa.nerds.lookout.talos.TalosDebug
@@ -31,7 +32,7 @@ class TalosDebugShells(
     var state = PullState()
     emit(state)
     flow { emitAll(pulls(run)) }
-      .catch { throw IllegalStateException(TalosDebug.failure(it)) }
+      .catch { throw TxtException(TalosDebug.failure(it)) }
       .collect {
         state = state.fold(it)
         emit(state)

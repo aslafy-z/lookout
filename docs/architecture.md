@@ -40,6 +40,18 @@ package `casa.nerds.lookout`).
   both palettes to WCAG contrast.
 - Every value a person reads can be copied. Only data is selectable, through
   `Selectable` (`ui/components/Selectable.kt`); see [ui.md](ui.md).
+- Every word a person reads comes from `res/values/strings.xml`, so the app
+  can be translated. Code outside the UI does not build English: it returns
+  a `Txt` (`text/Txt.kt`), which names a string or a plural with its
+  arguments (themselves `Txt` when they are words), joins parts, or carries
+  as `raw` what the cluster said (a reason, a kind, a name, a quantity). A
+  composable resolves it with `Txt.text()`. A failure Lookout words itself
+  is a `TxtException`: its `message` is its `Txt` in the app's language,
+  through the resources the application gives `Words` when it starts, so
+  the many places that show an exception's message need no change. The
+  same resources word a `Txt` written to disk (the Now snapshot, the
+  journal), which is read back as `raw`: resource ids change between
+  builds. Units and number formats (`GiB`, `d`, `min`) stay in code.
 
 ## Layout
 
@@ -75,6 +87,8 @@ package `casa.nerds.lookout`).
   protos in `app/src/main/proto/`. `TalosOps.kt` holds the three calls that
   change a machine and `Quorum.kt` the arithmetic that refuses the ones that
   would cost etcd its quorum.
+- `text/`: `Txt`, the text that code outside the UI hands to the screens as
+  data, and `TxtException`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily

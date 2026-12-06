@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -92,7 +93,7 @@ class KubeconfigTest {
   fun explainsExecPlugins() {
     val error = runCatching { Kubeconfig.parse(text).resolve("work") }.exceptionOrNull()
     assertTrue(error is KubeconfigException)
-    assertTrue(error!!.message!!.contains("exec plugin \"aws\""))
+    assertTrue(error!!.en().contains("exec plugin \"aws\""))
   }
 
   @Test
@@ -107,7 +108,7 @@ class KubeconfigTest {
   fun explainsAKubeloginItCannotSignInFrom() {
     val error = runCatching { Kubeconfig.parse(text).resolve("aks") }.exceptionOrNull()
     assertTrue(error is KubeconfigException)
-    assertTrue(error!!.message!!.contains("User \"azure\" runs kubelogin without --oidc-issuer-url"))
+    assertTrue(error!!.en().contains("User \"azure\" runs kubelogin without --oidc-issuer-url"))
   }
 
   @Test

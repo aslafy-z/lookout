@@ -1,5 +1,6 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.text.en
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,7 +61,7 @@ class KubeloginExecTest {
 
   @Test
   fun saysWhatIsMissing() {
-    fun reason(vararg args: String) = (KubeloginExec.parse("kubelogin", listOf("get-token") + args) as ExecUser.Unusable).reason
+    fun reason(vararg args: String) = (KubeloginExec.parse("kubelogin", listOf("get-token") + args) as ExecUser.Unusable).reason.en()
     // Azure's kubelogin: same command, other flags.
     assertTrue("issuer" in reason("--login", "devicecode", "--server-id", "x"))
     assertTrue("client-id" in reason("--oidc-issuer-url=https://id.example.com"))

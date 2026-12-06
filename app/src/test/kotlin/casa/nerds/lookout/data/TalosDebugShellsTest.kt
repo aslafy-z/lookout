@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.kube.ExecEvent
 import casa.nerds.lookout.kube.ExecStatus
 import casa.nerds.lookout.kube.Tty
@@ -72,7 +73,7 @@ class TalosDebugShellsTest {
   fun aRefusedPullSaysWhichRoleItTakes() = runTest {
     val error = runCatching { shells(flow { throw GrpcException(7, "not authorized") }).pull(run).toList() }.exceptionOrNull()
     assertTrue(error is IllegalStateException)
-    assertTrue(error!!.message!!.contains("os:admin"))
+    assertTrue(error!!.en().contains("os:admin"))
   }
 
   @Test

@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.checkTxt
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -61,7 +65,7 @@ object IntegrationWrites {
    * as it is now: refused while another operation is on it, as the server does.
    */
   fun argoSync(action: WriteAction.ArgoSync, current: JsonObject): String {
-    check(current["operation"] == null) { "Another operation is already in progress on this application" }
+    checkTxt(current["operation"] == null) { txt(R.string.write_argo_operation_running) }
     val options = (action.appOptions + listOfNotNull(if (action.outOfSyncOnly) "ApplyOutOfSyncOnly=true" else null)).distinct()
     return buildJsonObject {
       lock(current)
@@ -86,13 +90,13 @@ object IntegrationWrites {
    * for an entry that kept no source.
    */
   fun argoRollback(action: WriteAction.ArgoRollback, current: JsonObject): String {
-    check(current.at("spec", "syncPolicy", "automated") !is JsonObject) { "Rollback cannot be initiated when auto-sync is enabled" }
-    check(current["operation"] == null) { "Another operation is already in progress on this application" }
+    checkTxt(current.at("spec", "syncPolicy", "automated") !is JsonObject) { txt(R.string.write_argo_rollback_auto_sync) }
+    checkTxt(current["operation"] == null) { txt(R.string.write_argo_operation_running) }
     val entry = (current.at("status", "history") as? JsonArray).orEmpty().firstOrNull { it.text("id") == action.id.toString() } as? JsonObject
-    checkNotNull(entry) { "This application has no deployment with id ${action.id}" }
+    if (entry == null) refuse(txt(R.string.write_argo_no_deployment, action.id))
     val source = entry["source"] as? JsonObject
     val sources = (entry["sources"] as? JsonArray).orEmpty()
-    check(source != null || sources.isNotEmpty()) { "This deployment kept no source: sync to its revision instead" }
+    checkTxt(source != null || sources.isNotEmpty()) { txt(R.string.write_argo_no_source) }
     val options = (current.at("spec", "syncPolicy", "syncOptions") as? JsonArray).orEmpty()
     return buildJsonObject {
       lock(current)
@@ -117,7 +121,7 @@ object IntegrationWrites {
 
   /** What `argocd app terminate-op` makes the server write: the running operation's phase set to Terminating. */
   fun argoTerminate(current: JsonObject): String {
-    check(current["operation"] != null && current.at("status", "operationState") != null) { "No operation is in progress on this application" }
+    checkTxt(current["operation"] != null && current.at("status", "operationState") != null) { txt(R.string.write_argo_no_operation) }
     return buildJsonObject {
       lock(current)
       putJsonObject("status") { putJsonObject("operationState") { put("phase", "Terminating") } }
@@ -163,8 +167,8 @@ object IntegrationWrites {
    */
   fun databasePromote(current: JsonObject, instance: String, now: Instant): String {
     val primary = current.text("status", "currentPrimary")
-    check(primary != instance) { "$instance is already the primary" }
-    check(current.text("status", "targetPrimary") == primary) { "The primary is already changing; wait for it to settle" }
+    checkTxt(primary != instance) { txt(R.string.write_cnpg_already_primary, instance) }
+    checkTxt(current.text("status", "targetPrimary") == primary) { txt(R.string.write_cnpg_primary_changing) }
     return buildJsonObject {
       lock(current)
       putJsonObject("status") {

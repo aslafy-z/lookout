@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.text.en
 import java.net.URLDecoder
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -9,6 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LogStoreTest {
+
+  private fun explain(store: String, code: Int, said: String) = LogQueries.explain(store, code, said).en()
 
   private val pod = LogSubject("Pod", "media", "web-7d4b9c6f5-x2x7q")
   private val deployment = LogSubject("Deployment", "media", "web")
@@ -122,28 +125,28 @@ not json
   fun tellsWhyAStoreDidNotAnswerInPlainWords() {
     assertEquals(
       "VictoriaLogs has no running pod (its Service has no endpoints).",
-      LogQueries.explain("VictoriaLogs", 503, """no endpoints available for service "vlsingle-lookout""""),
+      explain("VictoriaLogs", 503, """no endpoints available for service "vlsingle-lookout""""),
     )
-    assertEquals("Loki is overloaded and refused the query (HTTP 429).", LogQueries.explain("Loki", 429, "HTTP 429: too many outstanding requests"))
-    assertEquals("VictoriaLogs is overloaded and refused the query (HTTP 503).", LogQueries.explain("VictoriaLogs", 503, "HTTP 503"))
+    assertEquals("Loki is overloaded and refused the query (HTTP 429).", explain("Loki", 429, "HTTP 429: too many outstanding requests"))
+    assertEquals("VictoriaLogs is overloaded and refused the query (HTTP 503).", explain("VictoriaLogs", 503, "HTTP 503"))
     assertEquals(
       "Loki refused the query: parse error at line 1, col 12: syntax error: unexpected \$end, expecting STRING",
-      LogQueries.explain("Loki", 400, "HTTP 400: parse error at line 1, col 12: syntax error: unexpected \$end, expecting STRING"),
+      explain("Loki", 400, "HTTP 400: parse error at line 1, col 12: syntax error: unexpected \$end, expecting STRING"),
     )
-    assertEquals("Loki keeps its logs per tenant and Lookout names none (HTTP 401).", LogQueries.explain("Loki", 401, "HTTP 401: no org id"))
+    assertEquals("Loki keeps its logs per tenant and Lookout names none (HTTP 401).", explain("Loki", 401, "HTTP 401: no org id"))
     assertEquals(
       "These credentials may not reach Loki through the API server (no access to services/proxy).",
-      LogQueries.explain("Loki", 403, """services "loki:3100" is forbidden: User "viewer" cannot get resource "services/proxy" in API group "" in the namespace "logging""""),
+      explain("Loki", 403, """services "loki:3100" is forbidden: User "viewer" cannot get resource "services/proxy" in API group "" in the namespace "logging""""),
     )
     // A 503 the API server gives for a pod it cannot reach is not an overload.
     for (code in listOf(502, 503)) {
       assertEquals(
         "VictoriaLogs is unreachable from the API server: error trying to reach service: dial tcp 10.244.0.9:9428: connect: connection refused",
-        LogQueries.explain("VictoriaLogs", code, "error trying to reach service: dial tcp 10.244.0.9:9428: connect: connection refused"),
+        explain("VictoriaLogs", code, "error trying to reach service: dial tcp 10.244.0.9:9428: connect: connection refused"),
       )
     }
-    assertEquals("Loki does not answer queries at this Service (HTTP 404).", LogQueries.explain("Loki", 404, "HTTP 404: 404 page not found"))
-    assertEquals("Loki answered HTTP 500: boom", LogQueries.explain("Loki", 500, "HTTP 500: boom"))
+    assertEquals("Loki does not answer queries at this Service (HTTP 404).", explain("Loki", 404, "HTTP 404: 404 page not found"))
+    assertEquals("Loki answered HTTP 500: boom", explain("Loki", 500, "HTTP 500: boom"))
   }
 
   private fun line(nanos: Long, text: String = "l$nanos") = StoredLine(Instant.ofEpochSecond(1_796_000_000, nanos), text, "p")

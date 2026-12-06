@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +80,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
       if (refusal != null) {
         // Nothing to try again: the path is never asked for.
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-          Selectable { Text(stringResource(R.string.files_refused_path, path, refusal), style = MaterialTheme.typography.bodyMedium) }
+          Selectable { Text(stringResource(R.string.files_refused_path, path, refusal.text()), style = MaterialTheme.typography.bodyMedium) }
           Note(stringResource(R.string.files_gate_note), Modifier.padding(top = 12.dp))
         }
       } else {
@@ -90,7 +91,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
             // Nothing to try again here either: the answer would be the same.
             is TalosPath.Refused ->
               Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Selectable { Text(stringResource(if (found.read) R.string.files_refused_content else R.string.files_refused_path, found.path, found.why), style = MaterialTheme.typography.bodyMedium) }
+                Selectable { Text(stringResource(if (found.read) R.string.files_refused_content else R.string.files_refused_path, found.path, found.why.text()), style = MaterialTheme.typography.bodyMedium) }
                 if (found.guarded) Note(stringResource(if (found.read) R.string.files_content_note else R.string.files_gate_note), Modifier.padding(top = 12.dp))
               }
           }
@@ -152,7 +153,7 @@ private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit) {
   ) {
     Column(Modifier.weight(1f).padding(end = 8.dp)) {
       Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = if (refused == null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
-      if (refused != null) Text(stringResource(R.string.files_refused, refused), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (refused != null) Text(stringResource(R.string.files_refused, refused.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (!e.isDir && e.link == null) Text(size(e.size), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }

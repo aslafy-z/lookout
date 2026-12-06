@@ -1,5 +1,9 @@
 package casa.nerds.lookout.update
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import java.io.InputStream
 import java.security.MessageDigest
 import kotlinx.serialization.SerialName
@@ -77,7 +81,7 @@ data class ReleaseManifest(
         try {
           json.decodeFromString(serializer(), text)
         } catch (e: SerializationException) {
-          throw UpdateException("The release's version.json cannot be read")
+          throw UpdateException(txt(R.string.update_manifest_unreadable))
         }
       val valid =
         manifest.channel == channel.id &&
@@ -86,17 +90,17 @@ data class ReleaseManifest(
           manifest.size > 0 &&
           APK_NAME.matches(manifest.apk) &&
           SHA256.matches(manifest.sha256)
-      if (!valid) throw UpdateException("The release's version.json is not a valid ${channel.id} release")
+      if (!valid) throw UpdateException(txt(R.string.update_manifest_invalid, channel.id))
       return manifest
     }
   }
 }
 
 /** A failed check, download or install, with a sentence fit to show. */
-open class UpdateException(message: String) : Exception(message)
+open class UpdateException(txt: Txt) : TxtException(txt)
 
 /** The APK a release named is no longer on GitHub: a newer build replaced it since the check. */
-class ReleaseGone(message: String) : UpdateException(message)
+class ReleaseGone(txt: Txt) : UpdateException(txt)
 
 @Serializable
 private data class GithubRelease(@SerialName("tag_name") val tag: String, val draft: Boolean = false, val prerelease: Boolean = false)
@@ -109,7 +113,7 @@ fun newestStableTag(releasesJson: String): String? {
     try {
       githubJson.decodeFromString<List<GithubRelease>>(releasesJson)
     } catch (e: SerializationException) {
-      throw UpdateException("GitHub's release list cannot be read")
+      throw UpdateException(txt(R.string.update_list_unreadable))
     }
   return releases
     .filter { !it.draft && !it.prerelease && it.tag.startsWith("v") }

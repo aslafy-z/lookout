@@ -19,6 +19,7 @@ import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.NowSnapshot
+import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.store.OidcTokenStore
 import casa.nerds.lookout.store.Onboarding
 import casa.nerds.lookout.store.RecentStore
@@ -135,6 +136,8 @@ class LookoutApplication : Application() {
 
   override fun onCreate() {
     super.onCreate()
+    // Failures worded by Lookout and the snapshots written to disk are put in words with these.
+    Words.resources = resources
     clusters = ClusterStore(this)
     talos = TalosStore(this)
     recents = RecentStore(this)

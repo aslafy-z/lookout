@@ -30,6 +30,11 @@ import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -50,12 +55,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
-data class Link(val label: String, val name: String, val target: NavKey, val machine: Boolean = false)
+data class Link(val label: Txt, val name: String, val target: NavKey, val machine: Boolean = false)
 
 data class ObjectDetail(
   val key: ObjectKey,
-  val headline: String,
-  val problem: String?,
+  val headline: Txt,
+  val problem: Txt?,
   /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,
   /** The Flux object that manages it: its kind and name. */
@@ -68,7 +73,7 @@ data class ObjectDetail(
   val events: List<EventRow>,
   val yaml: String,
   /** Label and value rows of the overview: the kind's own first (a Service's ports), then age and owners. */
-  val facts: List<Pair<String, String>> = emptyList(),
+  val facts: List<Pair<Txt, Txt>> = emptyList(),
   val conditions: List<Condition> = emptyList(),
   val labels: Map<String, String> = emptyMap(),
   val annotations: Map<String, String> = emptyMap(),
@@ -114,7 +119,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       .stateIn(viewModelScope, SharingStarted.Eagerly, app.clusters.selected.value?.key in app.clusters.readOnly.value)
 
   /** Sends [action] to the cluster this object was read from, or checks it with a dry run. */
-  suspend fun write(action: WriteAction, dryRun: Boolean) = checkNotNull(data) { "No cluster selected" }.write(action, dryRun)
+  suspend fun write(action: WriteAction, dryRun: Boolean) = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun)
 
   private val _pulling = MutableStateFlow(false)
 
@@ -154,18 +159,18 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     viewModelScope.launch {
       _state.value =
         try {
-          val data = app.currentData() ?: throw IllegalStateException("No cluster selected")
+          val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
           cluster = app.clusters.selected.value?.context
           this@ObjectViewModel.data = data
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
-          val type = data.kindOf(key.kind, key.group)?.type ?: throw IllegalArgumentException("This cluster serves no ${key.kind}${key.group?.let { " in $it" }.orEmpty()}")
+          val type = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
           val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           ObjectUiState.Ready(
-            detail.copy(links = detail.links.map { l -> if (l.label != "app") l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ArgoAppKey(a.metadata.namespace, a.metadata.name)) } ?: l })
+            detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ArgoAppKey(a.metadata.namespace, a.metadata.name)) } ?: l })
           )
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
@@ -209,10 +214,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
     val links = mutableListOf<Link>()
-    var headline = key.kind
-    var problem: String? = null
+    var headline: Txt = raw(key.kind)
+    var problem: Txt? = null
     var replicas: Int? = null
-    var facts: List<Pair<String, String>> = emptyList()
+    var facts: List<Pair<Txt, Txt>> = emptyList()
     var endpoints: List<Endpoint>? = null
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
@@ -221,16 +226,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Pod" -> {
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
-        problem = p.problem ?: p.status.reason
+        problem = (p.problem ?: p.status.reason)?.let(::raw)
         val ready = p.status.containerStatuses.count { it.ready }
-        headline = "$ready of ${p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size)} containers ready"
+        headline = txt(R.string.object_containers_ready, ready, p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size))
         val w = p.workload
-        if (w.kind != "Pod") links += Link(w.kind.lowercase(), w.name, ObjectKey(w.kind, w.namespace, w.name))
-        p.spec.nodeName?.let { links += Link("on", it, ObjectKey("Node", null, it), machine = true) }
+        if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
+        p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it), machine = true) }
         p.spec.volumes.forEach { v ->
-          v.persistentVolumeClaim?.let { links += Link("pvc", it.claimName, ObjectKey("PersistentVolumeClaim", ns, it.claimName)) }
-          v.configMap?.let { if (!it.name.startsWith("kube-root-ca")) links += Link("cm", it.name, ObjectKey("ConfigMap", ns, it.name)) }
-          v.secret?.let { links += Link("secret", it.secretName, ObjectKey("Secret", ns, it.secretName)) }
+          v.persistentVolumeClaim?.let { links += Link(txt(R.string.link_pvc), it.claimName, ObjectKey("PersistentVolumeClaim", ns, it.claimName)) }
+          v.configMap?.let { if (!it.name.startsWith("kube-root-ca")) links += Link(txt(R.string.link_cm), it.name, ObjectKey("ConfigMap", ns, it.name)) }
+          v.secret?.let { links += Link(txt(R.string.link_secret), it.secretName, ObjectKey("Secret", ns, it.secretName)) }
         }
         links += services(serviceList.await(), ns, p.metadata.labels)
       }
@@ -238,15 +243,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val selector = raw.path("spec", "selector", "matchLabels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
         if (selector.isNotEmpty() && ns != null) {
           pods = client.listPods(ns, selector.entries.joinToString(",") { "${it.key}=${it.value}" }).items.sortedBy { it.metadata.name }
-          pods.forEach { links += Link("pod", it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+          pods.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
           links += services(serviceList.await(), ns, templateLabels)
         }
         replicas = raw.path("spec", "replicas")?.int()
         val want = replicas ?: raw.path("status", "desiredNumberScheduled")?.int() ?: pods.size
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
-        headline = "$ready of $want ready"
-        problem = pods.firstNotNullOfOrNull { it.problem }
+        headline = txt(R.string.object_ready_of, ready, want)
+        problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
         page = if (key.kind == "Job") KindPages.job(raw) else KindPages.workload(raw, key.kind)
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
@@ -258,10 +263,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       "PersistentVolumeClaim" -> {
         val users = namespacePods.await().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
-        users.forEach { links += Link("pod", it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+        users.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
         page = KindPages.pvc(raw, users.map { it.metadata.name })
         headline = page.stats.first().value
-        if (headline != "Bound") problem = "Not bound: no volume holds this claim yet."
+        if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
       }
       "ConfigMap" -> page = KindPages.configMap(raw)
       "Secret" -> page = KindPages.secret(raw)
@@ -279,19 +284,18 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
         endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
         val eps = endpoints.orEmpty()
-        headline = if (eps.isEmpty()) "No endpoint" else "${eps.count { it.ready }} of ${eps.size} endpoints ready"
+        headline = if (eps.isEmpty()) txt(R.string.object_no_endpoint) else txt(R.string.object_endpoints_ready, eps.count { it.ready }, eps.size)
         // A selector that matches no ready pod is a Service that drops its traffic.
-        if (selector.isNotEmpty() && endpoints != null && eps.none { it.ready }) problem = "No ready pod behind this Service: connections to it fail."
+        if (selector.isNotEmpty() && endpoints != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
       }
       else -> {
         // Any other kind, CRDs included: the condition most kinds report, or else the phase.
         val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val ready = conditions.firstOrNull { it.path("type")?.str() in STATUS_CONDITIONS }
         headline =
-          ready?.let { c -> if (c.path("status")?.str() == "True") c.path("type")?.str().orEmpty() else "Not ${c.path("type")?.str().orEmpty().lowercase()}" }
-            ?: raw.path("status", "phase")?.str()
-            ?: key.kind
-        if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }
+          ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
+            ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
+        if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
         IntegrationPages.of(type.group, key.kind, raw)?.let { designed ->
           page = designed
@@ -304,7 +308,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     }
     // The banner names the owner either way; the link needs the Argo CD screens.
-    if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link("app", it, ArgoAppsKey) }
+    if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
 
     ObjectDetail(
       key = key,
@@ -336,6 +340,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
+    /** The label of the link to the Argo CD app that manages the object. */
+    private val APP_LINK = txt(R.string.link_app)
+
     /** The Services of [list], a namespace's, whose selector matches [podLabels], as links. */
     fun services(list: JsonObject?, namespace: String?, podLabels: Map<String, String>): List<Link> {
       if (list == null || namespace == null || podLabels.isEmpty()) return emptyList()
@@ -344,7 +351,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val obj = item as? JsonObject ?: return@mapNotNull null
         val selector = obj.path("spec", "selector")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
         val name = obj.path("metadata", "name")?.str() ?: return@mapNotNull null
-        if (selector.isNotEmpty() && selector.all { podLabels[it.key] == it.value }) Link("svc", name, ObjectKey("Service", namespace, name)) else null
+        if (selector.isNotEmpty() && selector.all { podLabels[it.key] == it.value }) Link(txt(R.string.link_svc), name, ObjectKey("Service", namespace, name)) else null
       }
     }
 

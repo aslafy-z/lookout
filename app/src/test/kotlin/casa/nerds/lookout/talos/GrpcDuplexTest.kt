@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.en
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -121,6 +122,6 @@ class GrpcDuplexTest {
     call.send(byteArrayOf(1))
     val error = runCatching { call.messages.toList() }.exceptionOrNull() as GrpcException
     assertEquals(7, error.code)
-    assertEquals("not authorized", error.message)
+    assertEquals("not authorized", error.en())
   }
 }

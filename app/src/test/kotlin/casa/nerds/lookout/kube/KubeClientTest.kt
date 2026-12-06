@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -72,7 +73,7 @@ class KubeClientTest {
     server.enqueue(MockResponse(code = 429, body = "cannot handle more than 8 concurrent search requests during 10s\n"))
     val error = runCatching { client().get("/api/v1/namespaces/m/services/vmselect:8481/proxy/x", ListMeta.serializer()) }.exceptionOrNull() as KubeApiException
     assertEquals(429, error.code)
-    assertEquals("HTTP 429: cannot handle more than 8 concurrent search requests during 10s", error.message)
+    assertEquals("HTTP 429: cannot handle more than 8 concurrent search requests during 10s", error.en())
   }
 
   @Test
@@ -112,6 +113,6 @@ class KubeClientTest {
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"events is forbidden"}"""))
     val error = runCatching { client().listEvents() }.exceptionOrNull() as KubeApiException
     assertEquals(403, error.code)
-    assertEquals("events is forbidden", error.message)
+    assertEquals("events is forbidden", error.en())
   }
 }

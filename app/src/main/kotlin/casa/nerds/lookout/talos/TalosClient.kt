@@ -1,5 +1,9 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.TxtException
 import com.google.protobuf.Empty
 import dev.talos.api.machine.Image
 import dev.talos.api.machine.Machine
@@ -62,7 +66,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   private val grpc: Grpc
 
   init {
-    val (host, port) = splitEndpoint(context.endpoints.firstOrNull() ?: throw TalosconfigException("Talos context \"${context.name}\" lists no endpoint"))
+    val (host, port) = splitEndpoint(context.endpoints.firstOrNull() ?: throw TalosconfigException(txt(R.string.talosconfig_no_endpoint, context.name)))
     val (ssl, trust) = tls(context)
     val http =
       base
@@ -120,7 +124,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
         async {
           val at = m.address ?: node
           runCatching { EtcdMemberView(m, etcdStatus(at, MEMBER_DEADLINE), runCatching { etcdAlarms(at, MEMBER_DEADLINE) }.getOrDefault(emptyList()), null) }
-            .getOrElse { EtcdMemberView(m, null, emptyList(), if (it is java.io.InterruptedIOException) "no answer in ${MEMBER_DEADLINE / 1000} s" else it.message ?: "unreachable") }
+            .getOrElse { EtcdMemberView(m, null, emptyList(), if (it is java.io.InterruptedIOException) txt(R.string.etcd_member_no_answer, MEMBER_DEADLINE / 1000) else it.message?.let(::raw) ?: txt(R.string.talos_api_unreachable)) }
         }
       }
       .map { it.await() }
@@ -251,7 +255,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     repeat(MAX_LINKS) {
       val request = Machine.ListRequest.newBuilder().setRoot(at).setRecursionDepth(1).build().toByteArray()
       val listed = grpc.serverStream("machine.MachineService/List", request, headersFor(node)).map(Machine.FileInfo::parseFrom)
-      val first = listed.firstOrNull() ?: throw IllegalStateException("$at: the machine listed nothing")
+      val first = listed.firstOrNull() ?: throw TxtException(txt(R.string.talos_file_listed_nothing, at))
       if (first.error.isNotEmpty()) throw IllegalStateException(first.error)
       when {
         first.isDir -> return TalosPath.Directory(at, TalosMachine.entries(at, listed))
@@ -259,11 +263,11 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
           at = TalosFileGate.resolve(at.substringBeforeLast('/'), first.link)
           TalosFileGate.refusal(at)?.let { return TalosPath.Refused(at, it, read = false, guarded = true) }
         }
-        TalosMachine.isSpecial(first.mode) -> return TalosPath.Refused(at, "it is a device, a pipe or a socket", read = false, guarded = false)
+        TalosMachine.isSpecial(first.mode) -> return TalosPath.Refused(at, txt(R.string.talos_file_special), read = false, guarded = false)
         else -> return read(node, at)
       }
     }
-    throw IllegalStateException("$path: too many symbolic links")
+    throw TxtException(txt(R.string.talos_file_too_many_links, path))
   }
 
   /** The Talos API sends a whole file: the call is dropped once the cap is passed. */
@@ -353,13 +357,13 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     fun parseTalosKey(pem: String): PrivateKey {
       val info =
         PEMParser(StringReader(pem.replace("ED25519 PRIVATE KEY", "PRIVATE KEY"))).use { it.readObject() } as? PrivateKeyInfo
-          ?: throw TalosconfigException("The talosconfig key is not a PKCS#8 private key")
+          ?: throw TalosconfigException(txt(R.string.talosconfig_key_format))
       return JcaPEMKeyConverter().setProvider(bc).getPrivateKey(info)
     }
 
     private fun certificates(pem: String): List<X509Certificate> =
       CertificateFactory.getInstance("X.509", bc).generateCertificates(pem.byteInputStream()).map { it as X509Certificate }.also {
-        if (it.isEmpty()) throw TalosconfigException("No certificate found in the talosconfig")
+        if (it.isEmpty()) throw TalosconfigException(txt(R.string.talosconfig_no_certificate_found))
       }
 
     private fun tls(context: ResolvedTalosContext): Pair<SSLContext, X509TrustManager> {

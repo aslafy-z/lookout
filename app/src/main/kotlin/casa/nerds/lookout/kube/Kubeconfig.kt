@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.oidc.ExecUser
 import casa.nerds.lookout.oidc.KubeloginExec
 import casa.nerds.lookout.oidc.OidcConfig
@@ -21,37 +25,34 @@ data class Kubeconfig(
   fun resolve(contextName: String): ResolvedContext {
     val context =
       contexts.firstOrNull { it.name == contextName }?.context
-        ?: throw KubeconfigException("No context named \"$contextName\"")
+        ?: throw KubeconfigException(txt(R.string.kubeconfig_no_context_named, contextName))
     val cluster =
       clusters.firstOrNull { it.name == context.cluster }?.cluster
-        ?: throw KubeconfigException("Context \"$contextName\" names a missing cluster \"${context.cluster}\"")
+        ?: throw KubeconfigException(txt(R.string.kubeconfig_missing_cluster, contextName, context.cluster))
     val user =
       users.firstOrNull { it.name == context.user }?.user
-        ?: throw KubeconfigException("Context \"$contextName\" names a missing user \"${context.user}\"")
+        ?: throw KubeconfigException(txt(R.string.kubeconfig_missing_user, contextName, context.user))
 
     val auth =
       when {
         user.exec != null ->
           when (val exec = KubeloginExec.parse(user.exec.command, user.exec.args)) {
             is ExecUser.Oidc -> Auth.Oidc(exec.config)
-            is ExecUser.Unusable -> throw KubeconfigException("User \"${context.user}\" ${exec.reason}")
-            ExecUser.Other ->
-              throw KubeconfigException(
-                "User \"${context.user}\" signs in with the exec plugin \"${user.exec.command}\", which cannot run on a phone"
-              )
+            is ExecUser.Unusable -> throw KubeconfigException(txt(R.string.kubeconfig_user_unusable, context.user, exec.reason))
+            ExecUser.Other -> throw KubeconfigException(txt(R.string.kubeconfig_user_exec, context.user, user.exec.command))
           }
         user.authProvider != null ->
-          throw KubeconfigException("User \"${context.user}\" uses an auth provider, which is not supported")
+          throw KubeconfigException(txt(R.string.kubeconfig_user_auth_provider, context.user))
         user.clientCertificateData != null && user.clientKeyData != null ->
           Auth.ClientCertificate(decodePem(user.clientCertificateData), decodePem(user.clientKeyData))
         user.token != null -> Auth.Token(user.token)
         user.clientCertificate != null || user.clientKey != null ->
-          throw KubeconfigException("User \"${context.user}\" points at files on disk; embed them with kubectl config view --flatten --raw")
-        else -> throw KubeconfigException("User \"${context.user}\" has no credentials Lookout can use")
+          throw KubeconfigException(txt(R.string.kubeconfig_user_files, context.user))
+        else -> throw KubeconfigException(txt(R.string.kubeconfig_user_no_credentials, context.user))
       }
 
     if (cluster.certificateAuthority != null && cluster.certificateAuthorityData == null) {
-      throw KubeconfigException("Cluster \"${context.cluster}\" points at a CA file on disk; embed it with kubectl config view --flatten --raw")
+      throw KubeconfigException(txt(R.string.kubeconfig_cluster_ca_file, context.cluster))
     }
 
     return ResolvedContext(
@@ -71,14 +72,14 @@ data class Kubeconfig(
       try {
         yaml.decodeFromString(serializer(), text)
       } catch (e: Exception) {
-        throw KubeconfigException("Not a readable kubeconfig: ${e.message}", e)
+        throw KubeconfigException(txt(R.string.kubeconfig_unreadable, e.message.orEmpty()), e)
       }
 
     private fun decodePem(base64: String): String =
       try {
         Base64.getMimeDecoder().decode(base64).decodeToString()
       } catch (e: IllegalArgumentException) {
-        throw KubeconfigException("Embedded certificate or key is not valid base64", e)
+        throw KubeconfigException(txt(R.string.kubeconfig_bad_base64), e)
       }
   }
 }
@@ -137,4 +138,4 @@ sealed interface Auth {
   data class Oidc(val config: OidcConfig) : Auth
 }
 
-class KubeconfigException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class KubeconfigException(txt: Txt, cause: Throwable? = null) : TxtException(txt, cause)

@@ -1,5 +1,9 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.kube.Sent
 import java.time.Duration
 import java.time.Instant
@@ -183,11 +187,11 @@ object Silences {
 
   /** The request [write] is, to the Alertmanager [am] through the API server's service proxy. */
   fun request(am: Integration, write: AlertWrite): Sent {
-    val service = am.service ?: error("This Alertmanager has no service to reach it by")
+    val service = am.service ?: refuse(txt(R.string.silence_no_service))
     return when (write) {
       is AlertWrite.Silence -> Sent("POST", service.proxyPath("/api/v2/silences"), body(write))
       is AlertWrite.Expire -> {
-        require(ID.matches(write.id)) { "Not a silence id: ${write.id}" }
+        checkTxt(ID.matches(write.id)) { txt(R.string.silence_bad_id, write.id) }
         Sent("DELETE", service.proxyPath("/api/v2/silence/${write.id}"), null)
       }
     }

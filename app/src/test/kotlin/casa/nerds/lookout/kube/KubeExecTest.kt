@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
@@ -93,7 +94,7 @@ class KubeExecTest {
     server.enqueue(upgrade(null, ExecChannel.frame(ExecChannel.ERROR, """{"status":"Success"}""".toByteArray())))
     val error = runCatching { exec().run("a", "b", "c", listOf("true")).toList() }.exceptionOrNull()
     assertTrue(error is java.io.IOException)
-    assertTrue(error!!.message!!.contains("exec protocol"))
+    assertTrue(error!!.en().contains("exec protocol"))
   }
 
   @Test
@@ -109,7 +110,7 @@ class KubeExecTest {
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"pods \"web-1\" is forbidden: cannot create resource \"pods/exec\""}"""))
     val error = runCatching { exec().run("media", "web-1", "app", listOf("sh")).toList() }.exceptionOrNull() as KubeApiException
     assertEquals(403, error.code)
-    assertEquals("pods \"web-1\" is forbidden: cannot create resource \"pods/exec\"", error.message)
+    assertEquals("pods \"web-1\" is forbidden: cannot create resource \"pods/exec\"", error.en())
   }
 
   /**

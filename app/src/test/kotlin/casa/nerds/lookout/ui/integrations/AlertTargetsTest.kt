@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmStatus
 import casa.nerds.lookout.navigation.ObjectKey
@@ -62,23 +64,23 @@ class AlertTargetsTest {
     val links = AlertTargets.objects(alert("alertname" to "Crash", "namespace" to "media", "pod" to "plex-0", "deployment" to "plex", "node" to "wasabi", "job_name" to "backup-1", "severity" to "warning"))
     assertEquals(
       listOf(
-        Link("namespace", "media", ObjectKey("Namespace", null, "media")),
-        Link("deployment", "plex", ObjectKey("Deployment", "media", "plex")),
-        Link("job", "backup-1", ObjectKey("Job", "media", "backup-1")),
-        Link("pod", "plex-0", ObjectKey("Pod", "media", "plex-0")),
-        Link("node", "wasabi", ObjectKey("Node", null, "wasabi")),
+        Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")),
+        Link(raw("deployment"), "plex", ObjectKey("Deployment", "media", "plex")),
+        Link(raw("job"), "backup-1", ObjectKey("Job", "media", "backup-1")),
+        Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0")),
+        Link(raw("node"), "wasabi", ObjectKey("Node", null, "wasabi")),
       ),
-      links,
+      links.map { it.copy(label = raw(it.label.en())) },
     )
   }
 
   @Test
   fun aNamespacedObjectWithoutItsNamespaceHasNoLink() {
-    assertEquals(listOf(Link("node", "wasabi", ObjectKey("Node", null, "wasabi"))), AlertTargets.objects(alert("pod" to "plex-0", "node" to "wasabi")))
+    assertEquals(listOf(Link(raw("node"), "wasabi", ObjectKey("Node", null, "wasabi"))), AlertTargets.objects(alert("pod" to "plex-0", "node" to "wasabi")).map { it.copy(label = raw(it.label.en())) })
     // The object's own labels come before the exporter's.
     assertEquals(
-      listOf(Link("namespace", "media", ObjectKey("Namespace", null, "media")), Link("pod", "plex-0", ObjectKey("Pod", "media", "plex-0"))),
-      AlertTargets.objects(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")),
+      listOf(Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")), Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0"))),
+      AlertTargets.objects(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")).map { it.copy(label = raw(it.label.en())) },
     )
   }
 

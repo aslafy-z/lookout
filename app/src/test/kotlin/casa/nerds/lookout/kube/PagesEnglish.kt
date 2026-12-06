@@ -1,0 +1,60 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+
+/** What a page says in English, so a test reads as the screen does. */
+data class KindPageEn(
+  val stats: List<StatEn>,
+  val rows: List<Pair<String, String>>,
+  val listTitle: String?,
+  val entries: List<EntryEn>,
+  val headline: String?,
+  val problem: String?,
+  val links: List<Pair<String, Ref>>,
+)
+
+data class StatEn(val value: String, val label: String, val warn: Boolean = false)
+
+data class EntryEn(
+  val title: String,
+  val detail: String? = null,
+  val ok: Boolean? = null,
+  val target: Ref? = null,
+  val value: String? = null,
+  val hidden: Boolean = false,
+  val facts: List<Pair<String, String>> = emptyList(),
+  val more: List<Pair<String, String>> = emptyList(),
+)
+
+data class TroubleEn(val message: String, val failing: Boolean)
+
+/** The tile a test expects, in English. */
+fun Stat(value: String, label: String, warn: Boolean = false) = StatEn(value, label, warn)
+
+/** The line a test expects, in English. */
+fun Entry(title: String, detail: String, ok: Boolean? = null, target: Ref? = null, value: String? = null, hidden: Boolean = false) = EntryEn(title, detail, ok, target, value, hidden)
+
+/** The trouble a test expects, in English. */
+fun Trouble(message: String, failing: Boolean) = TroubleEn(message, failing)
+
+fun KindPage.en() = KindPageEn(stats.map { it.en() }, rows.en(), listTitle?.en(), entries.map { it.en() }, headline?.en(), problem?.en(), links.map { it.first.en() to it.second })
+
+fun Stat.en() = StatEn(value.en(), label.en(), warn)
+
+fun Entry.en() = EntryEn(title, detail?.en(), ok, target, value?.en(), hidden, facts.en(), more.en())
+
+fun Trouble.en() = TroubleEn(message.en(), failing)
+
+@JvmName("rowsEn")
+fun List<Pair<Txt, Txt>>.en(): List<Pair<String, String>> = map { it.first.en() to it.second.en() }
+
+/** The item with what it says put in English, to compare with one a test wrote with [raw]. */
+fun AttentionItem.en(): AttentionItem =
+  when (this) {
+    is AttentionItem.Certificate -> copy(message = raw(message.en()))
+    is AttentionItem.Database -> copy(message = raw(message.en()))
+    is AttentionItem.Flux -> copy(message = raw(message.en()))
+    else -> this
+  }

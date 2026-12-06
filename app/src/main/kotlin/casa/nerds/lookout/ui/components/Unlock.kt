@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.components
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.biometric.BiometricManager
@@ -13,7 +17,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Why a write could not go ahead before reaching the cluster. */
-class UnlockException(message: String) : Exception(message)
+class UnlockException(txt: Txt) : TxtException(txt)
 
 private const val ALLOWED = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
 
@@ -60,8 +64,8 @@ private suspend fun showPrompt(activity: FragmentActivity, title: String, subtit
  * cannot write at all: anyone holding it would otherwise hold the cluster.
  */
 suspend fun requireUnlock(context: Context, title: String, subtitle: String) {
-  if (!canUnlock(context)) throw UnlockException("Set a screen lock on this phone to make changes from Lookout")
-  if (!authenticate(context, title, subtitle)) throw UnlockException("Not confirmed; nothing was changed")
+  if (!canUnlock(context)) throw UnlockException(txt(R.string.unlock_no_screen_lock))
+  if (!authenticate(context, title, subtitle)) throw UnlockException(txt(R.string.unlock_not_confirmed))
 }
 
 private fun Context.findActivity(): FragmentActivity? {

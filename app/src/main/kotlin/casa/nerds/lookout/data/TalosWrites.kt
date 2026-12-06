@@ -2,6 +2,8 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosOps
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -14,14 +16,14 @@ class TalosWrites(private val gate: WriteGate, private val call: suspend (TalosO
    * Sends [op] to its machine and gives the answer in a few words. Fails in a few words too, a
    * refusal naming the roles that may ask.
    */
-  suspend fun send(op: TalosOp): String {
+  suspend fun send(op: TalosOp): Txt {
     gate.check()
     try {
       return TalosOps.answer(op, call(op))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      throw IllegalStateException(TalosOps.failure(e))
+      throw TxtException(TalosOps.failure(e))
     }
   }
 }

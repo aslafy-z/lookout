@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -93,8 +94,8 @@ class AttentionTest {
         now,
       )
     assertEquals(
-      listOf(AttentionItem.Certificate("media", "broken", "issuer not found", failing = true), AttentionItem.Certificate("media", "expiring", "Expires in 3 d, not renewed", failing = false)),
-      items,
+      listOf(AttentionItem.Certificate("media", "broken", raw("issuer not found"), failing = true), AttentionItem.Certificate("media", "expiring", raw("Expires in 3 d, not renewed"), failing = false)),
+      items.map { it.en() },
     )
     assertEquals(listOf(Severity.FAIL, Severity.WARN), items.map { it.severity })
   }
@@ -111,7 +112,7 @@ class AttentionTest {
         ),
         now,
       )
-    assertEquals(listOf(AttentionItem.Database("media", "headless", "No primary", failing = true), AttentionItem.Database("media", "short", "2 of 3 instances ready", failing = false)), items)
+    assertEquals(listOf(AttentionItem.Database("media", "headless", raw("No primary"), failing = true), AttentionItem.Database("media", "short", raw("2 of 3 instances ready"), failing = false)), items.map { it.en() })
   }
 
   private fun jobPod(job: String, finished: String?, exitCode: Int = 1, namespace: String = "media") =

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,7 +92,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
           Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
               HealthGlyph(Health.WARN)
-              Selectable { Text(f, style = MaterialTheme.typography.bodyMedium) }
+              Selectable { Text(f.text(), style = MaterialTheme.typography.bodyMedium) }
             }
           }
         }
@@ -158,7 +159,7 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           if (s == null) {
-            Text(v.error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(v.error?.text().orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             return@Column
           }
           Text(stringResource(R.string.etcd_db, bytes(s.dbSizeInUse.toDouble()), bytes(s.dbSize.toDouble())), style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)

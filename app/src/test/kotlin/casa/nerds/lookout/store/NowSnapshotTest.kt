@@ -1,5 +1,6 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodMeta
@@ -20,8 +21,8 @@ class NowSnapshotTest {
         firstFailureLog = "CUDA error",
         summary = NowSummary(nodesReady = 5, nodes = 6, podsRunning = 266, pods = 283),
         savedAt = 42,
-        certificates = listOf(AttentionItem.Certificate("media", "tv", "Expired 2 d ago", failing = true)),
-        databases = listOf(AttentionItem.Database("media", "pg-main", "No primary", failing = true)),
+        certificates = listOf(AttentionItem.Certificate("media", "tv", raw("Expired 2 d ago"), failing = true)),
+        databases = listOf(AttentionItem.Database("media", "pg-main", raw("No primary"), failing = true)),
       )
     val json = Json { ignoreUnknownKeys = true }
     val back = json.decodeFromString(NowSnapshot.serializer(), json.encodeToString(NowSnapshot.serializer(), snapshot))

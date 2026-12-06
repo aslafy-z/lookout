@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +25,7 @@ class ObjectServicesTest {
     val links = ObjectViewModel.services(list, "media", mapOf("app" to "web", "pod-template-hash" to "abc"))
     assertEquals(listOf("web"), links.map { it.name })
     assertEquals(ObjectKey("Service", "media", "web"), links.single().target)
-    assertEquals("svc", links.single().label)
+    assertEquals("svc", links.single().label.en())
   }
 
   @Test

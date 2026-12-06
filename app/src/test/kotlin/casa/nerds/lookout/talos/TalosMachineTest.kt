@@ -1,5 +1,7 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.en
 import dev.talos.api.machine.Machine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -198,13 +200,13 @@ class TalosMachineTest {
   @Test
   fun entriesTheGateRefusesSayWhy() {
     val list = TalosMachine.entries("/system", listOf(info(".", dir = true), info("secrets", dir = true), info("state", dir = true), info("run", dir = true)))
-    assertEquals(listOf("run" to null, "secrets" to "it holds keys or secrets", "state" to "it holds the machine configuration"), list.map { it.name to it.refused })
+    assertEquals(listOf("run" to null, "secrets" to "it holds keys or secrets", "state" to "it holds the machine configuration"), list.map { it.name to it.refused?.en() })
   }
 
   @Test
   fun aLinkIntoARefusedPlaceIsRefused() {
     val list = TalosMachine.entries("/var/run", listOf(info(".", dir = true), info("certs", link = "../../system/secrets/kubernetes"), info("bin", link = "../usr/bin")))
-    assertEquals("it holds keys or secrets", list.first { it.name == "certs" }.refused)
+    assertEquals("it holds keys or secrets", list.first { it.name == "certs" }.refused?.en())
     assertNull(list.first { it.name == "bin" }.refused)
     assertEquals("/var/usr/bin", list.first { it.name == "bin" }.target)
   }
@@ -230,19 +232,19 @@ class TalosMachineTest {
   @Test
   fun aBinaryFileIsNotShown() {
     val refused = TalosMachine.file("/usr/bin/runc", byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 0, 0), truncated = true)
-    assertEquals(TalosPath.Refused("/usr/bin/runc", "it is not text", read = true, guarded = false), refused)
+    assertEquals(TalosPath.Refused("/usr/bin/runc", raw("it is not text"), read = true, guarded = false), (refused as TalosPath.Refused).let { it.copy(why = raw(it.why.en())) })
   }
 
   @Test
   fun aKeyUnderAnOrdinaryNameIsNotShown() {
     val refused = TalosMachine.file("/var/data/notes.txt", "-----BEGIN EC PRIVATE KEY-----\nMHc\n".toByteArray(), truncated = false)
-    assertEquals(TalosPath.Refused("/var/data/notes.txt", "it holds a private key", read = true, guarded = true), refused)
+    assertEquals(TalosPath.Refused("/var/data/notes.txt", raw("it holds a private key"), read = true, guarded = true), (refused as TalosPath.Refused).let { it.copy(why = raw(it.why.en())) })
   }
 
   /** The files below are the kinds a machine was given to read on a local Talos cluster, under names the path rules let through. */
   @Test
   fun whatAFileHoldsIsRefusedWhateverItIsCalled() {
-    fun why(name: String, text: String) = (TalosMachine.file("/var/lookout-depth/$name", text.toByteArray(), truncated = false) as? TalosPath.Refused)?.why
+    fun why(name: String, text: String) = (TalosMachine.file("/var/lookout-depth/$name", text.toByteArray(), truncated = false) as? TalosPath.Refused)?.why?.en()
     assertEquals("it holds a private key", why("notes.pem", "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA\n-----END PRIVATE KEY-----\n"))
     assertEquals(
       "it holds credentials",

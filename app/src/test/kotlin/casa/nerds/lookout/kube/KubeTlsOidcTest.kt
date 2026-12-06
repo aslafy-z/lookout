@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.oidc.OidcBearer
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.oidc.SignInRequired
@@ -61,8 +62,8 @@ class KubeTlsOidcTest {
 
   @Test
   fun aSessionThatEndedFailsTheRequest() {
-    assertThrows(SignInRequired::class.java) { get { throw SignInRequired("Sign in again") } }
+    assertThrows(SignInRequired::class.java) { get { throw SignInRequired(raw("Sign in again")) } }
     server.enqueue(MockResponse(code = 401))
-    assertThrows(SignInRequired::class.java) { get { was -> if (was == null) "id-1" else throw SignInRequired("Sign in again") } }
+    assertThrows(SignInRequired::class.java) { get { was -> if (was == null) "id-1" else throw SignInRequired(raw("Sign in again")) } }
   }
 }

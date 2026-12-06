@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.checkTxt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -60,7 +64,7 @@ object WorkloadWrites {
    * as started by hand and owned by the CronJob, so it shows in its history and goes with it.
    */
   fun jobFromCronJob(cronJob: JsonObject, name: String): String {
-    val template = cronJob.at("spec", "jobTemplate") as? JsonObject ?: error("This CronJob has no job template")
+    val template = cronJob.at("spec", "jobTemplate") as? JsonObject ?: refuse(txt(R.string.write_cronjob_no_template))
     return buildJsonObject {
       put("apiVersion", "batch/v1")
       put("kind", "Job")
@@ -77,15 +81,15 @@ object WorkloadWrites {
             buildJsonObject {
               put("apiVersion", "batch/v1")
               put("kind", "CronJob")
-              put("name", cronJob.at("metadata", "name") ?: error("This CronJob has no name"))
-              put("uid", cronJob.at("metadata", "uid") ?: error("This CronJob has no uid"))
+              put("name", cronJob.at("metadata", "name") ?: refuse(txt(R.string.write_cronjob_no_name)))
+              put("uid", cronJob.at("metadata", "uid") ?: refuse(txt(R.string.write_cronjob_no_uid)))
               put("controller", true)
               put("blockOwnerDeletion", true)
             }
           )
         }
       }
-      put("spec", template["spec"] ?: error("This CronJob has no job template"))
+      put("spec", template["spec"] ?: refuse(txt(R.string.write_cronjob_no_template)))
     }.toString()
   }
 
@@ -117,11 +121,11 @@ object WorkloadWrites {
    * Deployment any more, or while the Deployment is paused, as kubectl does.
    */
   fun rollback(deployment: JsonObject, replicaSet: JsonObject, revision: Long): String {
-    check(deployment.text("spec", "paused") != "true") { "This Deployment is paused; resume it before rolling back" }
+    checkTxt(deployment.text("spec", "paused") != "true") { txt(R.string.write_rollback_paused) }
     val uid = deployment.text("metadata", "uid")
-    check(uid != null && (replicaSet.at("metadata", "ownerReferences") as? JsonArray).orEmpty().any { it.text("uid") == uid }) { "This ReplicaSet does not belong to the Deployment" }
-    check(revision(replicaSet) == revision) { "Revision $revision changed since it was read; open the Deployment again" }
-    val template = replicaSet.at("spec", "template") as? JsonObject ?: error("Revision $revision has no pod template")
+    checkTxt(uid != null && (replicaSet.at("metadata", "ownerReferences") as? JsonArray).orEmpty().any { it.text("uid") == uid }) { txt(R.string.write_rollback_not_owned) }
+    checkTxt(revision(replicaSet) == revision) { txt(R.string.write_rollback_revision_changed, revision) }
+    val template = replicaSet.at("spec", "template") as? JsonObject ?: refuse(txt(R.string.write_rollback_no_template, revision))
     val metadata = (template["metadata"] as? JsonObject).orEmpty()
     val labels = (metadata["labels"] as? JsonObject).orEmpty()
     val restored = JsonObject(template + ("metadata" to JsonObject(metadata + ("labels" to JsonObject(labels - HASH)))))

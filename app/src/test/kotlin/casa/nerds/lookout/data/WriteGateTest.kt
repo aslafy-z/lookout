@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,7 +19,7 @@ class WriteGateTest {
     var sent = false
     val error = runCatching { WriteGate { true }.pass { sent = true } }.exceptionOrNull()
     assertTrue(error is ReadOnlyException)
-    assertEquals(ReadOnlyException.MESSAGE, error!!.message)
+    assertEquals(ReadOnlyException.MESSAGE.en(), error!!.en())
     assertFalse(sent)
   }
 

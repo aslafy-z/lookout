@@ -1,5 +1,8 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.ExecEvent
 import casa.nerds.lookout.kube.ExecStatus
 import casa.nerds.lookout.kube.Tty
@@ -64,6 +67,7 @@ class TerminalSession internal constructor(private val gate: WriteGate, private 
   suspend fun close() = tty.hangUp()
 
   private companion object {
-    const val CLOSED = "The connection closed before the command ended"
+    val CLOSED: String
+      get() = Words.say(txt(R.string.exec_closed_early))
   }
 }

@@ -1,5 +1,8 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
 import dev.talos.api.machine.Machine
 
 /** CPU time counters since boot, in seconds, summed over every core. */
@@ -55,7 +58,7 @@ data class TalosMount(val mountedOn: String, val filesystem: String, val size: L
 }
 
 /** One entry of a directory. [link] is where a symbolic link leads; [refused] why Lookout does not open it. */
-data class TalosFileEntry(val name: String, val path: String, val isDir: Boolean, val size: Long, val link: String?, val refused: String?) {
+data class TalosFileEntry(val name: String, val path: String, val isDir: Boolean, val size: Long, val link: String?, val refused: Txt?) {
   /** The path a tap opens: where a link leads, so the gate judges the real place. */
   val target: String
     get() = link?.let { TalosFileGate.resolve(path.substringBeforeLast('/'), it) } ?: path
@@ -75,7 +78,7 @@ sealed interface TalosPath {
    * [read] when the file was read and what it holds is refused, [guarded] when [TalosFileGate]
    * decided (a secret) and not the kind of file (a binary, a device). Asking again changes nothing.
    */
-  data class Refused(override val path: String, val why: String, val read: Boolean, val guarded: Boolean) : TalosPath
+  data class Refused(override val path: String, val why: Txt, val read: Boolean, val guarded: Boolean) : TalosPath
 }
 
 /** The Talos machine API's answers as what the Machine screen shows. */
@@ -194,7 +197,7 @@ object TalosMachine {
 
   /** What was read of a file, as text, or the refusal of content the gate refuses or that is not text. */
   fun file(path: String, read: ByteArray, truncated: Boolean): TalosPath {
-    if (read.any { it == 0.toByte() }) return TalosPath.Refused(path, "it is not text", read = true, guarded = false)
+    if (read.any { it == 0.toByte() }) return TalosPath.Refused(path, txt(R.string.talos_file_not_text), read = true, guarded = false)
     val text = read.toString(Charsets.UTF_8)
     TalosFileGate.contentRefusal(text)?.let { return TalosPath.Refused(path, it, read = true, guarded = true) }
     return TalosPath.File(path, text, read.size, truncated)

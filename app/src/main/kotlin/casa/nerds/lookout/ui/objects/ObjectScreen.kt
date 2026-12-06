@@ -70,6 +70,10 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
@@ -195,8 +199,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
               Selectable {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                  Text(d.headline, style = MaterialTheme.typography.headlineSmall)
-                  if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                  Text(d.headline.text(), style = MaterialTheme.typography.headlineSmall)
+                  if (d.problem != null) Text(d.problem.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
               }
               // Links on one line that scrolls sideways: the tabs below need the height. An object the
@@ -205,7 +209,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               val links = remember(d) { d.links.filter { it.target !in d.listed() } }
               if (links.isNotEmpty() || alerts > 0) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  if (alerts > 0) item { LinkChip(Link("alerts", "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+                  if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }
                   items(links) { link -> LinkChip(link) { navigate(link.target) } }
                 }
               }
@@ -353,8 +357,8 @@ private fun ObjectDetail.listed(): Set<NavKey> =
  * The rows of Details without the state the page tells elsewhere: a phase that is the headline,
  * and a pod's phase once its container cards tell the state of each container.
  */
-private fun ObjectDetail.detailRows(): List<Pair<String, String>> {
-  val podPhase = pod?.takeIf { it.status.containerStatuses.isNotEmpty() }?.status?.phase
+private fun ObjectDetail.detailRows(): List<Pair<Txt, Txt>> {
+  val podPhase = pod?.takeIf { it.status.containerStatuses.isNotEmpty() }?.status?.phase?.let(::raw)
   return facts.filterNot { (_, value) -> value == headline || value == podPhase }
 }
 
@@ -372,7 +376,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
     modifier = Modifier.heightIn(min = 40.dp),
   ) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(link.label, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(link.label.text(), style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 240.dp))
     }
   }
@@ -396,7 +400,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
       if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
       if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows) }
       if (page.entries.isNotEmpty()) {
-        page.listTitle?.let { item(key = "list") { Section(it) } }
+        page.listTitle?.let { item(key = "list") { Section(it.text()) } }
         itemsIndexed(page.entries, key = { i, _ -> "entry-$i" }) { _, e -> EntryRow(e, navigate) }
       }
     }
@@ -411,7 +415,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
               HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
               Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
               // The reason the page gives under its headline is not told again on the card of the container it comes from.
-              val state = if (reason == d.problem) pluralStringResource(R.plurals.container_restarts, c.restartCount, c.restartCount) else pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount)
+              val state = if (raw(reason) == d.problem) pluralStringResource(R.plurals.container_restarts, c.restartCount, c.restartCount) else pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount)
               Text(state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(c.image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
@@ -471,11 +475,11 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
     }
     if (d.labels.isNotEmpty()) {
       item { Section(stringResource(R.string.object_labels)) }
-      item { Facts(d.labels.toList(), keysAreData = true) }
+      item { Facts(d.labels.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
     }
     if (d.annotations.isNotEmpty()) {
       item { Section(stringResource(R.string.object_annotations)) }
-      item { Facts(d.annotations.toList(), keysAreData = true) }
+      item { Facts(d.annotations.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
     }
   }
 }
@@ -489,9 +493,9 @@ private fun Stats(stats: List<Stat>) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
           val value = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGrotesk, color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
-          Selectable { BasicText(s.value, style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
+          Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
           val label = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-          BasicText(s.label, style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = label.fontSize))
+          BasicText(s.label.text(), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = label.fontSize))
         }
       }
     }
@@ -508,7 +512,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
   var shown by rememberSaveable(e.title) { mutableStateOf(!e.hidden) }
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
-  val value = e.value
+  val value = e.value?.text()
   val oneLine = value != null && '\n' !in value.trimEnd() && value.length <= INLINE_CHARS
   Surface(
     onClick = { target?.let(navigate) },
@@ -547,9 +551,9 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
         }
       }
       // A value on the key's line says enough; size and line count are for the longer ones.
-      if (!oneLine) e.detail?.let { Selectable(enabled = target == null) { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-      e.facts.forEach { (label, fact) -> FactRow(label, fact, target == null) }
-      if (e.more.isNotEmpty()) Details(Modifier.padding(end = 12.dp)) { e.more.forEach { (label, fact) -> FactRow(label, fact, target == null) } }
+      if (!oneLine) e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+      e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
+      if (e.more.isNotEmpty()) Details(Modifier.padding(end = 12.dp)) { e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) } }
       if (value != null && !oneLine) {
         val lines = value.lines()
         Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
@@ -588,14 +592,14 @@ private fun Section(title: String) {
  * as one block, keys included. Otherwise the keys are field labels and each value selects alone.
  */
 @Composable
-private fun Facts(rows: List<Pair<String, String>>, keysAreData: Boolean = false) {
+private fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Selectable(Modifier.padding(12.dp), enabled = keysAreData) {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { (k, v) ->
           Column {
-            Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable(enabled = !keysAreData) { Text(v, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+            Text(k.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable(enabled = !keysAreData) { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
           }
         }
       }
