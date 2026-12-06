@@ -9,7 +9,9 @@ kubectl -n shell exec "${pod#pod/}" -- sh -c '
   i=0
   while [ "$i" -lt "$1" ]; do
     if [ $((i % 10)) = 0 ]; then level=error; else level=info; fi
-    echo "{\"level\":\"$level\",\"ts\":\"2026-01-01T00:00:00Z\",\"caller\":\"http/server.go:71\",\"msg\":\"request served\",\"path\":\"/api/v1/namespaces/media/pods\",\"status\":200,\"took\":\"1.478276ms\",\"n\":$i}" > /proc/1/fd/1
+    # The current time: a log store drops lines dated before its retention.
+    ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    echo "{\"level\":\"$level\",\"ts\":\"$ts\",\"caller\":\"http/server.go:71\",\"msg\":\"request served\",\"path\":\"/api/v1/namespaces/media/pods\",\"status\":200,\"took\":\"1.478276ms\",\"n\":$i}" > /proc/1/fd/1
     i=$((i + 1))
     usleep 20000
   done' sh "$((seconds * 50))"
