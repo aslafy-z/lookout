@@ -172,6 +172,9 @@ class ClusterData(
   /** Node shell pods, for a shell on a machine itself; creating one passes the same gate as [write]. */
   val nodeShells = NodeShells(gate) { kube().nodeShell }
 
+  /** Port-forwards to pods of this cluster; starting one and every connection made to it pass the same gate as [write]. */
+  val forwards = ClusterForwards(key, gate) { kube().portForward }
+
   /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling and running pass the same gate as [write]. */
   val talosDebug = TalosDebugShells(key.substringAfter('/'), gate, journal, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
 

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ExecRecord
 import casa.nerds.lookout.data.FetchQueue
+import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ResourceRegistry
 import casa.nerds.lookout.data.ShellWindow
@@ -90,6 +91,9 @@ class LookoutApplication : Application() {
   /** Which container's shell is unlocked now. */
   val shell = ShellWindow(SystemClock::elapsedRealtime)
 
+  /** The port-forwards that run, of every cluster. */
+  val forwards = PortForwards()
+
   /** The `lookout://` link that came in and waits to be opened, once the app is unlocked. */
   val pendingLink = MutableStateFlow<String?>(null)
 
@@ -167,6 +171,8 @@ class LookoutApplication : Application() {
     }
     appScope.launch { talos.load() }
     appScope.launch { lock.locked.collect { locked -> if (locked) shell.close() } }
+    // A cluster set read-only loses its port-forwards at once: their open connections end with them.
+    appScope.launch { clusters.readOnly.collect { forwards.stopClusters(it) } }
   }
 
   /** The Talos context paired with [cluster], or null when there is none. */
@@ -197,6 +203,7 @@ class LookoutApplication : Application() {
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {
     val gone = clusters.remove(fileId)
+    forwards.stopClusters(gone)
     gone.forEach { clusterData.remove(it)?.close() }
     recents.forget(gone)
     snoozes.forget(gone)

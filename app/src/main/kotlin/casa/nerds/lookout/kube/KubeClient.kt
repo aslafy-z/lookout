@@ -36,6 +36,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
 
   val nodeShell = KubeNodeShell(server, http)
 
+  /** Connections to ports of pods. */
+  val portForward = KubePortForward(server, http)
+
   /** [path] as JSON; [headers] go with the request, through the proxy to the service behind it. */
   suspend fun <T> get(path: String, deserializer: DeserializationStrategy<T>, headers: Map<String, String> = emptyMap()): T =
     withContext(Dispatchers.IO) {
