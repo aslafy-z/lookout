@@ -1,5 +1,8 @@
 package casa.nerds.lookout.talos
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.awaitCancellation
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtIOException
@@ -83,17 +86,38 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   private fun builder(method: String, headers: Map<String, String>) =
     Request.Builder().url("$baseUrl/$method").header("te", "trailers").apply { headers.forEach { (k, v) -> header(k, v) } }
 
-  private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>, deadlineMs: Long? = null): List<ByteArray> =
-    withContext(Dispatchers.IO) {
-      val call = http.newCall(request(method, request, headers))
-      if (deadlineMs != null) call.timeout().timeout(deadlineMs, TimeUnit.MILLISECONDS)
-      call.execute().use { response ->
-        if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
-        val body = response.body.bytes()
-        checkStatus(method, response.headers, response)
-        unframe(body)
+  private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>, deadlineMs: Long? = null): List<ByteArray> {
+    val call = http.newCall(request(method, request, headers))
+    if (deadlineMs != null) call.timeout().timeout(deadlineMs, TimeUnit.MILLISECONDS)
+    return cancelling(call) {
+      withContext(Dispatchers.IO) {
+        call.execute().use { response ->
+          if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
+          val body = response.body.bytes()
+          checkStatus(method, response.headers, response)
+          unframe(body)
+        }
       }
     }
+  }
+
+  /**
+   * Runs [block], which blocks a thread on [call], and cancels the call when the caller is
+   * cancelled: a deadline such as `talosCall`'s then ends the call at once instead of waiting
+   * for the socket's own read timeout.
+   */
+  private suspend fun <T> cancelling(call: Call, block: suspend () -> T): T = coroutineScope {
+    val watcher = launch { try { awaitCancellation() } finally { call.cancel() } }
+    try {
+      block()
+    } catch (e: IOException) {
+      // The call failed because the caller gave up: say that, not "socket closed".
+      currentCoroutineContext().ensureActive()
+      throw e
+    } finally {
+      watcher.cancel()
+    }
+  }
 
   private fun checkStatus(method: String, headers: Headers, response: Response) {
     // A failed call may answer with headers only, so look there before the trailers.

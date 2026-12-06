@@ -1,6 +1,11 @@
 package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.text.en
+import org.junit.Assert.assertTrue
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.TimeoutCancellationException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -52,5 +57,15 @@ class GrpcTest {
     val error = runCatching { grpc().unary("machine.MachineService/Reboot", byteArrayOf()) }.exceptionOrNull() as GrpcException
     assertEquals(7, error.code)
     assertEquals("access denied", error.en())
+  }
+
+  @Test
+  fun aCancelledCallEndsAtOnceThoughTheServerNeverAnswers() {
+    server.enqueue(MockResponse.Builder().headersDelay(30, TimeUnit.SECONDS).build())
+    val started = System.nanoTime()
+    val ended = runCatching { runBlocking { withTimeout(500) { grpc().unary("machine.MachineService/Version", byteArrayOf()) } } }.exceptionOrNull()
+    val tookMs = (System.nanoTime() - started) / 1_000_000
+    assertTrue("ended with $ended", ended is TimeoutCancellationException)
+    assertTrue("took $tookMs ms", tookMs < 5_000)
   }
 }
