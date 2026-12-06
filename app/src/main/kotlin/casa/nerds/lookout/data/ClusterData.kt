@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
@@ -31,6 +32,7 @@ import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.StorageClassList
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
@@ -187,7 +189,49 @@ class ClusterData(
       withContext(Dispatchers.Default) { Attention.databases(items(list), Instant.now()) }
     }
 
+  /**
+   * The Flux Kustomizations and HelmReleases that need a person. A cluster may run Flux without
+   * its helm-controller, or serve HelmReleases at their earlier version.
+   */
+  val fluxTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue) {
+      val kube = kube()
+      val kustomizations = items(kube.raw("/apis/${IntegrationPages.FLUX_KUSTOMIZE}/v1/kustomizations"))
+      var releases = emptyList<JsonObject>()
+      for (version in listOf("v2", "v2beta2")) {
+        try {
+          releases = items(kube.raw("/apis/${IntegrationPages.FLUX_HELM}/$version/helmreleases"))
+          break
+        } catch (e: KubeApiException) {
+          if (e.code != 404) throw e
+        }
+      }
+      withContext(Dispatchers.Default) {
+        val now = Instant.now()
+        (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
+      }
+    }
+
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+
+  /**
+   * The PersistentVolumeClaims that wait for a volume nothing will bring. The StorageClasses,
+   * which tell a claim that waits for its first pod from one that is stuck, are read only when
+   * a claim is Pending.
+   */
+  val pendingClaims: Resource<List<AttentionItem>> =
+    Resource(scope, queue) {
+      val kube = kube()
+      val claims = kube.get("/api/v1/persistentvolumeclaims?resourceVersion=0", ClaimList.serializer()).items
+      if (claims.none { it.status.phase == "Pending" }) return@Resource emptyList()
+      val classes =
+        try {
+          kube.get("/apis/storage.k8s.io/v1/storageclasses?resourceVersion=0", StorageClassList.serializer()).items
+        } catch (_: KubeApiException) {
+          null
+        }
+      withContext(Dispatchers.Default) { Attention.claims(claims, classes, Instant.now()) }
+    }
 
   /** Active alerts, silenced ones included, of the Alertmanager in use. */
   val alerts: Resource<Pair<Integration, List<AmAlert>>> =
@@ -361,6 +405,9 @@ class ClusterData(
 
   /** etcd's members as the control plane at [node] lists them, through the Talos API. */
   fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }
+
+  /** The alarms etcd raises (NOSPACE, CORRUPT), as the control plane at [node] lists them: one call, whatever the member count. */
+  fun etcdAlarms(node: String?): Resource<List<String>> = read("talos|etcd-alarms|$node", SLOW_POLL) { talosCall { talos().etcdAlarms(node) } }
 
   /** Load, CPU counters and memory of the machine at [node], read every [LIVE_POLL] ms while shown. */
   fun talosStats(node: String?): Resource<MachineStats> = read("talos|stats|$node", LIVE_POLL) { talosCall { talos().stats(node) } }

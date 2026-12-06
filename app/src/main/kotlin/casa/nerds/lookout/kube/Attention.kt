@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -39,6 +41,72 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones that are true. */
+  @Serializable
+  data class NodePressure(val node: String, val conditions: List<String>) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /** A node closed to new pods [since] longer than [Attention.CORDON_GRACE]: maintenance that may have been forgotten. */
+  @Serializable
+  data class NodeCordoned(val node: String, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /** Pods of one workload asked to go that are still there; [since] is when the first of them should have been gone. */
+  @Serializable
+  data class StuckDeletion(val workload: WorkloadRef, val pods: List<String>, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
+   * A PersistentVolumeClaim Pending [since] longer than [Attention.CLAIM_GRACE] with nothing left
+   * to wait for. [storageClass] is the class it asks for, null for none; [classMissing] says the
+   * cluster has no such class.
+   */
+  @Serializable
+  data class PendingClaim(val namespace: String, val name: String, val since: String, val storageClass: String?, val classMissing: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
+   * A critical alert firing, neither silenced nor inhibited: every instance of one alert name
+   * that is not told on the item of the object it names.
+   */
+  @Serializable
+  data class Alert(val name: String, val instances: List<AlertInstance>) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
+
+  /** A Talos machine with [services] that are not healthy; [node] is where the Talos API reaches it. */
+  @Serializable
+  data class TalosServices(val machine: String, val node: String?, val services: List<String>) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
+   * etcd raising [alarms], or with so few of its [voters] that one more failure stops writes
+   * where [controlPlanes] machines could hold more. [node] is the control plane it was asked of.
+   */
+  @Serializable
+  data class Etcd(val node: String?, val alarms: List<String>, val voters: Int, val controlPlanes: Int) : AttentionItem {
+    override val severity: Severity
+      get() = if (alarms.isNotEmpty()) Severity.FAIL else Severity.WARN
+  }
+
+  /** A Flux Kustomization or HelmRelease ([kind]) whose reconciliation failed, or that has stayed suspended. */
+  @Serializable
+  data class Flux(val kind: String, val namespace: String, val name: String, val message: String, val failing: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
   /** An Argo CD application that is degraded, missing or out of sync. */
   @Serializable
   data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
@@ -68,6 +136,15 @@ sealed interface AttentionItem {
   }
 }
 
+/** One firing instance of an alert: the fingerprint its page goes by, what it says, and the object it names. */
+@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null)
+
+/** An object as an alert or an item names it; [namespace] is empty for a cluster-wide one. */
+@Serializable data class Subject(val kind: String, val namespace: String, val name: String)
+
+/** Items with the alerts about their objects taken in: [alerts] names them by [ItemId.key]. */
+data class Folded(val items: List<AttentionItem>, val alerts: Map<String, List<String>>)
+
 enum class Severity {
   FAIL,
   WARN,
@@ -77,6 +154,27 @@ object Attention {
 
   /** Pods pending for less than this are still normal start-up, not a problem. */
   val PENDING_GRACE: Duration = Duration.ofMinutes(2)
+
+  /** A node cordoned for less than this is maintenance under way. */
+  val CORDON_GRACE: Duration = Duration.ofHours(1)
+
+  /** A pod gone within this of the end of its grace period is a slow stop, not a stuck one. */
+  val DELETION_GRACE: Duration = Duration.ofMinutes(10)
+
+  /** A claim is provisioned within this, or something is wrong. */
+  val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
+
+  /** The severities that page a person; the others stay behind the alerts tile. */
+  val PAGING = setOf("critical", "page")
+
+  /** The alert labels that name an object an item can be about, with its kind. */
+  private val ALERT_KINDS =
+    mapOf("persistentvolumeclaim" to "PersistentVolumeClaim", "deployment" to "Deployment", "statefulset" to "StatefulSet", "daemonset" to "DaemonSet", "pod" to "Pod", "node" to "Node")
+
+  private const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
+
+  /** Set by the scheduler on a claim once a pod that mounts it has a node. */
+  private const val SELECTED_NODE = "volume.kubernetes.io/selected-node"
 
   /**
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
@@ -106,8 +204,138 @@ object Attention {
         .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group) }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
-    return failing + failingCronJobs + notReady + unschedulable
+    val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { AttentionItem.NodePressure(it.metadata.name, it.pressures.sorted()) }
+    // A long cordon is a reminder: a node already listed for something worse is not listed twice.
+    val cordoned =
+      nodes
+        .filter { it.isReady && it.pressures.isEmpty() }
+        .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
+        .sortedBy { it.node }
+    return failing + failingCronJobs + notReady + pressure + unschedulable + stuckDeletions(pods, now) + cordoned
   }
+
+  /** The pods still there [DELETION_GRACE] after the end of their grace period, by workload, the longest stuck first. */
+  private fun stuckDeletions(pods: List<KubePod>, now: Instant): List<AttentionItem> {
+    val limit = now.minus(DELETION_GRACE)
+    return pods
+      .mapNotNull { p -> p.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit }?.let { p to it } }
+      .groupBy { it.first.workload }
+      .map { (workload, stuck) -> AttentionItem.StuckDeletion(workload, stuck.sortedBy { it.second }.map { it.first.metadata.name }, stuck.minOf { it.second }.toString()) }
+      .sortedBy { it.since }
+  }
+
+  /**
+   * The claims of [claims] Pending for over [CLAIM_GRACE] that nothing will bind as things are,
+   * the oldest first. A claim of a class that binds at the first consumer is waiting as planned
+   * until a pod that mounts it is scheduled (the scheduler then names the node on the claim).
+   * With [classes] null (they could not be read) only such a claim with its node named is listed.
+   */
+  fun claims(claims: List<Claim>, classes: List<StorageClass>?, now: Instant): List<AttentionItem> {
+    val limit = now.minus(CLAIM_GRACE)
+    val byName = classes?.associateBy { it.metadata.name }
+    return claims
+      .mapNotNull { c ->
+        if (c.status.phase != "Pending") return@mapNotNull null
+        val created = c.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit } ?: return@mapNotNull null
+        val name = c.spec.storageClassName?.takeIf { it.isNotEmpty() }
+        val nodeChosen = SELECTED_NODE in c.metadata.annotations
+        val storageClass = name?.let { byName?.get(it) }
+        val listed =
+          when {
+            nodeChosen || name == null -> true
+            byName == null -> false
+            storageClass == null -> true
+            else -> storageClass.volumeBindingMode != WAIT_FOR_CONSUMER
+          }
+        if (!listed) return@mapNotNull null
+        created to AttentionItem.PendingClaim(c.metadata.namespace, c.metadata.name, created.toString(), name, classMissing = name != null && byName != null && storageClass == null)
+      }
+      .sortedBy { it.first }
+      .map { it.second }
+  }
+
+  /**
+   * The alerts of [alerts] worth an interruption, one item per alert name, by name: firing with
+   * a severity of [PAGING], neither silenced nor inhibited. Its instances are the oldest first.
+   */
+  fun alerts(alerts: List<AmAlert>): List<AttentionItem.Alert> =
+    alerts
+      .filter { it.severity?.lowercase() in PAGING && !it.silenced && it.status.inhibitedBy.isEmpty() && it.status.state != "suppressed" }
+      .sortedWith(compareBy({ it.startsAt.orEmpty() }, { it.fingerprint }))
+      .groupBy { it.name }
+      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it)) }) }
+      .sortedBy { it.name }
+
+  /** The object [alert] names, when it is of a kind an item can be about; a namespaced one needs the alert's namespace. */
+  private fun subjectOf(alert: AmAlert): Subject? {
+    val name = alert.target ?: return null
+    val kind = ALERT_KINDS[alert.targetLabel] ?: return null
+    if (kind == "Node") return Subject(kind, "", name)
+    return alert.targetNamespace?.let { Subject(kind, it, name) }
+  }
+
+  /**
+   * [items] with each alert instance about an object that has an item of its own told there
+   * instead: that item is the thing to open, and the alert is one more line on it. An alert
+   * keeps the instances that name no listed object, and leaves the list when none is left.
+   */
+  fun foldAlerts(items: List<AttentionItem>): Folded {
+    if (items.none { it is AttentionItem.Alert }) return Folded(items, emptyMap())
+    val owner = HashMap<Subject, String>()
+    for (item in items) item.subjects.forEach { owner.putIfAbsent(it, item.id.key) }
+    val told = LinkedHashMap<String, MutableList<String>>()
+    val kept =
+      items.mapNotNull { item ->
+        if (item !is AttentionItem.Alert) return@mapNotNull item
+        val (folded, own) = item.instances.partition { it.target in owner }
+        folded.forEach { i -> told.getOrPut(owner.getValue(i.target!!)) { mutableListOf() }.let { if (item.name !in it) it += item.name } }
+        if (own.size == item.instances.size) item else if (own.isEmpty()) null else item.copy(instances = own)
+      }
+    return Folded(kept, told)
+  }
+
+  /** The objects an item is about, as an alert would name them: a workload and its pods, a node, a claim. */
+  private val AttentionItem.subjects: List<Subject>
+    get() =
+      when (this) {
+        is AttentionItem.FailingWorkload -> subjects(workload, pods.map { it.metadata.name })
+        is AttentionItem.Unschedulable -> subjects(workload, pods.map { it.metadata.name })
+        is AttentionItem.StuckDeletion -> subjects(workload, pods)
+        is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
+        is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
+        is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
+        is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
+        is AttentionItem.TalosServices -> listOf(Subject("Node", "", machine))
+        is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        else -> emptyList()
+      }
+
+  private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
+    listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
+
+  /** The Talos machines with a service that is not healthy, from what each one answered: its name, where it is reached, its unhealthy services. */
+  fun talosServices(machines: List<Triple<String, String?, List<String>>>): List<AttentionItem> =
+    machines.filter { it.third.isNotEmpty() }.sortedBy { it.first }.map { (name, node, services) -> AttentionItem.TalosServices(name, node, services.sorted()) }
+
+  /**
+   * etcd when it raises an alarm, or when the loss of one more voting member would stop writes:
+   * two voters, or one where the cluster has several control planes. A cluster built on a
+   * single control plane never had a margin and is not listed for it. Null [members] (not read
+   * yet) tell nothing about the margin.
+   */
+  fun etcd(members: List<TalosEtcdMember>?, alarms: List<String>, controlPlanes: Int, node: String?): List<AttentionItem> {
+    val voters = members?.count { !it.isLearner } ?: 0
+    val noMargin = voters > 0 && voters - (voters / 2 + 1) <= 0 && maxOf(voters, controlPlanes) > 1
+    return if (alarms.isEmpty() && !noMargin) emptyList() else listOf(AttentionItem.Etcd(node, alarms.sorted(), voters, controlPlanes))
+  }
+
+  /**
+   * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
+   * line. A line that tells a failure stands when the whole pod tells none: a crash loop read
+   * while its container runs for a moment is still a crash loop, as its line worked out.
+   */
+  fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>): List<KubePod> =
+    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null } ?: line }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
@@ -120,6 +348,10 @@ object Attention {
   /** The CloudNativePG Clusters of a list answer (its `items`) that need a person, failing first. */
   fun databases(items: List<JsonObject>, now: Instant): List<AttentionItem> =
     troubled(items) { IntegrationPages.databaseTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Database(namespace, name, t.message, t.failing) }
+
+  /** The Flux objects of [kind] (Kustomization, HelmRelease) of a list answer (its `items`) that need a person, failing first. */
+  fun flux(kind: String, items: List<JsonObject>, now: Instant): List<AttentionItem> =
+    troubled(items) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
 
   private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
     items

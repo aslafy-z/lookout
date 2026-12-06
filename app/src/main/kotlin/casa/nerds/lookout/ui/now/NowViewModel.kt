@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -83,13 +84,23 @@ sealed interface NowUiState {
     val etcd: EtcdKey? = null,
     val certificates: List<AttentionItem> = emptyList(),
     val databases: List<AttentionItem> = emptyList(),
+    /** Claims that wait for a volume nothing will bring. */
+    val claims: List<AttentionItem> = emptyList(),
+    val flux: List<AttentionItem> = emptyList(),
+    /** Talos machines with a service that is not healthy, and etcd when it raises an alarm or has no margin left. */
+    val talos: List<AttentionItem> = emptyList(),
+    val etcdTrouble: List<AttentionItem> = emptyList(),
+    /** The critical alerts firing, one item per alert name, before the ones about a listed object are told on its item. */
+    val alerts: List<AttentionItem> = emptyList(),
+    /** The alerts told on the item of the object they name, by the item's key. */
+    val alertsOn: Map<String, List<String>> = emptyMap(),
     /** The stored cluster's key: what is kept per cluster on the device goes by it. */
     val key: String = "",
     /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + storage + databases + gitOps + certificates).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { (it + alerts + etcdTrouble + talos + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -124,7 +135,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
@@ -138,22 +149,23 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts))
                 }
             }
             send(current)
             val data = app.data(cluster)
             follow(data, { current }, ::update)
             var followed = emptyList<Resource<*>>()
-            var etcd: Resource<*>? = null
+            var etcd = emptyList<Resource<*>>()
             integrations(data, { followed = it }, ::update)
             launch { followEtcd(data, { etcd = it }, ::update) }
+            launch { followTalosServices(data, ::update) }
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, *(followed + listOfNotNull(etcd)).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, *(followed + etcd).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -172,14 +184,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val items = (s as? NowUiState.Ready)?.items ?: return@map s
         val mine = snoozes[s.key].orEmpty()
         val now = System.currentTimeMillis()
-        val (live, list) =
+        val (live, list, alertsOn) =
           withContext(Dispatchers.Default) {
-            val live = Snoozes.live(mine, items, now)
-            live to Snoozes.arrange(items, live, now)
+            val folded = Attention.foldAlerts(items)
+            val live = Snoozes.live(mine, folded.items, now)
+            Triple(live, Snoozes.arrange(folded.items, live, now), folded.alerts)
           }
         // Only the ones that ended go: a snooze made while this ran is not in [live] either.
         if (live.size != mine.size) app.snoozes.remove(s.key, mine.keys - live.keys)
-        s.copy(list = list)
+        s.copy(list = list, alertsOn = alertsOn)
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
@@ -223,6 +236,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
       }
     }
+    launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
       data.cronJobsOfJobs.state.mapNotNull { it.value ?: emptyMap<Pair<String, String>, String>().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { c ->
@@ -247,7 +261,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val troubled = light.filter { it.problem != null || it.isUnschedulable }.take(DETAILED)
         if (troubled.isEmpty()) return@collectLatest
         val whole = coroutineScope { troubled.map { t -> async { runCatching { data.call { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
-        pods = light.map { whole[it.metadata.name to it.metadata.namespace] ?: it }
+        pods = Attention.withDetails(light, whole)
         reassess()
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         val container = firstFailing.status.containerStatuses.maxByOrNull { it.restartCount }?.name?.takeIf { it.isNotEmpty() }
@@ -258,7 +272,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager and CloudNativePG while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG and Flux while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -275,6 +289,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           val ceph = IntegrationKind.ROOK_CEPH in inUse
           val certificates = IntegrationKind.CERT_MANAGER in inUse
           val databases = IntegrationKind.CLOUDNATIVE_PG in inUse
+          val flux = IntegrationKind.FLUX in inUse
           followed(
             listOfNotNull(
               data.alerts.takeIf { alerts },
@@ -282,6 +297,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               data.cephClusters.takeIf { ceph },
               data.certificateTrouble.takeIf { certificates },
               data.databaseTrouble.takeIf { databases },
+              data.fluxTrouble.takeIf { flux },
             )
           )
           update {
@@ -300,6 +316,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               storage = if (ceph) it.storage else emptyList(),
               certificates = if (certificates) it.certificates else emptyList(),
               databases = if (databases) it.databases else emptyList(),
+              flux = if (flux) it.flux else emptyList(),
+              alerts = if (alerts) it.alerts else emptyList(),
               argo = argo,
               ceph = ceph,
             )
@@ -310,6 +328,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (ceph) launch { followCeph(data, update) }
             if (certificates) launch { data.certificateTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(certificates = items) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
+            if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items) } } }
           }
         }
     }
@@ -323,7 +342,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
         val firing = l.value?.second?.count { !it.silenced }
-        update { it.copy(summary = it.summary.copy(firingAlerts = firing)) }
+        // A read that failed keeps the alerts last listed, as it keeps the count.
+        val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
+        update { it.copy(summary = it.summary.copy(firingAlerts = firing), alerts = critical ?: it.alerts) }
       }
   }
 
@@ -351,16 +372,50 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * etcd's member count, with a talosconfig paired and a control plane among the nodes: the read
-   * the Machines tab shows too. [followed] is told that read, for a pull to make it again.
+   * etcd's member count and what is wrong with it, with a talosconfig paired and a control plane
+   * among the nodes: the member list the Machines tab shows too, and the alarms, both asked of
+   * that one control plane. [followed] is told those reads, for a pull to make them again.
    */
-  private suspend fun followEtcd(data: ClusterData, followed: (Resource<*>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+  private suspend fun followEtcd(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     val key = if (data.hasTalos()) Views.etcdKey(true, data.nodes.state.mapNotNull { it.value }.first()) else null
-    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null) else it.summary) }
+    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
     if (key == null) return
     val members = data.etcdMembers(key.node)
-    followed(members)
-    members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { list -> update { it.copy(summary = it.summary.copy(etcdMembers = list.size)) } }
+    val alarms = data.etcdAlarms(key.node)
+    followed(listOf(members, alarms))
+    coroutineScope {
+      launch { members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { list -> update { it.copy(summary = it.summary.copy(etcdMembers = list.size)) } } }
+      launch {
+        val controlPlanes = data.nodes.state.mapNotNull { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
+        // What an earlier run showed stays until the members answer, or fail.
+        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value, a.value.orEmpty(), cps, key.node) }
+          .distinctUntilChanged()
+          .flowOn(Dispatchers.Default)
+          .collect { items -> update { it.copy(etcdTrouble = items) } }
+      }
+    }
+  }
+
+  /**
+   * The Talos machines with a service that is not healthy, with a talosconfig paired: the read
+   * per machine that the Machines tab makes, shared with it and made again every few minutes
+   * while shown. A pull does not make them again: they cost a call per machine.
+   */
+  private suspend fun followTalosServices(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    if (!data.hasTalos()) return update { it.copy(talos = emptyList()) }
+    data.nodes.state
+      .mapNotNull { l -> l.value?.filter { it.runsTalos }?.map { it.metadata.name to it.internalIp } }
+      .distinctUntilChanged()
+      .collectLatest { machines ->
+        if (machines.isEmpty()) return@collectLatest update { it.copy(talos = emptyList()) }
+        combine(machines.map { (name, address) -> data.talosNode(address).state.map { Triple(name, address, it) } }) { it.toList() }
+          // What an earlier run showed stays until every machine answered, or failed.
+          .filter { all -> all.none { it.third.value == null && it.third.error == null } }
+          .map { all -> Attention.talosServices(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
+          .distinctUntilChanged()
+          .flowOn(Dispatchers.Default)
+          .collect { items -> update { it.copy(talos = items) } }
+      }
   }
 
   /**

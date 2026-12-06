@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import java.time.Instant
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** The fields of a core/v1 Event that Lookout shows. */
@@ -76,11 +77,40 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
 
   val runsTalos: Boolean
     get() = status.nodeInfo.osImage.startsWith("Talos")
+
+  /** The pressure conditions the kubelet reports as true: MemoryPressure, DiskPressure, PIDPressure. */
+  val pressures: List<String>
+    get() = status.conditions.filter { it.status == "True" && it.type in PRESSURES }.map { it.type }
+
+  /**
+   * Since when it is cordoned: the time of the taint the node controller adds, else the time
+   * `spec.unschedulable` was written. Null when it is not cordoned, or when the cluster tells
+   * neither.
+   */
+  val cordonedSince: Instant?
+    get() {
+      if (!spec.unschedulable) return null
+      val at = spec.taints.firstOrNull { it.key == UNSCHEDULABLE_TAINT }?.timeAdded ?: metadata.unschedulableSince.ifEmpty { null }
+      return at?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    }
+
+  companion object {
+    val PRESSURES = setOf("MemoryPressure", "DiskPressure", "PIDPressure")
+    const val UNSCHEDULABLE_TAINT = "node.kubernetes.io/unschedulable"
+  }
 }
 
-@Serializable data class NodeMeta(val name: String = "", val labels: Map<String, String> = emptyMap())
+@Serializable
+data class NodeMeta(
+  val name: String = "",
+  val labels: Map<String, String> = emptyMap(),
+  /** When `spec.unschedulable` was written, the one thing kept of the managed fields; empty when they do not tell. */
+  @SerialName("managedFields") @Serializable(with = UnschedulableSince::class) val unschedulableSince: String = "",
+)
 
-@Serializable data class NodeSpec(val unschedulable: Boolean = false)
+@Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList())
+
+@Serializable data class NodeTaint(val key: String = "", val effect: String = "", val timeAdded: String? = null)
 
 @Serializable
 data class NodeStatus(

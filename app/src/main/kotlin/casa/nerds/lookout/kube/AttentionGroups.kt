@@ -14,6 +14,14 @@ object ReasonClass {
   const val FAILED_RUNS = "failed-runs"
   const val UNSCHEDULABLE = "unschedulable"
   const val NOT_READY = "not-ready"
+  const val PRESSURE = "pressure"
+  const val CORDONED = "cordoned"
+  const val STUCK_DELETION = "stuck-deletion"
+  const val CLAIM = "claim"
+  const val FLUX = "flux"
+  const val TALOS_SERVICE = "talos-service"
+  const val ETCD = "etcd"
+  const val ALERT = "alert"
   const val GITOPS = "gitops"
   const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
@@ -28,6 +36,11 @@ object Reason {
   const val FAILING = "failing"
   const val EXPIRING = "expiring"
   const val DEGRADED = "degraded"
+  const val PENDING = "pending"
+  const val NO_CLASS = "no-class"
+  const val SUSPENDED = "suspended"
+  const val NO_MARGIN = "no-margin"
+  const val FIRING = "firing"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -48,6 +61,14 @@ val AttentionItem.id: ItemId
       is AttentionItem.FailingCronJob -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
       is AttentionItem.Unschedulable -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.UNSCHEDULABLE)
       is AttentionItem.NodeNotReady -> ItemId("Node", "", node.metadata.name, ReasonClass.NOT_READY)
+      is AttentionItem.NodePressure -> ItemId("Node", "", node, ReasonClass.PRESSURE)
+      is AttentionItem.NodeCordoned -> ItemId("Node", "", node, ReasonClass.CORDONED)
+      is AttentionItem.StuckDeletion -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_DELETION)
+      is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
+      is AttentionItem.TalosServices -> ItemId("Machine", "", machine, ReasonClass.TALOS_SERVICE)
+      is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
+      is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
@@ -65,6 +86,16 @@ val AttentionItem.trouble: String
       is AttentionItem.FailingCronJob -> ReasonClass.FAILED_RUNS
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
       is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
+      // Nodes short of the same things go together, and one more pressure is a change.
+      is AttentionItem.NodePressure -> conditions.joinToString("+")
+      is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
+      is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
+      is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
+      is AttentionItem.Alert -> Reason.FIRING
+      // Machines with the same services down go together, and one more service down is a change.
+      is AttentionItem.TalosServices -> services.joinToString("+")
+      is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
+      is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
       is AttentionItem.GitOpsApp -> if (health == "Degraded" || health == "Missing") health else sync
       is AttentionItem.Storage -> health
       is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING

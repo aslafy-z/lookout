@@ -1,6 +1,8 @@
 package casa.nerds.lookout.scale
 
+import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventList
 import casa.nerds.lookout.kube.Fleet
@@ -100,6 +102,15 @@ class ScaleBenchmark {
     val light = pods.map { it.asPod() }
     val items = Attention.items(light, cluster.nodes, cluster.now, cluster.cronJobs)
     val nowMs = cluster.now.toEpochMilli()
+    // 200 alerts firing, a quarter of them critical; every other critical one names a failing pod.
+    val failingPods = items.filterIsInstance<AttentionItem.FailingWorkload>().flatMap { it.pods }
+    val alerts =
+      List(200) { i ->
+        val pod = failingPods.getOrNull(i / 8).takeIf { i % 8 == 0 }
+        val labels = mapOf("alertname" to "Alert${i % 40}", "severity" to if (i % 4 == 0) "critical" else "warning", "instance" to "10.0.0.$i")
+        AmAlert(labels + (pod?.let { mapOf("namespace" to it.metadata.namespace.orEmpty(), "pod" to it.metadata.name) } ?: emptyMap()), fingerprint = "f$i", startsAt = "2026-12-04T10:00:00Z")
+      }
+    val critical = Attention.alerts(alerts)
     val snoozes = items.filterIndexed { i, _ -> i % 5 == 0 }.associate { it.id.key to Snooze(until = nowMs + 3_600_000) }
 
     val machines = cluster.nodes.map { Fleet.machine(it, cluster.now) }
@@ -130,9 +141,10 @@ class ScaleBenchmark {
       key("certificate api (${cluster.customObjects.size} custom objects)", "certificate api", custom),
       Case("Now: pod lines as pods", REFRESH) { pods.map { it.asPod() } },
       Case("Now: items from pods and nodes (${items.size} items)", REFRESH) { Attention.items(light, cluster.nodes, cluster.now, cluster.cronJobs) },
+      Case("Now: critical alerts of ${alerts.size} as items (${critical.size} items)", REFRESH) { Attention.alerts(alerts) },
       Case("Now: items sorted, snoozed and grouped", REFRESH) {
         // What NowViewModel.state does with each state gathered.
-        val all = NowUiState.Ready("scale", null, core = items).items!!
+        val all = Attention.foldAlerts(NowUiState.Ready("scale", null, core = items, alerts = critical).items!!).items
         val live = Snoozes.live(snoozes, all, nowMs)
         Snoozes.arrange(all, live, nowMs)
       },
