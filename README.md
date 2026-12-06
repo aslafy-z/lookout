@@ -66,6 +66,9 @@ The full description of every screen is in
   nodes, pods that cannot be scheduled, degraded Argo CD apps, Ceph health,
   certificates that are not Ready or about to expire, PostgreSQL clusters
   without a primary.
+- Slower trouble, each past a delay: nodes under memory, disk or PID
+  pressure, nodes cordoned for over 1 h, pods stuck Terminating for over
+  10 min.
 - Three or more items in the same trouble collapse into one card, opened in
   place.
 - Snooze a card or a group for 1 h, 8 h, 24 h or until it changes: it

@@ -23,6 +23,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   Argo CD apps, Ceph health, cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
+  It also lists what is wrong without failing yet, each only past a delay so
+  that work under way stays out:
+  - nodes under MemoryPressure, DiskPressure or PIDPressure, one item per
+    node with every pressure it reports;
+  - nodes cordoned for over 1 h, dated by the unschedulable taint or, without
+    a time on it, by when `spec.unschedulable` was written (managed fields).
+    A cordon the cluster does not date is not listed, nor is a node already
+    listed as NotReady or under pressure;
+  - pods still there 10 min after the end of their grace period (stuck
+    Terminating, a finalizer or a dead node), one item per workload.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one card with their count and namespaces,

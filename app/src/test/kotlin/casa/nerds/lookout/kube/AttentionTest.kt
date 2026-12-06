@@ -152,4 +152,78 @@ class AttentionTest {
     val items = Attention.items(listOf(jobPod("backup-1", null)), emptyList(), now)
     assertEquals(listOf(WorkloadRef("Job", "media", "backup-1")), items.map { (it as AttentionItem.FailingWorkload).workload })
   }
+
+  private fun node(name: String, ready: Boolean = true, pressures: List<String> = emptyList(), cordonedAt: String? = null, taintAt: String? = null, cordoned: Boolean = cordonedAt != null || taintAt != null) =
+    KubeNode(
+      NodeMeta(name, unschedulableSince = cordonedAt.orEmpty()),
+      NodeSpec(unschedulable = cordoned, taints = if (cordoned) listOf(NodeTaint(KubeNode.UNSCHEDULABLE_TAINT, "NoSchedule", taintAt)) else emptyList()),
+      NodeStatus(
+        conditions =
+          listOf(NodeCondition("Ready", if (ready) "True" else "Unknown")) +
+            listOf("MemoryPressure", "DiskPressure", "PIDPressure").map { NodeCondition(it, if (it in pressures) "True" else "False") }
+      ),
+    )
+
+  @Test
+  fun aNodeUnderPressureIsOneItemWithEveryPressure() {
+    val items = Attention.items(emptyList(), listOf(node("fine"), node("full", pressures = listOf("PIDPressure", "DiskPressure")), node("tight", pressures = listOf("MemoryPressure"))), now)
+    assertEquals(listOf(AttentionItem.NodePressure("full", listOf("DiskPressure", "PIDPressure")), AttentionItem.NodePressure("tight", listOf("MemoryPressure"))), items)
+    assertEquals(listOf(Severity.WARN, Severity.WARN), items.map { it.severity })
+  }
+
+  @Test
+  fun aNodeIsListedAsCordonedOnlyAfterAnHour() {
+    val nodes =
+      listOf(
+        node("just", cordonedAt = "2026-12-04T13:30:00Z"),
+        node("long", cordonedAt = "2026-12-04T10:00:00Z"),
+        node("taint", taintAt = "2026-12-04T12:00:00Z", cordonedAt = "2026-12-04T14:00:00Z"),
+        node("open", cordonedAt = "2026-12-04T10:00:00Z", cordoned = false),
+        node("untold", cordoned = true),
+      )
+    assertEquals(
+      listOf(AttentionItem.NodeCordoned("long", "2026-12-04T10:00:00Z"), AttentionItem.NodeCordoned("taint", "2026-12-04T12:00:00Z")),
+      Attention.items(emptyList(), nodes, now),
+    )
+  }
+
+  @Test
+  fun aCordonedNodeListedForSomethingWorseIsNotListedTwice() {
+    val nodes = listOf(node("down", ready = false, cordonedAt = "2026-12-04T10:00:00Z"), node("full", pressures = listOf("DiskPressure"), cordonedAt = "2026-12-04T10:00:00Z"))
+    val items = Attention.items(emptyList(), nodes, now)
+    assertEquals(listOf("Node||down|not-ready", "Node||full|pressure"), items.map { it.id.key })
+  }
+
+  @Test
+  fun podsStillThereTenMinutesAfterTheirGraceAreStuck() {
+    fun leaving(name: String, at: String?, rs: String? = "immich-ml-7f9c") = pod(name, rs = rs, hash = rs?.let { "7f9c" }).let { it.copy(metadata = it.metadata.copy(deletionTimestamp = at)) }
+    val items =
+      Attention.items(
+        listOf(
+          leaving("stopping", "2026-12-04T14:00:00Z"),
+          leaving("stuck-b", "2026-12-04T13:50:00Z"),
+          leaving("stuck-a", "2026-12-04T13:20:00Z"),
+          leaving("bare", "2026-12-04T13:00:00Z", rs = null),
+          leaving("running", null),
+        ),
+        emptyList(),
+        now,
+      )
+    assertEquals(
+      listOf(
+        AttentionItem.StuckDeletion(WorkloadRef("Pod", "media", "bare"), listOf("bare"), "2026-12-04T13:00:00Z"),
+        AttentionItem.StuckDeletion(WorkloadRef("Deployment", "media", "immich-ml"), listOf("stuck-a", "stuck-b"), "2026-12-04T13:20:00Z"),
+      ),
+      items,
+    )
+    assertEquals("Deployment|media|immich-ml|stuck-deletion", items[1].id.key)
+  }
+
+  @Test
+  fun aTerminatingLineOfThePodTableCarriesItsDeletionTime() {
+    val table =
+      """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"}],"rows":[{"cells":["held","1/1","Terminating",0],"object":{"metadata":{"name":"held","namespace":"media","deletionTimestamp":"2026-12-04T13:00:00Z"}}}]}"""
+    val items = Attention.items(PodTable.parse(table).map { it.asPod() }, emptyList(), now)
+    assertEquals(listOf(AttentionItem.StuckDeletion(WorkloadRef("Pod", "media", "held"), listOf("held"), "2026-12-04T13:00:00Z")), items)
+  }
 }

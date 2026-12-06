@@ -438,6 +438,15 @@ private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: 
     }
     is AttentionItem.NodeNotReady ->
       SimpleCard(health, item.node.metadata.name, stringResource(R.string.now_node_not_ready), machine = true, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
+    is AttentionItem.NodePressure ->
+      SimpleCard(health, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), machine = true, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
+    is AttentionItem.NodeCordoned ->
+      SimpleCard(health, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), machine = true, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
+    is AttentionItem.StuckDeletion -> {
+      val n = item.pods.size
+      val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
+      SimpleCard(health, if (n == 1) item.pods.first() else item.workload.name, detail, onSnooze = onSnooze) { navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first())) }
+    }
     is AttentionItem.GitOpsApp -> SimpleCard(health, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
     is AttentionItem.Storage -> SimpleCard(health, "Ceph ${item.health}", item.message ?: "", onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
@@ -455,6 +464,9 @@ private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: 
   }
 }
 
+/** A time an item carries as text, null when it does not read. */
+private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
 /** What the items of [group] have in common, as the title of its card. */
 @Composable
 private fun groupTitle(group: AttentionEntry.Group): String {
@@ -469,6 +481,9 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.FAILED_RUNS -> stringResource(R.string.now_group_cronjobs, n)
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
     ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
+    ReasonClass.PRESSURE -> stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
+    ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
+    ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.GITOPS -> stringResource(R.string.now_group_apps, n, group.trouble)
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
     ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)

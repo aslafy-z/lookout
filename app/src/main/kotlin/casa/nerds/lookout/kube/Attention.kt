@@ -39,6 +39,27 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones that are true. */
+  @Serializable
+  data class NodePressure(val node: String, val conditions: List<String>) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /** A node closed to new pods [since] longer than [Attention.CORDON_GRACE]: maintenance that may have been forgotten. */
+  @Serializable
+  data class NodeCordoned(val node: String, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /** Pods of one workload asked to go that are still there; [since] is when the first of them should have been gone. */
+  @Serializable
+  data class StuckDeletion(val workload: WorkloadRef, val pods: List<String>, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /** An Argo CD application that is degraded, missing or out of sync. */
   @Serializable
   data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
@@ -78,6 +99,12 @@ object Attention {
   /** Pods pending for less than this are still normal start-up, not a problem. */
   val PENDING_GRACE: Duration = Duration.ofMinutes(2)
 
+  /** A node cordoned for less than this is maintenance under way. */
+  val CORDON_GRACE: Duration = Duration.ofHours(1)
+
+  /** A pod gone within this of the end of its grace period is a slow stop, not a stuck one. */
+  val DELETION_GRACE: Duration = Duration.ofMinutes(10)
+
   /**
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
    * failing pods of those Jobs count as failed runs of their CronJob.
@@ -106,7 +133,24 @@ object Attention {
         .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group) }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
-    return failing + failingCronJobs + notReady + unschedulable
+    val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { AttentionItem.NodePressure(it.metadata.name, it.pressures.sorted()) }
+    // A long cordon is a reminder: a node already listed for something worse is not listed twice.
+    val cordoned =
+      nodes
+        .filter { it.isReady && it.pressures.isEmpty() }
+        .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
+        .sortedBy { it.node }
+    return failing + failingCronJobs + notReady + pressure + unschedulable + stuckDeletions(pods, now) + cordoned
+  }
+
+  /** The pods still there [DELETION_GRACE] after the end of their grace period, by workload, the longest stuck first. */
+  private fun stuckDeletions(pods: List<KubePod>, now: Instant): List<AttentionItem> {
+    val limit = now.minus(DELETION_GRACE)
+    return pods
+      .mapNotNull { p -> p.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit }?.let { p to it } }
+      .groupBy { it.first.workload }
+      .map { (workload, stuck) -> AttentionItem.StuckDeletion(workload, stuck.sortedBy { it.second }.map { it.first.metadata.name }, stuck.minOf { it.second }.toString()) }
+      .sortedBy { it.since }
   }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */

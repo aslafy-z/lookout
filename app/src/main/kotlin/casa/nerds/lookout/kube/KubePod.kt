@@ -59,6 +59,8 @@ data class PodMeta(
   val labels: Map<String, String> = emptyMap(),
   val ownerReferences: List<OwnerReference> = emptyList(),
   val creationTimestamp: String? = null,
+  /** Set once the pod is asked to go: the time its grace period ends. */
+  val deletionTimestamp: String? = null,
 )
 
 @Serializable

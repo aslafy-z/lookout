@@ -14,6 +14,9 @@ object ReasonClass {
   const val FAILED_RUNS = "failed-runs"
   const val UNSCHEDULABLE = "unschedulable"
   const val NOT_READY = "not-ready"
+  const val PRESSURE = "pressure"
+  const val CORDONED = "cordoned"
+  const val STUCK_DELETION = "stuck-deletion"
   const val GITOPS = "gitops"
   const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
@@ -48,6 +51,9 @@ val AttentionItem.id: ItemId
       is AttentionItem.FailingCronJob -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
       is AttentionItem.Unschedulable -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.UNSCHEDULABLE)
       is AttentionItem.NodeNotReady -> ItemId("Node", "", node.metadata.name, ReasonClass.NOT_READY)
+      is AttentionItem.NodePressure -> ItemId("Node", "", node, ReasonClass.PRESSURE)
+      is AttentionItem.NodeCordoned -> ItemId("Node", "", node, ReasonClass.CORDONED)
+      is AttentionItem.StuckDeletion -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_DELETION)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
@@ -65,6 +71,10 @@ val AttentionItem.trouble: String
       is AttentionItem.FailingCronJob -> ReasonClass.FAILED_RUNS
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
       is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
+      // Nodes short of the same things go together, and one more pressure is a change.
+      is AttentionItem.NodePressure -> conditions.joinToString("+")
+      is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
+      is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.GitOpsApp -> if (health == "Degraded" || health == "Missing") health else sync
       is AttentionItem.Storage -> health
       is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING
