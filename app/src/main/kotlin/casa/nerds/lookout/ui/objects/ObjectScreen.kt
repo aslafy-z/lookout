@@ -53,7 +53,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -72,8 +71,6 @@ import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
-import casa.nerds.lookout.kube.YamlToken
-import casa.nerds.lookout.kube.YamlTokens
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -90,6 +87,7 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.PodMetrics
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
+import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.shell.NodeShellSheet
@@ -528,29 +526,6 @@ private fun Yaml(yaml: String) {
     item {
       // Long lines wrap: a sideways drag in a tab always means the next tab.
       Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-    }
-  }
-}
-
-/** [yaml] with keys, values and markers in theme colors, so it reads in light and dark alike. */
-@Composable
-private fun highlightedYaml(yaml: String): AnnotatedString {
-  val scheme = MaterialTheme.colorScheme
-  val colors = LookoutTheme.colors
-  return remember(yaml, scheme, colors) {
-    buildAnnotatedString {
-      append(yaml)
-      YamlTokens.of(yaml).forEach { span ->
-        val color =
-          when (span.token) {
-            YamlToken.KEY -> scheme.primary
-            YamlToken.STRING -> scheme.onSurface
-            YamlToken.NUMBER, YamlToken.LITERAL -> colors.machine
-            YamlToken.PUNCT, YamlToken.COMMENT -> scheme.onSurfaceVariant
-            YamlToken.HIDDEN -> colors.healthWarn
-          }
-        addStyle(SpanStyle(color = color), span.start, span.end)
-      }
     }
   }
 }
