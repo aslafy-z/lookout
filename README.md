@@ -112,7 +112,7 @@ The full description of every screen is in
 - An empty search browses: the cluster's views, every indexed kind and the
   busiest namespaces, with counts.
 - Every kind the cluster serves can be opened, CRDs included.
-- Recent and pinned objects per cluster.
+- Recent objects per cluster; pinned objects are chips on Now.
 
 **Objects and integrations**
 

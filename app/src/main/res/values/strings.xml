@@ -351,7 +351,6 @@
     <string name="search_indexing">Indexing the objects of %1$s…</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
     <string name="search_recent">Recent</string>
-    <string name="search_pinned">Pinned</string>
     <string name="object_pin">Pin</string>
     <string name="object_unpin">Unpin</string>
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
