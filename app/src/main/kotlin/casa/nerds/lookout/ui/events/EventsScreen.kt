@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,20 +93,26 @@ private fun Toggle(selected: Boolean, onClick: () -> Unit, label: Int) {
   )
 }
 
+@Composable
 private fun subtitle(state: EventsUiState): String =
   when (state) {
-    EventsUiState.NoCluster -> "No cluster selected"
-    is EventsUiState.Loading -> "${state.cluster} · loading"
-    is EventsUiState.Failed -> "${state.cluster} · not reachable"
+    EventsUiState.NoCluster -> stringResource(R.string.events_state_no_cluster)
+    is EventsUiState.Loading -> stringResource(R.string.events_state_loading, state.cluster)
+    is EventsUiState.Failed -> stringResource(R.string.events_state_failed, state.cluster)
     is EventsUiState.Live ->
-      "${state.cluster} · ${state.total} events · " +
+      stringResource(
+        R.string.events_state_live,
+        state.cluster,
+        pluralStringResource(R.plurals.events_count, state.total, state.total),
         when {
           // Saved events carry their time, so they cannot pass for the current ones.
-          state.stale && state.asOf != null -> "as of ${java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault()))}, updating"
-          state.stale -> "updating"
-          state.connected -> "live"
-          else -> "reconnecting"
-        }
+          state.stale && state.asOf != null ->
+            stringResource(R.string.events_as_of, java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault())))
+          state.stale -> stringResource(R.string.events_updating)
+          state.connected -> stringResource(R.string.events_live)
+          else -> stringResource(R.string.events_reconnecting)
+        },
+      )
   }
 
 @Composable

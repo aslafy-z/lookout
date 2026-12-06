@@ -65,7 +65,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val detected = found.orEmpty().firstOrNull { it.kind == IntegrationKind.TALOS }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader("Talos", cluster?.context, onBack)
+    ScreenHeader(stringResource(R.string.talos_title), cluster?.context, onBack)
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       item {
         Text(

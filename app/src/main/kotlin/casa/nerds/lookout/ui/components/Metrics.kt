@@ -252,12 +252,13 @@ private class MetricState<T : Any>(val answer: T?, private val error: String?, p
 @Composable
 private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): MetricState<T> {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val name = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS)?.kind?.title ?: "metrics"
+  val name = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS)?.kind?.title ?: stringResource(R.string.metrics_source_generic)
+  val noMetrics = stringResource(R.string.metrics_none)
   val read =
     rememberRead("metrics|$key") {
       val client = kube()
       app.integrations.ready(client)
-      val active = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error("No metrics found, or they are turned off")
+      val active = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error(noMetrics)
       fetch(Prom(client, active))
     }
   val loaded = read?.state?.collectAsStateWithLifecycle()?.value
