@@ -65,7 +65,8 @@ enum class ProcessSort {
 /** One socket. [remote] is null for a socket that listens or is not connected. */
 data class TalosSocket(val proto: String, val local: String, val remote: String?, val state: String, val process: String?, val pid: Int?)
 
-data class TalosMount(val mountedOn: String, val filesystem: String, val size: Long, val available: Long) {
+/** One filesystem. [volume] names the Kubernetes volume it is, when the kubelet mounted it for pods. */
+data class TalosMount(val mountedOn: String, val filesystem: String, val size: Long, val available: Long, val volume: String? = null) {
   val used: Long
     get() = (size - available).coerceAtLeast(0)
 
@@ -175,18 +176,41 @@ object TalosMachine {
    * A machine that runs pods mounts hundreds more that tell nothing of their own: the layers
    * of each container, which are the disk they sit on, and the memory volumes of each pod
    * (tokens, secrets, /dev/shm), kept only when nearly full. A volume mounted at several
-   * paths (for the node, then for each pod) is told once, at its shortest path.
+   * paths (for the node, then for each pod) is told once, at its shortest path, and one the
+   * kubelet mounted under its own directory carries the name of its volume, which its path
+   * holds. An overlay elsewhere (`/opt` over `/var`) keeps its files on the filesystem under it
+   * and reports that one's numbers: with that one listed, it is left out.
    */
-  fun mounts(list: List<Machine.MountStat>): List<TalosMount> =
-    list
-      .asSequence()
-      .filter { it.size >= MIN_MOUNT_BYTES }
-      .map { TalosMount(it.mountedOn, it.filesystem, it.size, it.available) }
-      .filterNot { m -> POD_PATHS.any { m.mountedOn.startsWith(it) } && (m.filesystem == OVERLAY || (m.filesystem in MEMORY_FILESYSTEMS && !m.nearlyFull)) }
+  fun mounts(list: List<Machine.MountStat>): List<TalosMount> {
+    val held =
+      list
+        .filter { it.size >= MIN_MOUNT_BYTES }
+        .map { TalosMount(it.mountedOn, it.filesystem, it.size, it.available) }
+        .filterNot { m -> POD_PATHS.any { m.mountedOn.startsWith(it) } && (m.filesystem == OVERLAY || (m.filesystem in MEMORY_FILESYSTEMS && !m.nearlyFull)) }
+    val under = held.filter { it.filesystem != OVERLAY }.map { it.size to it.available }.toSet()
+    return held
+      .filterNot { it.filesystem == OVERLAY && (it.size to it.available) in under }
       .groupBy { m -> if (m.filesystem == OVERLAY || m.filesystem in MEMORY_FILESYSTEMS) m.mountedOn else "${m.filesystem} ${m.size} ${m.available}" }
-      .map { (_, same) -> same.minWith(compareBy<TalosMount> { it.mountedOn.length }.thenBy { it.mountedOn }) }
+      .map { (_, same) ->
+        val shortest = same.minWith(compareBy<TalosMount> { it.mountedOn.length }.thenBy { it.mountedOn })
+        val device = shortest.filesystem != OVERLAY && shortest.filesystem !in MEMORY_FILESYSTEMS
+        if (device && shortest.mountedOn.startsWith(KUBELET)) shortest.copy(volume = same.firstNotNullOfOrNull { volumeOf(it.mountedOn) }) else shortest
+      }
       .distinctBy { it.mountedOn }
       .sortedWith(compareByDescending<TalosMount> { it.fill }.thenBy { it.mountedOn })
+  }
+
+  /**
+   * The volume a kubelet path belongs to: the name the pod gives it, which for a claim is the
+   * name of its PersistentVolume (`pvc-...`). The path a CSI driver stages a volume at names
+   * it by a hash, which tells nothing.
+   */
+  fun volumeOf(path: String): String? = POD_VOLUME.matchEntire(path)?.groupValues?.get(1)
+
+  private const val KUBELET = "/var/lib/kubelet/"
+
+  /** `/var/lib/kubelet/pods/<uid>/volumes/<plugin>/<volume>`, with `/mount` behind it for CSI. */
+  private val POD_VOLUME = Regex("""/var/lib/kubelet/pods/[^/]+/volumes/[^/]+/([^/]+)(?:/mount)?""")
 
   /** Below this a mount is a stub (the read-only root of Talos), not a place that fills. */
   private const val MIN_MOUNT_BYTES = 1L shl 20

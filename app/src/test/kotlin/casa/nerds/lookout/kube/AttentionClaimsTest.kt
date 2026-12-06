@@ -7,6 +7,13 @@ import org.junit.Test
 
 class AttentionClaimsTest {
 
+  @Test
+  fun aVolumeIsNamedByTheClaimBoundToIt() {
+    val bound = Claim(ClaimMeta("data-db-0", "shop"), ClaimSpec("ceph-block", "pvc-aaaaaaaa"))
+    val waiting = Claim(ClaimMeta("cache", "shop"), ClaimSpec("ceph-block", null))
+    assertEquals(mapOf("pvc-aaaaaaaa" to "shop/data-db-0"), claimsByVolume(listOf(bound, waiting, waiting.copy(spec = ClaimSpec("ceph-block", "")))))
+  }
+
   private val now = Instant.parse("2026-12-04T14:06:00Z")
   private val old = "2026-12-04T13:00:00Z"
 

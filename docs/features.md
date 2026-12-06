@@ -312,7 +312,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   percent; one above 85 % is flagged, and a tap opens its files. Each
   filesystem has one line, at its shortest path: the layers of containers
   and the memory volumes of pods (tokens, secrets, shared memory) are left
-  out unless one is nearly full, as is the read-only root of Talos. Processes
+  out unless one is nearly full, as is the read-only root of Talos, and an
+  overlay that repeats the numbers of the filesystem under it (`/opt` over
+  `/var`). A volume the kubelet mounted for pods is named by its claim
+  (`namespace/name`, from the claims of the cluster, read only when a mount
+  is a volume), else by its volume (`pvc-...`), which its path holds; the
+  path itself, with its pod UID, stays in the copied rows and is what a tap
+  opens. Processes
   and Network connections open on a tap and are read only while open, every
   10 s: processes by resident memory or CPU time, the first 30 then "Show
   all", with PID, state, threads and command line; sockets of the host

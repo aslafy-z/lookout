@@ -240,13 +240,21 @@ private fun owner(s: TalosSocket): String? = s.process?.let { name -> s.pid?.let
 
 private fun socketLine(s: TalosSocket): String = listOf(s.proto, s.local, s.remote ?: "", s.state, owner(s) ?: "").joinToString("\t")
 
-/** Mounts with their fill, the fullest first; one above 85 % is flagged. A mount opens its files. */
-fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, onOpen: (TalosMount) -> Unit) {
+/**
+ * Mounts with their fill, the fullest first; one above 85 % is flagged. A mount opens its files.
+ * A volume of Kubernetes is named by its claim, from [claims] (by volume name), else by its
+ * volume: its kubelet path holds a pod UID and tells less.
+ */
+fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, onOpen: (TalosMount) -> Unit) {
   val list = state.value
   item(key = "mounts") {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.machine_mounts), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-      if (list != null) CopyButton(stringResource(R.string.machine_mounts)) { list.joinToString("\n") { m -> listOf(m.mountedOn, m.filesystem, bytes(m.size.toDouble()), bytes(m.used.toDouble()), percent(m.fill)).joinToString("\t") } }
+      if (list != null) {
+        CopyButton(stringResource(R.string.machine_mounts)) {
+          list.joinToString("\n") { m -> listOfNotNull(m.mountedOn, m.filesystem, bytes(m.size.toDouble()), bytes(m.used.toDouble()), percent(m.fill), m.volume, claims[m.volume]).joinToString("\t") }
+        }
+      }
     }
   }
   if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts)) }
@@ -255,9 +263,10 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, onOpen: (TalosMount) -
     Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       HealthGlyph(if (m.nearlyFull) Health.WARN else Health.OK)
       Column(Modifier.weight(1f)) {
-        Text(m.mountedOn, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+        val claim = claims[m.volume]
+        Text(claim ?: m.volume ?: m.mountedOn, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
         Text(
-          "${m.filesystem} · " + stringResource(R.string.machine_used_of, bytes(m.used.toDouble()), bytes(m.size.toDouble())),
+          listOfNotNull(m.volume.takeIf { claim != null }, m.filesystem, stringResource(R.string.machine_used_of, bytes(m.used.toDouble()), bytes(m.size.toDouble()))).joinToString(" · "),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

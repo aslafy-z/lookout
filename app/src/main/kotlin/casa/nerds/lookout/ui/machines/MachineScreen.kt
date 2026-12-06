@@ -40,9 +40,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.claimsByVolume
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.MachineKey
@@ -100,6 +103,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val stats = loaded(statsRead)
   val cpu = cpuUsage(stats)
   val mounts = loaded(mountsRead)
+  // The claims name the volumes among the mounts: read only when there is one, and only to name it.
+  val claimsRead = if (mounts.value?.any { it.volume != null } == true) rememberRead("machine|claims-by-volume", ClusterData.SLOW_POLL) { claimsByVolume(kube().get("/api/v1/persistentvolumeclaims?resourceVersion=0", ClaimList.serializer()).items) } else null
+  val claims = loaded(claimsRead).value.orEmpty()
   val processes = loaded(processesRead)
   val sockets = loaded(socketsRead)
   val info = loaded(infoRead)
@@ -194,7 +200,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           }
         }
-        mounts(mounts) { navigate(TalosFilesKey(key.node, key.name, it.mountedOn)) }
+        mounts(mounts, claims) { navigate(TalosFilesKey(key.node, key.name, it.mountedOn)) }
         processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true })
         sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it })
         item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
