@@ -1,0 +1,192 @@
+package casa.nerds.lookout.kube
+
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class AccessTest {
+
+  private val server = MockWebServer()
+
+  /** Every request the API server got, as `METHOD target`, reviews aside. */
+  private val asked = CopyOnWriteArrayList<String>()
+
+  /** The reviews the API server got, by their kind. */
+  private val reviews = CopyOnWriteArrayList<String>()
+
+  @Before fun start() = server.start()
+
+  @After fun stop() = server.close()
+
+  private fun client(vararg namespaces: String) = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()) { namespaces.toList() }
+
+  private val forbidden = MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"pods is forbidden"}""")
+
+  private fun podTable(vararg names: String) =
+    """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"Age"},{"name":"IP"},{"name":"Node"}],"rows":[""" +
+      names.joinToString(",") { """{"cells":["$it","1/1","Running","0","1h","10.0.0.1","n1"],"object":{"metadata":{"name":"$it","namespace":"${it.substringBefore('-')}"}}}""" } +
+      "]}"
+
+  /**
+   * An API server for credentials bound to the namespaces `media` and `shop`: reviews answer
+   * [allowedEverywhere] for a list across the cluster and [rules] for a namespace, lists across
+   * the cluster are refused, and [answer] gives the rest.
+   */
+  private fun serve(allowedEverywhere: Boolean = false, reviewsWork: Boolean = true, rules: String = """{"status":{"incomplete":true,"resourceRules":[]}}""", answer: (String) -> MockResponse?) {
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          val target = request.target
+          if (target.startsWith("/apis/authorization.k8s.io/")) {
+            reviews += target.substringAfterLast('/')
+            return when {
+              !reviewsWork -> MockResponse(code = 500, body = "down")
+              target.endsWith("selfsubjectaccessreviews") -> MockResponse(body = """{"status":{"allowed":$allowedEverywhere}}""")
+              else -> MockResponse(body = rules)
+            }
+          }
+          asked += "${request.method} $target"
+          return answer(target) ?: forbidden
+        }
+      }
+  }
+
+  @Test
+  fun aRulesReviewTellsWhatANamespaceLetsList() {
+    val rules =
+      NamespaceRules.parse(
+        """{"kind":"SelfSubjectRulesReview","status":{"incomplete":false,"nonResourceRules":[{"verbs":["get"],"nonResourceURLs":["/version"]}],"resourceRules":[
+          {"verbs":["get","list","watch"],"apiGroups":[""],"resources":["pods","events"]},
+          {"verbs":["*"],"apiGroups":["apps"],"resources":["*"]},
+          {"verbs":["get"],"apiGroups":[""],"resources":["secrets"]},
+          {"verbs":["list"],"apiGroups":[""],"resources":["configmaps"],"resourceNames":["one"]},
+          {"verbs":["create"],"apiGroups":["authorization.k8s.io"],"resources":["selfsubjectaccessreviews"]}]}}"""
+      )
+    assertFalse(rules.incomplete)
+    assertTrue(rules.mayList(Listed.PODS))
+    assertTrue(rules.mayList(Listed.EVENTS))
+    assertTrue(rules.mayList(Listed("apps", "deployments")))
+    assertFalse("get alone is not a list", rules.mayList(Listed("", "secrets")))
+    assertFalse("a rule on named objects does not list them all", rules.mayList(Listed("", "configmaps")))
+    assertFalse(rules.mayList(Listed.JOBS))
+  }
+
+  @Test
+  fun rulesTheServerCouldNotTellInFullLeaveEveryListToBeTried() {
+    val rules = NamespaceRules.parse("""{"status":{"incomplete":true,"resourceRules":[{"verbs":["list"],"apiGroups":[""],"resources":["pods"]}]}}""")
+    assertTrue(rules.mayList(Listed.JOBS))
+    assertTrue(NamespaceRules.parse("{}").rules.isEmpty())
+  }
+
+  @Test
+  fun aListAllowedAcrossTheClusterIsReadOnceAndNoNamespaceIsAsked() = runTest {
+    serve(allowedEverywhere = true) { target -> if (target.startsWith("/api/v1/pods?")) MockResponse(body = podTable("media-a", "shop-b")) else null }
+    val kube = client("media")
+    assertEquals(listOf("media-a", "shop-b"), kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) }.map { it.name })
+    assertEquals(listOf("GET /api/v1/pods?includeObject=Metadata&resourceVersion=0"), asked.toList())
+    assertEquals("one access review per list asked first, no rules review", List(Listed.ASKED_FIRST.size) { "selfsubjectaccessreviews" }, reviews.toList())
+    assertEquals(AccessView(everyNamespace = true, namespaces = listOf("media"), nodes = true), kube.access.view())
+  }
+
+  @Test
+  fun aListRefusedByTheReviewIsReadInEachNamespaceAndMerged() = runTest {
+    serve { target ->
+      when {
+        target.startsWith("/api/v1/namespaces/media/pods?") -> MockResponse(body = podTable("media-a", "media-b"))
+        target.startsWith("/api/v1/namespaces/shop/pods?") -> MockResponse(body = podTable("shop-c"))
+        else -> null
+      }
+    }
+    val kube = client("media", "shop")
+    val pods = kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) }
+    assertEquals(listOf("media/media-a", "media/media-b", "shop/shop-c"), pods.map { "${it.namespace}/${it.name}" })
+    assertEquals("the review said no: the cluster-wide list is never sent", setOf("GET /api/v1/namespaces/media/pods?includeObject=Metadata&resourceVersion=0", "GET /api/v1/namespaces/shop/pods?includeObject=Metadata&resourceVersion=0"), asked.toSet())
+    assertEquals(AccessView(everyNamespace = false, namespaces = listOf("media", "shop"), nodes = false), kube.access.view())
+  }
+
+  @Test
+  fun a403OnTheWholeListFallsBackToTheNamespacesAndIsRemembered() = runTest {
+    // The reviews fail, so only the 403 tells.
+    serve(reviewsWork = false) { target -> if (target.startsWith("/apis/batch/v1/namespaces/media/jobs")) MockResponse(body = """{"items":[{"metadata":{"namespace":"media","name":"run-1","ownerReferences":[{"kind":"CronJob","name":"run"}]}}]}""") else null }
+    val kube = client("media", "shop")
+    suspend fun read() = kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }
+    assertEquals("shop refuses the list and is left out", mapOf("media" to mapOf(("media" to "run-1") to "run")), read())
+    assertEquals("GET /apis/batch/v1/jobs?resourceVersion=0", asked.first())
+    asked.clear()
+    read()
+    assertEquals("the refusal is kept with the connection", setOf("GET /apis/batch/v1/namespaces/media/jobs?resourceVersion=0", "GET /apis/batch/v1/namespaces/shop/jobs?resourceVersion=0"), asked.toSet())
+  }
+
+  @Test
+  fun aNamespaceWhoseRulesDoNotAllowTheListIsNotAsked() = runTest {
+    serve(rules = """{"status":{"incomplete":false,"resourceRules":[{"verbs":["list"],"apiGroups":[""],"resources":["pods"]}]}}""") { target ->
+      if (target.startsWith("/api/v1/namespaces/media/pods?")) MockResponse(body = podTable("media-a")) else null
+    }
+    val kube = client("media")
+    assertEquals(1, kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) }.size)
+    assertEquals(emptyList<IndexedObject>(), kube.access.list(Listed("", "secrets")) { kube.listMetadata(ResourceTypes.forKind("Secret")!!, it) })
+    assertEquals("secrets are tried across the cluster once, then not in a namespace whose rules leave them out", listOf("GET /api/v1/namespaces/media/pods?includeObject=Metadata&resourceVersion=0", "GET /api/v1/secrets?resourceVersion=0"), asked.toList())
+    assertEquals("one rules review per namespace", 1, reviews.count { it == "selfsubjectrulesreviews" })
+  }
+
+  @Test
+  fun nodesTheCredentialsMayNotListAreLeftOutWithoutAFailure() = runTest {
+    serve { null }
+    val kube = client("media")
+    assertEquals(emptyList<KubeNode>(), kube.access.list(Listed.NODES) { kube.listNodes().items })
+    assertEquals("no node list is sent, and none per namespace", emptyList<String>(), asked.toList())
+  }
+
+  @Test
+  fun credentialsWithoutANamespaceReadNothingAndDoNotFail() = runTest {
+    serve { null }
+    val kube = client()
+    assertEquals(emptyList<PodSummary>(), kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) })
+    assertEquals(AccessView(everyNamespace = false, namespaces = emptyList(), nodes = false), kube.access.view())
+  }
+
+  @Test
+  fun anotherFailureThanA403IsThrown() = runTest {
+    serve(allowedEverywhere = true) { MockResponse(code = 500, body = """{"kind":"Status","code":500,"message":"etcd is down"}""") }
+    val kube = client("media")
+    val e = assertThrows(KubeApiException::class.java) { kotlinx.coroutines.runBlocking { kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
+    assertEquals(500, e.code)
+  }
+
+  @Test
+  fun eventsAreListedPerNamespaceWithTheVersionOfEachList() = runTest {
+    serve { target ->
+      when (target) {
+        "/api/v1/namespaces/media/events?limit=500" -> MockResponse(body = """{"metadata":{"resourceVersion":"7"},"items":[{"metadata":{"name":"e1","namespace":"media","uid":"u1"}}]}""")
+        "/api/v1/namespaces/shop/events?limit=500" -> MockResponse(body = """{"metadata":{"resourceVersion":"9"},"items":[]}""")
+        else -> null
+      }
+    }
+    val kube = client("media", "shop")
+    val lists = kube.access.perScope(Listed.EVENTS) { kube.listEvents(it) }
+    assertEquals(mapOf("media" to "7", "shop" to "9"), lists.mapValues { it.value.metadata.resourceVersion })
+    assertEquals(listOf("u1"), lists.values.flatMap { it.items }.map { it.metadata.uid })
+  }
+
+  @Test
+  fun aNamespaceNameIsADnsLabel() {
+    assertTrue(Access.isNamespaceName("lookout-scoped"))
+    assertTrue(Access.isNamespaceName("a"))
+    assertFalse(Access.isNamespaceName(""))
+    assertFalse(Access.isNamespaceName("Media"))
+    assertFalse(Access.isNamespaceName("-media"))
+    assertFalse(Access.isNamespaceName("a,b"))
+    assertFalse(Access.isNamespaceName("a".repeat(64)))
+  }
+}

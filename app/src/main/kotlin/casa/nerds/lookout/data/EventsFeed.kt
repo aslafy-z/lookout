@@ -3,6 +3,7 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.WatchEvent
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
@@ -20,6 +21,9 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 
@@ -42,8 +46,9 @@ data class EventsFeedState(
 
 /**
  * The events of one cluster for every screen that shows them: those kept on disk at once, then a
- * list, then a watch that runs while a screen collects [state]. Watch events are batched, so a
- * busy cluster does not redraw screens on every one.
+ * list, then a watch that runs while a screen collects [state]. Credentials that may not read
+ * the events of the whole cluster get one list and one watch per namespace they may read. Watch
+ * events are batched, so a busy cluster does not redraw screens on every one.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventsFeed(
@@ -115,22 +120,33 @@ class EventsFeed(
       }
     }
 
-    var resourceVersion: String? = null
+    // The resource version each list was read at, by its namespace (null for the whole cluster); null when a list is due.
+    var versions: MutableMap<String?, String?>? = null
     var backoff = 1_000L
     while (true) {
       try {
-        if (resourceVersion == null) {
-          val kube = client()
-          val list = queue.run(queue.ticket(nextPriority)) { kube.listEvents() }
-          nextPriority = Priority.VISIBLE
-          events.clear()
-          list.items.forEach { events[it.metadata.uid] = it }
-          resourceVersion = list.metadata.resourceVersion
-          listedAt = System.currentTimeMillis()
-        }
+        val known =
+          versions
+            ?: run {
+              val kube = client()
+              val lists = queue.run(queue.ticket(nextPriority)) { kube.access.perScope(Listed.EVENTS) { kube.listEvents(it) } }
+              nextPriority = Priority.VISIBLE
+              events.clear()
+              lists.values.forEach { list -> list.items.forEach { events[it.metadata.uid] = it } }
+              listedAt = System.currentTimeMillis()
+              lists.mapValuesTo(mutableMapOf()) { it.value.metadata.resourceVersion }.also { versions = it }
+            }
         publish(done = true)
         backoff = 1_000L
-        client().watchEvents(resourceVersion).collect { event ->
+        if (known.isEmpty()) {
+          // Credentials that may read the events of no namespace: nothing to watch, asked again later.
+          delay(NOTHING_TO_WATCH)
+          versions = null
+          continue
+        }
+        val kube = client()
+        // A watch the server closed ends them all, so every one starts again from where it was.
+        known.map { (namespace, version) -> kube.watchEvents(version, namespace).map { namespace to it }.onCompletion { e -> if (e == null) throw WatchClosed() } }.merge().collect { (namespace, event) ->
           when (event) {
             is WatchEvent.Added -> events[event.obj.metadata.uid] = event.obj
             is WatchEvent.Modified -> events[event.obj.metadata.uid] = event.obj
@@ -139,7 +155,7 @@ class EventsFeed(
             is WatchEvent.Skipped -> skipped++
             is WatchEvent.Error -> throw KubeApiException(event.code, Words.say(event.message))
           }
-          resourceVersion =
+          known[namespace] =
             when (event) {
               is WatchEvent.Added -> event.obj.metadata.resourceVersion
               is WatchEvent.Modified -> event.obj.metadata.resourceVersion
@@ -147,20 +163,22 @@ class EventsFeed(
               is WatchEvent.Bookmark -> event.resourceVersion
               is WatchEvent.Skipped -> event.resourceVersion
               is WatchEvent.Error -> null
-            } ?: resourceVersion
+            } ?: known[namespace]
           if (batching?.isActive != true) batching = launch { delay(BATCH) ; publish() }
         }
       } catch (e: CancellationException) {
         throw e
+      } catch (e: WatchClosed) {
+        batching?.cancel()
       } catch (e: Exception) {
         batching?.cancel()
-        if (e is KubeApiException && e.code == 410) resourceVersion = null
+        if (e is KubeApiException && e.code == 410) versions = null
         current =
           current.copy(
             events = events.values.toList().takeIf { events.isNotEmpty() },
             connected = false,
             problem = e.message ?: e::class.simpleName.orEmpty(),
-            stale = resourceVersion == null,
+            stale = versions == null,
             asOf = listedAt,
             generation = generation,
             skipped = skipped,
@@ -172,8 +190,14 @@ class EventsFeed(
     }
   }
 
+  /** A watch ended as the API server ends them, without a failure. */
+  private class WatchClosed : Exception()
+
   companion object {
     private const val STOP_AFTER = 5_000L
+
+    /** How long the feed waits before it asks again which events it may read, when it may read none. */
+    private const val NOTHING_TO_WATCH = 60_000L
     private const val SAVE_DELAY = 5_000L
     private const val BATCH = 300L
 

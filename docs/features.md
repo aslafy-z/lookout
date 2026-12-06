@@ -483,6 +483,24 @@ opens on it, marked with the time it was read, while fresh data loads.
   with those versions and the Kubernetes and Talos versions of the cluster in
   use filled in, and nothing that names a cluster; credits and the open-source licenses of
   every dependency, listed at build time by the AboutLibraries plugin.
+- **Limited access**: credentials bound to one or a few namespaces work.
+  When they cannot list across the cluster (the API server says so in a
+  `SelfSubjectAccessReview`, or answers 403), Lookout reads the same lists
+  in the namespace of the kubeconfig context and in the namespaces added on
+  the cluster page, and merges them: Now, the search index, Events (a list
+  and a watch per namespace) and the object pages show what those
+  namespaces hold, with no failure line for the rest. A
+  `SelfSubjectRulesReview` per namespace tells which kinds it lets list, so
+  the others are not asked. Kinds without a namespace the credentials cannot
+  list (nodes, namespaces, storage classes) are left out: Machines says once
+  that nodes cannot be listed. The cluster page says in one line, under
+  Access, that the access is limited and to which namespaces, with a field
+  to add a namespace and Remove on each added one; the list is kept per
+  cluster. The section does not show for credentials that can list
+  everything. What is learned lasts as long as the connection: Clear cache
+  or importing the kubeconfig again asks anew. Writes, shells and
+  port-forwards name their namespace and are sent as before, behind the
+  same gate.
 - **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
   (`kubectl oidc-login get-token`, `kubelogin get-token` or
   `kubectl-oidc_login get-token`) signs in from the phone, which cannot run

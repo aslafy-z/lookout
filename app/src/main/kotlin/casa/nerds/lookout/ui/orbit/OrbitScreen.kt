@@ -87,10 +87,11 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     }
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item(key = "summary") { Summary(s) }
+        if (!s.noNodeAccess) item(key = "summary") { Summary(s) }
         if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, Modifier.padding(horizontal = 4.dp), selectable = true) }
         s.problem?.let { item(key = "problem") { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
         if (links.isNotEmpty() || s.talos) item(key = "links") { Links(links, s.talos, navigate) }
+        if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
         val machines = s.machines
         if (machines == null) {
           // The problem line above already says why nothing is shown; "reading" only while it is.

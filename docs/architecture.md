@@ -13,6 +13,22 @@ package `casa.nerds.lookout`).
   the polling takes over when it fails. Screens
   never create Kubernetes or Talos clients; logs, watches and exec get theirs
   from `ClusterData`.
+- A shared list is read as far as the credentials allow (`kube/Access.kt`,
+  `KubeClient.access`). When a connection opens, one
+  `SelfSubjectAccessReview` each asks whether pods, events, nodes and
+  namespaces can be listed across the cluster; any other list learns it from
+  its first 403. What is learned is kept with the connection (the
+  `KubeClient`), so a kubeconfig imported again or a cleared cache asks
+  anew. A list refused across the cluster is read once per namespace
+  instead: the namespace of the kubeconfig context, then those the person
+  added on the cluster page (`ClusterStore.namespaces`). One
+  `SelfSubjectRulesReview` per namespace tells which lists it allows, so the
+  others are not sent; a namespace that still answers 403 is left out. A
+  list without namespaces (nodes) is then empty. None of this is a failure:
+  the `Resource` holds what could be read, and `ClusterData.access` tells
+  the cluster page and Machines what is missing. The events feed lists and
+  watches per namespace the same way. Reads of one object, writes and
+  shells name their namespace already and are not narrowed.
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and

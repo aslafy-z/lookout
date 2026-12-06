@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import android.content.Context
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.async
@@ -99,13 +100,15 @@ class Integrations(context: Context) {
   /**
    * Reads the API groups and services. A read that fails keeps what the last good one found, so
    * a flaky link never turns into "nothing found"; it fails only when neither read ever worked.
+   * Services and nodes are read as far as the credentials allow (`KubeClient.access`): what
+   * they do not allow is not a failure.
    */
   suspend fun discover(client: KubeClient): List<Integration> = coroutineScope {
     val target = cluster
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups.map { it.name }.toSet() } }
     val services =
-      async { runCatching { client.get("/api/v1/services", ServiceList.serializer()).items.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
-    val nodes = async { runCatching { client.listNodes().items.map { it.status.nodeInfo.osImage } } }
+      async { runCatching { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
+    val nodes = async { runCatching { client.access.list(Listed.NODES) { client.listNodes().items }.map { it.status.nodeInfo.osImage } } }
     val g = groups.await()
     val s = services.await()
     val n = nodes.await()
@@ -136,9 +139,11 @@ class Integrations(context: Context) {
     suspend fun silences(client: KubeClient, am: Integration): List<AmSilence> =
       client.get(am.service!!.proxyPath("/api/v2/silences"), ListSerializer(AmSilence.serializer()))
 
-    suspend fun argoApps(client: KubeClient): List<ArgoApp> = client.get("/apis/argoproj.io/v1alpha1/applications", ArgoAppList.serializer()).items
+    /** Every Argo CD Application, or those of [namespace]. */
+    suspend fun argoApps(client: KubeClient, namespace: String? = null): List<ArgoApp> = client.get(KubeClient.collection("/apis/argoproj.io/v1alpha1", "applications", namespace), ArgoAppList.serializer()).items
 
-    suspend fun cephClusters(client: KubeClient): List<CephCluster> = client.get("/apis/ceph.rook.io/v1/cephclusters", CephClusterList.serializer()).items
+    /** Every Rook CephCluster, or those of [namespace]. */
+    suspend fun cephClusters(client: KubeClient, namespace: String? = null): List<CephCluster> = client.get(KubeClient.collection("/apis/ceph.rook.io/v1", "cephclusters", namespace), CephClusterList.serializer()).items
 
     /** Rook objects that report a phase: [plural] is cephblockpools, cephfilesystems or cephobjectstores. */
     suspend fun cephPools(client: KubeClient, plural: String = "cephblockpools"): List<CephPool> = client.get("/apis/ceph.rook.io/v1/$plural", CephPoolList.serializer()).items

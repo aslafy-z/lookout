@@ -248,6 +248,6 @@ class ExecTty internal constructor(private val sockets: OkHttpClient, private va
   }
 }
 
-@Serializable private data class AccessReview(val status: AccessReviewStatus = AccessReviewStatus())
+@Serializable internal data class AccessReview(val status: AccessReviewStatus = AccessReviewStatus())
 
-@Serializable private data class AccessReviewStatus(val allowed: Boolean = false, val reason: String? = null)
+@Serializable internal data class AccessReviewStatus(val allowed: Boolean = false, val reason: String? = null)
