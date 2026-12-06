@@ -1,9 +1,13 @@
 package casa.nerds.lookout.integrations
 
+import java.time.Instant
+
 /** A state of an application the list of apps can be narrowed to. */
 enum class ArgoAppState {
   OUT_OF_SYNC,
   DEGRADED,
+  ERROR,
+  UNKNOWN,
   PROGRESSING,
 }
 
@@ -56,24 +60,48 @@ object Argo {
     groups.flatMap { it.resources }.joinToString("\n") { r -> listOf(r.kind, r.namespace.orEmpty(), r.name, r.status.orEmpty(), r.health?.status.orEmpty(), r.health?.message.orEmpty()).joinToString("\t") }
 
   /**
-   * Degraded and missing apps first, then the ones out of sync or that Argo CD reports an error
-   * on (an app it cannot compare is neither out of sync nor unhealthy), then progressing.
+   * Degraded and missing apps first, then the ones out of sync, that Argo CD reports an error
+   * on (an app it cannot compare is neither out of sync nor unhealthy) or whose health it
+   * cannot tell, then progressing.
    */
-  fun rank(app: ArgoApp): Int =
-    when {
-      ArgoAppState.DEGRADED in states(app) -> 0
-      ArgoAppState.OUT_OF_SYNC in states(app) || app.status.conditions.any(::isError) -> 1
-      ArgoAppState.PROGRESSING in states(app) -> 2
+  fun rank(app: ArgoApp): Int {
+    val states = states(app)
+    return when {
+      ArgoAppState.DEGRADED in states -> 0
+      ArgoAppState.OUT_OF_SYNC in states || ArgoAppState.ERROR in states || ArgoAppState.UNKNOWN in states -> 1
+      ArgoAppState.PROGRESSING in states -> 2
       else -> 3
     }
+  }
 
-  /** A missing app counts as degraded: both mean it does not run as its source says. */
+  /**
+   * A missing app counts as degraded: both mean it does not run as its source says. An app with
+   * an error condition is in error whatever its sync and health say. Unknown is about health: a
+   * sync Argo CD cannot tell comes with a ComparisonError, which is an error.
+   */
   fun states(app: ArgoApp): Set<ArgoAppState> =
     setOfNotNull(
       ArgoAppState.OUT_OF_SYNC.takeIf { app.sync == "OutOfSync" },
       ArgoAppState.DEGRADED.takeIf { app.health == "Degraded" || app.health == "Missing" },
+      ArgoAppState.ERROR.takeIf { app.status.conditions.any(::isError) },
+      ArgoAppState.UNKNOWN.takeIf { app.health == "Unknown" },
       ArgoAppState.PROGRESSING.takeIf { app.health == "Progressing" },
     )
+
+  /**
+   * Since when [app] is Progressing, null when it is not or does not say. The app's health
+   * carries the time it changed (Argo CD 2.14 and later). Without it, only a sync that still
+   * runs dates it, by its start: the app waits on what that sync applied. A sync that ended
+   * says nothing, since the app may have turned Progressing long after it (a rollout, a pod
+   * that moved).
+   */
+  fun progressingSince(app: ArgoApp): Instant? {
+    if (app.health != "Progressing") return null
+    val running = app.status.operationState?.takeIf { it.phase == "Running" }
+    return instant(app.status.health.lastTransitionTime) ?: instant(running?.startedAt)
+  }
+
+  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** The apps [filter] keeps, the ones that need a look first. */
   fun filter(apps: List<ArgoApp>, filter: ArgoAppFilter): List<ArgoApp> =

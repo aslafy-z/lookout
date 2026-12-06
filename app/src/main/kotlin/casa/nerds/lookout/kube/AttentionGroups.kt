@@ -45,6 +45,8 @@ object Reason {
   const val NO_MARGIN = "no-margin"
   const val FIRING = "firing"
   const val BLIND = "blind"
+  const val HEALTH_UNKNOWN = "health-unknown"
+  const val PROGRESSING = "progressing"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -105,7 +107,17 @@ val AttentionItem.trouble: String
       is AttentionItem.TalosServices -> services.joinToString("+")
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
       is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
-      is AttentionItem.GitOpsApp -> if (health == "Degraded" || health == "Missing") health else sync
+      // The worst thing about the app: its health, then its sync, then the type of the error Argo CD
+      // reports (apps with a ComparisonError go together, apart from those with a SyncError).
+      is AttentionItem.GitOpsApp ->
+        when {
+          failing -> health
+          sync == "OutOfSync" -> sync
+          condition != null -> condition
+          health == "Unknown" -> Reason.HEALTH_UNKNOWN
+          progressingSince != null -> Reason.PROGRESSING
+          else -> sync
+        }
       is AttentionItem.Storage -> health
       is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING
       is AttentionItem.Database -> if (failing) Reason.FAILING else Reason.DEGRADED

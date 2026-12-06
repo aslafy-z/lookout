@@ -21,8 +21,14 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
-  one per Job), NotReady nodes, pods the scheduler cannot place, degraded
-  Argo CD apps, Ceph health, cert-manager Certificates that are not Ready,
+  one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
+  apps that are degraded, missing or out of sync, or that Argo CD reports an
+  error on (a ComparisonError, SyncError or InvalidSpecError condition,
+  with its message; such an app may be neither out of sync nor unhealthy,
+  and fails only when it is also degraded or missing), Argo CD apps whose
+  health is Unknown (not in the first 2 min of an app that dates its
+  creation), Ceph health,
+  cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
   With an Alertmanager in use it lists the alerts that page: firing with a
@@ -56,6 +62,11 @@ opens on it, marked with the time it was read, while fresh data loads.
     they ask for and whether the cluster has it. A claim of a class that
     binds at the first consumer is listed only once a pod that mounts it
     has a node: until then it waits as planned;
+  - Argo CD apps Progressing for over 30 min, since when their health
+    changed (`status.health.lastTransitionTime`, Argo CD 2.14 and later).
+    Without it only a sync that still runs dates the app, by its start
+    (`status.operationState.startedAt`): a sync that ended says nothing of
+    an app that turned Progressing later, so such an app is not listed;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
     failed (Ready is False, not while reconciling nor in their first
     5 min), and the ones suspended for over 24 h, dated by when
@@ -71,10 +82,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one entry with their count and namespaces,
-  as bad as the worst of them; a tap opens it in place on each item. The
+  as bad as the worst of them; a tap opens it in place on each item. An
+  Argo CD app has one item, told by its worst trouble: degraded or missing,
+  then out of sync, then the type of the error Argo CD reports (apps with a
+  ComparisonError go together, apart from those with a SyncError), then
+  health Unknown, then Progressing for long. The
   snooze button on the right edge of an item sets it aside for 1 h, 8 h,
   24 h, or until its trouble or its severity changes (a crash loop that
-  becomes a pull failure, an app that goes from out of sync to degraded);
+  becomes a pull failure, an app that goes from out of sync to degraded or
+  from one error to another);
   on a group it snoozes every item of the group. A failing workload, or
   the group of them, is a red card; every other item is a flat row, with
   hairlines between rows, and so are the items of an open group. A snoozed item leaves the
@@ -286,12 +302,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
 - **Argo CD**: the list of apps, the ones that need a look first
-  (degraded or missing, then out of sync or with an error condition, such
-  as an app Argo CD cannot compare with its source, then progressing), each
+  (degraded or missing, then out of sync, with an error condition, such
+  as an app Argo CD cannot compare with its source, or with a health it
+  cannot tell, then progressing), each
   with its project, its namespace and the first error Argo CD reports on
-  it, and a pill for its sync or its health only when that is not Synced or
-  Healthy. A text field narrows it by name, namespace or project, and chips by
-  state (out of sync, degraded or missing, progressing) and by project when
+  it, and under them a pill for its sync or its health only when that is
+  not Synced or Healthy, so the name keeps the width of the row. A state
+  Argo CD cannot tell reads "Sync Unknown" or "Health Unknown", on the row
+  and on Now, since one "Unknown" alone does not say which. A text field narrows it by name, namespace or project, and chips by
+  state (out of sync, degraded or missing, with an error condition, health
+  unknown, progressing) and by project when
   the apps span several; each chip carries the count it would show. An
   app's page says why it is not synced or healthy: its
   conditions in full (ComparisonError, SyncError, InvalidSpecError,

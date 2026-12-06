@@ -39,6 +39,37 @@ class SnoozeTest {
     assertEquals(snoozes.filterKeys { it.startsWith("Deployment") }, Snoozes.live(snoozes, listOf(failing("api"), app("web", health = "Degraded")), later))
   }
 
+  private fun unreadable(name: String, condition: String = "ComparisonError", message: String = "failed to resolve revision", health: String = "Healthy") =
+    AttentionItem.GitOpsApp(name, "argo", "Unknown", health, condition, message)
+
+  @Test
+  fun anArgoAppIsSnoozedByAppAndTrouble() {
+    val slow = AttentionItem.GitOpsApp("roll", "argo", "Synced", "Progressing", progressingSince = "2026-12-02T08:00:00Z")
+    val blind = AttentionItem.GitOpsApp("blind", "argo", "Synced", "Unknown")
+    val snoozes = Snoozes.of(listOf(unreadable("dns"), slow, blind), now, null)
+    assertEquals(
+      mapOf("Application|argo|dns|gitops" to Snooze(null, "WARN|ComparisonError"), "Application|argo|roll|gitops" to Snooze(null, "WARN|progressing"), "Application|argo|blind|gitops" to Snooze(null, "WARN|health-unknown")),
+      snoozes,
+    )
+    // Another message of the same error, another app with that error: nothing changed for dns.
+    assertEquals(snoozes, Snoozes.live(snoozes, listOf(unreadable("dns", message = "repository not found"), unreadable("other"), slow, blind), now + 1))
+    // Another error, the same error on an app now degraded, and an error on an app that was only slow: each is back.
+    assertEquals(snoozes - "Application|argo|dns|gitops", Snoozes.live(snoozes, listOf(unreadable("dns", condition = "InvalidSpecError")), now + 1))
+    assertEquals(snoozes - "Application|argo|dns|gitops", Snoozes.live(snoozes, listOf(unreadable("dns", health = "Degraded")), now + 1))
+    assertEquals(snoozes - "Application|argo|roll|gitops", Snoozes.live(snoozes, listOf(slow.copy(condition = "SyncError")), now + 1))
+    assertEquals(snoozes - "Application|argo|blind|gitops", Snoozes.live(snoozes, listOf(blind.copy(sync = "OutOfSync")), now + 1))
+  }
+
+  @Test
+  fun snoozingAGroupOfArgoAppsLeavesTheOtherTroublesListed() {
+    val errors = listOf("a", "b", "c").map { unreadable(it) }
+    val other = AttentionItem.GitOpsApp("blind", "argo", "Synced", "Unknown")
+    val group = AttentionGroups.entries(errors + other).first() as AttentionEntry.Group
+    val list = Snoozes.arrange(errors + other, Snoozes.of(group.items, now, hour), now)
+    assertEquals(listOf(AttentionEntry.One(other)), list.entries)
+    assertEquals(errors, list.snoozed.map { it.first })
+  }
+
   @Test
   fun untilItChangesHoldsWhileTheItemIsNotListed() {
     val snoozes = Snoozes.of(listOf(failing("api")), now, null)

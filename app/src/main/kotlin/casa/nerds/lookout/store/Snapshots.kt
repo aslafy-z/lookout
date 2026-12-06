@@ -20,7 +20,7 @@ data class NowSummary(
   val warningsLastHour: Int? = null,
   /** Null when no Alertmanager is found or it is turned off, or until it answers. */
   val firingAlerts: Int? = null,
-  /** Argo CD applications, and whether one is degraded, missing or out of sync; null until read. */
+  /** Argo CD applications, and whether one has an item on Now; null until read. */
   val appsSynced: Int? = null,
   val apps: Int? = null,
   val appsWarn: Boolean = false,

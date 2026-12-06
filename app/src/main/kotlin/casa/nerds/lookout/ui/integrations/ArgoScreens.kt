@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -123,34 +122,59 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 }
 
-/** One app of the list: its name, its project and namespace, the first thing Argo CD says is wrong, and each of its two states that is not the good one. */
+/**
+ * One app of the list: its name, with the width of the row to itself, its project and
+ * namespace with the first thing Argo CD says is wrong, and under them a pill for each of its
+ * two states that is not the good one. An Unknown pill says whose it is, sync or health.
+ */
 @Composable
 private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
-  Row(
-    Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Column(Modifier.weight(1f)) {
-      Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-      Text(
-        listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-      )
+  val sync = argoSyncLabel(a.sync)
+  val health = argoHealthLabel(a.health)
+  Column(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+    Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    Text(
+      listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
+      style = MaterialTheme.typography.bodySmall,
+      color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (sync != null || health != null) {
+      Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (sync != null) StatusPill(sync, healthOf(a.sync))
+        if (health != null) StatusPill(health, healthOf(a.health))
+      }
     }
-    if (a.sync != SYNCED) StatusPill(a.sync, healthOf(a.sync))
-    if (a.health != HEALTHY) StatusPill(a.health, healthOf(a.health))
   }
 }
 
 /** The sync and health states of an app with nothing to look at, as Argo CD names them. */
 private const val SYNCED = "Synced"
 private const val HEALTHY = "Healthy"
+
+/** The state Argo CD gives to a sync or a health it cannot tell: the word alone does not say which. */
+private const val UNKNOWN = "Unknown"
+
+/** The [sync] state of an app in words when it is not the good one: Argo CD's own, and "Sync Unknown" for Unknown. */
+@Composable
+fun argoSyncLabel(sync: String): String? =
+  when (sync) {
+    SYNCED -> null
+    UNKNOWN -> stringResource(R.string.argo_sync_unknown)
+    else -> sync
+  }
+
+/** The [health] of an app in words when it is not the good one: Argo CD's own, and "Health Unknown" for Unknown. */
+@Composable
+fun argoHealthLabel(health: String): String? =
+  when (health) {
+    HEALTHY -> null
+    UNKNOWN -> stringResource(R.string.argo_health_unknown)
+    else -> health
+  }
 
 /** A chip per state, then one per project when the apps span several, each with the count it would show. */
 @Composable
@@ -161,6 +185,8 @@ private fun FilterChips(counts: ArgoAppCounts, states: Set<ArgoAppState>, projec
         when (state) {
           ArgoAppState.OUT_OF_SYNC -> R.string.argo_filter_out_of_sync
           ArgoAppState.DEGRADED -> R.string.argo_filter_degraded
+          ArgoAppState.ERROR -> R.string.argo_filter_error
+          ArgoAppState.UNKNOWN -> R.string.argo_filter_unknown
           ArgoAppState.PROGRESSING -> R.string.argo_filter_progressing
         }
       Chip(stringResource(label, counts.states[state] ?: 0), state in states) { onState(state) }

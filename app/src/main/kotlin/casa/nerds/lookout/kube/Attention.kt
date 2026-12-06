@@ -1,6 +1,9 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.Argo
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoAppState
 import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
@@ -146,11 +149,28 @@ sealed interface AttentionItem {
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
-  /** An Argo CD application that is degraded, missing or out of sync. */
+  /**
+   * An Argo CD application that is degraded, missing or out of sync, whose health Argo CD cannot
+   * tell, or that it reports an error on: [condition] is the type of its first error condition
+   * (ComparisonError, SyncError, InvalidSpecError...) and [message] what that one says.
+   * [progressingSince] is set for an app Progressing longer than [Attention.PROGRESSING_GRACE].
+   */
   @Serializable
-  data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
+  data class GitOpsApp(
+    val name: String,
+    val namespace: String,
+    val sync: String,
+    val health: String,
+    val condition: String? = null,
+    val message: String? = null,
+    val progressingSince: String? = null,
+  ) : AttentionItem {
+    /** It does not run as its source says. */
+    val failing: Boolean
+      get() = health == "Degraded" || health == "Missing"
+
     override val severity: Severity
-      get() = if (health == "Degraded" || health == "Missing") Severity.FAIL else Severity.WARN
+      get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
   /** A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most. */
@@ -208,6 +228,12 @@ object Attention {
 
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
+
+  /** A rollout or a sync that waits on its resources ends within this, or something holds it. */
+  val PROGRESSING_GRACE: Duration = Duration.ofMinutes(30)
+
+  /** Argo CD assesses a new app within this: until then its health is not known yet. */
+  val NEW_APP_GRACE: Duration = Duration.ofMinutes(2)
 
   /** The severities that page a person; the others stay behind the alerts tile. */
   val PAGING = setOf("critical", "page")
@@ -430,6 +456,27 @@ object Attention {
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
     pod.status.containerStatuses.mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
+
+  /**
+   * The Argo CD applications that need a person, the degraded and missing first, then by name:
+   * the ones that do not run as their source says, the ones out of sync, and the ones Argo CD
+   * reports an error on, which may be neither (an app it cannot compare keeps its last health).
+   * So are the ones whose health Argo CD cannot tell, past [NEW_APP_GRACE] of their creation
+   * when they date it, and the ones Progressing for over [PROGRESSING_GRACE]; an app that does
+   * not say since when it is Progressing is not listed for it.
+   */
+  fun argo(apps: List<ArgoApp>, now: Instant): List<AttentionItem.GitOpsApp> =
+    apps
+      .mapNotNull { app ->
+        val states = Argo.states(app)
+        val created = app.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val unknown = ArgoAppState.UNKNOWN in states && (created == null || Duration.between(created, now) > NEW_APP_GRACE)
+        val stuck = Argo.progressingSince(app)?.takeIf { Duration.between(it, now) > PROGRESSING_GRACE }
+        if (ArgoAppState.DEGRADED !in states && ArgoAppState.OUT_OF_SYNC !in states && ArgoAppState.ERROR !in states && !unknown && stuck == null) return@mapNotNull null
+        val error = app.status.conditions.firstOrNull(Argo::isError)
+        AttentionItem.GitOpsApp(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString())
+      }
+      .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
 
   /** The cert-manager Certificates of a list answer (its `items`) that need a person, failing first. */
   fun certificates(items: List<JsonObject>, now: Instant): List<AttentionItem> =

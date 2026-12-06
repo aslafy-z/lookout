@@ -226,6 +226,48 @@ class ArgoTest {
   }
 
   @Test
+  fun theErrorChipKeepsAnAppWithAnErrorConditionWhateverItsStates() {
+    val all = listOf(unreadable, warned, shop)
+    assertEquals(setOf(ArgoAppState.ERROR), Argo.states(unreadable))
+    assertEquals(setOf(ArgoAppState.OUT_OF_SYNC, ArgoAppState.DEGRADED, ArgoAppState.ERROR), Argo.states(shop))
+    assertEquals(emptySet<ArgoAppState>(), Argo.states(warned))
+    assertEquals(listOf("shop", "dns"), Argo.filter(all, ArgoAppFilter(states = setOf(ArgoAppState.ERROR))).map { it.metadata.name })
+    assertEquals(2, Argo.counts(all, ArgoAppFilter()).states[ArgoAppState.ERROR])
+  }
+
+  @Test
+  fun anAppWhoseHealthIsUnknownNeedsALookAndASyncUnknownAloneDoesNot() {
+    val blind = named("blind", "default", "Synced", "Unknown")
+    val unsure = named("unsure", "default", "Unknown", "Healthy")
+    val bare = app("""{"metadata":{"name":"bare","namespace":"argocd"}}""")
+    assertEquals(setOf(ArgoAppState.UNKNOWN), Argo.states(blind))
+    assertEquals(setOf(ArgoAppState.UNKNOWN), Argo.states(bare))
+    assertEquals(emptySet<ArgoAppState>(), Argo.states(unsure))
+    assertEquals(1, Argo.rank(blind))
+    assertEquals(listOf("bare", "blind"), Argo.filter(listOf(unsure, blind, bare), ArgoAppFilter(states = setOf(ArgoAppState.UNKNOWN))).map { it.metadata.name })
+  }
+
+  private fun progressing(health: String, operation: String = "") =
+    app("""{"metadata":{"name":"roll","namespace":"argocd"},"status":{"health":$health$operation}}""")
+
+  @Test
+  fun progressingIsDatedByTheHealthTransition() {
+    val at = java.time.Instant.parse("2026-12-02T08:00:00Z")
+    assertEquals(at, Argo.progressingSince(progressing("""{"status":"Progressing","lastTransitionTime":"2026-12-02T08:00:00Z"}""")))
+    // The transition wins over a sync that still runs.
+    assertEquals(at, Argo.progressingSince(progressing("""{"status":"Progressing","lastTransitionTime":"2026-12-02T08:00:00Z"}""", ""","operationState":{"phase":"Running","startedAt":"2026-12-01T00:00:00Z"}""")))
+    assertEquals(null, Argo.progressingSince(progressing("""{"status":"Healthy","lastTransitionTime":"2026-12-02T08:00:00Z"}""")))
+  }
+
+  @Test
+  fun withoutATransitionOnlyASyncThatStillRunsDatesProgressing() {
+    val health = """{"status":"Progressing"}"""
+    assertEquals(java.time.Instant.parse("2026-12-01T00:00:00Z"), Argo.progressingSince(progressing(health, ""","operationState":{"phase":"Running","startedAt":"2026-12-01T00:00:00Z"}""")))
+    assertEquals(null, Argo.progressingSince(progressing(health, ""","operationState":{"phase":"Succeeded","startedAt":"2026-12-01T00:00:00Z","finishedAt":"2026-12-01T00:01:00Z"}""")))
+    assertEquals(null, Argo.progressingSince(progressing(health)))
+  }
+
+  @Test
   fun stateChipsAddUpAndAMissingAppCountsAsDegraded() {
     assertEquals(listOf("ghost", "shop"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.DEGRADED))).map { it.metadata.name })
     assertEquals(listOf("shop", "media", "metrics"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.OUT_OF_SYNC, ArgoAppState.PROGRESSING))).map { it.metadata.name })
@@ -243,10 +285,10 @@ class ArgoTest {
   @Test
   fun chipsCountWhatTheTextKeeps() {
     val all = Argo.counts(apps, ArgoAppFilter())
-    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 2, ArgoAppState.DEGRADED to 2, ArgoAppState.PROGRESSING to 1), all.states)
+    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 2, ArgoAppState.DEGRADED to 2, ArgoAppState.ERROR to 0, ArgoAppState.UNKNOWN to 0, ArgoAppState.PROGRESSING to 1), all.states)
     assertEquals(listOf("default" to 1, "platform" to 2, "tenants" to 2), all.projects)
     val typed = Argo.counts(apps, ArgoAppFilter(text = "tenants"))
-    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 1, ArgoAppState.DEGRADED to 1, ArgoAppState.PROGRESSING to 0), typed.states)
+    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 1, ArgoAppState.DEGRADED to 1, ArgoAppState.ERROR to 0, ArgoAppState.UNKNOWN to 0, ArgoAppState.PROGRESSING to 0), typed.states)
     assertEquals(listOf("tenants" to 2), typed.projects)
   }
 
