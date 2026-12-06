@@ -14,13 +14,30 @@
         <item quantity="one">%1$d thing needs you</item>
         <item quantity="other">%1$d things need you</item>
     </plurals>
-    <string name="now_tile_machines">nodes ready</string>
-    <string name="now_tile_pods">pods running</string>
-    <string name="now_tile_warnings">warnings, 1 h</string>
+    <plurals name="now_tile_machines">
+        <item quantity="one">node ready</item>
+        <item quantity="other">nodes ready</item>
+    </plurals>
+    <plurals name="now_tile_pods">
+        <item quantity="one">pod running</item>
+        <item quantity="other">pods running</item>
+    </plurals>
+    <plurals name="now_tile_warnings">
+        <item quantity="one">warning, 1 h</item>
+        <item quantity="other">warnings, 1 h</item>
+    </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
-    <string name="now_tile_alerts">alerts firing</string>
-    <string name="now_tile_apps">apps synced</string>
+    <plurals name="now_tile_alerts">
+        <item quantity="one">alert firing</item>
+        <item quantity="other">alerts firing</item>
+    </plurals>
+    <plurals name="now_tile_apps">
+        <item quantity="one">app synced</item>
+        <item quantity="other">apps synced</item>
+    </plurals>
     <string name="now_tile_ceph">Ceph</string>
+    <string name="now_ceph_title">Ceph %1$s</string>
+    <string name="now_unschedulable">Unschedulable</string>
     <string name="now_tile_ceph_fill">Ceph, %1$d%% full</string>
     <plurals name="now_tile_etcd">
         <item quantity="one">etcd member</item>
