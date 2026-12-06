@@ -292,7 +292,8 @@ private fun NowContent(
       val count = s.list?.count
       Text(
         when (count) {
-          null -> stringResource(R.string.now_checking)
+          // Nothing is read before a sign-in, so "Checking" would never end.
+          null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else R.string.now_checking)
           0 -> stringResource(R.string.now_quiet)
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
