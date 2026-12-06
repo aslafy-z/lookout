@@ -58,6 +58,8 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.ShellKey
+import casa.nerds.lookout.navigation.SilenceKey
+import casa.nerds.lookout.navigation.SilencesKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosFleetKey
@@ -75,6 +77,8 @@ import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
 import casa.nerds.lookout.ui.integrations.CephScreen
+import casa.nerds.lookout.ui.integrations.SilenceScreen
+import casa.nerds.lookout.ui.integrations.SilencesScreen
 import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
@@ -174,6 +178,8 @@ fun LookoutApp() {
               entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
               entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
               entry<AlertKey> { key -> AlertScreen(key, onBack = back, navigate = navigate) }
+              entry<SilencesKey> { SilencesScreen(onBack = back, navigate = navigate) }
+              entry<SilenceKey> { key -> SilenceScreen(key, onBack = back, navigate = navigate) }
               entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
               entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
               entry<CephKey> { CephScreen(onBack = back) }

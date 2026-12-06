@@ -68,6 +68,12 @@ data class ShellKey(
 /** One alert of the Alertmanager in use, named by its fingerprint. */
 @Serializable data class AlertKey(val fingerprint: String) : NavKey
 
+/** The silences of the Alertmanager in use. */
+@Serializable data object SilencesKey : NavKey
+
+/** One silence of the Alertmanager in use, named by its id. */
+@Serializable data class SilenceKey(val id: String) : NavKey
+
 @Serializable data object ArgoAppsKey : NavKey
 
 @Serializable data class ArgoAppKey(val namespace: String, val name: String) : NavKey

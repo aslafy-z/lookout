@@ -136,6 +136,8 @@ The full description of every screen is in
 - Alerts grouped by name, filtered by severity, silenced or inhibited; an
   alert's page has its labels and annotations, the runbook link, its
   silences, the alerts that inhibit it and the objects it names.
+- Silences, active, pending and lately expired, each with its matchers,
+  comment, author, times and the alerts it covers.
 - Every value on screen can be copied.
 
 **Actions and shell**

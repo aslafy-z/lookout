@@ -121,6 +121,17 @@ opens on it, marked with the time it was read, while fresh data loads.
   its copy button, and the generator address. Runbook (`runbook_url`) and
   Generator open in the browser. Silence, on an alert or a group, and
   Expire, on a silence, are described under Actions.
+- **Silences**: opened from the bar of Alerts. Chips choose the active
+  silences (the one that ends first on top), the pending ones (the one that
+  starts first) or the expired ones (the last ended first; those that ended
+  more than 24 hours ago wait behind "Show N older", until Alertmanager's
+  retention drops them). A card shows the comment, the matchers, the author,
+  start and end, what is left, and how many of the current alerts it
+  covers: for an active silence those Alertmanager says it holds back, for a
+  pending one those its matchers match, counted on the phone. A silence
+  opens on a page of its own with each of these and its id to copy, the
+  alerts it covers, each opening its page, and Expire in the bar, dimmed
+  once the silence has ended or on a read-only cluster.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics or Prometheus (cAdvisor
   series). On windows past an hour each point's CPU rate covers its whole
@@ -437,7 +448,7 @@ each integration's own tool does:
   into a regular expression, which starts as the escaped value and can then
   be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
   `3d`), needs a comment, and is created by `lookout`. Expire, on a silence
-  of an alert's page, ends it. Both go through the API server's service proxy
+  of an alert's page or in the bar of a silence's own page, ends it. Both go through the API server's service proxy
   to Alertmanager's API v2 (`POST /api/v2/silences`,
   `DELETE /api/v2/silence/{id}`), which vmalertmanager serves too.
 

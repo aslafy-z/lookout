@@ -50,9 +50,13 @@ import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.navigation.SilencesKey
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -145,6 +149,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             }
           }
         }
+        ActionBar(listOf(PageAction(stringResource(R.string.silences_title), ActionRole.READ) { navigate(SilencesKey) }))
       }
     }
   }

@@ -8,7 +8,7 @@ thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
 - **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Runbook,
-  Refresh, Rescan), then changes (Restart, Scale, Roll back, Cordon, Node
+  Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back, Cordon, Node
   shell, Run now, Sync, Reconcile, Suspend, Renew, Switch primary, Edit,
   Silence, Debug shell, Use this cluster, Unpair), then removals (Delete
   pod, Remove kubeconfig). Node shell is a change, unlike Shell: it creates
@@ -32,7 +32,7 @@ it a list of `PageAction` and never lays out action buttons itself.
   no running container) keeps its place, disabled, and one line above the
   buttons says why. What the last action did shows there too.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
-- **No bar** on a page without actions (Ceph, the alert list). Every object
+- **No bar** on a page without actions (Ceph, the silence list). Every object
   page has at least Edit: labels and annotations apply to any kind.
 
 What stays out of the bar:
@@ -44,8 +44,8 @@ What stays out of the bar:
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a
   failing workload and Snooze on every card on Now, Machine, Node and Its
   pods on a machine card, File and Paste on an "add a config" card, Silence
-  on a group of alerts, Expire on a silence, Delete on a node shell pod of a
-  cluster's Safety section). They act on that card, not on the page.
+  on a group of alerts, Expire on a silence of an alert's page, Delete on a
+  node shell pod of a cluster's Safety section). They act on that card, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, and every copy button, which
   sits next to what it copies.
