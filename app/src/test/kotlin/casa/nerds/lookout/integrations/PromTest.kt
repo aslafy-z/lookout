@@ -58,4 +58,15 @@ class PromTest {
     assertEquals(q.replace("receive", "transmit"), Prom.networkTransmit("media", Prom.podMatcher(listOf("a", "b"))))
     assertEquals(q.replace("[5m]", "[1440s]"), MetricWindow.DAY.stretch(q))
   }
+
+  @Test
+  fun volumeQueriesKeepOneSeriesPerClaim() {
+    val matcher = Prom.claimMatcher(listOf("data-db-0", "data.old"))
+    assertEquals("""persistentvolumeclaim=~"data-db-0|data\\.old"""", matcher)
+    assertEquals(
+      """max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace="media",persistentvolumeclaim=~"data-db-0|data\\.old"})""",
+      Prom.volumeUsed("media", matcher),
+    )
+    assertEquals(Prom.volumeUsed("media", matcher).replace("used", "capacity"), Prom.volumeCapacity("media", matcher))
+  }
 }

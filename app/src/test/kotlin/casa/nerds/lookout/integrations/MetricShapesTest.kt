@@ -27,4 +27,40 @@ class MetricShapesTest {
     assertEquals(2, RestartHistory(listOf(1.02, 0.0, 1.03)).total)
     assertEquals(0, RestartHistory(null).total)
   }
+
+  private fun series(claim: String, vararg values: Double) = Series(mapOf("persistentvolumeclaim" to claim), points(*values))
+
+  @Test
+  fun volumeFillIsUsedOverCapacityPerClaimInTheOrderAsked() {
+    val fills =
+      MetricShapes.volumeFills(
+        listOf("b", "a", "gone"),
+        used = listOf(series("a", 10.0, 20.0, 45.0), series("b", 1e9, 1e9, 1e9)),
+        capacity = listOf(series("a", 100.0, 100.0, 50.0), series("b", 4e9, 4e9, 4e9)),
+      )
+    assertEquals(listOf("b", "a", "gone"), fills.map { it.claim })
+    val (b, a, gone) = fills
+    assertEquals(listOf(25.0, 25.0, 25.0), b.percent.map { it.value })
+    assertEquals(0.0, b.trend!!, 1e-9)
+    assertEquals(false, b.warn)
+    // A resized claim: each point is read against the capacity of its time.
+    assertEquals(listOf(10.0, 20.0, 90.0), a.percent.map { it.value })
+    assertEquals(90.0, a.now!!, 1e-9)
+    assertEquals(80.0, a.trend!!, 1e-9)
+    assertEquals(45.0, a.used!!, 1e-9)
+    assertEquals(50.0, a.capacity!!, 1e-9)
+    assertEquals(true, a.warn)
+    assertEquals(VolumeFill("gone", emptyList(), null, null), gone)
+    assertEquals(null, gone.trend)
+    assertEquals(false, gone.warn)
+  }
+
+  @Test
+  fun volumeFillWarnsFromEightyFivePercentAndSkipsWhatItCannotDivide() {
+    val fill = MetricShapes.volumeFills(listOf("a"), listOf(series("a", 1.0, 84.9, 85.0)), listOf(series("a", 0.0, 100.0, 100.0))).single()
+    assertEquals(listOf(84.9, 85.0), fill.percent.map { it.value })
+    assertEquals(true, fill.warn)
+    // Used without a capacity at the same time is not a percent.
+    assertEquals(emptyList<Point>(), MetricShapes.volumeFills(listOf("a"), listOf(series("a", 1.0)), emptyList()).single().percent)
+  }
 }

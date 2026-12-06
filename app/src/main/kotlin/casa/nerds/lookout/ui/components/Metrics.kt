@@ -27,6 +27,7 @@ import casa.nerds.lookout.integrations.MetricShapes
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RestartHistory
+import casa.nerds.lookout.integrations.VolumeFill
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
@@ -47,18 +48,21 @@ fun NodeMetrics(node: String) {
 
 /**
  * The metrics of [pods] of [namespace] taken together: one pod, or the pods of a workload. CPU
- * and memory are drawn against what the pods ask for and may use, summed from their specs.
+ * and memory are drawn against what the pods ask for and may use, summed from their specs, and
+ * each claim they mount gets its fill.
  */
 @Composable
 fun PodMetrics(namespace: String, pods: List<KubePod>) {
   val matcher = remember(pods) { Prom.podMatcher(pods.map { it.metadata.name }) }
   val cpu = levels(remember(pods) { PodResources.cpu(pods) }, ::cores)
   val memory = levels(remember(pods) { PodResources.memory(pods) }, ::bytes)
+  val claims = remember(pods) { pods.flatMap { pod -> pod.spec.volumes.mapNotNull { it.persistentVolumeClaim?.claimName } }.distinct() }
   MetricsPanel { window ->
     UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, ::cores, cpu)
     UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, memory)
     RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
     NetworkChart(namespace, matcher, window)
+    if (claims.isNotEmpty()) VolumeCharts(namespace, claims, window)
   }
 }
 
@@ -77,6 +81,13 @@ private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLe
       dashed = false,
     ),
   )
+
+/** How full a PersistentVolumeClaim is. */
+@Composable
+fun ClaimMetrics(namespace: String, claim: String) {
+  val claims = remember(claim) { listOf(claim) }
+  MetricsPanel { window -> VolumeCharts(namespace, claims, window) }
+}
 
 /**
  * The window to look back over (1 h at first), [charts] for it, then where the numbers come
@@ -178,13 +189,67 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
 }
 
 /**
- * One chart of a panel, on a read of its own: a chart that fails or lags holds no other back.
- * Its card is there from the first frame with one status line, reading or why the metrics
- * cannot be reached, so a slow or overloaded backend never shows as a spinner. [chart] draws
- * what [fetch] answered; a refresh that fails later leaves it drawn and says it may be old.
+ * How full each of [claims] is, as a percent of its capacity over [window]: a card per claim
+ * from one read, flagged from [VolumeFill.WARN_PERCENT] on.
  */
 @Composable
-private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
+private fun VolumeCharts(namespace: String, claims: List<String>, window: MetricWindow) {
+  val matcher = Prom.claimMatcher(claims)
+  val used = Prom.volumeUsed(namespace, matcher)
+  val capacity = Prom.volumeCapacity(namespace, matcher)
+  val read =
+    rememberMetric("volumes|${window.name}|$used") { prom ->
+      coroutineScope {
+        val usedSeries = async { prom.range(used, window.duration, timeoutMs = PANEL_TIMEOUT) }
+        val capacitySeries = async { prom.range(capacity, window.duration, timeoutMs = PANEL_TIMEOUT) }
+        MetricShapes.volumeFills(claims, usedSeries.await(), capacitySeries.await())
+      }
+    }
+  val fills = read.answer
+  if (fills == null) {
+    ChartCard(stringResource(R.string.metrics_volumes)) { read.Status() }
+    return
+  }
+  fills.forEach { fill ->
+    val title = stringResource(R.string.metrics_volume, fill.claim)
+    val now = fill.now
+    ChartCard(title, now?.let(::percent), warn = fill.warn) {
+      if (now == null) {
+        MetricsStatus(stringResource(R.string.metrics_volume_none, window.label), problem = false)
+      } else {
+        val sizes = stringResource(R.string.metrics_volume_sizes, bytes(fill.used ?: 0.0), bytes(fill.capacity ?: 0.0))
+        val trend = fill.trend?.let { stringResource(R.string.metrics_volume_trend, "%+.1f".format(it), window.label) }
+        LineChart(
+          title,
+          listOf(ChartLine(fill.percent, MaterialTheme.colorScheme.primary)),
+          window.label,
+          ::percent,
+          levels = listOf(ChartLevel(stringResource(R.string.metrics_volume_warn, percent(VolumeFill.WARN_PERCENT)), VolumeFill.WARN_PERCENT, dashed = false)),
+          summary = listOfNotNull(sizes, trend).joinToString(" · "),
+          ceiling = 100.0,
+        )
+      }
+      read.Status()
+    }
+  }
+}
+
+/** What one read of the metrics last answered, and the one line that tells its state. */
+private class MetricState<T : Any>(val answer: T?, private val error: String?, private val source: String) {
+  /** Reading, or why the metrics cannot be reached; once [answer] is there, only that it may be old. */
+  @Composable
+  fun Status() {
+    when {
+      answer == null && error != null -> MetricsStatus(stringResource(R.string.metrics_unreachable, error), problem = true)
+      answer == null -> MetricsStatus(stringResource(R.string.metrics_reading, source), problem = false)
+      error != null -> MetricsStatus(stringResource(R.string.metrics_stale, error), problem = true)
+    }
+  }
+}
+
+/** [fetch] kept as a read of its own under [key], asked of the metrics integration that is on. */
+@Composable
+private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): MetricState<T> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val name = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS)?.kind?.title ?: "metrics"
   val read =
@@ -195,17 +260,21 @@ private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Pro
       fetch(Prom(client, active))
     }
   val loaded = read?.state?.collectAsStateWithLifecycle()?.value
-  val answer = loaded?.value
-  val error = loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null
-  ChartCard(title, answer?.let(value)) {
-    when {
-      answer == null && error != null -> MetricsStatus(stringResource(R.string.metrics_unreachable, error), problem = true)
-      answer == null -> MetricsStatus(stringResource(R.string.metrics_reading, name), problem = false)
-      else -> {
-        chart(answer)
-        if (error != null) MetricsStatus(stringResource(R.string.metrics_stale, error), problem = true)
-      }
-    }
+  return MetricState(loaded?.value, loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null, name)
+}
+
+/**
+ * One chart of a panel, on a read of its own: a chart that fails or lags holds no other back.
+ * Its card is there from the first frame with one status line, reading or why the metrics
+ * cannot be reached, so a slow or overloaded backend never shows as a spinner. [chart] draws
+ * what [fetch] answered; a refresh that fails later leaves it drawn and says it may be old.
+ */
+@Composable
+private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
+  val read = rememberMetric(key, fetch)
+  ChartCard(title, read.answer?.let(value)) {
+    read.answer?.let { chart(it) }
+    read.Status()
   }
 }
 

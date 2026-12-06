@@ -31,15 +31,20 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Point
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import kotlin.math.roundToInt
 
-/** The frame of one chart: its title, the latest value at the end of that line, then [content]. */
+/** The frame of one chart: its title, the latest value at the end of that line ([warn] flags it), then [content]. */
 @Composable
-fun ChartCard(title: String, value: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun ChartCard(title: String, value: String? = null, warn: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
   Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(14.dp)) {
       Row(verticalAlignment = Alignment.Bottom) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        if (value != null) Text(value, style = MaterialTheme.typography.titleMedium)
+        if (value != null) {
+          // The shape says it without the hue.
+          if (warn) HealthGlyph(Health.WARN, Modifier.padding(end = 6.dp).align(Alignment.CenterVertically))
+          Text(value, style = MaterialTheme.typography.titleMedium, color = if (warn) LookoutTheme.colors.healthWarn else Color.Unspecified)
+        }
       }
       content()
     }
@@ -55,9 +60,12 @@ data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean
 /** One line of a chart. With a [label] the legend names it, with its latest value. */
 class ChartLine(val points: List<Point>, val color: Color, val label: String? = null)
 
-/** Metrics over time inside a [ChartCard]: the range, a line each, and [levels] they are read against. */
+/**
+ * Metrics over time inside a [ChartCard]: the range (or [summary] in its place), a line each,
+ * and [levels] they are read against. The axis reaches [ceiling] when the values have a known end.
+ */
 @Composable
-fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, levels: List<ChartLevel> = emptyList()) {
+fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
   val drawn = lines.map { line -> line to line.points.map { it.value }.filter { !it.isNaN() } }
   val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second }
   val grid = MaterialTheme.colorScheme.outlineVariant
@@ -73,8 +81,8 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
         .joinToString(", ")
     val min = all.min().coerceAtMost(0.0)
     // The axis holds the levels too, so the lines read against them.
-    val top = (levels.mapNotNull { it.value } + max).max()
-    Text(stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+    val top = (levels.mapNotNull { it.value } + listOfNotNull(max, ceiling)).max()
+    Text(summary ?: stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
     Canvas(
       Modifier.fillMaxWidth().height(72.dp).padding(top = 6.dp).semantics {
         contentDescription = described
@@ -150,6 +158,8 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
 fun span(seconds: Long): String = if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h"
 
 fun cores(v: Double): String = if (v < 1) "${(v * 1000).toInt()} m" else "%.2f cores".format(v)
+
+fun percent(v: Double): String = "${v.roundToInt()} %"
 
 fun bytesPerSecond(v: Double): String =
   when {

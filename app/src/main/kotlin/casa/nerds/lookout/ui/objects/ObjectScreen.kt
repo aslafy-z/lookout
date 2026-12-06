@@ -80,6 +80,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
+import casa.nerds.lookout.ui.components.ClaimMetrics
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.Health
@@ -200,7 +201,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
               else -> null
             }
-          val metrics = hasMetrics() && (node || (key.namespace != null && shellPods.isNotEmpty()))
+          val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
+          val metrics = hasMetrics() && (node || claim || (key.namespace != null && shellPods.isNotEmpty()))
           val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
           // Tabs follow a swipe, and a tap on a tab slides to it.
           val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
@@ -213,7 +215,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             when (tabs[page]) {
               stringResource(R.string.object_metrics) -> {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                  if (node) NodeMetrics(key.name) else PodMetrics(key.namespace!!, shellPods)
+                  when {
+                    node -> NodeMetrics(key.name)
+                    claim -> ClaimMetrics(key.namespace!!, key.name)
+                    else -> PodMetrics(key.namespace!!, shellPods)
+                  }
                 }
               }
               stringResource(R.string.object_yaml) -> Yaml(d.yaml)

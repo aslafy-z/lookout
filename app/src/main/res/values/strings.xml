@@ -310,6 +310,12 @@
     <string name="metrics_network">Network</string>
     <string name="metrics_receive">receive</string>
     <string name="metrics_transmit">transmit</string>
+    <string name="metrics_volumes">Volumes</string>
+    <string name="metrics_volume">Volume %1$s</string>
+    <string name="metrics_volume_sizes">%1$s of %2$s</string>
+    <string name="metrics_volume_trend">%1$s points over %2$s</string>
+    <string name="metrics_volume_warn">warned from %1$s</string>
+    <string name="metrics_volume_none">No volume stats in the last %1$s. The kubelet measures a claim only while a pod mounts it, and not every volume type.</string>
     <string name="metrics_restarts">Restarts</string>
     <string name="metrics_restarts_unknown">No restart history: kube-state-metrics is not scraped. Restarts since the pods started: %1$d.</string>
     <string name="metrics_restarts_none">None in the last %1$s</string>

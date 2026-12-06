@@ -96,6 +96,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     the count the pods carry since they started.
   - **Network**: bytes per second received and transmitted by the pods, two
     lines in one chart with a legend (cAdvisor's pod level counters).
+  - **Volume fill**: how full each claim the pods mount is, as a percent of
+    its capacity with the sizes and the points gained over the window,
+    flagged from 85 % (the kubelet's volume stats). A PersistentVolumeClaim
+    page has the same chart on its own Metrics tab.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
   start (Follow floats over the lines), times on the phone's clock, one chip row

@@ -119,6 +119,14 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     /** Answers a series when kube-state-metrics is scraped at all, whatever the pods asked about. */
     const val RESTARTS_KNOWN = "count($RESTARTS)"
 
+    /** A label matcher for an exact set of claims, escaped like [podMatcher]. */
+    fun claimMatcher(claims: List<String>): String = "persistentvolumeclaim=~\"" + claims.joinToString("|") { it.replace(".", "\\\\.") } + "\""
+
+    /** What the kubelet measures of each claim a pod mounts; pods sharing a claim report the same. */
+    fun volumeUsed(namespace: String, claimMatcher: String) = "max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace=\"$namespace\",$claimMatcher})"
+
+    fun volumeCapacity(namespace: String, claimMatcher: String) = "max by (persistentvolumeclaim) (kubelet_volume_stats_capacity_bytes{namespace=\"$namespace\",$claimMatcher})"
+
     /** The root cgroup of a node in cAdvisor: the whole machine. */
     fun nodeCpu(node: String) = "sum(rate(container_cpu_usage_seconds_total{id=\"/\",node=\"$node\"}[5m]))"
 
