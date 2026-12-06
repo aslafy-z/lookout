@@ -1,5 +1,10 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -16,36 +21,41 @@ private val NO_SUCH_CALL = listOf("unknown method", "unknown service", "not impl
  * call an older Talos lacks, unless the machine gave its own reason (etcd calls on a worker),
  * which is then what is shown.
  */
-fun grpcFailure(code: Int, message: String): String {
+fun grpcFailure(code: Int, message: String): Txt {
   val said = message.substringAfterLast("desc = ").trim('"', ' ')
   return when {
-    code == GRPC_PERMISSION_DENIED -> "The Talos API refused: the role of this talosconfig may not read this"
-    code == GRPC_UNIMPLEMENTED && (said.isEmpty() || NO_SUCH_CALL.any { said.contains(it, ignoreCase = true) }) -> "This version of Talos does not have this call"
-    else -> "Talos API: ${said.ifEmpty { "unreachable" }.take(160)}"
+    code == GRPC_PERMISSION_DENIED -> txt(R.string.talos_api_role)
+    code == GRPC_UNIMPLEMENTED && (said.isEmpty() || NO_SUCH_CALL.any { said.contains(it, ignoreCase = true) }) -> txt(R.string.talos_api_no_such_call)
+    else -> talosSaid(said.take(160))
   }
 }
+
+/** What the Talos API said, after its name; "unreachable" when it said nothing. */
+private fun talosSaid(said: String): Txt = txt(R.string.talos_api_said, if (said.isEmpty()) txt(R.string.talos_api_unreachable) else raw(said))
 
 /** A Talos call with a deadline; a failure comes back in a few words, as gRPC dial errors are long. */
 suspend fun <T> talosCall(block: suspend () -> T): T =
   try {
     withTimeout(TIMEOUT) { block() }
   } catch (e: TimeoutCancellationException) {
-    throw IllegalStateException("Talos API: no answer in ${TIMEOUT / 1000} s")
+    throw TxtException(txt(R.string.talos_api_no_answer, TIMEOUT / 1000))
   } catch (e: CancellationException) {
     throw e
   } catch (e: TalosFileRefused) {
     throw e
   } catch (e: GrpcException) {
-    throw IllegalStateException(grpcFailure(e.code, e.message.orEmpty()))
+    throw TxtException(grpcFailure(e.code, e.message.orEmpty()))
+  } catch (e: TxtException) {
+    throw e
   } catch (e: Exception) {
     val m = e.message.orEmpty()
-    throw IllegalStateException(
+    throw TxtException(
       when {
-        "i/o timeout" in m -> "Talos API unreachable (i/o timeout)"
-        "connection refused" in m -> "Talos API unreachable (connection refused)"
-        "no route to host" in m -> "Talos API unreachable (no route to host)"
-        "Failed to connect" in m -> "Talos API unreachable (no connection to ${m.substringAfter("Failed to connect to ").trimStart('/').take(60)})"
-        else -> "Talos API: ${m.substringAfterLast("desc = ").trim('"', ' ').ifEmpty { "unreachable" }.take(120)}"
+        "i/o timeout" in m -> txt(R.string.talos_api_unreachable_why, "i/o timeout")
+        "connection refused" in m -> txt(R.string.talos_api_unreachable_why, "connection refused")
+        "no route to host" in m -> txt(R.string.talos_api_unreachable_why, "no route to host")
+        "Failed to connect" in m -> txt(R.string.talos_api_unreachable_why, txt(R.string.talos_api_no_connection_to, m.substringAfter("Failed to connect to ").trimStart('/').take(60)))
+        else -> talosSaid(m.substringAfterLast("desc = ").trim('"', ' ').take(120))
       }
     )
   }

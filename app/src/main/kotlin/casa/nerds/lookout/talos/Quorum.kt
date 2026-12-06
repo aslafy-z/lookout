@@ -1,20 +1,26 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.Txt
+
 /** What stopping one machine's etcd member for a while (a reboot, a restart of etcd) does to etcd's quorum. */
 sealed interface QuorumVerdict {
-  val reason: String
+  val reason: Txt
 
   /** etcd keeps quorum with room for another failure, or the machine takes nothing away from it. */
-  data class Safe(override val reason: String) : QuorumVerdict
+  data class Safe(override val reason: Txt) : QuorumVerdict
 
   /** etcd keeps quorum, with no member to spare while the machine is away. */
-  data class NoMargin(override val reason: String) : QuorumVerdict
+  data class NoMargin(override val reason: Txt) : QuorumVerdict
 
   /** The machine holds etcd's only member: everything stops while it is away, and comes back with it. */
-  data class WholeCluster(override val reason: String) : QuorumVerdict
+  data class WholeCluster(override val reason: Txt) : QuorumVerdict
 
   /** etcd would lose quorum, or cannot be read: the action is not offered. */
-  data class Refused(override val reason: String) : QuorumVerdict
+  data class Refused(override val reason: Txt) : QuorumVerdict
 }
 
 /** The quorum arithmetic behind the guard of a control plane reboot and of a restart of etcd. */
@@ -34,29 +40,32 @@ object Quorum {
   fun verdict(members: List<EtcdMemberView>, target: EtcdMemberView?): QuorumVerdict {
     val voters = members.filter { !it.member.isLearner }
     val n = voters.size
-    if (n == 0) return QuorumVerdict.Refused("etcd lists no voting member, so what this would do to its quorum cannot be told.")
-    if (target == null || target.member.isLearner) return QuorumVerdict.Safe("This machine holds no voting etcd member: etcd's quorum does not depend on it.")
+    if (n == 0) return QuorumVerdict.Refused(txt(R.string.quorum_no_voter))
+    if (target == null || target.member.isLearner) return QuorumVerdict.Safe(txt(R.string.quorum_not_a_voter))
     val quorum = n / 2 + 1
     val healthyNow = voters.count(::healthy)
-    if (!healthy(target)) return QuorumVerdict.Safe("etcd already counts without this member (${state(target)}): stopping it takes nothing more away. $healthyNow of $n voting members are healthy, quorum is $quorum.")
+    if (!healthy(target)) return QuorumVerdict.Safe(txt(R.string.quorum_already_without, state(target), healthyNow, n, quorum))
     val after = healthyNow - 1
     val others = voters.filter { it !== target && !healthy(it) }
     return when {
-      n == 1 -> QuorumVerdict.WholeCluster("etcd has one member, and it is on this machine: until it is back the Kubernetes API does not answer and nothing in the cluster can change.")
+      n == 1 -> QuorumVerdict.WholeCluster(txt(R.string.quorum_whole_cluster))
       after < quorum ->
         QuorumVerdict.Refused(
-          "etcd would lose quorum: $after of $n voting members would be left healthy, and it takes $quorum. " +
-            (if (others.isEmpty()) "A cluster of $n members cannot lose one." else "Bring back ${others.joinToString { "${it.member.hostname} (${state(it)})" }} first.")
+          listOf(
+            txt(R.string.quorum_would_lose, after, n, quorum),
+            if (others.isEmpty()) txt(R.string.quorum_cannot_lose_one, n)
+            else txt(R.string.quorum_bring_back, others.map { txt(R.string.quorum_member_state, it.member.hostname, state(it)) }.joined(", ")),
+          ).joined(" ")
         )
-      after == quorum -> QuorumVerdict.NoMargin("etcd keeps quorum with $after of $n voting members and nothing to spare: one more failure while this machine is away stops the Kubernetes API.")
-      else -> QuorumVerdict.Safe("etcd keeps quorum with $after of $n voting members; ${after - quorum} more can fail.")
+      after == quorum -> QuorumVerdict.NoMargin(txt(R.string.quorum_no_margin, after, n))
+      else -> QuorumVerdict.Safe(txt(R.string.quorum_safe, after, n, after - quorum))
     }
   }
 
-  private fun state(v: EtcdMemberView): String =
+  private fun state(v: EtcdMemberView): Txt =
     when {
-      v.status == null -> "does not answer"
-      v.status.errors.isNotEmpty() -> v.status.errors.first()
-      else -> "has no leader"
+      v.status == null -> txt(R.string.quorum_does_not_answer)
+      v.status.errors.isNotEmpty() -> raw(v.status.errors.first())
+      else -> txt(R.string.quorum_has_no_leader)
     }
 }

@@ -1,5 +1,12 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import dev.talos.api.machine.Machine
 
 /**
@@ -49,38 +56,39 @@ object TalosOps {
   private const val BRIEF = 240
 
   /** The call [op] makes, field by field as it is sent, for a person to read before confirming. */
-  fun shown(op: TalosOp): String = (listOfNotNull(op.node?.let { "node: $it" }, op.method) + op.fields().map { "  $it" }.ifEmpty { listOf("  (no field)") }).joinToString("\n")
+  fun shown(op: TalosOp): Txt =
+    (listOfNotNull(op.node?.let { "node: $it" }, op.method).map(::raw) + op.fields().map { raw("  $it") }.ifEmpty { listOf(raw("  ") + txt(R.string.talos_op_no_field)) }).joined("\n")
 
   /** What the machine answered to [op], in a few words. Fails with the machine's words when its answer carries an error. */
-  fun answer(op: TalosOp, response: ByteArray): String =
+  fun answer(op: TalosOp, response: ByteArray): Txt =
     when (op) {
       is TalosOp.ServiceRestart -> {
         val m = Machine.ServiceRestartResponse.parseFrom(response).messagesList.firstOrNull()
         refused(m?.metadata?.error)
-        m?.resp?.takeIf { it.isNotBlank() } ?: "The machine restarts ${op.service}"
+        m?.resp?.takeIf { it.isNotBlank() }?.let(::raw) ?: txt(R.string.talos_op_restarts, op.service)
       }
       is TalosOp.Reboot -> {
         refused(Machine.RebootResponse.parseFrom(response).messagesList.firstOrNull()?.metadata?.error)
-        "The machine accepted the reboot"
+        txt(R.string.talos_op_reboot_accepted)
       }
       is TalosOp.ForfeitLeadership -> {
         val m = Machine.EtcdForfeitLeadershipResponse.parseFrom(response).messagesList.firstOrNull()
         refused(m?.metadata?.error)
-        m?.member?.takeIf { it.isNotBlank() }?.let { "Leadership handed to $it" } ?: "This member was not the leader: nothing changed"
+        m?.member?.takeIf { it.isNotBlank() }?.let { txt(R.string.talos_op_leadership_handed, it) } ?: txt(R.string.talos_op_not_leader)
       }
     }
 
   private fun refused(error: String?) {
-    if (!error.isNullOrBlank()) throw IllegalStateException("The machine answered: ${brief(error)}")
+    if (!error.isNullOrBlank()) throw TxtException(txt(R.string.talos_machine_answered, brief(error)))
   }
 
   /** Why [op] failed: a refusal names the roles that may ask for it, anything else is the machine's own words. */
-  fun failure(e: Throwable): String {
-    val grpc = e as? GrpcException ?: return e.message ?: e::class.simpleName.orEmpty()
+  fun failure(e: Throwable): Txt {
+    val grpc = e as? GrpcException ?: return e.txt()
     val said = grpc.message.orEmpty().substringAfterLast("desc = ").trim('"', ' ')
     return when (grpc.code) {
-      GRPC_PERMISSION_DENIED -> "The Talos API refused: this takes a talosconfig with the os:admin or os:operator role"
-      else -> "The machine answered: ${brief(said.ifEmpty { "status ${grpc.code}" })}"
+      GRPC_PERMISSION_DENIED -> txt(R.string.talos_op_role)
+      else -> txt(R.string.talos_machine_answered, brief(said.ifEmpty { "status ${grpc.code}" }))
     }
   }
 

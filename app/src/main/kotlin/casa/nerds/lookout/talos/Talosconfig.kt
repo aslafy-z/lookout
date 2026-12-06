@@ -1,5 +1,9 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import java.util.Base64
@@ -10,9 +14,9 @@ import kotlinx.serialization.Serializable
 data class Talosconfig(val context: String? = null, val contexts: Map<String, TalosContext> = emptyMap()) {
 
   fun resolve(name: String): ResolvedTalosContext {
-    val c = contexts[name] ?: throw TalosconfigException("No context named \"$name\"")
+    val c = contexts[name] ?: throw TalosconfigException(txt(R.string.kubeconfig_no_context_named, name))
     if (c.ca == null || c.crt == null || c.key == null) {
-      throw TalosconfigException("Context \"$name\" has no client certificate; Lookout needs ca, crt and key")
+      throw TalosconfigException(txt(R.string.talosconfig_no_certificate, name))
     }
     return ResolvedTalosContext(
       name = name,
@@ -31,14 +35,14 @@ data class Talosconfig(val context: String? = null, val contexts: Map<String, Ta
       try {
         yaml.decodeFromString(serializer(), text)
       } catch (e: Exception) {
-        throw TalosconfigException("Not a readable talosconfig: ${e.message}", e)
+        throw TalosconfigException(txt(R.string.talosconfig_unreadable, e.message.orEmpty()), e)
       }
 
     private fun decode(base64: String): String =
       try {
         Base64.getMimeDecoder().decode(base64).decodeToString()
       } catch (e: IllegalArgumentException) {
-        throw TalosconfigException("Embedded certificate or key is not valid base64", e)
+        throw TalosconfigException(txt(R.string.kubeconfig_bad_base64), e)
       }
   }
 }
@@ -73,4 +77,4 @@ data class ResolvedTalosContext(
   override fun toString() = "ResolvedTalosContext(name=$name, endpoints=$endpoints, nodes=$nodes, <keys redacted>)"
 }
 
-class TalosconfigException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class TalosconfigException(txt: Txt, cause: Throwable? = null) : TxtException(txt, cause)

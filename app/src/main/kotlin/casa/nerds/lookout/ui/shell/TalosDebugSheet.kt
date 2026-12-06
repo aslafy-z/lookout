@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,7 +108,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
         Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_args_hint else R.string.talos_debug_args_hint_host), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(stringResource(R.string.talos_debug_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Details(listOf(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged_detail else R.string.talos_debug_host_ns_detail), stringResource(R.string.talos_debug_lasts_detail)))
-        val shown = TalosDebug.shown(run)
+        val shown = TalosDebug.shown(run).text()
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

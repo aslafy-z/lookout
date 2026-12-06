@@ -1,5 +1,7 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -11,38 +13,38 @@ class QuorumTest {
 
   private fun up(id: Long, name: String, learner: Boolean = false) = EtcdMemberView(TalosEtcdMember(name, id, learner, "10.0.0.$id"), status(id), emptyList(), null)
 
-  private fun down(id: Long, name: String) = EtcdMemberView(TalosEtcdMember(name, id, false, "10.0.0.$id"), null, emptyList(), "unreachable")
+  private fun down(id: Long, name: String) = EtcdMemberView(TalosEtcdMember(name, id, false, "10.0.0.$id"), null, emptyList(), raw("unreachable"))
 
   @Test
   fun oneOfThreeHealthyLeavesQuorumWithoutMargin() {
     val members = listOf(up(1, "a"), up(2, "b"), up(3, "c"))
     val v = Quorum.verdict(members, members[0])
-    assertTrue(v.reason, v is QuorumVerdict.NoMargin)
-    assertTrue(v.reason, v.reason.contains("2 of 3"))
+    assertTrue(v.reason.en(), v is QuorumVerdict.NoMargin)
+    assertTrue(v.reason.en(), v.reason.en().contains("2 of 3"))
   }
 
   @Test
   fun oneOfFiveHealthyIsSafeAndSaysWhatIsLeft() {
     val members = (1L..5L).map { up(it, "m$it") }
     val v = Quorum.verdict(members, members[2])
-    assertTrue(v.reason, v is QuorumVerdict.Safe)
-    assertTrue(v.reason, v.reason.contains("4 of 5") && v.reason.contains("1 more"))
+    assertTrue(v.reason.en(), v is QuorumVerdict.Safe)
+    assertTrue(v.reason.en(), v.reason.en().contains("4 of 5") && v.reason.en().contains("1 more"))
   }
 
   @Test
   fun oneOfTwoHealthyOfThreeIsRefusedAndNamesTheMemberToBringBack() {
     val members = listOf(up(1, "a"), up(2, "b"), down(3, "c"))
     val v = Quorum.verdict(members, members[0])
-    assertTrue(v.reason, v is QuorumVerdict.Refused)
-    assertTrue(v.reason, v.reason.contains("1 of 3") && v.reason.contains("c (does not answer)"))
+    assertTrue(v.reason.en(), v is QuorumVerdict.Refused)
+    assertTrue(v.reason.en(), v.reason.en().contains("1 of 3") && v.reason.en().contains("c (does not answer)"))
   }
 
   @Test
   fun aTwoMemberClusterCannotLoseOne() {
     val members = listOf(up(1, "a"), up(2, "b"))
     val v = Quorum.verdict(members, members[1])
-    assertTrue(v.reason, v is QuorumVerdict.Refused)
-    assertTrue(v.reason, v.reason.contains("cannot lose one"))
+    assertTrue(v.reason.en(), v is QuorumVerdict.Refused)
+    assertTrue(v.reason.en(), v.reason.en().contains("cannot lose one"))
   }
 
   @Test
@@ -55,8 +57,8 @@ class QuorumTest {
   fun aMemberAlreadyDownTakesNothingAway() {
     val members = listOf(up(1, "a"), up(2, "b"), down(3, "c"))
     val v = Quorum.verdict(members, members[2])
-    assertTrue(v.reason, v is QuorumVerdict.Safe)
-    assertTrue(v.reason, v.reason.contains("does not answer"))
+    assertTrue(v.reason.en(), v is QuorumVerdict.Safe)
+    assertTrue(v.reason.en(), v.reason.en().contains("does not answer"))
   }
 
   @Test
@@ -66,7 +68,7 @@ class QuorumTest {
     val a = up(1, "a")
     assertTrue(Quorum.verdict(listOf(a, lost, up(3, "c")), a) is QuorumVerdict.Refused)
     val v = Quorum.verdict(listOf(a, up(2, "b"), erring), a)
-    assertTrue(v.reason, v is QuorumVerdict.Refused && v.reason.contains("etcdserver: corrupt"))
+    assertTrue(v.reason.en(), v is QuorumVerdict.Refused && v.reason.en().contains("etcdserver: corrupt"))
   }
 
   @Test

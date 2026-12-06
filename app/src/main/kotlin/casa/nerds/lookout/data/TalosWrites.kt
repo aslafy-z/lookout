@@ -1,5 +1,10 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosOps
@@ -23,7 +28,7 @@ class TalosWrites(
    * Sends [op] to the machine named [machine] and gives its answer in a few words. Fails in a
    * few words too, a refusal naming the roles that may ask.
    */
-  suspend fun send(machine: String, op: TalosOp): String {
+  suspend fun send(machine: String, op: TalosOp): Txt {
     gate.check()
     val started = clock()
     val record = ExecRecord(UUID.randomUUID().toString(), started, cluster, namespace = "", pod = "", container = "", argv = listOf(op.method) + op.fields(), ExecRecord.MODE_TALOS_CALL, node = machine)
@@ -33,12 +38,12 @@ class TalosWrites(
       journal.put(record.copy(durationMs = clock() - started, exit = 0))
       return answer
     } catch (e: CancellationException) {
-      journal.put(record.copy(durationMs = clock() - started, drop = "left before the machine answered"))
+      journal.put(record.copy(durationMs = clock() - started, drop = Words.say(txt(R.string.journal_left_before_answer))))
       throw e
     } catch (e: Exception) {
       val why = TalosOps.failure(e)
-      journal.put(record.copy(durationMs = clock() - started, exit = (e as? GrpcException)?.code, drop = why))
-      throw IllegalStateException(why)
+      journal.put(record.copy(durationMs = clock() - started, exit = (e as? GrpcException)?.code, drop = Words.say(why)))
+      throw TxtException(why)
     }
   }
 }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -8,9 +9,9 @@ import org.junit.Test
 
 class TalosFileGateTest {
 
-  private fun refused(path: String) = assertNotNull("$path should be refused", TalosFileGate.refusal(path))
+  private fun refused(path: String) = assertNotNull("$path should be refused", TalosFileGate.refusal(path)?.en())
 
-  private fun read(path: String) = assertNull("$path should be read", TalosFileGate.refusal(path))
+  private fun read(path: String) = assertNull("$path should be read", TalosFileGate.refusal(path)?.en())
 
   @Test
   fun ordinaryPathsAreRead() {
@@ -25,7 +26,7 @@ class TalosFileGateTest {
   @Test
   fun theMachineConfigurationIsRefused() {
     listOf("/system/state", "/system/state/config.yaml", "/system/state/node-identity.yaml").forEach(::refused)
-    assertEquals("it holds the machine configuration", TalosFileGate.refusal("/system/state/config.yaml"))
+    assertEquals("it holds the machine configuration", TalosFileGate.refusal("/system/state/config.yaml")?.en())
   }
 
   @Test
@@ -62,7 +63,7 @@ class TalosFileGateTest {
   fun admitGivesTheNormalPathOrThrows() {
     assertEquals("/etc/os-release", TalosFileGate.admit("/etc//./os-release"))
     val e = assertThrows(TalosFileRefused::class.java) { TalosFileGate.admit("/etc/../system/secrets") }
-    assertEquals("Lookout does not read /system/secrets: it holds keys or secrets", e.message)
+    assertEquals("Lookout does not read /system/secrets: it holds keys or secrets", e.en())
   }
 
   @Test
@@ -75,33 +76,33 @@ class TalosFileGateTest {
   @Test
   fun aPrivateKeyIsRefusedByContent() {
     listOf("-----BEGIN PRIVATE KEY-----\nMC4C\n-----END PRIVATE KEY-----\n", "-----BEGIN RSA PRIVATE KEY-----\nMIIE", "x\n-----BEGIN EC PRIVATE KEY-----\n", "-----BEGIN ED25519 PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----").forEach {
-      assertEquals("it holds a private key", TalosFileGate.contentRefusal(it))
+      assertEquals("it holds a private key", TalosFileGate.contentRefusal(it)?.en())
     }
   }
 
   @Test
   fun aMachineConfigurationIsRefusedByContent() {
     val config = "version: v1alpha1\ndebug: false\npersist: true\nmachine:\n    type: controlplane\n    token: abc.def\ncluster:\n    id: x\n"
-    assertEquals("it holds the machine configuration", TalosFileGate.contentRefusal(config))
-    assertEquals("it holds the machine configuration", TalosFileGate.contentRefusal("machine:\n  type: worker\ncluster:\n  secret: x\n"))
+    assertEquals("it holds the machine configuration", TalosFileGate.contentRefusal(config)?.en())
+    assertEquals("it holds the machine configuration", TalosFileGate.contentRefusal("machine:\n  type: worker\ncluster:\n  secret: x\n")?.en())
   }
 
   @Test
   fun aKubeconfigIsRefusedByContent() {
     val kubeconfig = "apiVersion: v1\nkind: Config\nclusters:\n- name: a\nusers:\n- name: admin\n  user:\n    client-key-data: LS0t\n"
-    assertEquals("it holds credentials", TalosFileGate.contentRefusal(kubeconfig))
-    assertEquals("it holds credentials", TalosFileGate.contentRefusal("clusters: []\nusers:\n- user:\n    token: abc\n"))
+    assertEquals("it holds credentials", TalosFileGate.contentRefusal(kubeconfig)?.en())
+    assertEquals("it holds credentials", TalosFileGate.contentRefusal("clusters: []\nusers:\n- user:\n    token: abc\n")?.en())
   }
 
   @Test
   fun aRegistryLoginIsRefusedByContent() {
-    assertEquals("it holds credentials", TalosFileGate.contentRefusal("[plugins.registry.configs.\"ghcr.io\".auth]\n  username = \"me\"\n  password = \"hunter2\"\n"))
+    assertEquals("it holds credentials", TalosFileGate.contentRefusal("[plugins.registry.configs.\"ghcr.io\".auth]\n  username = \"me\"\n  password = \"hunter2\"\n")?.en())
   }
 
   @Test
   fun ordinaryContentIsShown() {
     listOf("NAME=\"Talos\"\nID=talos\n", "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", "kind: KubeletConfiguration\nclusterDomain: cluster.local\n", "the machine: a note\n", "version = 3\n[plugins]\n  sandbox = \"registry.k8s.io/pause:3.10\"\n", "").forEach {
-      assertNull(TalosFileGate.contentRefusal(it))
+      assertNull(TalosFileGate.contentRefusal(it)?.en())
     }
   }
 }

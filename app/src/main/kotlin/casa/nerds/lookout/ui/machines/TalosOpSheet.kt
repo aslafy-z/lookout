@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.text.resolve
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,7 +130,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
           sending = true
           try {
-            result = data.talosWrites.send(machine, op)
+            result = data.talosWrites.send(machine, op).resolve(context.resources)
           } finally {
             confirmed = false
           }
@@ -165,11 +168,11 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           if (guarded) {
             when (val v = verdict) {
               null -> Text(stringResource(R.string.talos_op_quorum_reading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              is QuorumVerdict.Safe -> Text(v.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              is QuorumVerdict.NoMargin -> Text(v.reason, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
-              is QuorumVerdict.Refused -> Text(stringResource(R.string.talos_op_refused, v.reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+              is QuorumVerdict.Safe -> Text(v.reason.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              is QuorumVerdict.NoMargin -> Text(v.reason.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
+              is QuorumVerdict.Refused -> Text(stringResource(R.string.talos_op_refused, v.reason.text()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
               is QuorumVerdict.WholeCluster -> {
-                Text(v.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                Text(v.reason.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 Tick(stringResource(R.string.talos_op_all_down), allDown, enabled = !running) { allDown = it }
               }
             }
@@ -186,7 +189,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
               Text(stringResource(R.string.talos_op_no_drain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
-          val shown = TalosOps.shown(op)
+          val shown = TalosOps.shown(op).text()
           Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
               Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -237,7 +240,7 @@ private suspend fun quorum(data: ClusterData, op: TalosOp, machine: String): Quo
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
-    QuorumVerdict.Refused("etcd could not be read (${e.message ?: e::class.simpleName}), so what this would do to its quorum cannot be told.")
+    QuorumVerdict.Refused(txt(R.string.quorum_unreadable, e.txt()))
   }
 
 private fun titleOf(op: TalosOp) =

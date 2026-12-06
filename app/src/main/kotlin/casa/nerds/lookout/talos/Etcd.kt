@@ -1,5 +1,11 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.Txt
+
 /** What one etcd member reports about itself through the Talos API. */
 data class EtcdMemberStatus(
   val memberId: Long,
@@ -15,7 +21,7 @@ data class EtcdMemberStatus(
 )
 
 /** One member as the screen shows it: its list entry, and its status and alarms when it answered. */
-data class EtcdMemberView(val member: TalosEtcdMember, val status: EtcdMemberStatus?, val alarms: List<String>, val error: String?)
+data class EtcdMemberView(val member: TalosEtcdMember, val status: EtcdMemberStatus?, val alarms: List<String>, val error: Txt?)
 
 data class EtcdReading(
   val members: List<EtcdMemberView>,
@@ -23,7 +29,7 @@ data class EtcdReading(
   /** Voting members that can fail with the cluster still writing. */
   val tolerates: Int,
   val leader: String?,
-  val findings: List<String>,
+  val findings: List<Txt>,
 )
 
 object Etcd {
@@ -46,23 +52,23 @@ object Etcd {
       if (down.isNotEmpty()) {
         val left = voters - down.size
         add(
-          if (left < quorum) "${down.size} of $voters voting members do not answer: below quorum, the Kubernetes API cannot write."
-          else "${down.joinToString { it.member.hostname }} does not answer; ${left - quorum} more failure${if (left - quorum == 1) "" else "s"} would stop writes."
+          if (left < quorum) txt(R.string.etcd_below_quorum, down.size, voters)
+          else plural(R.plurals.etcd_down_margin, left - quorum, down.joinToString { it.member.hostname }, left - quorum)
         )
       }
-      if (answered.isNotEmpty() && leaderId == 0L) add("No member reports a leader: an election is under way or quorum is lost.")
-      if (answered.map { it.status!!.leader }.distinct().size > 1) add("Members disagree on the leader.")
-      if (answered.map { it.status!!.raftTerm }.distinct().size > 1) add("Raft terms differ between members: a recent election, or a member cut off.")
-      members.filter { it.alarms.isNotEmpty() }.forEach { add("${it.member.hostname} raises ${it.alarms.joinToString()}: writes are refused until it is resolved and disarmed.") }
+      if (answered.isNotEmpty() && leaderId == 0L) add(txt(R.string.etcd_finding_no_leader))
+      if (answered.map { it.status!!.leader }.distinct().size > 1) add(txt(R.string.etcd_leader_disagreement))
+      if (answered.map { it.status!!.raftTerm }.distinct().size > 1) add(txt(R.string.etcd_terms_differ))
+      members.filter { it.alarms.isNotEmpty() }.forEach { add(txt(R.string.etcd_raises_alarm, it.member.hostname, it.alarms.joinToString())) }
       members.forEach { m ->
         val s = m.status ?: return@forEach
-        if (s.raftIndex - s.raftAppliedIndex > LAG) add("${m.member.hostname} applies ${s.raftIndex - s.raftAppliedIndex} entries behind its log.")
+        if (s.raftIndex - s.raftAppliedIndex > LAG) add(txt(R.string.etcd_applies_behind, m.member.hostname, s.raftIndex - s.raftAppliedIndex))
         if (s.dbSize > 0 && 1 - s.dbSizeInUse.toDouble() / s.dbSize > FRAGMENTED) {
-          add("${m.member.hostname}: ${percent(1 - s.dbSizeInUse.toDouble() / s.dbSize)} of the database is free pages; a defragment would give the space back.")
+          add(txt(R.string.etcd_fragmented, m.member.hostname, percent(1 - s.dbSizeInUse.toDouble() / s.dbSize)))
         }
-        s.errors.forEach { e -> add("${m.member.hostname}: $e") }
+        s.errors.forEach { e -> add(raw("${m.member.hostname}: $e")) }
       }
-      if (voters > 1 && voters % 2 == 0) add("$voters voting members tolerate no more failures than ${voters - 1}; an odd count is the usual choice.")
+      if (voters > 1 && voters % 2 == 0) add(txt(R.string.etcd_even_voters, voters, voters - 1))
     }
     return EtcdReading(members, quorum, (voters - quorum).coerceAtLeast(0), leader, findings)
   }

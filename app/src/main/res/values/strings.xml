@@ -1552,4 +1552,73 @@
     <string name="exec_closed_early">The connection closed before the command ended</string>
     <string name="exec_connection_dropped">The connection dropped</string>
     <string name="exec_failed_no_message">The command failed without a message</string>
+
+    <!-- Talos: what a reboot or a restart of etcd does to quorum (talos/Quorum.kt) -->
+    <string name="quorum_no_voter">etcd lists no voting member, so what this would do to its quorum cannot be told.</string>
+    <string name="quorum_not_a_voter">This machine holds no voting etcd member: etcd\'s quorum does not depend on it.</string>
+    <string name="quorum_already_without">etcd already counts without this member (%1$s): stopping it takes nothing more away. %2$d of %3$d voting members are healthy, quorum is %4$d.</string>
+    <string name="quorum_whole_cluster">etcd has one member, and it is on this machine: until it is back the Kubernetes API does not answer and nothing in the cluster can change.</string>
+    <string name="quorum_would_lose">etcd would lose quorum: %1$d of %2$d voting members would be left healthy, and it takes %3$d.</string>
+    <string name="quorum_cannot_lose_one">A cluster of %1$d members cannot lose one.</string>
+    <string name="quorum_bring_back">Bring back %1$s first.</string>
+    <string name="quorum_member_state">%1$s (%2$s)</string>
+    <string name="quorum_no_margin">etcd keeps quorum with %1$d of %2$d voting members and nothing to spare: one more failure while this machine is away stops the Kubernetes API.</string>
+    <string name="quorum_safe">etcd keeps quorum with %1$d of %2$d voting members; %3$d more can fail.</string>
+    <string name="quorum_does_not_answer">does not answer</string>
+    <string name="quorum_has_no_leader">has no leader</string>
+    <string name="quorum_unreadable">etcd could not be read (%1$s), so what this would do to its quorum cannot be told.</string>
+
+    <!-- Talos: what the etcd screen finds worth a sentence (talos/Etcd.kt) -->
+    <string name="etcd_below_quorum">%1$d of %2$d voting members do not answer: below quorum, the Kubernetes API cannot write.</string>
+    <plurals name="etcd_down_margin">
+        <item quantity="one">%1$s does not answer; %2$d more failure would stop writes.</item>
+        <item quantity="other">%1$s does not answer; %2$d more failures would stop writes.</item>
+    </plurals>
+    <string name="etcd_leader_disagreement">Members disagree on the leader.</string>
+    <string name="etcd_terms_differ">Raft terms differ between members: a recent election, or a member cut off.</string>
+    <string name="etcd_raises_alarm">%1$s raises %2$s: writes are refused until it is resolved and disarmed.</string>
+    <string name="etcd_applies_behind">%1$s applies %2$d entries behind its log.</string>
+    <string name="etcd_fragmented">%1$s: %2$s of the database is free pages; a defragment would give the space back.</string>
+    <string name="etcd_even_voters">%1$d voting members tolerate no more failures than %2$d; an odd count is the usual choice.</string>
+    <string name="etcd_member_no_answer">no answer in %1$d s</string>
+
+    <!-- Talos: calls, their answers and their failures -->
+    <string name="talos_op_no_field">(no field)</string>
+    <string name="talos_op_restarts">The machine restarts %1$s</string>
+    <string name="talos_op_reboot_accepted">The machine accepted the reboot</string>
+    <string name="talos_op_leadership_handed">Leadership handed to %1$s</string>
+    <string name="talos_op_not_leader">This member was not the leader: nothing changed</string>
+    <string name="talos_op_role">The Talos API refused: this takes a talosconfig with the os:admin or os:operator role</string>
+    <string name="talos_machine_answered">The machine answered: %1$s</string>
+    <string name="talos_debug_image_as_pulled">as the pull names it</string>
+    <string name="talos_debug_role">The Talos API refused: a debug shell needs a talosconfig with the os:admin role</string>
+    <string name="talos_debug_image_not_found">The machine did not find the image: %1$s</string>
+    <string name="talos_api_role">The Talos API refused: the role of this talosconfig may not read this</string>
+    <string name="talos_api_no_such_call">This version of Talos does not have this call</string>
+    <string name="talos_api_said">Talos API: %1$s</string>
+    <string name="talos_api_unreachable">unreachable</string>
+    <string name="talos_api_no_answer">Talos API: no answer in %1$d s</string>
+    <string name="talos_api_unreachable_why">Talos API unreachable (%1$s)</string>
+    <string name="talos_api_no_connection_to">no connection to %1$s</string>
+    <string name="talos_resource_refused">Lookout does not read %1$s: the cluster does not list it, or it holds secrets</string>
+    <string name="talos_file_refused">Lookout does not read %1$s: %2$s</string>
+    <string name="talos_file_secrets">it holds keys or secrets</string>
+    <string name="talos_file_config">it holds the machine configuration</string>
+    <string name="talos_file_credentials">it holds credentials</string>
+    <string name="talos_file_process">it shows a process\'s memory, environment or files</string>
+    <string name="talos_file_device">devices are not files to read</string>
+    <string name="talos_file_etcd">it holds the etcd database, Secrets included</string>
+    <string name="talos_file_private_key">it holds a private key</string>
+    <string name="talos_file_not_text">it is not text</string>
+    <string name="talos_file_special">it is a device, a pipe or a socket</string>
+    <string name="talos_file_listed_nothing">%1$s: the machine listed nothing</string>
+    <string name="talos_file_too_many_links">%1$s: too many symbolic links</string>
+    <string name="talosconfig_no_context">This talosconfig has no context</string>
+    <string name="talosconfig_no_certificate">Context \"%1$s\" has no client certificate; Lookout needs ca, crt and key</string>
+    <string name="talosconfig_unreadable">Not a readable talosconfig: %1$s</string>
+    <string name="talosconfig_no_endpoint">Talos context \"%1$s\" lists no endpoint</string>
+    <string name="talosconfig_key_format">The talosconfig key is not a PKCS#8 private key</string>
+    <string name="talosconfig_no_certificate_found">No certificate found in the talosconfig</string>
+    <string name="journal_left_before_answer">left before the machine answered</string>
+    <string name="etcd_finding_no_leader">No member reports a leader: an election is under way or quorum is lost.</string>
 </resources>
