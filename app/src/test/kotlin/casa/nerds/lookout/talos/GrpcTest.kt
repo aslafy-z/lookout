@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -50,6 +51,6 @@ class GrpcTest {
     server.enqueue(MockResponse.Builder().addHeader("grpc-status", "7").addHeader("grpc-message", "access%20denied").build())
     val error = runCatching { grpc().unary("machine.MachineService/Reboot", byteArrayOf()) }.exceptionOrNull() as GrpcException
     assertEquals(7, error.code)
-    assertEquals("access denied", error.message)
+    assertEquals("access denied", error.en())
   }
 }

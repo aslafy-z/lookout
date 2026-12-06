@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
@@ -104,7 +105,7 @@ class KubeDebugTest {
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":${kotlinx.serialization.json.JsonPrimitive(message)}}"""))
     val error = runCatching { debug().add("shell", "pause", "pause", "lookout-debug-ab12c", "busybox:stable", dryRun = true) }.exceptionOrNull() as KubeApiException
     assertEquals(403, error.code)
-    assertEquals(message, error.message)
+    assertEquals(message, error.en())
   }
 
   @Test
@@ -119,6 +120,6 @@ class KubeDebugTest {
     server.enqueue(status("""{"waiting":{"reason":"ErrImagePull","message":"pull access denied for nope"}}"""))
     val error = runCatching { debug().awaitRunning("shell", "pause", "lookout-debug-ab12c") }.exceptionOrNull()
     assertTrue(error is DebugContainerException)
-    assertEquals("ErrImagePull: pull access denied for nope", error!!.message)
+    assertEquals("ErrImagePull: pull access denied for nope", error!!.en())
   }
 }

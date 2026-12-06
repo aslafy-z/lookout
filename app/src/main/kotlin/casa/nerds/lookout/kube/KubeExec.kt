@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.TxtIOException
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -121,7 +125,7 @@ private fun ProducerScope<ExecEvent>.listener(onEnd: () -> Unit = {}, onOpen: (s
     override fun onOpen(webSocket: WebSocket, response: Response) {
       val chosen = response.header("Sec-WebSocket-Protocol")
       if (chosen == null || chosen !in ExecChannel.PROTOCOLS) {
-        close(IOException("The API server answered with the exec protocol ${chosen ?: "none"}, which Lookout does not speak"))
+        close(TxtIOException(chosen?.let { txt(R.string.exec_protocol_unknown, it) } ?: txt(R.string.exec_protocol_none)))
       } else {
         onOpen(webSocket, chosen)
       }
@@ -146,12 +150,12 @@ private fun ProducerScope<ExecEvent>.listener(onEnd: () -> Unit = {}, onOpen: (s
     }
 
     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-      close(IOException("The connection closed before the command ended"))
+      close(TxtIOException(txt(R.string.exec_closed_early)))
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
       onEnd()
-      close(if (response != null && response.code != 101) KubeApiException.from(response) else IOException(listOfNotNull("The connection dropped", t.message).joinToString(": "), t))
+      close(if (response != null && response.code != 101) KubeApiException.from(response) else TxtIOException(txt(R.string.exec_connection_dropped) + t.message?.let { ": $it" }.orEmpty(), t))
     }
   }
 

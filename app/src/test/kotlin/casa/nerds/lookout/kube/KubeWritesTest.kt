@@ -80,14 +80,14 @@ class KubeWritesTest {
     server.enqueue(MockResponse(code = 400, body = "\"silence invalid: at least one matcher must not match the empty string\"\n"))
     val error = runCatching { writes().toService(Sent("POST", "/api/v1/namespaces/m/services/am:9093/proxy/api/v2/silences", "{}")) }.exceptionOrNull() as KubeApiException
     assertEquals(400, error.code)
-    assertTrue(error.message!!.contains("at least one matcher must not match the empty string"))
+    assertTrue(error.en().contains("at least one matcher must not match the empty string"))
   }
 
   @Test
   fun surfacesForbidden() = runTest {
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","message":"deployments.apps is forbidden"}"""))
     val error = runCatching { writes().apply(WriteAction.Restart("Deployment", "a", "b"), dryRun = true) }.exceptionOrNull() as KubeApiException
-    assertEquals("deployments.apps is forbidden", error.message)
+    assertEquals("deployments.apps is forbidden", error.en())
   }
 
   private val editPath = "/apis/apps/v1/namespaces/web/deployments/shop"

@@ -1511,4 +1511,45 @@
     <string name="write_cnpg_primary_changing">The primary is already changing; wait for it to settle</string>
     <string name="write_job_no_name">The Job to create has no name</string>
     <string name="write_kind_not_restartable">%1$s cannot be restarted or scaled</string>
+
+    <!-- Failures worded outside the UI (TxtException): kubeconfig, shells, exec -->
+    <string name="kubeconfig_no_context">This kubeconfig has no context</string>
+    <string name="kubeconfig_no_context_named">No context named \"%1$s\"</string>
+    <string name="kubeconfig_missing_cluster">Context \"%1$s\" names a missing cluster \"%2$s\"</string>
+    <string name="kubeconfig_missing_user">Context \"%1$s\" names a missing user \"%2$s\"</string>
+    <string name="kubeconfig_user_unusable">User \"%1$s\" %2$s</string>
+    <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which cannot run on a phone</string>
+    <string name="kubeconfig_user_auth_provider">User \"%1$s\" uses an auth provider, which is not supported</string>
+    <string name="kubeconfig_user_files">User \"%1$s\" points at files on disk; embed them with kubectl config view --flatten --raw</string>
+    <string name="kubeconfig_user_no_credentials">User \"%1$s\" has no credentials Lookout can use</string>
+    <string name="kubeconfig_cluster_ca_file">Cluster \"%1$s\" points at a CA file on disk; embed it with kubectl config view --flatten --raw</string>
+    <string name="kubeconfig_unreadable">Not a readable kubeconfig: %1$s</string>
+    <string name="kubeconfig_bad_base64">Embedded certificate or key is not valid base64</string>
+    <string name="kubeconfig_pem_no_certificate">No certificate found in PEM data</string>
+    <string name="kubeconfig_pem_no_key">No private key found in PEM data</string>
+    <string name="kubeconfig_pem_key_format">Unsupported private key format: %1$s</string>
+    <string name="kubelogin_no_issuer">runs kubelogin without --oidc-issuer-url</string>
+    <string name="kubelogin_no_client_id">runs kubelogin without --oidc-client-id</string>
+    <string name="kubelogin_issuer_not_https">has an OIDC issuer that is not an https URL</string>
+    <string name="kubelogin_ca_file">points at the issuer\'s CA file on disk; pass it as --certificate-authority-data</string>
+    <string name="kubelogin_ca_not_pem">has a --certificate-authority-data that is not a base64 PEM certificate</string>
+    <string name="node_shell_not_running_yet">The pod %1$s was created but is not running yet</string>
+    <string name="node_shell_not_owned">Lookout did not create the pod %1$s (it has no %2$s label): it is left alone.</string>
+    <string name="node_shell_cannot_pull">The node cannot pull the image</string>
+    <string name="node_shell_image_name">The image name is not valid</string>
+    <string name="node_shell_never_pull">The image is not on the node and may not be pulled</string>
+    <string name="node_shell_not_created">The container could not be created</string>
+    <string name="node_shell_not_started">The container could not be started</string>
+    <string name="node_shell_deadline">The pod reached its one hour limit</string>
+    <string name="node_shell_evicted">The node evicted the pod</string>
+    <string name="node_shell_completed">The pod\'s command ended</string>
+    <string name="node_shell_stopped_at_once">The pod stopped at once</string>
+    <string name="node_shell_does_not_run">The pod does not run</string>
+    <string name="debug_container_stopped_at_once">The debug container stopped at once</string>
+    <string name="debug_container_not_running_yet">The debug container %1$s was added but is not running yet</string>
+    <string name="exec_protocol_unknown">The API server answered with the exec protocol %1$s, which Lookout does not speak</string>
+    <string name="exec_protocol_none">The API server answered with the exec protocol none, which Lookout does not speak</string>
+    <string name="exec_closed_early">The connection closed before the command ended</string>
+    <string name="exec_connection_dropped">The connection dropped</string>
+    <string name="exec_failed_no_message">The command failed without a message</string>
 </resources>

@@ -1,5 +1,7 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
 import android.content.Context
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.Kubeconfig
@@ -64,7 +66,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   suspend fun import(text: String): List<String> =
     withContext(Dispatchers.IO) {
       val config = Kubeconfig.parse(text)
-      if (config.contexts.isEmpty()) throw KubeconfigException("This kubeconfig has no context")
+      if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context))
       val shape = config.contexts.map { it.name to runCatching { config.resolve(it.name).server }.getOrNull() }.toSet()
       val id =
         _clusters.value.groupBy { it.fileId }.entries.firstOrNull { (_, cs) -> cs.map { it.context to it.server }.toSet() == shape }?.key

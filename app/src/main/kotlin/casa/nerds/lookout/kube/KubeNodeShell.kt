@@ -1,5 +1,11 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import java.net.URLEncoder
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +30,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /** A node shell pod could not be started; the message says why, in the cluster's words where it gave any. */
-class NodeShellException(message: String) : Exception(message)
+class NodeShellException(txt: Txt) : TxtException(txt)
 
 /** Where a node shell pod stands: [running], or not yet or no longer ([ended]), with the kubelet's [reason] and [message]. */
 data class NodeShellState(val running: Boolean, val ended: Boolean = false, val reason: String? = null, val message: String? = null)
@@ -70,7 +76,7 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
       if (last.ended || last.reason in KubeDebug.FATAL_REASONS) throw NodeShellException(explain(last))
       delay(POLL_MS)
     }
-    throw NodeShellException("The pod $name was created but is not running yet" + last.reason?.let { " ($it)" }.orEmpty())
+    throw NodeShellException(txt(R.string.node_shell_not_running_yet, name) + last.reason?.let { " ($it)" }.orEmpty())
   }
 
   /** Every node shell pod of the cluster that is not being deleted, the oldest first. */
@@ -196,7 +202,7 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
      */
     fun deleteOptions(pod: JsonObject, dryRun: Boolean = false): String {
       val name = obj(pod, "metadata")?.let { text(it, "name") }.orEmpty()
-      check(owned(pod)) { "Lookout did not create the pod $name (it has no $LABEL label): it is left alone." }
+      checkTxt(owned(pod)) { txt(R.string.node_shell_not_owned, name, LABEL) }
       val uid = obj(pod, "metadata")?.let { text(it, "uid") }
       return buildJsonObject {
           put("apiVersion", "v1")
@@ -239,21 +245,21 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     }
 
     /** Why a pod in [state] does not run, in plain words, then the kubelet's own. */
-    fun explain(state: NodeShellState): String {
+    fun explain(state: NodeShellState): Txt {
       val plain =
         when (state.reason) {
-          "ErrImagePull", "ImagePullBackOff" -> "The node cannot pull the image"
-          "InvalidImageName" -> "The image name is not valid"
-          "ErrImageNeverPull" -> "The image is not on the node and may not be pulled"
-          "CreateContainerConfigError", "CreateContainerError" -> "The container could not be created"
-          "RunContainerError" -> "The container could not be started"
-          "DeadlineExceeded" -> "The pod reached its one hour limit"
-          "Evicted" -> "The node evicted the pod"
-          "Completed" -> "The pod's command ended"
-          null -> "The pod stopped at once"
-          else -> "The pod does not run"
+          "ErrImagePull", "ImagePullBackOff" -> R.string.node_shell_cannot_pull
+          "InvalidImageName" -> R.string.node_shell_image_name
+          "ErrImageNeverPull" -> R.string.node_shell_never_pull
+          "CreateContainerConfigError", "CreateContainerError" -> R.string.node_shell_not_created
+          "RunContainerError" -> R.string.node_shell_not_started
+          "DeadlineExceeded" -> R.string.node_shell_deadline
+          "Evicted" -> R.string.node_shell_evicted
+          "Completed" -> R.string.node_shell_completed
+          null -> R.string.node_shell_stopped_at_once
+          else -> R.string.node_shell_does_not_run
         }
-      return plain + state.reason?.let { " ($it)" }.orEmpty() + state.message?.let { ": $it" }.orEmpty()
+      return txt(plain) + (state.reason?.let { " ($it)" }.orEmpty() + state.message?.let { ": $it" }.orEmpty())
     }
 
     private val ENDED_PHASES = setOf("Succeeded", "Failed")

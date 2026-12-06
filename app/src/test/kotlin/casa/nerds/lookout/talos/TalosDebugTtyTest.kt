@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.kube.ExecEvent
 import casa.nerds.lookout.kube.ExecStatus
 import dev.talos.api.machine.Debug
@@ -106,6 +107,6 @@ class TalosDebugTtyTest {
     server.enqueue(MockResponse.Builder().doNotReadRequestBody().addHeader("grpc-status", "7").addHeader("grpc-message", "rpc error: code = PermissionDenied desc = not authorized").build())
     val tty = TalosDebugTty(grpc().duplex(TalosDebug.RUN), TalosDebug.spec(TalosDebugRun(null, "busybox:stable", DebugProfile.PRIVILEGED, listOf("sh")), "busybox:stable"))
     val error = runCatching { tty.events.toList() }.exceptionOrNull()
-    assertTrue(error!!.message!!.contains("os:admin"))
+    assertTrue(error!!.en().contains("os:admin"))
   }
 }

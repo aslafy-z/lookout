@@ -1,5 +1,8 @@
 package casa.nerds.lookout.oidc
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
 import java.util.Base64
 
 /** Which grant a kubeconfig asks for with `--grant-type`. */
@@ -42,7 +45,7 @@ sealed interface ExecUser {
   data class Oidc(val config: OidcConfig) : ExecUser
 
   /** kubelogin, with arguments Lookout cannot sign in from; [reason] ends a sentence that names the user. */
-  data class Unusable(val reason: String) : ExecUser
+  data class Unusable(val reason: Txt) : ExecUser
 }
 
 /**
@@ -64,15 +67,15 @@ object KubeloginExec {
     fun on(name: String) = flags[name]?.lastOrNull().let { it != null && it != "false" }
 
     // Azure's kubelogin shares the name and has none of these.
-    val issuer = one("oidc-issuer-url") ?: return ExecUser.Unusable("runs kubelogin without --oidc-issuer-url")
-    val clientId = one("oidc-client-id") ?: return ExecUser.Unusable("runs kubelogin without --oidc-client-id")
-    if (!issuer.startsWith("https://")) return ExecUser.Unusable("has an OIDC issuer that is not an https URL")
+    val issuer = one("oidc-issuer-url") ?: return ExecUser.Unusable(txt(R.string.kubelogin_no_issuer))
+    val clientId = one("oidc-client-id") ?: return ExecUser.Unusable(txt(R.string.kubelogin_no_client_id))
+    if (!issuer.startsWith("https://")) return ExecUser.Unusable(txt(R.string.kubelogin_issuer_not_https))
     if (one("certificate-authority") != null && one("certificate-authority-data") == null) {
-      return ExecUser.Unusable("points at the issuer's CA file on disk; pass it as --certificate-authority-data")
+      return ExecUser.Unusable(txt(R.string.kubelogin_ca_file))
     }
     // The MIME decoder skips what is not base64, so the text it gives is what tells a certificate from garbage.
     val ca = one("certificate-authority-data")?.let { runCatching { Base64.getMimeDecoder().decode(it).decodeToString() }.getOrDefault("") }
-    if (ca != null && "-----BEGIN CERTIFICATE-----" !in ca) return ExecUser.Unusable("has a --certificate-authority-data that is not a base64 PEM certificate")
+    if (ca != null && "-----BEGIN CERTIFICATE-----" !in ca) return ExecUser.Unusable(txt(R.string.kubelogin_ca_not_pem))
     val ports = flags["listen-address"].orEmpty().mapNotNull { it.substringAfterLast(':').toIntOrNull()?.takeIf { p -> p in 1..65535 } }
     return ExecUser.Oidc(
       OidcConfig(

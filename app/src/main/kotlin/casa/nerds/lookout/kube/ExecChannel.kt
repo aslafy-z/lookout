@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Words
 import kotlinx.serialization.Serializable
 
 /** How a command run in a container ended, as the API server tells it on the error channel. */
@@ -52,7 +55,7 @@ object ExecChannel {
     if (status.status == "Success") return ExecStatus.Success
     val code = status.details?.causes.orEmpty().firstOrNull { it.reason == "ExitCode" }?.message?.toIntOrNull()
     if (status.reason == "NonZeroExitCode" && code != null) return ExecStatus.Exit(code)
-    return ExecStatus.Failure(status.message ?: status.reason ?: "The command failed without a message")
+    return ExecStatus.Failure(status.message ?: status.reason ?: Words.say(txt(R.string.exec_failed_no_message)))
   }
 }
 
