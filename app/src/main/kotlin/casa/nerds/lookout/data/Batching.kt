@@ -25,3 +25,22 @@ fun <T> Flow<T>.batched(ms: Long): Flow<List<T>> = channelFlow {
   val rest = synchronized(batch) { batch.toList() }
   if (rest.isNotEmpty()) send(rest)
 }
+
+/**
+ * This flow, failing with [late] when its first item has not come [ms] after it was collected:
+ * a stream that connects and then says nothing is told apart from one with nothing to say yet.
+ */
+fun <T> Flow<T>.startingWithin(ms: Long, late: () -> Exception): Flow<T> = channelFlow {
+  var started = false
+  val watchdog =
+    launch {
+      delay(ms)
+      if (!started) throw late()
+    }
+  collect { item ->
+    started = true
+    watchdog.cancel()
+    send(item)
+  }
+  watchdog.cancel()
+}

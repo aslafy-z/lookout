@@ -3,6 +3,8 @@ package casa.nerds.lookout.data
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -13,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -105,6 +108,104 @@ class ResourceTest {
     watcher.cancel()
     runCurrent()
     assertEquals(START + 500, resource.idleSince)
+  }
+
+  @Test
+  fun aLiveStreamStandsInForThePolling() = runTest {
+    var reads = 0
+    val stream = MutableSharedFlow<String>()
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream) { reads++; "listed" }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    stream.emit("watched")
+    runCurrent()
+    assertEquals("watched", resource.state.value.value)
+    assertTrue(resource.state.value.live)
+    advanceTimeBy(10_000)
+    runCurrent()
+    assertEquals(0, reads)
+    watcher.cancel()
+    runCurrent()
+    assertEquals(0, stream.subscriptionCount.value)
+    assertFalse(resource.state.value.live)
+  }
+
+  @Test
+  fun aReadAskedForWhileLiveKeepsTheMark() = runTest {
+    val stream = MutableSharedFlow<String>()
+    val resource = Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }, live = stream) { "listed" }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    stream.emit("watched")
+    runCurrent()
+    resource.refresh(Priority.USER).await()
+    assertEquals("listed", resource.state.value.value)
+    assertTrue(resource.state.value.live)
+    watcher.cancel()
+  }
+
+  @Test
+  fun aFailedStreamFallsBackToPollingAndIsTriedAgain() = runTest {
+    var reads = 0
+    var streams = 0
+    val stream =
+      flow<String> {
+        if (streams++ == 0) error("connection reset")
+        emit("watched")
+        awaitCancellation()
+      }
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream) { reads++; "listed" }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(1, reads)
+    assertEquals("listed", resource.state.value.value)
+    assertFalse(resource.state.value.live)
+    advanceTimeBy(5_000)
+    runCurrent()
+    assertEquals(6, reads)
+    advanceTimeBy(Resource.LIVE_RETRY)
+    runCurrent()
+    assertEquals(2, streams)
+    assertEquals("watched", resource.state.value.value)
+    assertTrue(resource.state.value.live)
+    val readsOnceLive = reads
+    advanceTimeBy(10_000)
+    runCurrent()
+    assertEquals(readsOnceLive, reads)
+    watcher.cancel()
+  }
+
+  @Test
+  fun aStreamTheServerLacksIsNotTriedAgain() = runTest {
+    var reads = 0
+    var streams = 0
+    val stream =
+      flow<String> {
+        streams++
+        throw UnsupportedOperationException("unimplemented")
+      }
+    val resource =
+      Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream, retryLive = { it !is UnsupportedOperationException }) { reads++; "listed" }
+    val watcher = launch { resource.state.collect {} }
+    advanceTimeBy(5 * Resource.LIVE_RETRY)
+    runCurrent()
+    assertEquals(1, streams)
+    assertTrue(reads > 100)
+    assertEquals("listed", resource.state.value.value)
+    watcher.cancel()
+  }
+
+  @Test
+  fun aTimeoutInsideTheStreamIsAFailedStream() = runTest {
+    var reads = 0
+    val stream = flow<String> { withTimeout(10) { awaitCancellation() } }
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }, live = stream) { reads++; "listed" }
+    val watcher = launch { resource.state.collect {} }
+    advanceTimeBy(100)
+    runCurrent()
+    assertEquals(1, reads)
+    assertEquals("listed", resource.state.value.value)
+    watcher.cancel()
   }
 
   private companion object {

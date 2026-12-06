@@ -6,7 +6,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,8 @@ data class Loaded<T>(
   /** Why the latest read failed; [value] stays the last good one. */
   val error: String? = null,
   val refreshing: Boolean = false,
+  /** [value] is kept current by a stream: it changes when the cluster does, without a poll. */
+  val live: Boolean = false,
 )
 
 /**
@@ -29,12 +33,19 @@ data class Loaded<T>(
  * [poll] ms while a screen collects [state], and not at all while none does; a screen that opens
  * on a value younger than [poll] shows it without a read. While no screen collects it, it runs
  * no coroutine: it is its last value and nothing else.
+ *
+ * With [live], a stream of whole values (a watch, already folded and batched), the stream is
+ * collected while a screen collects [state] and the polling waits. When the stream fails or
+ * ends, the polling takes over, and the stream is tried again every [LIVE_RETRY] ms unless
+ * [retryLive] says the failure will not go away (a server without the call).
  */
 class Resource<T>(
   private val scope: CoroutineScope,
   private val queue: FetchQueue,
   private val poll: Long = POLL,
   private val clock: () -> Long = System::currentTimeMillis,
+  private val live: Flow<T>? = null,
+  private val retryLive: (Exception) -> Boolean = { true },
   private val fetch: suspend () -> T,
 ) {
   private val _state = MutableStateFlow(Loaded<T>())
@@ -52,6 +63,8 @@ class Resource<T>(
   private var ticket: FetchQueue.Ticket? = null
 
   @Volatile private var triedAt = 0L
+
+  @Volatile private var streaming = false
 
   /**
    * Reads again unless a read is already on its way, in which case that one is raised to
@@ -71,7 +84,7 @@ class Resource<T>(
           try {
             triedAt = clock()
             val value = queue.run(t) { fetch() }
-            _state.value = Loaded(value, clock())
+            _state.value = Loaded(value, clock(), live = streaming)
           } catch (e: Exception) {
             // A timeout or a cancelled call inside the read is a failed read; only the read itself being cancelled ends it.
             if (e is CancellationException && !isActive) {
@@ -103,12 +116,34 @@ class Resource<T>(
       if (watchers++ == 0) {
         polling =
           scope.launch {
+            var stream = live
             while (true) {
-              if (clock() - triedAt >= poll) refresh(Priority.VISIBLE).await()
-              delay((poll - (clock() - triedAt)).coerceAtLeast(MIN_GAP))
+              if (stream != null && !follow(stream)) stream = null
+              val retryAt = clock() + LIVE_RETRY
+              while (stream == null || clock() < retryAt) {
+                if (clock() - triedAt >= poll) refresh(Priority.VISIBLE).await()
+                delay((poll - (clock() - triedAt)).coerceAtLeast(MIN_GAP))
+              }
             }
           }
       }
+    }
+
+  /** Collects [stream] into [_state] until it fails or ends. Whether it is worth trying again. */
+  private suspend fun follow(stream: Flow<T>): Boolean =
+    try {
+      stream.collect { value ->
+        streaming = true
+        _state.value = Loaded(value, clock(), live = true)
+      }
+      true
+    } catch (e: Exception) {
+      // As in a read: a timeout inside the stream is a failed stream, a cancelled collector ends it.
+      if (e is CancellationException && !currentCoroutineContext().isActive) throw e
+      retryLive(e)
+    } finally {
+      streaming = false
+      _state.update { it.copy(live = false) }
     }
 
   private fun leave() =
@@ -122,6 +157,9 @@ class Resource<T>(
 
   companion object {
     const val POLL = 30_000L
+
+    /** How long the polling stands in for a stream that failed before the stream is tried again. */
+    const val LIVE_RETRY = 60_000L
     private const val MIN_GAP = 1_000L
   }
 }

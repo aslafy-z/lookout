@@ -7,7 +7,10 @@ package `casa.nerds.lookout`).
 
 - Every cluster read goes through `data/ClusterData.kt`: shared `Resource`s
   (value, fetch time, error, refreshing), polled only while a screen collects
-  them, keyed reads for single screens, and a priority `FetchQueue`. Screens
+  them, keyed reads for single screens, and a priority `FetchQueue`. A
+  `Resource` may be given a live stream (the Talos resource watches): it is
+  collected in place of the polling while a screen collects the read, and
+  the polling takes over when it fails. Screens
   never create Kubernetes or Talos clients; logs, watches and exec get theirs
   from `ClusterData`.
 - Every write goes through `ClusterData.write` and
