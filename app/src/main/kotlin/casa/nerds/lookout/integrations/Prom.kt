@@ -64,12 +64,12 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
         // A metrics backend missing storage nodes holds queries open; giving up frees its queue.
         withTimeout(timeoutMs) { kube.get(path, RangeResponse.serializer(), integration.headers) }
       } catch (e: TimeoutCancellationException) {
-        throw IllegalStateException("${integration.kind.title} did not answer within ${timeoutMs / 1000} s: its storage nodes may be down or slow.")
+        throw StoreUnreachable("${integration.kind.title} did not answer within ${timeoutMs / 1000} s: its storage nodes may be down or slow.")
       } catch (e: KubeApiException) {
         // The API server answers 503 itself when no pod backs the Service; otherwise 429 and 503
         // are the store saying it is overloaded.
-        if (e.code == 503 && "no endpoints" in e.message.orEmpty()) throw IllegalStateException("${integration.kind.title} has no running pod (its Service has no endpoints).")
-        if (e.code == 429 || e.code == 503) throw IllegalStateException("${integration.kind.title} is overloaded and refused the query (HTTP ${e.code}).")
+        if (e.code == 503 && "no endpoints" in e.message.orEmpty()) throw StoreUnreachable("${integration.kind.title} has no running pod (its Service has no endpoints).")
+        if (e.code == 429 || e.code == 503) throw StoreUnreachable("${integration.kind.title} is overloaded and refused the query (HTTP ${e.code}).")
         throw e
       }
     return parse(response)

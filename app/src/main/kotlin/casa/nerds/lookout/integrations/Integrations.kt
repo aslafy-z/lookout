@@ -35,6 +35,9 @@ class Integrations(context: Context) {
   val mimirTenant: StateFlow<String> = _mimirTenant.asStateFlow()
   @Volatile private var cluster: String? = null
 
+  /** Whether the metrics store of the cluster in use answers, as the charts read from it find out. */
+  val metricsCircuit = StoreCircuit()
+
   /** Drops what discovery found for [cluster], keeping its switches; the next discovery looks again. */
   fun forgetFound(cluster: String) {
     seenPrefs.edit().remove(cluster).apply()
@@ -52,6 +55,7 @@ class Integrations(context: Context) {
 
   fun use(cluster: String?) {
     this.cluster = cluster
+    metricsCircuit.retry()
     _problem.value = null
     _mimirTenant.value = cluster?.let { prefs.getString(tenantKey(it), null) } ?: Mimir.DEFAULT_TENANT
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()

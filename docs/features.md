@@ -163,7 +163,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   On windows past an hour each point's CPU rate covers its whole
   step, so a peak shows as its average over that step.
   Each chart is read on its own and says on one line why it has nothing to
-  show. For pods and workloads:
+  show. A store that does not answer (no answer in 8 s, no pod behind its
+  Service, queries refused as overloaded) is told once for the panel, on
+  one line with Retry: the first read to find out spares the others their
+  own wait for 20 s, the charts with nothing to draw leave, and the ones
+  already drawn stay as they were last read. The charts ask again at their
+  next read, every 30 s while shown, and come back with the first answer.
+  For pods and workloads:
   - **Requests and limits**: CPU and memory are drawn against what the pods
     shown ask for (dashed line) and may use (thin solid line), summed from
     their specs, with the amounts under the chart. "no limit" when a

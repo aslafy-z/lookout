@@ -419,6 +419,7 @@
 
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_unreachable">Metrics unreachable: %1$s</string>
+    <string name="metrics_retry">Retry</string>
     <string name="metrics_tenant">%1$s · tenant %2$s</string>
     <string name="mimir_tenant">Tenant</string>
     <string name="mimir_tenant_change">Change</string>

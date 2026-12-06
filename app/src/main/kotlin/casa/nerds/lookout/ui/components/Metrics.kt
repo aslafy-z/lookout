@@ -4,16 +4,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -22,11 +28,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.integrations.MetricShapes
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RestartHistory
+import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.integrations.VolumeFill
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodResources
@@ -92,19 +101,41 @@ fun ClaimMetrics(namespace: String, claim: String) {
   MetricsPanel { window -> VolumeCharts(namespace, claims, window) }
 }
 
+/** The reads of the charts of one panel, for its Retry. */
+private class PanelReads {
+  val reads = mutableSetOf<Resource<*>>()
+}
+
+private val LocalPanelReads = compositionLocalOf<PanelReads?> { null }
+
+/** Whether the panel around a chart already says that the store does not answer. */
+private val LocalStoreDown = compositionLocalOf { false }
+
 /**
  * The window to look back over (1 h at first), [charts] for it, then where the numbers come
- * from. The window is a choice about the charts, so it stays with them.
+ * from. The window is a choice about the charts, so it stays with them. When the store does not
+ * answer, the panel says so on one line with Retry: the charts with nothing to draw leave, and
+ * the ones already drawn stay as they were last read.
  */
 @Composable
 private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
   val source = rememberMetricsStore()
+  val circuit = app.integrations.metricsCircuit
+  val down = circuit.down.collectAsStateWithLifecycle().value?.takeIf { it.store == source?.let(StoreCircuit::key) }
+  val panel = remember { PanelReads() }
   var window by rememberSaveable { mutableStateOf(MetricWindow.HOUR) }
   Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       MetricWindow.entries.forEach { w -> FilterChip(selected = w == window, onClick = { window = w }, label = { Text(w.label) }) }
     }
-    charts(window)
+    if (down != null) {
+      StoreDownLine(down.message) {
+        circuit.retry()
+        panel.reads.forEach { it.refresh(Priority.USER) }
+      }
+    }
+    CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null)) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
       val tenant = source.headers[Mimir.TENANT_HEADER]
@@ -213,7 +244,7 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
     }
   val fills = read.answer
   if (fills == null) {
-    ChartCard(stringResource(R.string.metrics_volumes)) { read.Status() }
+    if (!read.hidden) ChartCard(stringResource(R.string.metrics_volumes)) { read.Status() }
     return
   }
   fills.forEach { fill ->
@@ -240,13 +271,21 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
   }
 }
 
-/** What one read of the metrics last answered, and the one line that tells its state. */
-private class MetricState<T : Any>(val answer: T?, private val error: String?, private val source: String) {
+/**
+ * What one read of the metrics last answered, and the one line that tells its state. While the
+ * store is [down] the panel tells it once for every chart: a chart says nothing of its own.
+ */
+private class MetricState<T : Any>(val answer: T?, private val error: String?, private val refreshing: Boolean, private val down: Boolean, private val source: String) {
+  /** A chart with nothing to draw while the panel already says why. */
+  val hidden: Boolean
+    get() = answer == null && down
+
   /** Reading, or why the metrics cannot be reached; once [answer] is there, only that it may be old. */
   @Composable
   fun Status() {
     when {
-      answer == null && error != null -> MetricsStatus(stringResource(R.string.metrics_unreachable, error), problem = true)
+      down -> Unit
+      answer == null && error != null && !refreshing -> MetricsStatus(stringResource(R.string.metrics_unreachable, error), problem = true)
       answer == null -> MetricsStatus(stringResource(R.string.metrics_reading, source), problem = false)
       error != null -> MetricsStatus(stringResource(R.string.metrics_stale, error), problem = true)
     }
@@ -255,7 +294,9 @@ private class MetricState<T : Any>(val answer: T?, private val error: String?, p
 
 /**
  * [fetch] kept as a read of its own under [key], asked of the metrics store in use. The store
- * and what it is asked with are part of the key: another store or tenant is another read.
+ * and what it is asked with are part of the key: another store or tenant is another read. Every
+ * read of a store goes through its [StoreCircuit], so one that finds the store down spares the
+ * others their wait.
  */
 @Composable
 private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): MetricState<T> {
@@ -268,21 +309,30 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
       val client = kube()
       app.integrations.ready(client)
       val active = app.integrations.metricsStore() ?: error(noMetrics)
-      fetch(Prom(client, active))
+      app.integrations.metricsCircuit.call(StoreCircuit.key(active)) { fetch(Prom(client, active)) }
     }
+  val panel = LocalPanelReads.current
+  if (panel != null && read != null) {
+    DisposableEffect(panel, read) {
+      panel.reads += read
+      onDispose { panel.reads -= read }
+    }
+  }
   val loaded = read?.state?.collectAsStateWithLifecycle()?.value
-  return MetricState(loaded?.value, loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null, name)
+  return MetricState(loaded?.value, loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null, loaded?.refreshing == true, LocalStoreDown.current, name)
 }
 
 /**
  * One chart of a panel, on a read of its own: a chart that fails or lags holds no other back.
- * Its card is there from the first frame with one status line, reading or why the metrics
- * cannot be reached, so a slow or overloaded backend never shows as a spinner. [chart] draws
- * what [fetch] answered; a refresh that fails later leaves it drawn and says it may be old.
+ * Its card is there from the first frame with one status line, reading or why its query
+ * failed, so a slow backend never shows as a spinner. [chart] draws what [fetch] answered; a
+ * refresh that fails later leaves it drawn and says it may be old. A store that does not
+ * answer at all is told once by the panel, and the card leaves until it does.
  */
 @Composable
 private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
   val read = rememberMetric(key, fetch)
+  if (read.hidden) return
   ChartCard(title, read.answer?.let(value)) {
     read.answer?.let { chart(it) }
     read.Status()
@@ -299,6 +349,16 @@ private fun MetricsStatus(text: String, problem: Boolean) {
     overflow = TextOverflow.Ellipsis,
     modifier = Modifier.padding(top = 6.dp),
   )
+}
+
+/** The one line a panel shows for a store that does not answer, with the way to ask it again. */
+@Composable
+private fun StoreDownLine(message: String, onRetry: () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    HealthGlyph(Health.WARN)
+    Selectable(Modifier.weight(1f)) { Text(stringResource(R.string.metrics_unreachable, message), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) }
+    TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.metrics_retry)) }
+  }
 }
 
 /** A panel is one part of a page: it gives up sooner than a screen of its own would. */
