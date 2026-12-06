@@ -255,7 +255,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   of CPU time spent working between the last two readings (so it appears with
   the second one) and memory in use, read again every 10 s while the page
   shows. Mounts list what holds data, the fullest first, with size, used and
-  percent; one above 85 % is flagged, and a tap opens its files. Processes
+  percent; one above 85 % is flagged, and a tap opens its files. Each
+  filesystem has one line, at its shortest path: the layers of containers
+  and the memory volumes of pods (tokens, secrets, shared memory) are left
+  out unless one is nearly full, as is the read-only root of Talos. Processes
   and Network connections open on a tap and are read only while open, every
   10 s: processes by resident memory or CPU time, the first 30 then "Show
   all", with PID, state, threads and command line; sockets of the host

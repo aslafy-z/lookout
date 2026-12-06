@@ -142,9 +142,35 @@ object TalosMachine {
   /** `10.0.0.1:443`, `[::]:50000`; `*` for a port not bound yet. */
   fun address(ip: String, port: Int): String = (if (':' in ip) "[$ip]" else ip) + ":" + (if (port == 0) "*" else port.toString())
 
-  /** Mounts that hold data, the fullest first. Kernel filesystems report no size and are left out. */
+  /**
+   * Mounts that hold data, the fullest first, one line per filesystem. Kernel filesystems
+   * report no size and are left out, as is the read-only root, a few KiB that are always full.
+   * A machine that runs pods mounts hundreds more that tell nothing of their own: the layers
+   * of each container, which are the disk they sit on, and the memory volumes of each pod
+   * (tokens, secrets, /dev/shm), kept only when nearly full. A volume mounted at several
+   * paths (for the node, then for each pod) is told once, at its shortest path.
+   */
   fun mounts(list: List<Machine.MountStat>): List<TalosMount> =
-    list.filter { it.size > 0 }.map { TalosMount(it.mountedOn, it.filesystem, it.size, it.available) }.sortedWith(compareByDescending<TalosMount> { it.fill }.thenBy { it.mountedOn })
+    list
+      .asSequence()
+      .filter { it.size >= MIN_MOUNT_BYTES }
+      .map { TalosMount(it.mountedOn, it.filesystem, it.size, it.available) }
+      .filterNot { m -> POD_PATHS.any { m.mountedOn.startsWith(it) } && (m.filesystem == OVERLAY || (m.filesystem in MEMORY_FILESYSTEMS && !m.nearlyFull)) }
+      .groupBy { m -> if (m.filesystem == OVERLAY || m.filesystem in MEMORY_FILESYSTEMS) m.mountedOn else "${m.filesystem} ${m.size} ${m.available}" }
+      .map { (_, same) -> same.minWith(compareBy<TalosMount> { it.mountedOn.length }.thenBy { it.mountedOn }) }
+      .distinctBy { it.mountedOn }
+      .sortedWith(compareByDescending<TalosMount> { it.fill }.thenBy { it.mountedOn })
+
+  /** Below this a mount is a stub (the read-only root of Talos), not a place that fills. */
+  private const val MIN_MOUNT_BYTES = 1L shl 20
+
+  private const val OVERLAY = "overlay"
+
+  /** Filesystems that live in memory and name no device. */
+  private val MEMORY_FILESYSTEMS = setOf("tmpfs", "shm", "devtmpfs", "devshm")
+
+  /** Where the container runtime and the kubelet mount what belongs to one container or one pod. */
+  private val POD_PATHS = listOf("/run/containerd/", "/var/lib/kubelet/pods/")
 
   /**
    * The entries of the directory [dir] out of a listing of it, directories first. The listing
