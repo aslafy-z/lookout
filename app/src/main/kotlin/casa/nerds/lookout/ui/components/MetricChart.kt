@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Point
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** The frame of one chart: its title, the latest value at the end of that line ([warn] flags it), then [content]. */
@@ -158,20 +159,24 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
 /** A length of time in the largest unit that keeps it readable: "5 min", "7 h". */
 fun span(seconds: Long): String = if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h"
 
-fun cores(v: Double): String = if (v < 1) "${(v * 1000).toInt()} m" else "%.2f cores".format(v)
+fun cores(v: Double): String = if (v < 1) "${(v * 1000).toInt()} m" else "%.2f cores".format(Locale.ROOT, v)
 
 fun percent(v: Double): String = "${v.roundToInt()} %"
 
 fun bytesPerSecond(v: Double): String =
   when {
-    v >= 1e6 -> "%.1f MB/s".format(v / 1e6)
-    v >= 1e3 -> "%.0f kB/s".format(v / 1e3)
-    else -> "%.0f B/s".format(v)
+    v >= 1e6 -> "%.1f MB/s".format(Locale.ROOT, v / 1e6)
+    v >= 1e3 -> "%.0f kB/s".format(Locale.ROOT, v / 1e3)
+    else -> "%.0f B/s".format(Locale.ROOT, v)
   }
 
+/** Memory in binary units, as pod specs write it (Mi, Gi), so a chart and its spec read alike. */
 fun bytes(v: Double): String =
   when {
-    v >= 1e9 -> "%.1f GB".format(v / 1e9)
-    v >= 1e6 -> "%.0f MB".format(v / 1e6)
-    else -> "%.0f kB".format(v / 1e3)
+    v >= GIB -> "%.1f GiB".format(Locale.ROOT, v / GIB)
+    v >= MIB -> "%.0f MiB".format(Locale.ROOT, v / MIB)
+    else -> "%.0f KiB".format(Locale.ROOT, v / 1024)
   }
+
+private const val MIB = 1024.0 * 1024
+private const val GIB = MIB * 1024
