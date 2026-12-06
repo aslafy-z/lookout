@@ -84,6 +84,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.ui.forward.PortForwardsRow
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -275,6 +276,7 @@ private fun NowContent(
   val now = Instant.now()
   val app = LocalContext.current.applicationContext as LookoutApplication
   val pins by app.recents.pins.collectAsStateWithLifecycle()
+  val forwarding = app.forwards.running.collectAsStateWithLifecycle().value.isNotEmpty()
   var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.takeIf { it.key == s.key }
   val signedOut = rememberOidcStatus(cluster)?.needsSignIn() == true
@@ -343,6 +345,8 @@ private fun NowContent(
         }
       }
     }
+    // Ports of this phone open into a cluster are told here while they run, from any cluster.
+    if (forwarding) item(key = "forwards") { PortForwardsRow(Modifier.padding(horizontal = 12.dp)) }
     if (pins.isNotEmpty()) {
       item {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

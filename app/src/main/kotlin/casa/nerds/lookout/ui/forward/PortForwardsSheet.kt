@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.forward
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,12 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -27,9 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
@@ -40,6 +46,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.settings.NavRow
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -48,10 +55,27 @@ object ForwardsList {
   val open = MutableStateFlow(false)
 }
 
-/** The row that opens the list of the port-forwards that run. It carries the name only: the list says the rest. */
+/**
+ * On Now while port-forwards run, of any cluster: how many and where they listen, opening their
+ * list. Draws nothing when none runs.
+ */
 @Composable
-fun PortForwardsRow() {
-  NavRow(stringResource(R.string.forwards_title), stringResource(R.string.forwards_row_text)) { ForwardsList.open.value = true }
+fun PortForwardsRow(modifier: Modifier = Modifier) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val forwards by app.forwards.running.collectAsStateWithLifecycle()
+  if (forwards.isEmpty()) return
+  Row(
+    modifier.fillMaxWidth().clip(Corners.inset).clickable { ForwardsList.open.value = true }.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Icon(painterResource(R.drawable.ic_forward), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    Column(Modifier.weight(1f)) {
+      Text(pluralStringResource(R.plurals.forwards_running, forwards.size, forwards.size), style = MaterialTheme.typography.titleSmall)
+      Text(forwards.joinToString(" · ") { it.address }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+  }
 }
 
 /**

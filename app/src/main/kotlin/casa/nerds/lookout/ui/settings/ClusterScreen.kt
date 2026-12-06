@@ -128,7 +128,6 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       }
       item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
       item { ReadOnlyRow(app, cluster.key) }
-      item { casa.nerds.lookout.ui.forward.PortForwardsRow() }
       if (inUse) item { NodeShellPods(app, cluster) }
     }
     val needsSignIn = signIn?.needsSignIn() == true

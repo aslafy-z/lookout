@@ -714,7 +714,10 @@
     <string name="forward_warning">Opens a port on this phone, on 127.0.0.1 only, that leads into the cluster until you stop it. Any app on this phone can connect to it meanwhile. It stays open when you leave Lookout, with a notification.</string>
     <string name="forward_unlock_start">Unlock and forward</string>
     <string name="forwards_title">Port forwards</string>
-    <string name="forwards_row_text">The ports of this phone that lead into a cluster now, each with Stop</string>
+    <plurals name="forwards_running">
+        <item quantity="one">%1$d port forward running</item>
+        <item quantity="other">%1$d port forwards running</item>
+    </plurals>
     <string name="forwards_empty">No port is forwarded. Forward port, on the page of a pod, a Service or a workload, starts one.</string>
     <string name="forwards_local">Local address</string>
     <plurals name="forwards_open">
@@ -724,6 +727,7 @@
     <string name="forwards_connections">%1$s · %2$d since the start</string>
     <string name="forwards_problem">Last failure: %1$s</string>
     <string name="forwards_open_browser">Open in browser</string>
+    <string name="forwards_copy_url">Copy URL</string>
     <string name="forwards_stop">Stop</string>
     <string name="forwards_notify_title">%1$s → %2$s</string>
     <string name="shell_hint">Each line runs on its own: cd and variables do not carry over.</string>
