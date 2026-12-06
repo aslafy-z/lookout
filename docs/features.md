@@ -166,6 +166,12 @@ opens on it, marked with the time it was read, while fresh data loads.
     its capacity with the sizes and the points gained over the window,
     flagged from 85 % (the kubelet's volume stats). A PersistentVolumeClaim
     page has the same chart on its own Metrics tab.
+  Without VictoriaMetrics or Prometheus (none found, or turned off), the
+  Metrics tab shows what metrics-server reports now, as `kubectl top` does:
+  a node's CPU and memory against what it can allocate; the pods of a pod or
+  workload page summed against their requests and limits, then each pod.
+  No volume figures come from metrics-server, so a claim has no Metrics tab
+  then.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
   start (Follow floats over the lines), times on the phone's clock, one chip row

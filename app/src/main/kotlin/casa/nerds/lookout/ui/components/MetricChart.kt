@@ -159,7 +159,13 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
 /** A length of time in the largest unit that keeps it readable: "5 min", "7 h". */
 fun span(seconds: Long): String = if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h"
 
-fun cores(v: Double): String = if (v < 1) "${(v * 1000).toInt()} m" else "%.2f cores".format(Locale.ROOT, v)
+/** CPU in millicores below one core; some use under a millicore reads "< 1 m", not "0 m". */
+fun cores(v: Double): String =
+  when {
+    v > 0 && v < 0.001 -> "< 1 m"
+    v < 1 -> "${(v * 1000).toInt()} m"
+    else -> "%.2f cores".format(Locale.ROOT, v)
+  }
 
 fun percent(v: Double): String = "${v.roundToInt()} %"
 

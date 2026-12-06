@@ -406,6 +406,9 @@
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_unreachable">Metrics unreachable: %1$s</string>
     <string name="metrics_stale">This chart may be old: %1$s</string>
+    <string name="top_source">Now, from metrics-server</string>
+    <string name="top_of_allocatable">%2$d %% of %1$s allocatable</string>
+    <string name="top_pods">Pods</string>
     <string name="metrics_cpu">CPU</string>
     <string name="metrics_memory">Memory</string>
     <string name="metrics_requests">requests %1$s</string>

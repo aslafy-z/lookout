@@ -88,7 +88,8 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.PodMetrics
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
-import casa.nerds.lookout.ui.components.hasMetrics
+import casa.nerds.lookout.ui.components.MetricsSource
+import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
@@ -228,7 +229,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               else -> null
             }
           val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
-          val metrics = hasMetrics() && (node || claim || (key.namespace != null && shellPods.isNotEmpty()))
+          // metrics-server has no volume figures: a claim's tab needs a metrics store.
+          val source = metricsSource()
+          val metrics = source != MetricsSource.NONE && (node || (claim && source == MetricsSource.STORE) || (key.namespace != null && shellPods.isNotEmpty()))
           val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
           // Tabs follow a swipe, and a tap on a tab slides to it.
           val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }

@@ -41,6 +41,7 @@ import kotlinx.coroutines.coroutineScope
 /** The metrics of a machine: the root cgroup of its node, whole. */
 @Composable
 fun NodeMetrics(node: String) {
+  if (metricsSource() != MetricsSource.STORE) return NodeTop(node)
   MetricsPanel { window ->
     UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, ::cores)
     UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes)
@@ -54,6 +55,7 @@ fun NodeMetrics(node: String) {
  */
 @Composable
 fun PodMetrics(namespace: String, pods: List<KubePod>) {
+  if (metricsSource() != MetricsSource.STORE) return PodsTop(namespace, pods)
   val matcher = remember(pods) { Prom.podMatcher(pods.map { it.metadata.name }) }
   val cpu = levels(remember(pods) { PodResources.cpu(pods) }, ::cores)
   val memory = levels(remember(pods) { PodResources.memory(pods) }, ::bytes)
@@ -295,9 +297,6 @@ private fun MetricsStatus(text: String, problem: Boolean) {
 /** A panel is one part of a page: it gives up sooner than a screen of its own would. */
 private const val PANEL_TIMEOUT = 8_000L
 
-/** Whether a metrics integration is found and on, so screens can offer their metrics tab. */
+/** Whether a metrics store or metrics-server answers, so screens can offer their metrics tab. */
 @Composable
-fun hasMetrics(): Boolean {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  return app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) != null
-}
+fun hasMetrics(): Boolean = metricsSource() != MetricsSource.NONE
