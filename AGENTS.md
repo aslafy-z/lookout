@@ -54,7 +54,10 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   surface that owns it, and other surfaces link to it by name. `docs/ui.md`,
   "One place per fact", says which surface owns what; check it before adding
   information to a screen.
-- Every value a person reads can be copied. Strings live in
+- Every value a person reads can be copied. Only data is selectable: it
+  goes in `Selectable` (`ui/components/Selectable.kt`), and labels, titles,
+  buttons and the rows that open something stay out of it; `docs/ui.md`,
+  "What text can be selected", has the rule. Strings live in
   `res/values/strings.xml`.
 - An object of an integration opens on the screen that knows it
   (`navigation/Routes.kt`); integration kinds without a screen get a page in

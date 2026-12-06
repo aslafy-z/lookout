@@ -44,7 +44,7 @@ fun ChartCard(title: String, value: String? = null, warn: Boolean = false, conte
         if (value != null) {
           // The shape says it without the hue.
           if (warn) HealthGlyph(Health.WARN, Modifier.padding(end = 6.dp).align(Alignment.CenterVertically))
-          Text(value, style = MaterialTheme.typography.titleMedium, color = if (warn) LookoutTheme.colors.healthWarn else Color.Unspecified)
+          Selectable { Text(value, style = MaterialTheme.typography.titleMedium, color = if (warn) LookoutTheme.colors.healthWarn else Color.Unspecified) }
         }
       }
       content()

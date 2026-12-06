@@ -64,6 +64,7 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ScrollEdge
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
@@ -130,7 +131,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack) {
+    ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack, titleIsData = true, subtitleIsData = key.node != null) {
       CopyMenu(
         key.name,
         listOfNotNull(
@@ -147,9 +148,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           val controlPlane = kubeNode?.isControlPlane ?: info.value?.runsEtcd
           val role = controlPlane?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
           Surface(shape = RoundedCornerShape(24.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(info.value?.version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), style = MaterialTheme.typography.titleLarge, color = LookoutTheme.colors.onMachineContainer)
-              Text(listOfNotNull(info.value?.arch, info.value?.platform, role).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
+            Selectable(Modifier.padding(16.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(info.value?.version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), style = MaterialTheme.typography.titleLarge, color = LookoutTheme.colors.onMachineContainer)
+                Text(listOfNotNull(info.value?.arch, info.value?.platform, role).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
+              }
             }
           }
         }
@@ -183,9 +186,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         if (disks.value?.isEmpty() == true) item { Note(stringResource(R.string.machine_no_disks)) }
         items(disks.value.orEmpty(), key = { "disk-" + it.devPath }) { d ->
           Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-              Text("${d.devPath.removePrefix("/dev/")} · ${d.prettySize}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-              Text(listOfNotNull(d.model, d.transport, if (d.rotational) "HDD" else "SSD").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable(Modifier.padding(12.dp)) {
+              Column {
+                Text("${d.devPath.removePrefix("/dev/")} · ${d.prettySize}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+                Text(listOfNotNull(d.model, d.transport, if (d.rotational) "HDD" else "SSD").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
             }
           }
         }
@@ -251,7 +256,7 @@ fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsSt
 @Composable
 fun StateLine(state: Loaded<*>, reading: String) {
   val error = state.error
-  if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) else Note(reading)
+  if (error != null) Selectable { Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } else Note(reading)
 }
 
 @Composable

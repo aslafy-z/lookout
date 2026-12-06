@@ -138,7 +138,8 @@ The full description of every screen is in
   silences, the alerts that inhibit it and the objects it names.
 - Silences, active, pending and lately expired, each with its matchers,
   comment, author, times and the alerts it covers.
-- Every value on screen can be copied.
+- Every value on screen can be copied: a long press selects data (names,
+  values, messages, YAML, log lines), and only data.
 
 **Actions and shell**
 

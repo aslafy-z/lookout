@@ -38,6 +38,7 @@ import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -96,9 +97,11 @@ private fun StatRow(label: String, value: String, note: String, fraction: Double
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.Top) {
       Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp).padding(top = 2.dp))
-      Column {
-        Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
-        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Selectable {
+        Column {
+          Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
+          Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
     }
     if (fraction != null) LinearProgressIndicator(progress = { fraction.toFloat() }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
@@ -159,7 +162,7 @@ fun LazyListScope.processes(
   if (state.error != null || sorted == null) item(key = "processes-state") { StateLine(state, stringResource(R.string.machine_reading_processes)) }
   val shown = if (all) sorted.orEmpty() else sorted.orEmpty().take(TOP_PROCESSES)
   items(shown, key = { "proc-" + it.pid }) { p ->
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Selectable(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Column {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
         // The number the list is sorted by stands out; the other one is in the line under the name.
@@ -172,7 +175,7 @@ fun LazyListScope.processes(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       if (p.args.isNotEmpty()) Text(p.args, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
+    } }
   }
   if (!all && sorted != null && sorted.size > TOP_PROCESSES) {
     item(key = "processes-all") { TextButton(onClick = onAll) { Text(stringResource(R.string.machine_show_all, sorted.size)) } }
@@ -200,7 +203,7 @@ fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onTog
   if (list?.isEmpty() == true) item(key = "sockets-none") { Note(stringResource(R.string.machine_no_sockets)) }
   // A socket has no id of its own, and two can share every field shown.
   items(list.orEmpty()) { s ->
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Selectable(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { Column {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(s.proto, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(48.dp))
         Text(s.local, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
@@ -208,7 +211,7 @@ fun LazyListScope.sockets(state: Loaded<List<TalosSocket>>, open: Boolean, onTog
       }
       val detail = listOfNotNull(s.remote?.let { "→ $it" }, s.state.takeIf { it.isNotEmpty() }).joinToString(" · ")
       if (detail.isNotEmpty()) Text(detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(start = 48.dp))
-    }
+    } }
   }
 }
 

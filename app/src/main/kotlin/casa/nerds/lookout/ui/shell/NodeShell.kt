@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,6 +55,8 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.theme.Mono
@@ -123,123 +124,126 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
   // What happens after the button shows under it: the sheet stays there while the pod starts and when it fails.
   LaunchedEffect(starting, error, request) { if (starting != null || error != null) scroll.animateScrollTo(Int.MAX_VALUE) }
   ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
-    SelectionContainer {
-      Column(
-        Modifier.verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-              Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-              Text(stringResource(R.string.node_shell_target, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            CopyButton(node) { node }
+    Column(
+      Modifier.dropsSelectionOnTapOutside().verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
+      Text(title, style = MaterialTheme.typography.headlineSmall)
+      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+            Text(stringResource(R.string.node_shell_target, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
+          CopyButton(node) { node }
         }
-        Text(stringResource(R.string.node_shell_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        Text(stringResource(R.string.node_shell_talos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (reuse != null) {
-          Text(stringResource(R.string.node_shell_running, reuse.namespace, reuse.name), style = MaterialTheme.typography.bodyMedium)
-        } else {
-          Field(stringResource(R.string.node_shell_namespace), namespace, enabled = !busy, KeyboardType.Ascii) { namespace = it }
-          Text(stringResource(R.string.node_shell_namespace_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { image = it }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })
-          FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
-        }
-        if (reuse == null) {
-          Text(stringResource(R.string.node_shell_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          request?.let { sent ->
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-              Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                  sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                }
-                CopyButton(stringResource(R.string.write_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
-              }
-            }
-          }
-        }
-        val status =
-          when {
-            starting != null -> stringResource(R.string.node_shell_starting, starting.orEmpty())
-            running == null -> stringResource(R.string.write_checking)
-            reuse != null -> null
-            namespace.isBlank() -> stringResource(R.string.node_shell_namespace_missing)
-            image.isBlank() -> stringResource(R.string.node_shell_image_missing)
-            else -> check ?: stringResource(R.string.write_checking)
-          }
-        status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null && filled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
-        error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-        stuck?.let { pod ->
-          Text(stringResource(R.string.node_shell_stuck, pod.namespace, pod.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          OutlinedButton(
-            onClick = { onDelete(pod) },
-            enabled = !busy,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-          ) {
-            Text(stringResource(R.string.write_delete_pod))
-          }
-        }
-        val place = reuse?.let { ShellPlace(cluster.key, ExecTarget(it.namespace, it.name, KubeNodeShell.CONTAINER)) }
-        Button(
-          enabled = !busy && (reuse != null || (filled && check != null && !checkFailed)),
-          onClick = {
-            busy = true
-            error = null
-            scope.launch {
-              try {
-                val argv = ShellChoice.command(NODE_SHELL, terminal)
-                if (reuse != null && place != null) {
-                  if (!app.shell.covers(place)) {
-                    requireUnlock(context, title, "$node · ${cluster.context}")
-                    app.shell.unlock(place)
+      }
+      Text(stringResource(R.string.node_shell_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+      Text(stringResource(R.string.node_shell_talos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (reuse != null) {
+        Text(stringResource(R.string.node_shell_running, reuse.namespace, reuse.name), style = MaterialTheme.typography.bodyMedium)
+      } else {
+        Field(stringResource(R.string.node_shell_namespace), namespace, enabled = !busy, KeyboardType.Ascii) { namespace = it }
+        Text(stringResource(R.string.node_shell_namespace_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { image = it }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })
+        FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
+      }
+      if (reuse == null) {
+        Text(stringResource(R.string.node_shell_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        request?.let { sent ->
+          Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+              Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Selectable {
+                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                    sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
                   }
-                  onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
-                } else {
-                  val ns = namespace.trim()
-                  val chosen = image.trim()
-                  val created = name
-                  requireUnlock(context, title, "$node · ${cluster.context}")
-                  data.nodeShells.create(ns, created, node, chosen, dryRun = false)
-                  suffix = KubeNodeShell.newSuffix()
-                  stuck = null
-                  starting = created
-                  try {
-                    data.nodeShells.awaitRunning(ns, created)
-                  } catch (e: Exception) {
-                    stuck = NodeShellPod(ns, created, node, "Pending", null)
-                    throw e
-                  }
-                  // Kept once they gave a pod that runs: a mistyped image is not offered again.
-                  app.shellSettings.setNodeShell(cluster.key, ns, chosen)
-                  // The owner has just confirmed for this pod: its shell opens without a second prompt.
-                  app.shell.unlock(ShellPlace(cluster.key, ExecTarget(ns, created, KubeNodeShell.CONTAINER)))
-                  onOpen(ShellKey(ns, created, KubeNodeShell.CONTAINER, argv, terminal, node))
                 }
-              } catch (e: Exception) {
-                error = e.message
-              } finally {
-                busy = false
-                starting = null
               }
+              CopyButton(stringResource(R.string.write_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
             }
-          },
+          }
+        }
+      }
+      val status =
+        when {
+          starting != null -> stringResource(R.string.node_shell_starting, starting.orEmpty())
+          running == null -> stringResource(R.string.write_checking)
+          reuse != null -> null
+          namespace.isBlank() -> stringResource(R.string.node_shell_namespace_missing)
+          image.isBlank() -> stringResource(R.string.node_shell_image_missing)
+          else -> check ?: stringResource(R.string.write_checking)
+        }
+      // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
+      status?.let { Selectable(enabled = checkFailed && starting == null && filled) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null && filled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
+      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      stuck?.let { pod ->
+        Text(stringResource(R.string.node_shell_stuck, pod.namespace, pod.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(
+          onClick = { onDelete(pod) },
+          enabled = !busy,
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
           modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
-          Text(stringResource(if (reuse == null) R.string.node_shell_unlock_create else if (unlocked == place) R.string.shell_connect else R.string.shell_unlock_connect))
+          Text(stringResource(R.string.write_delete_pod))
         }
-        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
       }
+      val place = reuse?.let { ShellPlace(cluster.key, ExecTarget(it.namespace, it.name, KubeNodeShell.CONTAINER)) }
+      Button(
+        enabled = !busy && (reuse != null || (filled && check != null && !checkFailed)),
+        onClick = {
+          busy = true
+          error = null
+          scope.launch {
+            try {
+              val argv = ShellChoice.command(NODE_SHELL, terminal)
+              if (reuse != null && place != null) {
+                if (!app.shell.covers(place)) {
+                  requireUnlock(context, title, "$node · ${cluster.context}")
+                  app.shell.unlock(place)
+                }
+                onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
+              } else {
+                val ns = namespace.trim()
+                val chosen = image.trim()
+                val created = name
+                requireUnlock(context, title, "$node · ${cluster.context}")
+                data.nodeShells.create(ns, created, node, chosen, dryRun = false)
+                suffix = KubeNodeShell.newSuffix()
+                stuck = null
+                starting = created
+                try {
+                  data.nodeShells.awaitRunning(ns, created)
+                } catch (e: Exception) {
+                  stuck = NodeShellPod(ns, created, node, "Pending", null)
+                  throw e
+                }
+                // Kept once they gave a pod that runs: a mistyped image is not offered again.
+                app.shellSettings.setNodeShell(cluster.key, ns, chosen)
+                // The owner has just confirmed for this pod: its shell opens without a second prompt.
+                app.shell.unlock(ShellPlace(cluster.key, ExecTarget(ns, created, KubeNodeShell.CONTAINER)))
+                onOpen(ShellKey(ns, created, KubeNodeShell.CONTAINER, argv, terminal, node))
+              }
+            } catch (e: Exception) {
+              error = e.message
+            } finally {
+              busy = false
+              starting = null
+            }
+          }
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      ) {
+        Text(stringResource(if (reuse == null) R.string.node_shell_unlock_create else if (unlocked == place) R.string.shell_connect else R.string.shell_unlock_connect))
+      }
+      TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
 }

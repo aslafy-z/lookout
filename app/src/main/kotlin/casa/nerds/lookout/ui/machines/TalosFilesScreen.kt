@@ -50,6 +50,7 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.rememberPull
@@ -78,7 +79,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
       if (refusal != null) {
         // Nothing to try again: the path is never asked for.
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-          Text(stringResource(R.string.files_refused_path, path, refusal), style = MaterialTheme.typography.bodyMedium)
+          Selectable { Text(stringResource(R.string.files_refused_path, path, refusal), style = MaterialTheme.typography.bodyMedium) }
           Note(stringResource(R.string.files_gate_note), Modifier.padding(top = 12.dp))
         }
       } else {
@@ -89,7 +90,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
             // Nothing to try again here either: the answer would be the same.
             is TalosPath.Refused ->
               Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(stringResource(if (found.read) R.string.files_refused_content else R.string.files_refused_path, found.path, found.why), style = MaterialTheme.typography.bodyMedium)
+                Selectable { Text(stringResource(if (found.read) R.string.files_refused_content else R.string.files_refused_path, found.path, found.why), style = MaterialTheme.typography.bodyMedium) }
                 if (found.guarded) Note(stringResource(if (found.read) R.string.files_content_note else R.string.files_gate_note), Modifier.padding(top = 12.dp))
               }
           }
@@ -160,22 +161,27 @@ private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit) {
 /** A file's size, to the byte while it is small. */
 private fun size(bytes: Long): String = if (bytes < 1000) "$bytes B" else bytes(bytes.toDouble())
 
-/** The text of a file, a line per row so a long one scrolls without lag. */
+/**
+ * The text of a file, a line per row so a long one scrolls without lag; a selection runs across
+ * its lines. Its size and its copy button stay above the lines, outside what selects.
+ */
 @Composable
 private fun File(file: TalosPath.File) {
   val lines = remember(file) { file.text.trimEnd('\n').lines() }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-    item(key = "file-head") {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          if (file.truncated) stringResource(R.string.files_truncated, TalosFileGate.READ_CAP / 1024) else if (file.bytes == 0) stringResource(R.string.files_empty_file) else size(file.bytes.toLong()),
-          style = MaterialTheme.typography.bodySmall,
-          color = if (file.truncated) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.weight(1f),
-        )
-        CopyButton(file.path) { file.text }
+  Column(Modifier.fillMaxSize()) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        if (file.truncated) stringResource(R.string.files_truncated, TalosFileGate.READ_CAP / 1024) else if (file.bytes == 0) stringResource(R.string.files_empty_file) else size(file.bytes.toLong()),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (file.truncated) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.weight(1f),
+      )
+      CopyButton(file.path) { file.text }
+    }
+    Selectable(Modifier.weight(1f)) {
+      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        items(lines.size) { i -> Text(lines[i], fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }
-    items(lines.size) { i -> Text(lines[i], fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
   }
 }

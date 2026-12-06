@@ -39,7 +39,8 @@ package `casa.nerds.lookout`).
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,
   `LookoutTheme.colors`). Light and dark both exist, and `ContrastTest` holds
   both palettes to WCAG contrast.
-- Every value a person reads can be copied.
+- Every value a person reads can be copied. Only data is selectable, through
+  `Selectable` (`ui/components/Selectable.kt`); see [ui.md](ui.md).
 
 ## Layout
 

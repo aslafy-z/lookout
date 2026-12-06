@@ -105,6 +105,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
   (Ready, revision, source). Every kind also shows age, owner, conditions,
   labels and annotations; tabs for metrics, events and YAML, swiped between.
+  A long press selects what was read from the cluster (the name in the
+  header, a value, a message, YAML) and nothing else: not a label, a title
+  or a button. That holds on every screen.
   Chips link the objects around it, and an "alerts N" chip opens Alerts while
   firing alerts name it.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
@@ -198,8 +201,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   rows show and clears the chips and the text. Narrowing runs off the main
   thread over rows folded once, so a keystroke does not fold again. A
   message shows 3 lines; a tap on a longer one opens it whole in place, and
-  again closes it. A tap anywhere else on the card opens the object, and
-  the text is selected and copied with a long press, as everywhere.
+  again closes it. A tap anywhere else on the card opens the object, whose
+  Events tab has the same events with their text selectable.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned

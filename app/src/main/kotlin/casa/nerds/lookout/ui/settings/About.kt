@@ -44,6 +44,7 @@ import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.theme.Mono
@@ -145,7 +146,7 @@ internal fun LazyListScope.about(navigate: (NavKey) -> Unit) {
           versions.forEach { (label, value) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-              Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+              Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
               CopyButton(label, Modifier.size(40.dp)) { value }
             }
           }

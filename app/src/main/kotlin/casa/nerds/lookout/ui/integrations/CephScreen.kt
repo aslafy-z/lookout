@@ -36,6 +36,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.healthOf
@@ -69,16 +70,18 @@ fun CephScreen(onBack: () -> Unit) {
         item {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatusPill(status.ceph.health ?: status.phase ?: "Unknown", healthOf(status.ceph.health))
-            Text(listOfNotNull(v.cluster.metadata.namespace, status.version?.version?.let { "v$it" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Selectable { Text(listOfNotNull(v.cluster.metadata.namespace, status.version?.version?.let { "v$it" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
         }
         items(v.checks, key = { it.first }) { (code, check) ->
           Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(if (check.severity == "HEALTH_ERR") Health.FAIL else Health.WARN, Modifier.padding(top = 4.dp))
-              Column {
-                Text(check.message, style = MaterialTheme.typography.bodyMedium)
-                Text(code, fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Selectable {
+                Column {
+                  Text(check.message, style = MaterialTheme.typography.bodyMedium)
+                  Text(code, fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
               }
             }
           }
@@ -87,7 +90,7 @@ fun CephScreen(onBack: () -> Unit) {
           item {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
               Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.ceph_capacity, bytes(cap.bytesUsed.toDouble()), bytes(cap.bytesTotal.toDouble())), style = MaterialTheme.typography.titleSmall)
+                Selectable { Text(stringResource(R.string.ceph_capacity, bytes(cap.bytesUsed.toDouble()), bytes(cap.bytesTotal.toDouble())), style = MaterialTheme.typography.titleSmall) }
                 LinearProgressIndicator(progress = { cap.bytesUsed.toFloat() / cap.bytesTotal }, modifier = Modifier.fillMaxWidth())
               }
             }
@@ -101,7 +104,7 @@ fun CephScreen(onBack: () -> Unit) {
                 val up = pods.count { it.status.phase == "Running" }
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                   Column(Modifier.padding(12.dp)) {
-                    Text(node, fontFamily = Mono, style = MaterialTheme.typography.labelLarge, color = LookoutTheme.colors.onMachineContainer)
+                    Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.labelLarge, color = LookoutTheme.colors.onMachineContainer) }
                     Text(stringResource(R.string.ceph_osd_count, up, pods.size), style = MaterialTheme.typography.bodySmall, color = if (up < pods.size) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant)
                   }
                 }
@@ -115,7 +118,7 @@ fun CephScreen(onBack: () -> Unit) {
           items(list, key = { "$title-" + it.metadata.name }) { p ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 4.dp)) {
               HealthGlyph(healthOf(p.status?.phase))
-              Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+              Selectable(Modifier.weight(1f)) { Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
               Text(p.status?.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }

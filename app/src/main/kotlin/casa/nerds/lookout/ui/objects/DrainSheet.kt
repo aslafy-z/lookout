@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -52,6 +51,8 @@ import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
@@ -126,14 +127,14 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
   val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })
   ModalBottomSheet(onDismissRequest = { if (!running && !started) close() }, sheetState = sheet) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      SelectionContainer(Modifier.weight(1f, fill = false)) {
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
           Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
-                Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+                Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
                 Text(stringResource(R.string.write_target_cluster, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               CopyButton(node) { node }
@@ -147,7 +148,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
           if (!started) DrainRequests(state, withBare)
         }
       }
-      error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       val waiting = state.plan?.targets(withBare).orEmpty().any { state.step(it) == DrainStep.WAITING }
       when {
         running && started -> {
@@ -214,7 +215,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
       Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall)
       Text(stringResource(if (withBare) R.string.drain_bare_evicted else R.string.drain_bare_skipped), style = MaterialTheme.typography.bodySmall, color = if (withBare) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Tick(stringResource(R.string.drain_bare_choice), withBare, enabled = !started, onWithBare)
-      bare.forEach { if (withBare) PodRow(it, state, started, running, onRetry) else Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+      bare.forEach { if (withBare) PodRow(it, state, started, running, onRetry) else Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
     }
     if (daemon.isNotEmpty() || mirror.isNotEmpty()) {
       Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall)
@@ -256,7 +257,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
             else -> Health.PENDING
           }
         )
-        Text("${pod.namespace}/${pod.name}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Selectable(Modifier.weight(1f)) { Text("${pod.namespace}/${pod.name}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
       }
       Text(pod.owner ?: stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = if (pod.owner == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -296,7 +297,7 @@ private fun StepRow(health: Health, text: String, refused: String?) {
       HealthGlyph(health)
       Text(text, style = MaterialTheme.typography.titleSmall)
     }
-    refused?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    refused?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
   }
 }
 
@@ -305,7 +306,7 @@ private fun StepRow(health: Health, text: String, refused: String?) {
 private fun Left(why: String, pods: List<DrainPod>) {
   Column {
     Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(pods.joinToString("\n") { "${it.namespace}/${it.name}" }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+    Selectable { Text(pods.joinToString("\n") { "${it.namespace}/${it.name}" }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
   }
 }
 
@@ -338,7 +339,7 @@ private fun DrainRequests(state: DrainState, withBare: Boolean) {
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.drain_requests), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+        Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
         if (first != null && plan.targets(withBare).size > 1) Text(stringResource(R.string.drain_requests_each, plan.targets(withBare).size - 1), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       Box { CopyButton(stringResource(R.string.drain_requests)) { shown } }

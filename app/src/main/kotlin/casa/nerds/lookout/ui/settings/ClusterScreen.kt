@@ -72,6 +72,7 @@ import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcSession
 import casa.nerds.lookout.ui.theme.Mono
 import androidx.compose.runtime.saveable.rememberSaveable
+import casa.nerds.lookout.ui.components.Selectable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -97,7 +98,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var signingIn by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), cluster?.server, onBack) {
+    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), cluster?.server, onBack, titleIsData = true, subtitleIsData = true) {
       if (inUse) Box(Modifier.padding(end = 8.dp)) { StatusPill(stringResource(R.string.cluster_in_use), Health.OK) }
     }
     if (cluster == null) {
@@ -105,7 +106,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       return@Column
     }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      cluster.problem?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) } }
+      cluster.problem?.let { item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } } }
       if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
       if (inUse) {
         item { Section(stringResource(R.string.fleet_integrations)) }
@@ -264,7 +265,7 @@ private fun SignInFact(label: String, value: String, mono: Boolean = false) {
   Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(value, fontFamily = if (mono) Mono else null, style = MaterialTheme.typography.bodyMedium)
+      Selectable { Text(value, fontFamily = if (mono) Mono else null, style = MaterialTheme.typography.bodyMedium) }
     }
     CopyButton(label) { value }
   }
@@ -308,9 +309,11 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
     list.forEach { pod ->
       Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f)) {
-            Text(pod.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-            Text(listOfNotNull(pod.namespace, pod.node, pod.phase, pod.created).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Selectable(Modifier.weight(1f)) {
+            Column {
+              Text(pod.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+              Text(listOfNotNull(pod.namespace, pod.node, pod.phase, pod.created).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
           }
           CopyButton(pod.name) { "${pod.namespace}/${pod.name}" }
           TextButton(onClick = { deleting = pod }, enabled = cluster.key !in readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.write_delete), color = if (cluster.key in readOnly) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error) }
@@ -338,7 +341,7 @@ private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
     }
     records.take(SHOWN_SESSIONS).forEach { record ->
       Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Text(describe(record), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+        Selectable(Modifier.padding(12.dp)) { Text(describe(record), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }
   }

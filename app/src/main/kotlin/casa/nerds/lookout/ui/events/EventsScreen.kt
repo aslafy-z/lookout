@@ -75,6 +75,7 @@ import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -269,7 +270,7 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     if (state.problem != null) {
-      item(key = "problem") { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
+      item(key = "problem") { Selectable(Modifier.padding(4.dp)) { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
     }
     if (!state.query.isEmpty) {
       item(key = "narrowed") {

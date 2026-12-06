@@ -56,6 +56,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -267,7 +268,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
             silence.matchers.forEachIndexed { i, m ->
               if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(end = 12.dp))
               Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(m.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
+                Selectable(Modifier.weight(1f).padding(vertical = 6.dp)) { Text(m.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
                 CopyButton(stringResource(R.string.silence_matcher)) { m.text }
               }
             }
@@ -301,13 +302,13 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
   }
 }
 
-/** A named value of a silence with its copy button. */
+/** A named value of a silence, selectable, with its copy button. */
 @Composable
 private fun Fact(name: String, value: String) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
       Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(value, style = MaterialTheme.typography.bodyMedium)
+      Selectable { Text(value, style = MaterialTheme.typography.bodyMedium) }
     }
     CopyButton(name) { value }
   }

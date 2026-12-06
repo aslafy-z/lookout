@@ -45,6 +45,8 @@ import casa.nerds.lookout.oidc.SignInState
 import casa.nerds.lookout.oidc.SignInWay
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
@@ -85,7 +87,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
   }
 
   ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Text(stringResource(R.string.oidc_sheet_title, cluster.context), style = MaterialTheme.typography.headlineSmall)
       when (state) {
         null, SignInState.Starting ->
@@ -107,7 +109,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
         }
         is SignInState.Browser -> Text(stringResource(R.string.oidc_browser_text), style = MaterialTheme.typography.bodyMedium)
         is SignInState.Done -> Text(state.who?.let { stringResource(R.string.oidc_done, it) } ?: stringResource(R.string.oidc_done_anonymous), style = MaterialTheme.typography.bodyLarge)
-        is SignInState.Failed -> Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        is SignInState.Failed -> Selectable { Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
       }
       if (noBrowser) Text(stringResource(R.string.oidc_no_browser), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 
@@ -134,14 +136,14 @@ private fun MainButton(label: String, onClick: () -> Unit) {
   Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(label) }
 }
 
-/** A value to type or open elsewhere, with its copy button. */
+/** A value to type or open elsewhere, selectable, with its copy button. */
 @Composable
 private fun Copyable(label: String, value: String, large: Boolean = false) {
   Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontFamily = Mono, style = if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        Selectable { Text(value, fontFamily = Mono, style = if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface) }
       }
       CopyButton(label) { value }
     }
