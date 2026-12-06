@@ -36,9 +36,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
 
   val nodeShell = KubeNodeShell(server, http)
 
-  suspend fun <T> get(path: String, deserializer: DeserializationStrategy<T>): T =
+  /** [path] as JSON; [headers] go with the request, through the proxy to the service behind it. */
+  suspend fun <T> get(path: String, deserializer: DeserializationStrategy<T>, headers: Map<String, String> = emptyMap()): T =
     withContext(Dispatchers.IO) {
-      http.newCall(request(path)).await().use { response ->
+      http.newCall(request(path, headers)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         json.decodeFromString(deserializer, response.body.string())
       }
@@ -255,8 +256,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
 
   private val watchHttp: OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
 
-  private fun request(path: String) =
-    Request.Builder().url(server + path).header("Accept", "application/json").get().build()
+  private fun request(path: String, headers: Map<String, String> = emptyMap()) =
+    Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
     val json = Json { ignoreUnknownKeys = true }

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.integrations.MetricShapes
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Prom
@@ -98,15 +98,18 @@ fun ClaimMetrics(namespace: String, claim: String) {
  */
 @Composable
 private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val source = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS)
+  val source = rememberMetricsStore()
   var window by rememberSaveable { mutableStateOf(MetricWindow.HOUR) }
   Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       MetricWindow.entries.forEach { w -> FilterChip(selected = w == window, onClick = { window = w }, label = { Text(w.label) }) }
     }
     charts(window)
-    source?.service?.let { Text(it.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    source?.service?.let { service ->
+      // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.
+      val tenant = source.headers[Mimir.TENANT_HEADER]
+      Text(if (tenant == null) service.toString() else stringResource(R.string.metrics_tenant, service.toString(), tenant), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
   }
 }
 
@@ -250,17 +253,21 @@ private class MetricState<T : Any>(val answer: T?, private val error: String?, p
   }
 }
 
-/** [fetch] kept as a read of its own under [key], asked of the metrics integration that is on. */
+/**
+ * [fetch] kept as a read of its own under [key], asked of the metrics store in use. The store
+ * and what it is asked with are part of the key: another store or tenant is another read.
+ */
 @Composable
 private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): MetricState<T> {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val name = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS)?.kind?.title ?: stringResource(R.string.metrics_source_generic)
+  val store = rememberMetricsStore()
+  val name = store?.kind?.title ?: stringResource(R.string.metrics_source_generic)
   val noMetrics = stringResource(R.string.metrics_none)
   val read =
-    rememberRead("metrics|$key") {
+    rememberRead("metrics|${store?.id}|${store?.headers?.values?.joinToString()}|$key") {
       val client = kube()
       app.integrations.ready(client)
-      val active = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error(noMetrics)
+      val active = app.integrations.metricsStore() ?: error(noMetrics)
       fetch(Prom(client, active))
     }
   val loaded = read?.state?.collectAsStateWithLifecycle()?.value

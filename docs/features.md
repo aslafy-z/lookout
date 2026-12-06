@@ -32,7 +32,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   listed (a pod or its workload, a node, a claim) is not an item of its own:
   it shows as one more line on that object's card, "Alert X firing".
   Warnings and the other severities stay behind the alerts tile.
-  With vmalert (or Prometheus) found, its `/api/v1/rules` says whether the
+  With vmalert (else the ruler of Mimir, else Prometheus) found, its `/api/v1/rules` says whether the
   alerting rules evaluate: rules that fail, or a rule engine that does not
   answer, make one item "Alerts not evaluated" with the first error, so a
   count of zero alerts is not read as all clear.
@@ -157,8 +157,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   alerts it covers, each opening its page, and Expire in the bar, dimmed
   once the silence has ended or on a read-only cluster.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
-  pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics or Prometheus (cAdvisor
-  series). On windows past an hour each point's CPU rate covers its whole
+  pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
+  series): the first of the three that is found and on, in that order. The
+  line under the charts names the Service asked and, for Mimir, the tenant.
+  On windows past an hour each point's CPU rate covers its whole
   step, so a peak shows as its average over that step.
   Each chart is read on its own and says on one line why it has nothing to
   show. For pods and workloads:
@@ -175,7 +177,7 @@ opens on it, marked with the time it was read, while fresh data loads.
     its capacity with the sizes and the points gained over the window,
     flagged from 85 % (the kubelet's volume stats). A PersistentVolumeClaim
     page has the same chart on its own Metrics tab.
-  Without VictoriaMetrics or Prometheus (none found, or turned off), the
+  Without VictoriaMetrics, Mimir or Prometheus (none found, or turned off), the
   Metrics tab shows what metrics-server reports now, as `kubectl top` does:
   a node's CPU and memory against what it can allocate; the pods of a pod or
   workload page summed against their requests and limits, then each pod.
@@ -230,7 +232,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   Events tab has the same events with their text selectable.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
-  uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned
+  uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned
   from 85 %), and with Talos its
   version, unhealthy services and KubeSpan link. Chips above the list open
   what runs on the machines as a whole, by name: etcd and the Talos
@@ -238,7 +240,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   are on Now's tiles and on their own screens. Tap a
   machine for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
-  the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
+  the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
+  (a Prometheus found next to one of the other two starts off; Mimir at the
+  gateway of its chart, nginx in older versions, else its query frontend,
+  else the single binary, always under `/prometheus`; its row on the cluster
+  page has the tenant sent as `X-Scope-OrgID`, `anonymous` until changed,
+  kept per cluster),
   VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
   are on; Loki at its gateway, else its query frontend, read path or querier,
   else the single binary),

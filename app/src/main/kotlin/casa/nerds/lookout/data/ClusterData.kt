@@ -304,18 +304,21 @@ class ClusterData(
     }
 
   /**
-   * The rule engine's own report on its alerting rules, vmalert before Prometheus: an item when
-   * rules fail to evaluate or the engine does not answer, null when all evaluate or none is found.
+   * The rule engine's own report on its alerting rules, vmalert before Mimir's ruler before
+   * Prometheus: an item when rules fail to evaluate or the engine does not answer, null when all
+   * evaluate or none is found.
    */
   val alertRules: Resource<AttentionItem.AlertRules?> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
       integrations.ready(kube)
-      val engine = integrations.active(IntegrationKind.VMALERT, IntegrationKind.PROMETHEUS) ?: return@Resource null
+      val engine = integrations.ruleEngine() ?: return@Resource null
       val reply =
         try {
-          kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer())
+          kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer(), engine.headers)
         } catch (e: KubeApiException) {
+          // A Mimir reached at its query frontend has no ruler behind that Service.
+          if (e.code == 404 && engine.kind == IntegrationKind.MIMIR) return@Resource null
           // The proxy answers 502 to 504 when nothing behind the service takes the call.
           if (e.code in 502..504) return@Resource AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) else throw e
         }
@@ -380,7 +383,7 @@ class ClusterData(
         }
       if (served != null) return@Resource NodeUsages("metrics-server", NodeUsageParse.fromMetricsServer(served))
       integrations.ready(kube)
-      val source = integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error("No metrics-server and no metrics integration")
+      val source = integrations.metricsStore() ?: error("No metrics-server and no metrics integration")
       val prom = Prom(kube, source)
       val window = java.time.Duration.ofMinutes(5)
       coroutineScope {

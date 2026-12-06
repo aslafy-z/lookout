@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 /** What an integration adds to the app. */
 enum class IntegrationKind(val title: String, val section: String) {
   VICTORIA_METRICS("VictoriaMetrics", "Metrics"),
+  MIMIR("Mimir", "Metrics"),
   PROMETHEUS("Prometheus", "Metrics"),
   VICTORIA_LOGS("VictoriaLogs", "Logs"),
   LOKI("Loki", "Logs"),
@@ -20,14 +21,15 @@ enum class IntegrationKind(val title: String, val section: String) {
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
   val switchable: Boolean
-    get() = this == VICTORIA_METRICS || this == PROMETHEUS || this == VICTORIA_LOGS || this == LOKI || this == ALERTMANAGER || this == ARGO_CD || this == ROOK_CEPH
+    get() = this == VICTORIA_METRICS || this == MIMIR || this == PROMETHEUS || this == VICTORIA_LOGS || this == LOKI || this == ALERTMANAGER || this == ARGO_CD || this == ROOK_CEPH
 }
 
 /**
  * A found integration. [service] is the in-cluster service reached through the API server
- * proxy, as namespace/name:port; [pathPrefix] is what to put before API paths behind it.
+ * proxy, as namespace/name:port; [pathPrefix] is what to put before API paths behind it, and
+ * [headers] go with every request to it (the tenant of a Mimir).
  */
-data class Integration(val kind: IntegrationKind, val detail: String, val service: ServiceRef? = null, val pathPrefix: String = "") {
+data class Integration(val kind: IntegrationKind, val detail: String, val service: ServiceRef? = null, val pathPrefix: String = "", val headers: Map<String, String> = emptyMap()) {
   val id: String
     get() = kind.name + (service?.let { "@" + it.toString() } ?: "")
 }
@@ -68,16 +70,17 @@ object Discovery {
 
   /**
    * Integrations reached over HTTP, told apart by service names: the defaults of the
-   * VictoriaMetrics operator, kube-prometheus-stack and the plain charts. Log stores are told by
-   * their chart's labels as well, and the Service that answers queries is picked among theirs.
+   * VictoriaMetrics operator, kube-prometheus-stack and the plain charts. Mimir and the log
+   * stores are told by their chart's labels as well, and the Service that answers queries is
+   * picked among theirs.
    */
   fun fromServices(services: List<ServiceInfo>): List<Integration> {
     val found = mutableListOf<Integration>()
-    val logStores = mutableListOf<Pair<Int, Integration>>()
+    val ranked = mutableListOf<Pair<Int, Integration>>()
     for (s in services) {
-      val logStore = victoriaLogs(s) ?: loki(s)
-      if (logStore != null) {
-        logStores += logStore
+      val store = mimir(s) ?: victoriaLogs(s) ?: loki(s)
+      if (store != null) {
+        ranked += store
         continue
       }
       val n = s.name
@@ -92,14 +95,44 @@ object Discovery {
         n.startsWith("vmalert-") -> port(8080)?.let { found += Integration(IntegrationKind.VMALERT, "", ServiceRef(s.namespace, n, it)) }
       }
     }
-    // A log store has several Services in a namespace: the one closest to its readers is asked.
-    found += logStores.groupBy { it.second.kind to it.second.service?.namespace }.values.map { same -> same.minBy { it.first }.second }
+    // Mimir or a log store has several Services in a namespace: the one closest to its readers is asked.
+    found += ranked.groupBy { it.second.kind to it.second.service?.namespace }.values.map { same -> same.minBy { it.first }.second }
     // Operators often publish the same backend twice (a headless "-operated" and a named one).
     return found.distinctBy { it.kind to it.service?.namespace }.sortedBy { it.kind.ordinal }
   }
 
   private const val APP = "app.kubernetes.io/name"
   private const val COMPONENT = "app.kubernetes.io/component"
+
+  /** The Services of a Mimir that take writes, store, keep the ring or serve its own parts, and answer no query from outside. */
+  private val MIMIR_NOT =
+    listOf(
+      "headless", "gossip-ring", "memberlist", "distributor", "ingester", "store-gateway", "compactor", "alertmanager", "ruler", "querier", "query-scheduler",
+      "overrides-exporter", "cache", "memcached", "rollout-operator", "minio", "kafka", "admin-api", "continuous-test", "smoke-test",
+    )
+
+  /**
+   * The Services of a Mimir that answer queries, the one closest to its readers first, with the
+   * ports each listens on. The gateway of the mimir-distributed chart (nginx in its older
+   * versions) listens on 80 and routes rule reads to the ruler; the query frontend listens on
+   * the server's 8080 and answers queries only.
+   */
+  private val MIMIR_READ = listOf("gateway" to listOf(80, 8080), "nginx" to listOf(80, 8080), "query-frontend" to listOf(8080))
+
+  /**
+   * Mimir, by its name or its chart's label: the gateway when there is one, else the query
+   * frontend of a distributed install, else the single binary on 8080. All answer the
+   * Prometheus API under [Mimir.PATH_PREFIX].
+   */
+  private fun mimir(s: ServiceInfo): Pair<Int, Integration>? {
+    val component = s.labels[COMPONENT].orEmpty()
+    if ("mimir" !in s.name && s.labels[APP] != "mimir") return null
+    if (MIMIR_NOT.any { it in s.name || it in component }) return null
+    MIMIR_READ.forEachIndexed { rank, (part, ports) ->
+      if (part in s.name || part == component) return ports.firstOrNull { it in s.ports }?.let { rank to Integration(IntegrationKind.MIMIR, part, ServiceRef(s.namespace, s.name, it), Mimir.PATH_PREFIX) }
+    }
+    return if (8080 in s.ports) MIMIR_READ.size to Integration(IntegrationKind.MIMIR, "single binary", ServiceRef(s.namespace, s.name, 8080), Mimir.PATH_PREFIX) else null
+  }
 
   /** The parts of VictoriaLogs that store or collect, and answer no query. */
   private val VL_NOT = listOf("vlinsert", "vlstorage", "vlagent", "collector", "vector")
