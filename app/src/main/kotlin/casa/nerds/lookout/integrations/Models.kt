@@ -168,7 +168,9 @@ data class CephHealth(
 
 @Serializable data class ServiceList(val items: List<ServiceItem> = emptyList())
 
-@Serializable data class ServiceItem(val metadata: ArgoMeta = ArgoMeta(), val spec: ServiceSpec = ServiceSpec())
+@Serializable data class ServiceItem(val metadata: ServiceMeta = ServiceMeta(), val spec: ServiceSpec = ServiceSpec())
+
+@Serializable data class ServiceMeta(val name: String = "", val namespace: String = "", val labels: Map<String, String> = emptyMap())
 
 @Serializable data class ServiceSpec(val ports: List<ServicePort> = emptyList())
 

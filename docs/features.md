@@ -117,6 +117,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   machine for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
+  VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
+  are on; Loki at its gateway, else its query frontend, read path or querier,
+  else the single binary),
   Alertmanager (alerts, their silences), Argo CD (apps, resources, history),
   Rook Ceph
   (health, capacity, OSDs, pools, filesystems, object stores), plus
@@ -126,7 +129,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   Application on its app, an ApplicationSet or AppProject on the apps, a Ceph
   pool, filesystem or object store on Ceph, an Alertmanager or VMAlertmanager
   on the alerts. The ones that add screens, tiles or panels (metrics,
-  Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
+  log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
 - **Talos** (an integration): with a talosconfig paired to the cluster,

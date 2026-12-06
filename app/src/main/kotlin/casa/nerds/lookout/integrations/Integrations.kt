@@ -69,7 +69,7 @@ class Integrations(context: Context) {
     val target = cluster
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups.map { it.name }.toSet() } }
     val services =
-      async { runCatching { client.get("/api/v1/services", ServiceList.serializer()).items.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }) } } }
+      async { runCatching { client.get("/api/v1/services", ServiceList.serializer()).items.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
     val nodes = async { runCatching { client.listNodes().items.map { it.status.nodeInfo.osImage } } }
     val g = groups.await()
     val s = services.await()

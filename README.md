@@ -114,7 +114,7 @@ The full description of every screen is in
   with follow, filter and structured JSON or logfmt lines.
 - Integrations are discovered, not configured: VictoriaMetrics or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
-  how full a volume is), Alertmanager, Argo CD, Rook Ceph, cert-manager,
+  how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, Flux and Talos.
 - Alerts grouped by name, filtered by severity or silenced; an alert's page
   has its labels and annotations, the runbook link, its silences and the
