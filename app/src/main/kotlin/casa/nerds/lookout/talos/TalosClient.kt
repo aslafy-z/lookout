@@ -209,7 +209,8 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   /**
    * What [path] holds on [node]: the entries of a directory, or the first
    * [TalosFileGate.READ_CAP] bytes of a file. Every path sent, the one asked for and each one a
-   * symbolic link leads to, passes [TalosFileGate] first, and so does what a file holds.
+   * symbolic link leads to, passes [TalosFileGate] first, and so does what a file holds: what a
+   * link leads to or a file holds and is refused comes back as [TalosPath.Refused], nothing asked or shown.
    */
   suspend fun open(node: String?, path: String): TalosPath {
     var at = TalosFileGate.admit(path)
@@ -220,8 +221,11 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
       if (first.error.isNotEmpty()) throw IllegalStateException(first.error)
       when {
         first.isDir -> return TalosPath.Directory(at, TalosMachine.entries(at, listed))
-        first.link.isNotEmpty() -> at = TalosFileGate.admit(TalosFileGate.resolve(at.substringBeforeLast('/'), first.link))
-        TalosMachine.isSpecial(first.mode) -> throw TalosFileRefused(at, "it is a device, a pipe or a socket")
+        first.link.isNotEmpty() -> {
+          at = TalosFileGate.resolve(at.substringBeforeLast('/'), first.link)
+          TalosFileGate.refusal(at)?.let { return TalosPath.Refused(at, it, read = false, guarded = true) }
+        }
+        TalosMachine.isSpecial(first.mode) -> return TalosPath.Refused(at, "it is a device, a pipe or a socket", read = false, guarded = false)
         else -> return read(node, at)
       }
     }
@@ -229,7 +233,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   }
 
   /** The Talos API sends a whole file: the call is dropped once the cap is passed. */
-  private suspend fun read(node: String?, path: String): TalosPath.File {
+  private suspend fun read(node: String?, path: String): TalosPath {
     val out = java.io.ByteArrayOutputStream()
     grpc
       .follow("machine.MachineService/Read", Machine.ReadRequest.newBuilder().setPath(path).build().toByteArray(), headersFor(node))

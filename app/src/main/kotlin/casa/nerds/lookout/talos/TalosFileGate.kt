@@ -1,10 +1,7 @@
 package casa.nerds.lookout.talos
 
-/**
- * A file or directory Lookout declines, with the reason in plain words: a path it does not ask
- * for, or, when [read], a file it read and does not show.
- */
-class TalosFileRefused(path: String, why: String, read: Boolean = false) : IllegalStateException("Lookout does not ${if (read) "show" else "read"} $path: $why")
+/** A path Lookout does not ask for, with the reason in plain words. */
+class TalosFileRefused(path: String, why: String) : IllegalStateException("Lookout does not read $path: $why")
 
 /**
  * Which files of a machine Lookout reads. The Talos API hands any file to an `os:admin`

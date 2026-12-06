@@ -4,7 +4,6 @@ import dev.talos.api.machine.Machine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -179,18 +178,32 @@ class TalosMachineTest {
   fun aFileIsShownAsTextAndSaysWhenItWasCut() {
     val f = TalosMachine.file("/etc/os-release", "ID=talos\n".toByteArray(), truncated = false)
     assertEquals(TalosPath.File("/etc/os-release", "ID=talos\n", 9, false), f)
-    assertTrue(TalosMachine.file("/var/log/big", ByteArray(TalosFileGate.READ_CAP) { 'a'.code.toByte() }, truncated = true).truncated)
+    assertTrue((TalosMachine.file("/var/log/big", ByteArray(TalosFileGate.READ_CAP) { 'a'.code.toByte() }, truncated = true) as TalosPath.File).truncated)
   }
 
   @Test
   fun aBinaryFileIsNotShown() {
-    val e = assertThrows(TalosFileRefused::class.java) { TalosMachine.file("/usr/bin/runc", byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 0, 0), truncated = true) }
-    assertEquals("Lookout does not show /usr/bin/runc: it is not text", e.message)
+    val refused = TalosMachine.file("/usr/bin/runc", byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 0, 0), truncated = true)
+    assertEquals(TalosPath.Refused("/usr/bin/runc", "it is not text", read = true, guarded = false), refused)
   }
 
   @Test
   fun aKeyUnderAnOrdinaryNameIsNotShown() {
-    val e = assertThrows(TalosFileRefused::class.java) { TalosMachine.file("/var/data/notes.txt", "-----BEGIN EC PRIVATE KEY-----\nMHc\n".toByteArray(), truncated = false) }
-    assertEquals("Lookout does not show /var/data/notes.txt: it holds a private key", e.message)
+    val refused = TalosMachine.file("/var/data/notes.txt", "-----BEGIN EC PRIVATE KEY-----\nMHc\n".toByteArray(), truncated = false)
+    assertEquals(TalosPath.Refused("/var/data/notes.txt", "it holds a private key", read = true, guarded = true), refused)
+  }
+
+  /** The files below are the kinds a machine was given to read on a local Talos cluster, under names the path rules let through. */
+  @Test
+  fun whatAFileHoldsIsRefusedWhateverItIsCalled() {
+    fun why(name: String, text: String) = (TalosMachine.file("/var/lookout-depth/$name", text.toByteArray(), truncated = false) as? TalosPath.Refused)?.why
+    assertEquals("it holds a private key", why("notes.pem", "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA\n-----END PRIVATE KEY-----\n"))
+    assertEquals(
+      "it holds credentials",
+      why("cluster-access.yaml", "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:6443\n  name: kind\nusers:\n- name: kind\n  user:\n    client-certificate-data: LS0t\n    client-key-data: LS0t\n"),
+    )
+    assertEquals("it holds the machine configuration", why("node.yaml", "version: v1alpha1\nmachine:\n  type: worker\n  token: abcdef.0123456789abcdef\ncluster:\n  id: test\n"))
+    assertEquals("it holds credentials", why("registry.toml", "[plugins.\"io.containerd.grpc.v1.cri\".registry.configs.\"registry.example\".auth]\n  username = \"robot\"\n  password = \"not-a-real-password\"\n"))
+    assertEquals(null, why("plain.txt", "a plain file\n"))
   }
 }

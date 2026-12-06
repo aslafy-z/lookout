@@ -69,6 +69,13 @@ sealed interface TalosPath {
 
   /** [text] is the first [TalosFileGate.READ_CAP] bytes at most; [truncated] when the file goes on. */
   data class File(override val path: String, val text: String, val bytes: Int, val truncated: Boolean) : TalosPath
+
+  /**
+   * A path the machine answered for and Lookout does not show, with the reason in plain words:
+   * [read] when the file was read and what it holds is refused, [guarded] when [TalosFileGate]
+   * decided (a secret) and not the kind of file (a binary, a device). Asking again changes nothing.
+   */
+  data class Refused(override val path: String, val why: String, val read: Boolean, val guarded: Boolean) : TalosPath
 }
 
 /** The Talos machine API's answers as what the Machine screen shows. */
@@ -159,11 +166,11 @@ object TalosMachine {
 
   fun isSpecial(mode: Int): Boolean = mode and NOT_A_FILE != 0
 
-  /** What was read of a file, as text. Throws [TalosFileRefused] for content the gate refuses or that is not text. */
-  fun file(path: String, read: ByteArray, truncated: Boolean): TalosPath.File {
-    if (read.any { it == 0.toByte() }) throw TalosFileRefused(path, "it is not text", read = true)
+  /** What was read of a file, as text, or the refusal of content the gate refuses or that is not text. */
+  fun file(path: String, read: ByteArray, truncated: Boolean): TalosPath {
+    if (read.any { it == 0.toByte() }) return TalosPath.Refused(path, "it is not text", read = true, guarded = false)
     val text = read.toString(Charsets.UTF_8)
-    TalosFileGate.contentRefusal(text)?.let { throw TalosFileRefused(path, it, read = true) }
+    TalosFileGate.contentRefusal(text)?.let { return TalosPath.Refused(path, it, read = true, guarded = true) }
     return TalosPath.File(path, text, read.size, truncated)
   }
 }

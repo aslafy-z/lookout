@@ -86,6 +86,12 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
           when (found) {
             is TalosPath.Directory -> Directory(found, path, open)
             is TalosPath.File -> File(found)
+            // Nothing to try again here either: the answer would be the same.
+            is TalosPath.Refused ->
+              Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text(stringResource(if (found.read) R.string.files_refused_content else R.string.files_refused_path, found.path, found.why), style = MaterialTheme.typography.bodyMedium)
+                if (found.guarded) Note(stringResource(if (found.read) R.string.files_content_note else R.string.files_gate_note), Modifier.padding(top = 12.dp))
+              }
           }
         }
       }

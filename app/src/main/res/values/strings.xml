@@ -677,6 +677,8 @@
     <string name="files_refused">Not read: %1$s</string>
     <string name="files_nothing_to_refresh">Nothing is read at this path.</string>
     <string name="files_refused_path">Lookout does not read %1$s: %2$s.</string>
+    <string name="files_refused_content">Lookout does not show %1$s: %2$s.</string>
+    <string name="files_content_note">Lookout read the file to tell what it holds. Keys, secrets, credentials and the machine configuration stay off the screen, whatever the file is called.</string>
     <string name="files_gate_note">Lookout leaves keys, secrets, credentials and the machine configuration unread, whatever the talosconfig allows.</string>
     <string name="files_truncated">The first %1$d KiB of the file. It goes on.</string>
     <string name="talos_all_types">All types (%1$d)</string>
