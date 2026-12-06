@@ -10,16 +10,19 @@ it a list of `PageAction` and never lays out action buttons itself.
 - **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
-  Switch primary, Edit, Silence, Debug shell, Reboot, Hand off leadership,
+  Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
   Use this cluster, Unpair), then removals (Delete pod, Remove kubeconfig).
+  On an object's page Edit is the first change, so it keeps a button where
+  the row is short and the other changes go to the menu.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
   bar sorts by `ActionRole`, so a page cannot get it wrong.
-- **One Edit.** The targeted edits (image, environment variable, requests
-  and limits, label, annotation) share one action, Edit, the last change of
-  an object's page. Its sheet (`EditSheet`) lists the ones the kind takes;
-  they never get a button each.
+- **One Edit.** The quick edits (image, environment variable, requests
+  and limits, label, annotation) and Edit YAML share one action, Edit, the
+  first change of an object's page. Its sheet (`EditSheet`) lists the ones
+  the kind takes, one line each; they never get a button each. A form goes
+  back to that list with the arrow next to its title.
 - **Look.**
   - Filled: the one action the page is most opened for (Logs on an object,
     Sync on an Argo CD app, Reconcile on a Flux object without pods, Use
@@ -46,7 +49,9 @@ What stays out of the bar:
   request or a plan (`ConfirmWrite`, `NodeShellSheet`, `TalosDebugSheet`,
   `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
   that scrolls, so neither the confirmation nor Stop is under a long
-  request or plan. On the two that run for a while (a drain, a reboot
+  request or plan. The form of a quick edit (`EditSheet`) does the same,
+  on top of the keyboard, and what refuses an edit shows under the field it
+  is about. On the two that run for a while (a drain, a reboot
   after a drain), once something was sent the sheet closes with its
   button, not with a swipe.
   A sheet says what its action does in one line, with what a person has
@@ -72,6 +77,10 @@ What stays out of the bar:
 - **Shell screens** are the exception to the header rule: their bottom is the
   input (line mode) or the keys row glued to the keyboard (terminal mode), so
   text size (A-, A+) and Copy all sit in the header.
+- **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
+  Its bottom is one row glued to the keyboard: the keys a phone keyboard
+  hides, then Review, the editor's one action, at the end of that row where
+  the thumb is. What is wrong with the text shows in one line above the row.
 
 ## What text can be selected
 
@@ -83,7 +92,8 @@ turns selection on; there is no app-wide selection.
 - **Data**: what was read from the cluster or a machine. The name and
   namespace a page is about (its header), the value of a field, a message,
   a condition, an event's reason and message, label and annotation keys and
-  values, addresses, versions, image names, revisions, YAML, a diff, log
+  values, addresses, versions, image names, revisions, YAML (the text of
+  the YAML editor has the selection of a text field), a diff, log
   lines, shell output and the request a sheet is about to send, alert
   labels and annotations, the fields of a Talos resource, the text of a
   file, what Argo CD or Ceph reports.

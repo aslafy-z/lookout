@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -111,6 +112,13 @@ sealed interface WriteAction {
    * is refused if the object changed since.
    */
   data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction
+
+  /**
+   * The object at [path] replaced by [edited], written as YAML from [base]: both without the
+   * fields the API server owns ([YamlEdit.clean]). It is refused if what can be edited of the
+   * object is not [base] any more.
+   */
+  data class Replace(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject) : WriteAction
 }
 
 /**
@@ -193,6 +201,21 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val diff = withContext(Dispatchers.Default) { ObjectEdits.diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
         Sent("PATCH", action.path, patch.body, diff)
       }
+      is WriteAction.Replace -> {
+        val before = get(action.path)
+        // Indented, so the request reads on the sheet as it is sent.
+        val body = PRETTY.encodeToString(JsonObject.serializer(), YamlEdit.body(before, action.base, action.edited))
+        val answer =
+          try {
+            // A field the kind does not have is refused, as kubectl does, where the API server would drop it with a warning.
+            exchange("PUT", action.path, body, JSON, dryRun, strict = true)
+          } catch (e: KubeApiException) {
+            // The body carries the version read above: the object changed between that read and the replace.
+            if (e.code == CONFLICT) throw ObjectChangedException() else throw e
+          }
+        val diff = withContext(Dispatchers.Default) { YamlEdit.diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
+        Sent("PUT", action.path, body, diff)
+      }
     }
 
   /**
@@ -226,11 +249,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
   }
 
   /** Sends a change, or has it checked, and gives the API server's answer: the object as the change leaves it. */
-  private suspend fun exchange(method: String, path: String, body: String?, contentType: String?, dryRun: Boolean): String =
+  private suspend fun exchange(method: String, path: String, body: String?, contentType: String?, dryRun: Boolean, strict: Boolean = false): String =
     withContext(Dispatchers.IO) {
       val query = buildString {
         append("?fieldManager=lookout")
         if (dryRun) append("&dryRun=All")
+        if (strict) append("&fieldValidation=Strict")
       }
       val requestBody = body?.toRequestBody(contentType!!.toMediaType())
       val request = Request.Builder().url(server + path + query).header("Accept", "application/json").method(method, requestBody).build()
@@ -244,5 +268,6 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     private const val JSON_PATCH = "application/json-patch+json"
     private const val JSON = "application/json"
     private const val CONFLICT = 409
+    private val PRETTY = Json { prettyPrint = true }
   }
 }
