@@ -23,7 +23,13 @@ package `casa.nerds.lookout`).
   A debug shell on a Talos machine (`ClusterData.talosDebug`, an image pull
   and a container run through the Talos API) passes the same gate and the
   same unlock; the Talos API has no dry run either, so its two calls are
-  shown field by field before the unlock.
+  shown field by field before the unlock. The same holds for the changes
+  asked of a Talos machine (`ClusterData.talosWrites`: a service restart, a
+  reboot, etcd leadership handed over), each also recorded in the cluster's
+  encrypted journal next to the shell sessions. A drain (`ClusterData.drain`,
+  `data/NodeDrain.kt`) is a cordon and one Eviction per pod, every one of
+  them a `WriteAction` through `ClusterData.write`, dry run first, under one
+  unlock for the whole drain.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
@@ -41,8 +47,9 @@ package `casa.nerds.lookout`).
   the tab back stack (Navigation 3).
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
-  client with watches, the few writes, exec over WebSocket, debug containers,
-  node shell pods, and event folding.
+  client with watches, the few writes, the plan of a drain (`Drain.kt`: what
+  is evicted, left or lost, and which PodDisruptionBudgets hold), exec over
+  WebSocket, debug containers, node shell pods, and event folding.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.
   Plain Kotlin: the exec arguments (`KubeloginExec`), the device grant's
   polling rules (`DeviceFlow`), the authorization code request with PKCE and
@@ -62,7 +69,9 @@ package `casa.nerds.lookout`).
   request body whose frames are written and flushed as they come) for the
   debug shell, which a terminal session drives through the same `Tty`
   interface as an exec WebSocket. Message classes are generated from the
-  protos in `app/src/main/proto/`.
+  protos in `app/src/main/proto/`. `TalosOps.kt` holds the three calls that
+  change a machine and `Quorum.kt` the arithmetic that refuses the ones that
+  would cost etcd its quorum.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily

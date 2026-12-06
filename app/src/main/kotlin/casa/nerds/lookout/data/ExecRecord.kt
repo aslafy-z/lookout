@@ -13,7 +13,8 @@ import kotlinx.serialization.Serializable
 /**
  * What is kept of one shell session: who opened it where, with which command, for how long, and
  * in line mode each line with its exit code. Never what was typed into a terminal, and never
- * any output.
+ * any output. A change asked of a Talos machine ([MODE_TALOS_CALL]) is kept the same way: the
+ * machine in [node], the call and its request fields in [argv], the gRPC status in [exit].
  */
 @Serializable
 data class ExecRecord(
@@ -41,6 +42,9 @@ data class ExecRecord(
   companion object {
     const val MODE_LINE = "line"
     const val MODE_TERMINAL = "terminal"
+
+    /** Not a session: one call that changes a Talos machine (a service restart, a reboot, etcd leadership handed over). */
+    const val MODE_TALOS_CALL = "talos-call"
   }
 }
 

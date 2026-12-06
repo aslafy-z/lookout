@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -21,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +51,7 @@ import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
 import casa.nerds.lookout.talos.ProcessSort
+import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -106,6 +109,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val readOnly = selected?.key in readOnlyKeys
   var debugShell by remember { mutableStateOf(false) }
+  var talosOp by remember { mutableStateOf<TalosOp?>(null) }
+  var notice by remember { mutableStateOf<String?>(null) }
   val listState = rememberLazyListState()
 
   var pulling by remember { mutableStateOf(false) }
@@ -149,7 +154,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().clickable { navigate(TalosLogKey(key.node, key.name, s.id)) }.padding(vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().clickable { navigate(TalosLogKey(key.node, key.name, s.id)) },
           ) {
             HealthGlyph(if (ok) Health.OK else Health.WARN)
             Column(Modifier.weight(1f)) {
@@ -157,6 +162,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               if (s.lastMessage.isNotEmpty()) Text(s.lastMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
             Text(s.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // A row control: it acts on this service, not on the page.
+            TextButton(onClick = { talosOp = TalosOp.ServiceRestart(key.node, s.id) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.talos_restart)) }
           }
         }
         item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
@@ -186,9 +193,27 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) },
         PageAction(stringResource(R.string.machine_files), ActionRole.READ) { navigate(TalosFilesKey(key.node, key.name, "/")) },
         PageAction(stringResource(R.string.talos_debug), ActionRole.CHANGE, enabled = !readOnly) { debugShell = true },
+        PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = !readOnly) { talosOp = TalosOp.Reboot(key.node) },
       ),
       reason = if (readOnly) stringResource(R.string.read_only_reason) else null,
+      notice = notice,
     )
+  }
+  talosOp?.let { op ->
+    // Only a machine known to hold no etcd member skips the quorum guard: a worker, by its node or by its services.
+    val worker = kubeNode?.isControlPlane == false || info.value?.runsEtcd == false
+    TalosOpSheet(
+      op,
+      key.name,
+      guarded = (op is TalosOp.Reboot && !worker) || (op is TalosOp.ServiceRestart && op.service == ETCD),
+      drainNode = kubeNode?.takeIf { op is TalosOp.Reboot && it.isReady }?.metadata?.name,
+    ) { answer ->
+      talosOp = null
+      if (answer != null) {
+        notice = answer
+        infoRead?.refresh(Priority.USER)
+      }
+    }
   }
   if (debugShell) {
     TalosDebugSheet(
@@ -202,6 +227,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     )
   }
 }
+
+/** The Talos service whose restart takes a member away from etcd for a moment. */
+private const val ETCD = "etcd"
 
 /** What a read last told, or an empty state when there is no cluster to read from. */
 @Composable

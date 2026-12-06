@@ -145,8 +145,10 @@ The full description of every screen is in
 - A short list of writes: restart, scale, roll back a Deployment to its
   previous revision, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
-  one label or annotation), delete a pod its controller recreates, cordon
-  and uncordon a node, run a CronJob now, suspend and resume it, Argo CD
+  one label or annotation), delete a pod its controller recreates, cordon,
+  uncordon and drain a node (the plan first: what is evicted, what is left,
+  what is lost, which PodDisruptionBudgets hold; then one pod after the
+  other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD
   sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, cert-manager renew,
   CloudNativePG restart and switch primary, Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
@@ -158,6 +160,10 @@ The full description of every screen is in
 - A shell on a node, as `kubectl debug node` gives: a privileged pod with the
   node's root at `/host`, shown before it is created, deleted on leaving or
   listed until it is.
+- On a Talos machine: restart a service, reboot (after a drain when it is a
+  Ready node) and hand off etcd leadership, through the Talos API. It has
+  no dry run: the call is shown field by field before the screen lock. A
+  reboot or a restart of etcd that would cost etcd its quorum is refused.
 - A debug shell on a Talos machine, as `talosctl debug` gives, through the
   Talos API alone: it works with Kubernetes down. The machine pulls the
   image, the container is removed when the session ends.

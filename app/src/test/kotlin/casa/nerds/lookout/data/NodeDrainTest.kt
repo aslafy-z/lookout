@@ -1,0 +1,239 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.kube.DrainFate
+import casa.nerds.lookout.kube.DrainPlan
+import casa.nerds.lookout.kube.DrainPod
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteAction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NodeDrainTest {
+
+  private val web = DrainPod("shop", "web-1", "u-web", "ReplicaSet web", DrainFate.EVICT)
+  private val api = DrainPod("shop", "api-1", "u-api", "ReplicaSet api", DrainFate.EVICT, blockedBy = listOf("api-pdb"))
+  private val lonely = DrainPod("shop", "lonely", "u-lonely", null, DrainFate.BARE)
+  private val proxy = DrainPod("kube-system", "proxy", "u-proxy", "DaemonSet proxy", DrainFate.DAEMON_SET)
+
+  private var plan = DrainPlan("n1", cordoned = false, listOf(web, api, lonely, proxy))
+  private var readOnly = false
+
+  /** Every request as it left: the action, and whether it was a dry run. */
+  private val sent = mutableListOf<Pair<WriteAction, Boolean>>()
+
+  /** What the API server answers to the eviction of a pod, by UID: an HTTP code other than 201. */
+  private val refuse = mutableMapOf<String, Int>()
+  private var cordonRefused = false
+
+  /** The pods still on the node at each re-read. */
+  private var there = ArrayDeque<Set<String>>()
+  private var rereads = 0
+  private val gate = WriteGate { readOnly }
+
+  private fun drain() =
+    NodeDrain(
+      "n1",
+      readPlan = { plan },
+      podsThere = {
+        rereads++
+        if (there.size > 1) there.removeFirst() else there.firstOrNull() ?: emptySet()
+      },
+      write = { action, dryRun ->
+        gate.pass {
+          sent += action to dryRun
+          if (action is WriteAction.Cordon && cordonRefused) throw KubeApiException(403, "nodes \"n1\" is forbidden")
+          if (action is WriteAction.Evict) refuse[action.uid]?.let { throw KubeApiException(it, if (it == 429) "Cannot evict pod as it would violate the pod's disruption budget." else "refused") }
+          Sent("X", "/x", null)
+        }
+      },
+      pause = {},
+    )
+
+  private fun evictions(real: Boolean) = sent.filter { it.first is WriteAction.Evict && it.second != real }.map { it.first.name }
+
+  @Test
+  fun theCheckDryRunsTheCordonAndEachEvictionAndNothingElse() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.check(withBare = false)
+    assertTrue(sent.all { it.second })
+    assertEquals(listOf(WriteAction.Cordon("n1", cordon = true)), sent.map { it.first }.filterIsInstance<WriteAction.Cordon>())
+    assertEquals(setOf("web-1", "api-1"), evictions(real = false).toSet())
+    val s = d.state.value
+    assertTrue(s.checked)
+    assertEquals(DrainCheck(ok = true), s.checks["u-web"])
+    assertTrue(s.checks.getValue("u-api").blocked)
+    assertTrue(s.mayRun(withBare = false))
+    assertFalse(s.cordoned)
+  }
+
+  @Test
+  fun tickingTheBarePodsChecksOnlyTheNewOnes() = runTest {
+    val d = drain()
+    d.check(withBare = false)
+    sent.clear()
+    d.check(withBare = true)
+    assertEquals(listOf(WriteAction.Evict("shop", "lonely", "u-lonely") to true), sent.toList())
+  }
+
+  @Test
+  fun aRefusedCordonForbidsTheRun() = runTest {
+    cordonRefused = true
+    val d = drain()
+    d.check(withBare = false)
+    assertEquals("nodes \"n1\" is forbidden", d.state.value.cordonRefused)
+    assertFalse(d.state.value.mayRun(withBare = false))
+  }
+
+  @Test
+  fun everyEvictionRefusedOutrightForbidsTheRunButAHeldOneDoesNot() = runTest {
+    refuse["u-web"] = 403
+    refuse["u-api"] = 403
+    val d = drain()
+    d.check(withBare = false)
+    assertFalse(d.state.value.mayRun(withBare = false))
+    refuse["u-api"] = 429
+    val again = drain()
+    again.check(withBare = false)
+    assertTrue(again.state.value.mayRun(withBare = false))
+  }
+
+  @Test
+  fun aNodeWithNothingToEvictCanStillBeCordoned() = runTest {
+    plan = DrainPlan("n1", cordoned = false, listOf(proxy))
+    val d = drain()
+    d.check(withBare = false)
+    assertTrue(d.state.value.mayRun(withBare = false))
+    d.run(withBare = false)
+    assertEquals(listOf<Pair<WriteAction, Boolean>>(WriteAction.Cordon("n1", cordon = true) to false), sent.filter { !it.second })
+    assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun theRunCordonsThenEvictsInOrderAndWaitsForThePodsToGo() = runTest {
+    there = ArrayDeque(listOf(setOf("u-web", "u-api", "u-lonely", "u-proxy"), setOf("u-api", "u-lonely", "u-proxy"), setOf("u-lonely", "u-proxy")))
+    val d = drain()
+    d.plan()
+    d.run(withBare = false)
+    assertEquals(
+      listOf(WriteAction.Cordon("n1", cordon = true), WriteAction.Evict("shop", "web-1", "u-web"), WriteAction.Evict("shop", "api-1", "u-api")),
+      sent.map { it.first },
+    )
+    assertTrue(sent.none { it.second })
+    assertEquals(3, rereads)
+    val s = d.state.value
+    assertEquals(DrainStep.GONE, s.step(web))
+    assertEquals(DrainStep.GONE, s.step(api))
+    assertEquals(DrainStep.WAITING, s.step(lonely))
+    assertTrue(s.complete(withBare = false))
+    assertFalse(s.complete(withBare = true))
+  }
+
+  @Test
+  fun barePodsAreEvictedOnlyWhenAsked() = runTest {
+    val d = drain()
+    d.plan()
+    d.run(withBare = true)
+    assertEquals(listOf("web-1", "api-1", "lonely"), evictions(real = true))
+    assertTrue(sent.none { it.first.name == "proxy" })
+  }
+
+  @Test
+  fun aCordonedNodeIsNotCordonedAgain() = runTest {
+    plan = plan.copy(cordoned = true)
+    val d = drain()
+    d.check(withBare = false)
+    d.run(withBare = false)
+    assertTrue(sent.none { it.first is WriteAction.Cordon })
+    assertNull(d.state.value.cordonRequest)
+  }
+
+  @Test
+  fun aHeldPodIsBlockedTheOthersGoOnAndARetryAsksAgain() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    d.run(withBare = false)
+    assertEquals(DrainStep.GONE, d.state.value.step(web))
+    assertEquals(PodDrain(DrainStep.BLOCKED, "Cannot evict pod as it would violate the pod's disruption budget."), d.state.value.pods["u-api"])
+    assertFalse(d.state.value.complete(withBare = false))
+
+    refuse.clear()
+    sent.clear()
+    d.retry("u-api")
+    d.run(withBare = false)
+    assertEquals(listOf<WriteAction>(WriteAction.Evict("shop", "api-1", "u-api")), sent.map { it.first })
+    assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun aPodAlreadyGoneOrReplacedCountsAsGoneAndAnotherFailureIsKept() = runTest {
+    refuse["u-web"] = 404
+    refuse["u-api"] = 409
+    refuse["u-lonely"] = 500
+    val d = drain()
+    d.plan()
+    d.run(withBare = true)
+    assertEquals(DrainStep.GONE, d.state.value.step(web))
+    assertEquals(DrainStep.GONE, d.state.value.step(api))
+    assertEquals(PodDrain(DrainStep.FAILED, "refused"), d.state.value.pods["u-lonely"])
+  }
+
+  @Test
+  fun aPodStillOnTheNodeKeepsTheRunWaitingAndStoppingKeepsWhatWasDone() = runTest {
+    there = ArrayDeque(listOf(setOf("u-web")))
+    var passes = 0
+    val d =
+      NodeDrain("n1", { plan }, { there.first() }, { action, _ -> Sent("X", "/x", null).also { sent += action to false } }) {
+        // Stopped by the person at the third look.
+        if (++passes == 3) throw CancellationException("stopped")
+      }
+    d.plan()
+    val job = launch { d.run(withBare = false) }
+    job.join()
+    assertTrue(job.isCancelled)
+    assertEquals(DrainStep.LEAVING, d.state.value.step(web))
+    assertEquals(DrainStep.GONE, d.state.value.step(api))
+    assertTrue(d.state.value.cordoned)
+  }
+
+  @Test
+  fun aReadOnlyClusterStopsTheRunBeforeAnythingIsSent() = runTest {
+    val d = drain()
+    d.plan()
+    readOnly = true
+    val e = runCatching { d.run(withBare = false) }.exceptionOrNull()
+    assertTrue(e is ReadOnlyException)
+    assertTrue(sent.isEmpty())
+    assertFalse(d.state.value.cordoned)
+  }
+
+  @Test
+  fun turningReadOnlyMidwayStopsTheEvictionsAndLeavesThePodToBeAskedAgain() = runTest {
+    val d =
+      NodeDrain(
+        "n1",
+        { plan },
+        { emptySet() },
+        { action, _ ->
+          gate.pass {
+            sent += action to false
+            if (action is WriteAction.Evict && action.uid == "u-web") readOnly = true
+            Sent("X", "/x", null)
+          }
+        },
+        {},
+      )
+    d.plan()
+    assertTrue(runCatching { d.run(withBare = false) }.exceptionOrNull() is ReadOnlyException)
+    assertEquals(listOf("n1", "web-1"), sent.map { it.first.name })
+    assertEquals(DrainStep.WAITING, d.state.value.step(api))
+  }
+}

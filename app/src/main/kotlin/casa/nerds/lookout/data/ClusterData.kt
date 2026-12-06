@@ -19,6 +19,7 @@ import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
@@ -38,6 +39,7 @@ import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
+import casa.nerds.lookout.talos.EtcdMemberView
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
@@ -57,6 +59,7 @@ import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -74,6 +77,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -119,6 +123,34 @@ class ClusterData(
   /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
   suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }
 
+  /**
+   * A drain of [node]: its plan from the node, the pods bound to it and the cluster's
+   * PodDisruptionBudgets, read ahead of background reads, and its cordon and evictions through
+   * [write]. A cluster that does not let the budgets be listed gets a plan without them: the
+   * dry run of each eviction still tells which one is held.
+   */
+  fun drain(node: String): NodeDrain =
+    NodeDrain(
+      node,
+      readPlan = {
+        call(Priority.USER) { kube ->
+          val unschedulable = ((kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))["spec"] as? JsonObject)?.get("unschedulable") as? JsonPrimitive)?.contentOrNull == "true"
+          val pods = items(kube.raw(podsOn(node)))
+          val budgets =
+            try {
+              items(kube.raw("/apis/policy/v1/poddisruptionbudgets"))
+            } catch (e: KubeApiException) {
+              emptyList()
+            }
+          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets)) }
+        }
+      },
+      podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },
+      write = ::write,
+    )
+
+  private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D$node"
+
   private val journal = ExecJournal({ execRecords.read(key).orEmpty() }, { execRecords.write(key, it) })
   private val sessions = ExecSessions(key.substringAfter('/'), gate, journal, { kube().exec })
 
@@ -140,6 +172,27 @@ class ClusterData(
 
   /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling and running pass the same gate as [write]. */
   val talosDebug = TalosDebugShells(key.substringAfter('/'), gate, journal, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
+
+  /** A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes the same gate as [write] and is recorded. */
+  val talosWrites = TalosWrites(key.substringAfter('/'), gate, journal, { talos().send(it) })
+
+  /**
+   * etcd's members with what each reports of itself, asked of the machine at [node] and, when it
+   * does not answer, of the endpoint: what the quorum guard of a reboot or a restart of etcd
+   * counts. Read at once, ahead of the queue: a person waits on it before a change.
+   */
+  suspend fun etcdNow(node: String?): List<EtcdMemberView> =
+    talosCall {
+      val talos = talos()
+      try {
+        talos.etcdViews(node)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        if (node == null) throw e
+        talos.etcdViews(null)
+      }
+    }
 
   /** The node shell pods Lookout created in this cluster and that are still there, running or not. */
   fun nodeShellPods(): Resource<List<NodeShellPod>> = read("nodeShellPods") { kube().nodeShell.list() }

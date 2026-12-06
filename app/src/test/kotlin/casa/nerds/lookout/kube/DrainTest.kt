@@ -1,0 +1,171 @@
+package casa.nerds.lookout.kube
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class DrainTest {
+
+  private val server = MockWebServer()
+
+  @Before fun start() = server.start()
+
+  @After fun stop() = server.close()
+
+  private fun json(text: String) = KubeClient.json.decodeFromString(JsonObject.serializer(), text)
+
+  private fun pod(name: String, owner: String? = "ReplicaSet", labels: String = "{}", extra: String = "", annotations: String = "{}", phase: String = "Running", namespace: String = "shop") =
+    json(
+      """{"metadata":{"name":"$name","namespace":"$namespace","uid":"u-$name","labels":$labels,"annotations":$annotations""" +
+        (owner?.let { ""","ownerReferences":[{"kind":"$it","name":"own-$name","controller":true}]""" }.orEmpty()) +
+        """},"spec":{"nodeName":"n1"$extra},"status":{"phase":"$phase"}}"""
+    )
+
+  private fun pdb(name: String, selector: String?, allowed: Int?, namespace: String = "shop") =
+    json("""{"metadata":{"name":"$name","namespace":"$namespace"},"spec":{${selector?.let { "\"selector\":$it" }.orEmpty()}}${allowed?.let { ""","status":{"disruptionsAllowed":$it}""" }.orEmpty()}}""")
+
+  private fun plan(pods: List<JsonObject>, pdbs: List<JsonObject> = emptyList(), cordoned: Boolean = false) = Drain.plan("n1", cordoned, pods, Drain.budgets(pdbs))
+
+  @Test
+  fun aPodOfAControllerIsEvictedAndNamesItsOwner() {
+    val p = plan(listOf(pod("web-1"))).pods.single()
+    assertEquals(DrainFate.EVICT, p.fate)
+    assertEquals("ReplicaSet own-web-1", p.owner)
+    assertEquals("u-web-1", p.uid)
+  }
+
+  @Test
+  fun daemonSetAndMirrorPodsAreLeftAndABarePodIsSetApart() {
+    val p =
+      plan(
+        listOf(
+          pod("proxy", owner = "DaemonSet"),
+          pod("etcd-n1", owner = "Node", annotations = """{"kubernetes.io/config.mirror":"abc"}"""),
+          pod("lonely", owner = null),
+        )
+      )
+    assertEquals(mapOf("proxy" to DrainFate.DAEMON_SET, "etcd-n1" to DrainFate.MIRROR, "lonely" to DrainFate.BARE), p.pods.associate { it.name to it.fate })
+    assertEquals(null, p.pods.first { it.name == "lonely" }.owner)
+  }
+
+  @Test
+  fun anOwnerThatIsNotTheControllerLeavesThePodBare() {
+    val raw = json("""{"metadata":{"name":"x","namespace":"shop","uid":"u","ownerReferences":[{"kind":"ConfigMap","name":"c"}]},"status":{"phase":"Running"}}""")
+    assertEquals(DrainFate.BARE, plan(listOf(raw)).pods.single().fate)
+  }
+
+  @Test
+  fun aBarePodThatHasFinishedIsEvictedLikeTheOthers() {
+    assertEquals(DrainFate.EVICT, plan(listOf(pod("done", owner = null, phase = "Succeeded"))).pods.single().fate)
+  }
+
+  @Test
+  fun bareTargetsOnlyOnRequestAndNeverTheLeftOnes() {
+    val p = plan(listOf(pod("web-1"), pod("lonely", owner = null), pod("proxy", owner = "DaemonSet")))
+    assertEquals(listOf("web-1"), p.targets(withBare = false).map { it.name })
+    assertEquals(listOf("web-1", "lonely"), p.targets(withBare = true).map { it.name })
+  }
+
+  @Test
+  fun emptyDirVolumesAreNamed() {
+    val p = plan(listOf(pod("cache", extra = ""","volumes":[{"name":"scratch","emptyDir":{}},{"name":"conf","configMap":{"name":"c"}},{"name":"tmp","emptyDir":{"medium":"Memory"}}]"""))).pods.single()
+    assertEquals(listOf("scratch", "tmp"), p.emptyDirs)
+  }
+
+  @Test
+  fun aBudgetWithNothingAllowedBlocksThePodsItSelects() {
+    val pods = listOf(pod("api-1", labels = """{"app":"api"}"""), pod("web-1", labels = """{"app":"web"}"""))
+    val p = plan(pods, listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0), pdb("web-pdb", """{"matchLabels":{"app":"web"}}""", 1)))
+    assertEquals(listOf("api-pdb"), p.pods.first { it.name == "api-1" }.blockedBy)
+    assertEquals(emptyList<String>(), p.pods.first { it.name == "web-1" }.blockedBy)
+  }
+
+  @Test
+  fun aBudgetOfAnotherNamespaceBlocksNothing() {
+    val p = plan(listOf(pod("api-1", labels = """{"app":"api"}""")), listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0, namespace = "other")))
+    assertEquals(emptyList<String>(), p.pods.single().blockedBy)
+  }
+
+  @Test
+  fun anEmptySelectorSelectsTheNamespaceAndAMissingOneNothing() {
+    val pods = listOf(pod("api-1", labels = """{"app":"api"}"""))
+    assertEquals(listOf("all"), plan(pods, listOf(pdb("all", "{}", 0))).pods.single().blockedBy)
+    assertEquals(emptyList<String>(), plan(pods, listOf(pdb("none", null, 0))).pods.single().blockedBy)
+  }
+
+  @Test
+  fun aBudgetNotCountedYetAllowsNothing() {
+    assertEquals(0, Drain.budgets(listOf(pdb("new", "{}", null))).single().allowed)
+  }
+
+  @Test
+  fun matchExpressionsAreRead() {
+    val budget = Drain.budgets(listOf(pdb("x", """{"matchExpressions":[{"key":"tier","operator":"In","values":["db","cache"]},{"key":"canary","operator":"DoesNotExist"}]}""", 0))).single()
+    assertTrue(budget.selects("shop", mapOf("tier" to "db")))
+    assertFalse(budget.selects("shop", mapOf("tier" to "web")))
+    assertFalse(budget.selects("shop", mapOf("tier" to "db", "canary" to "1")))
+    assertTrue(LabelExpression("a", "Exists", emptyList()).matches(mapOf("a" to "")))
+    assertTrue(LabelExpression("a", "NotIn", listOf("x")).matches(emptyMap()))
+    assertFalse(LabelExpression("a", "Near", listOf("x")).matches(mapOf("a" to "x")))
+  }
+
+  @Test
+  fun aFinishedPodIsNotHeldByABudget() {
+    val p = plan(listOf(pod("job-1", owner = "Job", labels = """{"app":"api"}""", phase = "Succeeded")), listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0)))
+    assertEquals(emptyList<String>(), p.pods.single().blockedBy)
+  }
+
+  @Test
+  fun thePlanListsEvictionsFirstThenBareThenLeft() {
+    val p = plan(listOf(pod("proxy", owner = "DaemonSet"), pod("lonely", owner = null), pod("web-2"), pod("web-1")))
+    assertEquals(listOf("web-1", "web-2", "lonely", "proxy"), p.pods.map { it.name })
+  }
+
+  @Test
+  fun theEvictionHoldsToTheUidAndCarriesTheDryRunInItsOptions() {
+    assertEquals(
+      """{"apiVersion":"policy/v1","kind":"Eviction","metadata":{"name":"web-1","namespace":"shop"},"deleteOptions":{"preconditions":{"uid":"u-1"}}}""",
+      Drain.eviction("shop", "web-1", "u-1"),
+    )
+    assertEquals(
+      """{"apiVersion":"policy/v1","kind":"Eviction","metadata":{"name":"web-1","namespace":"shop"},"deleteOptions":{"preconditions":{"uid":"u-1"},"dryRun":["All"]}}""",
+      Drain.eviction("shop", "web-1", "u-1", dryRun = true),
+    )
+  }
+
+  @Test
+  fun aDryRunEvictionAsksForItInTheQueryAndInTheBodyAndShowsTheRealRequest() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    val sent = KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient()).apply(WriteAction.Evict("shop", "web-1", "u-1"), dryRun = true)
+    val r = server.takeRequest()
+    assertEquals("POST", r.method)
+    assertEquals("/api/v1/namespaces/shop/pods/web-1/eviction?fieldManager=lookout&dryRun=All", r.target)
+    assertEquals(Drain.eviction("shop", "web-1", "u-1", dryRun = true), r.body?.utf8())
+    assertEquals(Drain.eviction("shop", "web-1", "u-1"), sent.body)
+  }
+
+  @Test
+  fun aRealEvictionCarriesNoDryRunAnywhere() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient()).apply(WriteAction.Evict("shop", "web-1", "u-1"), dryRun = false)
+    val r = server.takeRequest()
+    assertEquals("/api/v1/namespaces/shop/pods/web-1/eviction?fieldManager=lookout", r.target)
+    assertFalse(r.body!!.utf8().contains("dryRun"))
+  }
+
+  @Test
+  fun aBudgetAnswerIsA429WithTheServersWords() = runTest {
+    server.enqueue(MockResponse(code = 429, body = """{"kind":"Status","message":"Cannot evict pod as it would violate the pod's disruption budget.","code":429}"""))
+    val e = runCatching { KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient()).apply(WriteAction.Evict("shop", "web-1", "u-1"), dryRun = false) }.exceptionOrNull() as KubeApiException
+    assertEquals(429, e.code)
+    assertTrue(e.message!!.contains("disruption budget"))
+  }
+}

@@ -1,0 +1,260 @@
+package casa.nerds.lookout.ui.machines
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.DrainState
+import casa.nerds.lookout.talos.Quorum
+import casa.nerds.lookout.talos.QuorumVerdict
+import casa.nerds.lookout.talos.TalosOp
+import casa.nerds.lookout.talos.TalosOps
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.objects.DrainBlock
+import casa.nerds.lookout.ui.objects.Tick
+import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Asks before [op] is sent to the Talos machine named [machine]: names the machine, says what
+ * the call does and shows it field by field; the Talos API has no dry run. With [guarded], etcd
+ * is read first and again right before the call, which is refused when it would cost etcd its
+ * quorum, and takes one more tick when the machine holds etcd's only member. [drainNode] names
+ * the machine's Kubernetes node when a drain can come first: it is offered, on by default, and
+ * the call then waits for every evicted pod to be gone. [onDone] gets what the machine answered,
+ * or null when nothing was sent.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onDone: (String?) -> Unit) {
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
+  val scope = rememberCoroutineScope()
+  val cluster = remember { app.clusters.selected.value } ?: return
+  val data = remember { app.data(cluster) }
+  var verdict by remember { mutableStateOf<QuorumVerdict?>(null) }
+  var allDown by remember { mutableStateOf(false) }
+  var drainFirst by remember { mutableStateOf(drainNode != null) }
+  var withBare by remember { mutableStateOf(false) }
+  val drain = remember { drainNode?.let { data.drain(it) } }
+  val drainState by (drain?.state ?: remember { MutableStateFlow(DrainState()) }).collectAsState()
+  var job by remember { mutableStateOf<Job?>(null) }
+  val running = job?.isActive == true
+  // The unlock covers one attempt: a call the machine refused is unlocked again before it is sent again.
+  var confirmed by remember { mutableStateOf(false) }
+  var drainStarted by remember { mutableStateOf(false) }
+  var sending by remember { mutableStateOf(false) }
+  var result by remember { mutableStateOf<String?>(null) }
+  var error by remember { mutableStateOf<String?>(null) }
+  val title = stringResource(titleOf(op))
+
+  LaunchedEffect(Unit) { if (guarded) verdict = quorum(data, op, machine) }
+  LaunchedEffect(drainFirst, withBare) {
+    if (drain == null || !drainFirst || drainStarted) return@LaunchedEffect
+    try {
+      drain.check(withBare)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      error = e.message
+    }
+  }
+
+  val go = {
+    error = null
+    job =
+      scope.launch {
+        try {
+          if (!confirmed) requireUnlock(context, title, "$machine · ${cluster.context}")
+          confirmed = true
+          if (drain != null && drainFirst) {
+            drainStarted = true
+            drain.run(withBare)
+            if (!drain.state.value.complete(withBare)) {
+              error = context.getString(R.string.talos_op_drain_incomplete)
+              return@launch
+            }
+          }
+          if (guarded) {
+            // The drain may have taken minutes: etcd is counted again right before the call.
+            val now = quorum(data, op, machine)
+            verdict = now
+            if (now is QuorumVerdict.Refused || (now is QuorumVerdict.WholeCluster && !allDown)) {
+              error = context.getString(R.string.talos_op_quorum_changed)
+              return@launch
+            }
+          }
+          sending = true
+          try {
+            result = data.talosWrites.send(machine, op)
+          } finally {
+            confirmed = false
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          error = e.message
+        } finally {
+          sending = false
+          job = null
+        }
+      }
+  }
+  val close = { onDone(result ?: if (drainStarted) context.getString(R.string.drain_partial_notice, drainNode.orEmpty()) else null) }
+
+  // Once a drain started or the machine answered, the sheet closes with its button only.
+  val pinned by rememberUpdatedState(running || drainStarted || result != null)
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })
+  ModalBottomSheet(onDismissRequest = { if (!running && !drainStarted && result == null) close() }, sheetState = sheet) {
+    // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      SelectionContainer(Modifier.weight(1f, fill = false)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text(title, style = MaterialTheme.typography.headlineSmall)
+          Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+              Column(Modifier.weight(1f)) {
+                Text(if (op is TalosOp.ServiceRestart) "${op.service} · $machine" else machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+                Text(listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+              CopyButton(machine) { machine }
+            }
+          }
+          Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
+          if (guarded) {
+            when (val v = verdict) {
+              null -> Text(stringResource(R.string.talos_op_quorum_reading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              is QuorumVerdict.Safe -> Text(v.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              is QuorumVerdict.NoMargin -> Text(v.reason, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
+              is QuorumVerdict.Refused -> Text(stringResource(R.string.talos_op_refused, v.reason), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+              is QuorumVerdict.WholeCluster -> {
+                Text(v.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                Tick(stringResource(R.string.talos_op_all_down), allDown, enabled = !running) { allDown = it }
+              }
+            }
+          }
+          if (drain != null) {
+            Tick(stringResource(R.string.talos_op_drain_first), drainFirst, enabled = !running && !drainStarted) { drainFirst = it }
+            if (drainFirst) {
+              Text(stringResource(R.string.talos_op_drain_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              DrainBlock(drainState, withBare, { withBare = it }, started = drainStarted, running = running) { uid ->
+                drain.retry(uid)
+                if (!running) go()
+              }
+            } else {
+              Text(stringResource(R.string.talos_op_no_drain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          }
+          val shown = TalosOps.shown(op)
+          Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+              Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+              }
+              CopyButton(stringResource(R.string.write_request)) { shown }
+            }
+          }
+          Text(stringResource(R.string.talos_op_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+      if (sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      result?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk) }
+      val quorumOk = !guarded || verdict is QuorumVerdict.Safe || verdict is QuorumVerdict.NoMargin || (verdict is QuorumVerdict.WholeCluster && allDown)
+      val drainOk = drain == null || !drainFirst || drainState.mayRun(withBare)
+      when {
+        result != null -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
+        running && drainStarted && !sending -> {
+          Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          OutlinedButton(
+            onClick = {
+              job?.cancel()
+              error = context.getString(R.string.talos_op_stopped)
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+          ) {
+            Text(stringResource(R.string.drain_stop))
+          }
+        }
+        else -> {
+          Button(enabled = !running && quorumOk && drainOk, onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text(stringResource(if (confirmed) R.string.drain_continue else unlockOf(op)))
+          }
+          TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (drainStarted) R.string.drain_close else R.string.write_cancel)) }
+        }
+      }
+    }
+  }
+}
+
+/** What stopping the etcd member of the machine does to quorum; a read that fails refuses, with why. */
+private suspend fun quorum(data: ClusterData, op: TalosOp, machine: String): QuorumVerdict =
+  try {
+    val members = data.etcdNow(op.node)
+    Quorum.verdict(members, Quorum.memberOf(members, op.node, machine))
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    QuorumVerdict.Refused("etcd could not be read (${e.message ?: e::class.simpleName}), so what this would do to its quorum cannot be told.")
+  }
+
+private fun titleOf(op: TalosOp) =
+  when (op) {
+    is TalosOp.ServiceRestart -> R.string.talos_restart_title
+    is TalosOp.Reboot -> R.string.talos_reboot_title
+    is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_title
+  }
+
+private fun effectOf(op: TalosOp) =
+  when (op) {
+    is TalosOp.ServiceRestart -> R.string.talos_restart_effect
+    is TalosOp.Reboot -> R.string.talos_reboot_effect
+    is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_effect
+  }
+
+private fun unlockOf(op: TalosOp) =
+  when (op) {
+    is TalosOp.ServiceRestart -> R.string.talos_restart_unlock
+    is TalosOp.Reboot -> R.string.talos_reboot_unlock
+    is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_unlock
+  }

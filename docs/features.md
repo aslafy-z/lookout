@@ -382,12 +382,35 @@ opens on it, marked with the time it was read, while fresh data loads.
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
-deleting a pod its controller recreates, what kubectl does to a node, a
+deleting a pod its controller recreates, what kubectl does to a node (drain
+included), a
 CronJob and a Deployment, a few targeted edits shown as a diff, and what
 each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
+- Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from
+  the node, the pods bound to it and the cluster's PodDisruptionBudgets: the
+  cordon, then each pod to evict with its controller; DaemonSet pods and
+  static (mirror) pods are left on the node and listed with why; a pod with
+  an `emptyDir` volume is flagged, its data is lost for good; a pod a
+  PodDisruptionBudget allows no disruption for names that budget. Pods
+  without a controller are skipped unless "Also delete pods without a
+  controller" is ticked (off by default): nothing starts them again. A pod
+  that has finished is evicted like the others. The cordon and every
+  eviction (`POST .../pods/<name>/eviction`, the dry run asked for in the
+  query and in the Eviction's `deleteOptions`) pass a server-side dry run,
+  which already tells which evictions a budget holds. After one screen lock
+  the node is cordoned and the pods are evicted one after the other, each
+  with its own line: evicting, stopping, gone once a re-read of the node no
+  longer finds it (every 2 s), held with the API server's words on a 429,
+  or failed. A held or failed pod has Retry; Stop sends no further
+  eviction. Each Eviction carries the pod's UID as a precondition, so a pod
+  that took the name since the plan is never evicted in its place. The node
+  stays cordoned afterwards. Once something was sent the sheet closes with
+  its button only. A drain lives as long as its sheet: closing the app or
+  turning the phone ends it where it is, and Drain again goes on from
+  there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
@@ -547,6 +570,45 @@ that cannot pull the image, or cannot run the container, answers in its own
 words, which the sheet or the terminal shows. A read-only cluster refuses
 the pull and the run, and the action is dimmed with the reason.
 
+A Talos machine also takes three changes through the Talos API, each on a
+sheet that names the machine, says what the call does and shows it field by
+field as it is sent. The Talos API has no dry run, and the sheet says so;
+the screen lock comes before every call, a read-only cluster refuses them
+and dims their buttons, and a refusal for the talosconfig's role names the
+roles that may ask (`os:admin`, `os:operator`).
+
+- **Restart** on a service row of the machine's page
+  (`machine.MachineService/ServiceRestart`, `talosctl service <id> restart`).
+  The machine decides which services take it: Talos 1.14 restarts `kubelet`
+  and answers that `etcd` and `machined` do not support a restart through
+  the API, and those words are shown.
+- **Reboot** in the machine's bar (`machine.MachineService/Reboot`, mode
+  `DEFAULT`, `talosctl reboot`). When the machine is a Kubernetes node that
+  is Ready, "Drain the node first" is offered and on: the sheet then holds
+  the drain's plan and dry run, the drain runs after the screen lock as on a
+  Node page, and the reboot is sent only once every pod to evict is gone.
+  A drain that is stopped, or left with pods held or failed, sends no
+  reboot.
+- **Hand off leadership** in the bar of the etcd screen
+  (`machine.MachineService/EtcdForfeitLeadership`, `talosctl etcd
+  forfeit-leadership`), sent to the leader's machine; the answer names the
+  new leader. Dimmed, with the reason, when etcd has one voting member or no
+  known leader.
+
+Before a reboot of a machine that may hold an etcd member (every machine
+but a known worker), and before a restart of `etcd`, the sheet reads etcd's
+members and asks each one for its status, 4 s at most per member, then
+counts what would be left: a member is healthy when it answers, follows a
+leader and reports no error. The call is refused, with the count and the
+members to bring back first, when it would leave fewer healthy voting
+members than quorum (one of two healthy of three, either of two), and when
+etcd cannot be read. It warns when quorum is kept with nothing to spare
+(one of three healthy). When the machine holds etcd's only member, the
+button stays off until "The whole cluster goes down until this machine is
+back; do it anyway" is ticked. A member that is already unhealthy takes
+nothing away and is not held back. etcd is counted again right before the
+call, after a drain.
+
 A Node page opens a shell on the node itself, from Node shell in its bar,
 as `kubectl debug node/<name>` does: a pod named
 `lookout-node-<node>-<5 random characters>` (at most 63 characters) pinned to
@@ -586,7 +648,11 @@ memory only; each session leaves an encrypted record per cluster (target,
 the node for a node shell, the machine, image and profile for a Talos debug
 shell, command, duration and exit code, in line mode every line with its
 exit code;
-never what was typed into a terminal, never output), the last 200 kept. A
+never what was typed into a terminal, never output), the last 200 kept.
+A restart, a reboot or a leadership hand-off asked of a Talos machine is
+kept in the same list (the machine, the call with its fields, and whether
+the machine accepted it or what it answered), written before the call is
+sent. A
 cluster can be set read-only: the data layer then refuses every write and
 every shell before anything is sent, and the buttons are dimmed with the
 reason.

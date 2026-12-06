@@ -34,8 +34,9 @@ import okio.BufferedSource
  */
 class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
-  suspend fun unary(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): ByteArray =
-    call(method, request, headers).firstOrNull() ?: throw GrpcException(-1, "$method returned no message")
+  /** One request, one answer. With [deadlineMs] the whole call, connecting included, is given up after that long. */
+  suspend fun unary(method: String, request: ByteArray, headers: Map<String, String> = emptyMap(), deadlineMs: Long? = null): ByteArray =
+    call(method, request, headers, deadlineMs).firstOrNull() ?: throw GrpcException(-1, "$method returned no message")
 
   /** A server-streaming call read to its end: every message the server sent. */
   suspend fun serverStream(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): List<ByteArray> =
@@ -77,9 +78,11 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   private fun builder(method: String, headers: Map<String, String>) =
     Request.Builder().url("$baseUrl/$method").header("te", "trailers").apply { headers.forEach { (k, v) -> header(k, v) } }
 
-  private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>): List<ByteArray> =
+  private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>, deadlineMs: Long? = null): List<ByteArray> =
     withContext(Dispatchers.IO) {
-      http.newCall(request(method, request, headers)).execute().use { response ->
+      val call = http.newCall(request(method, request, headers))
+      if (deadlineMs != null) call.timeout().timeout(deadlineMs, TimeUnit.MILLISECONDS)
+      call.execute().use { response ->
         if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
         val body = response.body.bytes()
         checkStatus(method, response.headers, response)
