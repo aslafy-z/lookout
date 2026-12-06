@@ -113,7 +113,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 }
 
-/** One app of the list: its name, its project and namespace, the first thing Argo CD says is wrong, and its two states. */
+/** One app of the list: its name, its project and namespace, the first thing Argo CD says is wrong, and each of its two states that is not the good one. */
 @Composable
 private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
@@ -130,11 +130,15 @@ private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
           overflow = TextOverflow.Ellipsis,
         )
       }
-      StatusPill(a.sync, healthOf(a.sync))
-      StatusPill(a.health, healthOf(a.health))
+      if (a.sync != SYNCED) StatusPill(a.sync, healthOf(a.sync))
+      if (a.health != HEALTHY) StatusPill(a.health, healthOf(a.health))
     }
   }
 }
+
+/** The sync and health states of an app with nothing to look at, as Argo CD names them. */
+private const val SYNCED = "Synced"
+private const val HEALTHY = "Healthy"
 
 /** A chip per state, then one per project when the apps span several, each with the count it would show. */
 @Composable

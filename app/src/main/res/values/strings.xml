@@ -152,14 +152,12 @@
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
     <string name="events_state_failed">%1$s · not reachable</string>
-    <string name="events_state_live">%1$s · %2$s · %3$s</string>
     <plurals name="events_count">
         <item quantity="one">%1$d event</item>
         <item quantity="other">%1$d events</item>
     </plurals>
     <string name="events_as_of">as of %1$s, updating</string>
     <string name="events_updating">updating</string>
-    <string name="events_live">live</string>
     <string name="events_reconnecting">reconnecting</string>
     <string name="ceph_title">Ceph</string>
     <string name="ceph_no_cluster">No CephCluster in this cluster</string>
@@ -247,12 +245,11 @@
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="config_add_talos_text">Optional, for a Talos cluster: machines, services, disks and etcd.</string>
     <string name="config_add_talos_needs_cluster">Optional, for a Talos cluster. Add its kubeconfig first.</string>
-    <string name="cluster_in_use">In use</string>
+    <string name="cluster_in_use">In use · %1$s</string>
     <string name="cluster_safety">Safety</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions and the shell.</string>
     <string name="cluster_use">Use this cluster</string>
-    <string name="cluster_integration_found">found</string>
     <string name="cluster_integration_open">Open %1$s</string>
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>

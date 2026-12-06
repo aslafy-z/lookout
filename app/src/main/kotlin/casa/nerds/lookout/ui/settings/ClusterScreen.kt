@@ -57,10 +57,8 @@ import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
-import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
-import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.oidc.OidcConfig
@@ -97,9 +95,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var signingIn by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), cluster?.server, onBack, titleIsData = true, subtitleIsData = true) {
-      if (inUse) Box(Modifier.padding(end = 8.dp)) { StatusPill(stringResource(R.string.cluster_in_use), Health.OK) }
-    }
+    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, cluster?.server.orEmpty()) else cluster?.server, onBack, titleIsData = true, subtitleIsData = true)
     if (cluster == null) {
       Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
       return@Column
@@ -186,7 +182,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
 /**
  * What discovery found, Talos aside. A row whose integration adds a view opens it; a switch
- * shows where turning it off changes the app, "found" otherwise.
+ * shows where turning it off changes the app.
  */
 @Composable
 private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit) {
@@ -224,7 +220,6 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
       // Before the switch, so the switches of every row stay in one column.
       if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
       if (integration.kind.switchable) Switch(checked = enabled, onCheckedChange = onToggle)
-      else Text(stringResource(R.string.cluster_integration_found), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
     }
   }
 }

@@ -237,20 +237,19 @@ private fun subtitle(state: EventsUiState): String =
     EventsUiState.NoCluster -> stringResource(R.string.events_state_no_cluster)
     is EventsUiState.Loading -> stringResource(R.string.events_state_loading, state.cluster)
     is EventsUiState.Failed -> stringResource(R.string.events_state_failed, state.cluster)
-    is EventsUiState.Live ->
-      stringResource(
-        R.string.events_state_live,
-        state.cluster,
-        pluralStringResource(R.plurals.events_count, state.total, state.total),
+    is EventsUiState.Live -> {
+      // A stream that follows the cluster says nothing; one that does not says how far behind it is.
+      val behind =
         when {
           // Saved events carry their time, so they cannot pass for the current ones.
           state.stale && state.asOf != null ->
             stringResource(R.string.events_as_of, java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault())))
           state.stale -> stringResource(R.string.events_updating)
-          state.connected -> stringResource(R.string.events_live)
+          state.connected -> null
           else -> stringResource(R.string.events_reconnecting)
-        },
-      )
+        }
+      listOfNotNull(state.cluster, pluralStringResource(R.plurals.events_count, state.total, state.total), behind).joinToString(" · ")
+    }
   }
 
 @Composable

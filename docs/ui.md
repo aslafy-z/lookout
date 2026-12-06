@@ -65,8 +65,8 @@ What stays out of the bar:
   next to what it copies.
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
-- **The header** holds Back and markers of the page's state (the pin, "in
-  use"), never an action. On the Machine page and the Talos resource pages a
+- **The header** holds Back and markers of the page's state (the pin),
+  never an action. On the Machine page and the Talos resource pages a
   hairline (`ScrollEdge`) shows under it once the list has left its top, so
   rows cut there read as scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
@@ -140,3 +140,17 @@ opens the screen that owns the detail. No third surface repeats a tile.
 A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
+
+## A healthy screen says nothing
+
+A pill, a badge or a status word is for the exception. What is as expected
+gets none:
+
+- An Argo CD app shows a sync pill only when it is not Synced and a health
+  pill only when it is not Healthy; a row without a pill is fine.
+- The Events header names the cluster and the count; a third part shows only
+  while the stream does not follow the cluster ("reconnecting", "updating",
+  "as of 14:02, updating").
+- The cluster in use says so in the subtitle of its page, as text.
+- An integration row carries its name, where it was found, and a switch
+  when it has one. Being listed is what says it was found.

@@ -270,7 +270,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   (degraded or missing, then out of sync or with an error condition, such
   as an app Argo CD cannot compare with its source, then progressing), each
   with its project, its namespace and the first error Argo CD reports on
-  it. A text field narrows it by name, namespace or project, and chips by
+  it, and a pill for its sync or its health only when that is not Synced or
+  Healthy. A text field narrows it by name, namespace or project, and chips by
   state (out of sync, degraded or missing, progressing) and by project when
   the apps span several; each chip carries the count it would show. An
   app's page says why it is not synced or healthy: its
