@@ -69,7 +69,10 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   arguments, a plural, or `raw` for what the cluster said), and a
   composable puts it in words with `Txt.text()`. A failure Lookout words
   itself is a `TxtException`. Unit tests read a `Txt` in English with
-  `en()` (`app/src/test/.../text/English.kt`).
+  `en()` (`app/src/test/.../text/English.kt`). A `Txt` never goes into a
+  string template, a `+`, `toString()` or the arguments of `stringResource`
+  and `format`, where it prints its data: `TxtGuardTest` scans the sources
+  for it, and `StringsTest` fails on a string of `strings.xml` nothing names.
 - An object of an integration opens on the screen that knows it
   (`navigation/Routes.kt`); integration kinds without a screen get a page in
   `kube/IntegrationPages.kt`.
