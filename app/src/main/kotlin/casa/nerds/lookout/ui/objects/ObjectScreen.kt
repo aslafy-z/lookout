@@ -211,10 +211,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           PrimaryTabRow(selectedTabIndex = pager.currentPage) {
             tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
           }
+          // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+          val metricsLabel = stringResource(R.string.object_metrics)
+          var metricsSeen by rememberSaveable(key) { mutableStateOf(false) }
+          LaunchedEffect(pager.currentPage, tabs) { if (tabs.getOrNull(pager.currentPage) == metricsLabel) metricsSeen = true }
           HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
             when (tabs[page]) {
-              stringResource(R.string.object_metrics) -> {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+              metricsLabel -> {
+                if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                   when {
                     node -> NodeMetrics(key.name)
                     claim -> ClaimMetrics(key.namespace!!, key.name)
