@@ -24,7 +24,10 @@ class KubeNodeShellTest {
 
   @After fun stop() = server.close()
 
-  private fun shell() = KubeNodeShell(server.url("").toString().trimEnd('/'), OkHttpClient())
+  // A loaded build machine (other Gradle builds in parallel) can be slower than OkHttp's 10 s default.
+  private val http = OkHttpClient.Builder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+
+  private fun shell() = KubeNodeShell(server.url("").toString().trimEnd('/'), http)
 
   private fun json(text: String): JsonObject = KubeClient.json.decodeFromString(JsonObject.serializer(), text)
 
