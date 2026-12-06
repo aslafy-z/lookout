@@ -114,6 +114,44 @@ class ArgoTest {
     assertEquals("exceeded its progress deadline", groups[0].resources[0].health?.message)
   }
 
+  /** Argo CD 3: no health on the resources, the ones behind the app's health named in its message. */
+  private val logs =
+    app(
+      """{"metadata":{"name":"logs","namespace":"argocd"},"spec":{"project":"default"},
+      "status":{"resourceHealthSource":"appTree","sync":{"status":"Synced"},
+        "health":{"status":"Progressing","message":"Caused by apps/StatefulSet:monitoring/logs-backend, apps/Deployment:monitoring/logs-read, storage.example.com/Volume:monitoring/logs, /Namespace:/monitoring"},
+        "resources":[
+          {"kind":"ConfigMap","namespace":"monitoring","name":"logs","status":"Synced","version":"v1"},
+          {"kind":"Namespace","name":"monitoring","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"Deployment","namespace":"monitoring","name":"logs-read","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"Deployment","namespace":"monitoring","name":"logs-gateway","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"StatefulSet","namespace":"monitoring","name":"logs-backend","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"StatefulSet","namespace":"other","name":"logs-backend","status":"Synced","version":"v1"},
+          {"group":"storage.example.com","kind":"Volume","namespace":"monitoring","name":"logs","status":"Synced","version":"v1","health":{"status":"Healthy"}}]}}"""
+    )
+
+  @Test
+  fun theResourcesAHealthMessageNamesTakeTheHealthOfTheApp() {
+    val byName = Argo.resources(logs).associate { "${it.kind}/${it.namespace.orEmpty()}/${it.name}" to it.health?.status }
+    assertEquals("Progressing", byName["StatefulSet/monitoring/logs-backend"])
+    assertEquals("Progressing", byName["Deployment/monitoring/logs-read"])
+    assertEquals("Progressing", byName["Namespace//monitoring"])
+    assertEquals(null, byName["Deployment/monitoring/logs-gateway"])
+    assertEquals(null, byName["StatefulSet/other/logs-backend"])
+    assertEquals(null, byName["ConfigMap/monitoring/logs"])
+    // Its own health stands.
+    assertEquals("Healthy", byName["Volume/monitoring/logs"])
+    val groups = Argo.view(logs).groups
+    assertEquals(listOf("Deployment", "Namespace", "StatefulSet", "ConfigMap", "Volume"), groups.map { it.kind })
+    assertEquals(listOf("logs-read", "logs-gateway"), groups[0].resources.map { it.name })
+    assertEquals(listOf(1, 1, 1, 0, 0), groups.map { it.troubled })
+  }
+
+  @Test
+  fun aHealthMessageThatNamesNothingChangesNoResource() {
+    assertEquals(shop.status.resources, Argo.resources(shop))
+  }
+
   @Test
   fun aKindServedByTwoGroupsMakesTwoGroups() {
     val resources = listOf(ArgoResource(group = "postgresql.cnpg.io", kind = "Cluster", name = "pg"), ArgoResource(group = "cluster.x-k8s.io", kind = "Cluster", name = "lab"))

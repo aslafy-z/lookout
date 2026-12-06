@@ -44,7 +44,7 @@ object Argo {
 
   fun view(app: ArgoApp): ArgoAppView {
     val results = syncResults(app.status.operationState)
-    return ArgoAppView(sources(app), conditions(app), results, results.count(::failed), resourceGroups(app.status.resources), history(app))
+    return ArgoAppView(sources(app), conditions(app), results, results.count(::failed), resourceGroups(resources(app)), history(app))
   }
 
   /** The sync results as lines to copy: kind, namespace, name, status, hook type, hook phase and message, tab-separated. */
@@ -133,6 +133,37 @@ object Argo {
 
   /** What the last sync did to each object, the failed ones first, in the order Argo CD gave otherwise. */
   fun syncResults(operation: ArgoOperation?): List<ArgoSyncResource> = operation?.syncResult?.resources.orEmpty().sortedBy { if (failed(it)) 0 else 1 }
+
+  /**
+   * The resources of [app], each with a health. Argo CD 3 keeps the health of resources out of
+   * the Application (`status.resourceHealthSource` is `appTree`) and names the ones behind an
+   * app that is not healthy in its health message: "Caused by apps/Deployment:shop/web,
+   * ceph.rook.io/CephCluster:rook-ceph/rook-ceph". Those take the health of the app, which is
+   * the worst of theirs; a resource that carries its own health keeps it.
+   */
+  fun resources(app: ArgoApp): List<ArgoResource> {
+    val causes = causes(app.status.health.message).ifEmpty { return app.status.resources }
+    val health = ArgoHealth(status = app.health)
+    return app.status.resources.map { r -> if (r.health?.status == null && Cause(r.group, r.kind, r.namespace.orEmpty(), r.name) in causes) r.copy(health = health) else r }
+  }
+
+  private data class Cause(val group: String, val kind: String, val namespace: String, val name: String)
+
+  private const val CAUSED_BY = "Caused by "
+
+  /** The resources a health message names, each written `group/Kind:namespace/name`. */
+  private fun causes(message: String?): Set<Cause> {
+    if (message == null || !message.startsWith(CAUSED_BY)) return emptySet()
+    return message
+      .removePrefix(CAUSED_BY)
+      .split(", ")
+      .mapNotNull { entry ->
+        val type = entry.substringBefore(':', "").ifEmpty { return@mapNotNull null }
+        val target = entry.substringAfter(':')
+        Cause(type.substringBeforeLast('/', ""), type.substringAfterLast('/'), target.substringBeforeLast('/', ""), target.substringAfterLast('/'))
+      }
+      .toSet()
+  }
 
   /** Whether [resource] needs a look: 0 when its health is bad, 1 when it only differs from its source, 2 when all is well. */
   fun rank(resource: ArgoResource): Int =

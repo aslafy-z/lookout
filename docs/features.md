@@ -240,7 +240,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   to each object, hooks included: the failed ones first, the others behind
   a row. The resources it manages are grouped by kind, the kinds holding a
   degraded or out-of-sync one first, each row with its sync and health
-  state and what its health check said; past 30 resources, the kinds
+  state and what its health check said (where Argo CD keeps resource health
+  out of the Application, the resources its health message names, "Caused
+  by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds
   without trouble start folded. Every row opens its object. The history
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back.
