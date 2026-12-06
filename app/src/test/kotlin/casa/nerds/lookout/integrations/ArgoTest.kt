@@ -98,6 +98,12 @@ class ArgoTest {
   }
 
   @Test
+  fun theDigestOfAnOciSourceIsShortenedWithItsAlgorithm() {
+    assertEquals("sha256:0123456", Argo.short("sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"))
+    assertEquals("v1:0123456789abcdef", Argo.short("v1:0123456789abcdef"))
+  }
+
+  @Test
   fun resourcesAreGroupedByKindWithTroubleFirst() {
     val groups = Argo.resourceGroups(shop.status.resources)
     assertEquals(listOf("Deployment", "Service", "ConfigMap"), groups.map { it.kind })
@@ -106,6 +112,44 @@ class ArgoTest {
     assertEquals(listOf(1, 1, 0), groups.map { it.troubled })
     assertEquals(listOf("a-flags", "web-config"), groups[2].resources.map { it.name })
     assertEquals("exceeded its progress deadline", groups[0].resources[0].health?.message)
+  }
+
+  /** Argo CD 3: no health on the resources, the ones behind the app's health named in its message. */
+  private val logs =
+    app(
+      """{"metadata":{"name":"logs","namespace":"argocd"},"spec":{"project":"default"},
+      "status":{"resourceHealthSource":"appTree","sync":{"status":"Synced"},
+        "health":{"status":"Progressing","message":"Caused by apps/StatefulSet:monitoring/logs-backend, apps/Deployment:monitoring/logs-read, storage.example.com/Volume:monitoring/logs, /Namespace:/monitoring"},
+        "resources":[
+          {"kind":"ConfigMap","namespace":"monitoring","name":"logs","status":"Synced","version":"v1"},
+          {"kind":"Namespace","name":"monitoring","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"Deployment","namespace":"monitoring","name":"logs-read","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"Deployment","namespace":"monitoring","name":"logs-gateway","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"StatefulSet","namespace":"monitoring","name":"logs-backend","status":"Synced","version":"v1"},
+          {"group":"apps","kind":"StatefulSet","namespace":"other","name":"logs-backend","status":"Synced","version":"v1"},
+          {"group":"storage.example.com","kind":"Volume","namespace":"monitoring","name":"logs","status":"Synced","version":"v1","health":{"status":"Healthy"}}]}}"""
+    )
+
+  @Test
+  fun theResourcesAHealthMessageNamesTakeTheHealthOfTheApp() {
+    val byName = Argo.resources(logs).associate { "${it.kind}/${it.namespace.orEmpty()}/${it.name}" to it.health?.status }
+    assertEquals("Progressing", byName["StatefulSet/monitoring/logs-backend"])
+    assertEquals("Progressing", byName["Deployment/monitoring/logs-read"])
+    assertEquals("Progressing", byName["Namespace//monitoring"])
+    assertEquals(null, byName["Deployment/monitoring/logs-gateway"])
+    assertEquals(null, byName["StatefulSet/other/logs-backend"])
+    assertEquals(null, byName["ConfigMap/monitoring/logs"])
+    // Its own health stands.
+    assertEquals("Healthy", byName["Volume/monitoring/logs"])
+    val groups = Argo.view(logs).groups
+    assertEquals(listOf("Deployment", "Namespace", "StatefulSet", "ConfigMap", "Volume"), groups.map { it.kind })
+    assertEquals(listOf("logs-read", "logs-gateway"), groups[0].resources.map { it.name })
+    assertEquals(listOf(1, 1, 1, 0, 0), groups.map { it.troubled })
+  }
+
+  @Test
+  fun aHealthMessageThatNamesNothingChangesNoResource() {
+    assertEquals(shop.status.resources, Argo.resources(shop))
   }
 
   @Test
@@ -156,6 +200,29 @@ class ArgoTest {
   fun anEmptyFilterKeepsEveryAppWorstFirst() {
     assertTrue(ArgoAppFilter().isEmpty)
     assertEquals(listOf("ghost", "shop", "media", "metrics", "billing"), Argo.filter(apps, ArgoAppFilter()).map { it.metadata.name })
+  }
+
+  /** An app whose source cannot be read: Argo CD can compare nothing, so its sync is Unknown and its health stays as it was. */
+  private val unreadable =
+    app(
+      """{"metadata":{"name":"dns","namespace":"argocd"},"spec":{"project":"default","source":{"repoURL":"oci://registry.example.com/deploy/dns","path":".","targetRevision":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},
+      "status":{"sync":{"status":"Unknown"},"health":{"status":"Healthy"},"conditions":[
+        {"type":"SharedResourceWarning","message":"Namespace/dns is part of applications argocd/dns and edge","lastTransitionTime":"2026-10-18T12:14:28Z"},
+        {"type":"ComparisonError","message":"Failed to load target state: failed to generate manifest for source 1 of 1: rpc error: code = Unknown desc = failed to resolve revision","lastTransitionTime":"2026-11-30T21:26:33Z"}]}}"""
+    )
+
+  private val warned =
+    app(
+      """{"metadata":{"name":"edge","namespace":"argocd"},"spec":{"project":"default"},
+      "status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"},"conditions":[
+        {"type":"SharedResourceWarning","message":"Namespace/dns is part of applications argocd/edge and dns","lastTransitionTime":"2026-10-18T12:14:28Z"}]}}"""
+    )
+
+  @Test
+  fun anAppWithAnErrorConditionNeedsALookAndAWarningDoesNot() {
+    assertEquals(1, Argo.rank(unreadable))
+    assertEquals(3, Argo.rank(warned))
+    assertEquals(listOf("ghost", "shop", "dns", "media", "metrics", "billing", "edge"), Argo.filter(apps + unreadable + warned, ArgoAppFilter()).map { it.metadata.name })
   }
 
   @Test

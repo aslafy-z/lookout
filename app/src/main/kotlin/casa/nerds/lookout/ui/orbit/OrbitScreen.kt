@@ -210,7 +210,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
                 size = 10.dp,
               )
               Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
-              Text(p.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(p.shownStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }

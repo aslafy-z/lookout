@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPool
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -42,7 +43,9 @@ import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
-private data class CephView(val cluster: CephCluster, val pools: List<CephPool>, val filesystems: List<CephPool>, val objectStores: List<CephPool>, val osds: List<KubePod>)
+private data class CephView(val cluster: CephCluster, val pools: List<CephPool>, val filesystems: List<CephPool>, val objectStores: List<CephPool>, val osds: List<KubePod>) {
+  val checks = Ceph.checks(cluster.status.ceph.details)
+}
 
 @Composable
 fun CephScreen(onBack: () -> Unit) {
@@ -69,8 +72,7 @@ fun CephScreen(onBack: () -> Unit) {
             Text(listOfNotNull(v.cluster.metadata.namespace, status.version?.version?.let { "v$it" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
-        val checks = status.ceph.details.entries.sortedBy { if (it.value.severity == "HEALTH_ERR") 0 else 1 }
-        items(checks, key = { it.key }) { (code, check) ->
+        items(v.checks, key = { it.first }) { (code, check) ->
           Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(if (check.severity == "HEALTH_ERR") Health.FAIL else Health.WARN, Modifier.padding(top = 4.dp))

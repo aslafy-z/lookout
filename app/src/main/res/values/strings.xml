@@ -22,7 +22,10 @@
     <string name="now_tile_apps">apps synced</string>
     <string name="now_tile_ceph">Ceph</string>
     <string name="now_tile_ceph_fill">Ceph, %1$d%% full</string>
-    <string name="now_tile_etcd">etcd members</string>
+    <plurals name="now_tile_etcd">
+        <item quantity="one">etcd member</item>
+        <item quantity="other">etcd members</item>
+    </plurals>
     <string name="now_argo_detail">Argo CD app · %1$s · %2$s</string>
     <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
     <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
@@ -1028,7 +1031,7 @@
     <string name="fleet_cordoned">cordoned</string>
     <string name="fleet_control_plane">control plane</string>
     <string name="fleet_worker">worker</string>
-    <string name="fleet_link">link %1$s %2$s</string>
+    <string name="fleet_link">link %1$s, handshake %2$s</string>
     <string name="fleet_failing">%1$d failing</string>
     <string name="fleet_pending">%1$d pending</string>
     <string name="fleet_degraded">%1$d degraded</string>

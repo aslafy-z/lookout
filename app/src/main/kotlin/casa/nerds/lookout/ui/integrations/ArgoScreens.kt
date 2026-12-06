@@ -120,7 +120,7 @@ private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Column(Modifier.weight(1f)) {
-        Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
         Text(
           listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
           style = MaterialTheme.typography.bodySmall,

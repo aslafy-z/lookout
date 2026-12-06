@@ -226,7 +226,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
-- **Argo CD**: the list of apps, the ones that need a look first, each
+- **Argo CD**: the list of apps, the ones that need a look first
+  (degraded or missing, then out of sync or with an error condition, such
+  as an app Argo CD cannot compare with its source, then progressing), each
   with its project, its namespace and the first error Argo CD reports on
   it. A text field narrows it by name, namespace or project, and chips by
   state (out of sync, degraded or missing, progressing) and by project when
@@ -239,7 +241,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   to each object, hooks included: the failed ones first, the others behind
   a row. The resources it manages are grouped by kind, the kinds holding a
   degraded or out-of-sync one first, each row with its sync and health
-  state and what its health check said; past 30 resources, the kinds
+  state and what its health check said (where Argo CD keeps resource health
+  out of the Application, the resources its health message names, "Caused
+  by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds
   without trouble start folded. Every row opens its object. The history
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back.
@@ -256,7 +260,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   of CPU time spent working between the last two readings (so it appears with
   the second one) and memory in use, read again every 10 s while the page
   shows. Mounts list what holds data, the fullest first, with size, used and
-  percent; one above 85 % is flagged, and a tap opens its files. Processes
+  percent; one above 85 % is flagged, and a tap opens its files. Each
+  filesystem has one line, at its shortest path: the layers of containers
+  and the memory volumes of pods (tokens, secrets, shared memory) are left
+  out unless one is nearly full, as is the read-only root of Talos. Processes
   and Network connections open on a tap and are read only while open, every
   10 s: processes by resident memory or CPU time, the first 30 then "Show
   all", with PID, state, threads and command line; sockets of the host

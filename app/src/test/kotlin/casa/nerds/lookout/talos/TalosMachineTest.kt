@@ -121,14 +121,60 @@ class TalosMachineTest {
     assertEquals("[fe80::1]:443", TalosMachine.address("fe80::1", 443))
   }
 
+  private val MIB = 1L shl 20
+
   private fun mount(on: String, size: Long, available: Long, filesystem: String = "/dev/sda4") = Machine.MountStat.newBuilder().setMountedOn(on).setSize(size).setAvailable(available).setFilesystem(filesystem).build()
 
   @Test
   fun mountsComeFullestFirstWithoutKernelFilesystems() {
-    val list = TalosMachine.mounts(listOf(mount("/run", 1000, 1000, "tmpfs"), mount("/proc", 0, 0, "proc"), mount("/var", 1000, 100), mount("/opt", 1000, 500)))
+    val list = TalosMachine.mounts(listOf(mount("/run", 1000 * MIB, 1000 * MIB, "tmpfs"), mount("/proc", 0, 0, "proc"), mount("/var", 1000 * MIB, 100 * MIB), mount("/opt", 1000 * MIB, 500 * MIB)))
     assertEquals(listOf("/var", "/opt", "/run"), list.map { it.mountedOn })
-    assertEquals(900L, list[0].used)
+    assertEquals(900 * MIB, list[0].used)
     assertEquals(0.9, list[0].fill, 1e-9)
+  }
+
+  /** The shape of a worker that runs a hundred pods on Ceph volumes: 547 mounts, a dozen of them worth a line. */
+  @Test
+  fun mountsOfAMachineThatRunsPodsAreToldOncePerFilesystem() {
+    val pod = "/var/lib/kubelet/pods/11111111-2222-3333-4444-555555555555"
+    val sandbox = "/run/containerd/io.containerd.grpc.v1.cri/sandboxes/" + "ab".repeat(32)
+    val container = "/run/containerd/io.containerd.runtime.v2.task/k8s.io/" + "cd".repeat(32)
+    val rbdGlobal = "/var/lib/kubelet/plugins/kubernetes.io/csi/rook-ceph.rbd.csi.ceph.com/" + "ef".repeat(32) + "/globalmount/0001-0009-rook-ceph-0000000000000004-aaaaaaaa"
+    val cephfs = "csi-cephfs-node@00000000-0000-0000-0000-000000000000.ceph-filesystem=/volumes/csi/csi-vol-1/2"
+    val list =
+      TalosMachine.mounts(
+        listOf(
+          mount("/", 128 * 1024, 0, "overlay"),
+          mount("/dev", 64_000 * MIB, 64_000 * MIB, "devtmpfs"),
+          mount("/run", 64_000 * MIB, 63_990 * MIB, "tmpfs"),
+          mount("/var", 500_000 * MIB, 285_000 * MIB, "/dev/sda6"),
+          mount("/var/mnt/state", 500_000 * MIB, 285_000 * MIB, "/dev/sda6"),
+          mount("/opt", 500_000 * MIB, 285_000 * MIB, "overlay"),
+          mount("$container/rootfs", 500_000 * MIB, 285_000 * MIB, "overlay"),
+          mount("$sandbox/shm", 64 * MIB, 64 * MIB, "shm"),
+          mount("$pod/volumes/kubernetes.io~projected/kube-api-access-abcde", 3_000 * MIB, 3_000 * MIB, "tmpfs"),
+          mount("$pod/volumes/kubernetes.io~secret/tls", 3_000 * MIB, 3_000 * MIB, "tmpfs"),
+          mount("$pod/volumes/kubernetes.io~empty-dir/cache", 256 * MIB, 10 * MIB, "tmpfs"),
+          mount(rbdGlobal, 10_000 * MIB, 4_000 * MIB, "/dev/rbd0"),
+          mount("$pod/volumes/kubernetes.io~csi/pvc-aaaaaaaa/mount", 10_000 * MIB, 4_000 * MIB, "/dev/rbd0"),
+          mount("/var/lib/kubelet/plugins/kubernetes.io/csi/rook-ceph.cephfs.csi.ceph.com/" + "01".repeat(32) + "/globalmount", 13_000_000 * MIB, 2_000_000 * MIB, cephfs),
+          mount("$pod/volumes/kubernetes.io~csi/pvc-bbbbbbbb/mount", 13_000_000 * MIB, 2_000_000 * MIB, cephfs),
+        )
+      )
+    assertEquals(
+      listOf(
+        // A memory volume of a pod shows once it is nearly full.
+        "$pod/volumes/kubernetes.io~empty-dir/cache",
+        "$pod/volumes/kubernetes.io~csi/pvc-bbbbbbbb/mount",
+        "$pod/volumes/kubernetes.io~csi/pvc-aaaaaaaa/mount",
+        "/opt",
+        "/var",
+        "/run",
+        "/dev",
+      ),
+      list.map { it.mountedOn },
+    )
+    assertEquals(listOf(true, false, false, false, false, false, false), list.map { it.nearlyFull })
   }
 
   @Test

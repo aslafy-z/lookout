@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
@@ -365,7 +366,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       val items =
         clusters
           .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
-          .map { c -> AttentionItem.Storage(c.status.ceph.health!!, c.status.ceph.details.values.firstOrNull()?.message) }
+          .map { c -> AttentionItem.Storage(c.status.ceph.health!!, Ceph.checks(c.status.ceph.details).firstOrNull()?.second?.message) }
       val line = Views.ceph(clusters)
       update { it.copy(storage = items, summary = it.summary.copy(cephHealth = line?.health, cephFill = line?.fill)) }
     }

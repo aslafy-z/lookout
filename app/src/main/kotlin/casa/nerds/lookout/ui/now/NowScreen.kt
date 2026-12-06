@@ -88,6 +88,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.breakable
 import casa.nerds.lookout.ui.settings.AddConfigCard
 import casa.nerds.lookout.ui.settings.ClusterRow
 import casa.nerds.lookout.ui.settings.ConfigImports
@@ -352,7 +353,7 @@ private fun NowContent(
               navigate(CephKey)
             }
           }
-          s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, stringResource(R.string.now_tile_etcd), Modifier.weight(1f)) { navigate(key) } }
+          s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } }
           repeat(3 - more) { Spacer(Modifier.weight(1f)) }
         }
       }
@@ -626,7 +627,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           HealthGlyph(Health.FAIL, Modifier.padding(top = 4.dp), size = 14.dp)
           Column {
-            Text(item.workload.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             Text(
               pluralStringResource(R.plurals.now_failing_detail, item.restarts, item.reason, item.restarts, item.workload.kind, item.workload.namespace),
               style = MaterialTheme.typography.bodySmall,
@@ -664,8 +665,8 @@ private fun SimpleCard(health: Health, title: String, detail: String, machine: B
     Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
       Column(Modifier.weight(1f)) {
-        Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+        Text(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))

@@ -114,7 +114,7 @@ sealed interface AttentionItem {
       get() = if (health == "Degraded" || health == "Missing") Severity.FAIL else Severity.WARN
   }
 
-  /** A Ceph cluster that does not report HEALTH_OK, with its first check. */
+  /** A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most. */
   @Serializable
   data class Storage(val health: String, val message: String?) : AttentionItem {
     override val severity: Severity
