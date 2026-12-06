@@ -98,6 +98,12 @@ class ArgoTest {
   }
 
   @Test
+  fun theDigestOfAnOciSourceIsShortenedWithItsAlgorithm() {
+    assertEquals("sha256:0123456", Argo.short("sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"))
+    assertEquals("v1:0123456789abcdef", Argo.short("v1:0123456789abcdef"))
+  }
+
+  @Test
   fun resourcesAreGroupedByKindWithTroubleFirst() {
     val groups = Argo.resourceGroups(shop.status.resources)
     assertEquals(listOf("Deployment", "Service", "ConfigMap"), groups.map { it.kind })

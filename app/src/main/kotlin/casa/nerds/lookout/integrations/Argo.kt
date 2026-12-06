@@ -110,8 +110,14 @@ object Argo {
     if (entry.sources.isNotEmpty()) entry.sources.mapIndexed { i, s -> ArgoSourceLine(s, entry.revisions.getOrNull(i)) }
     else listOfNotNull(entry.source?.let { ArgoSourceLine(it, entry.revision) })
 
-  /** A revision short enough for a row: a commit is cut to 7 characters, a tag or a chart version stays whole. */
-  fun short(revision: String): String = if (revision.length >= 40 && revision.all { it in "0123456789abcdef" }) revision.take(7) else revision
+  /**
+   * A revision short enough for a row: a commit is cut to 7 characters and so is the digest of
+   * an OCI source (`sha256:` then 64 characters), a tag or a chart version stays whole.
+   */
+  fun short(revision: String): String = HASH.matchEntire(revision)?.let { it.groupValues[1] + it.groupValues[2].take(7) } ?: revision
+
+  /** A Git commit, or a digest with its algorithm in front. */
+  private val HASH = Regex("([a-z0-9]+:)?([0-9a-f]{40,})")
 
   /** Whether [condition] is an error (ComparisonError, SyncError, InvalidSpecError...): the others are warnings. */
   fun isError(condition: ArgoCondition): Boolean = condition.type.endsWith("Error")
