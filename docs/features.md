@@ -85,7 +85,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   namespace with their counts, then pinned and recent objects. Chips take
   two lines at most and recent objects five rows; the section header offers
   "See all (N)" and "Show fewer"; a kind alone lists its objects by
-  namespace. Every other kind the cluster serves, CRDs included, comes from
+  namespace. Over the matches, one chip per kind with its count: a tap
+  writes `kind:` into the query (or replaces it), "All" takes it out. The
+  clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
   typing `kind:` lists the matching kinds, and a custom kind's objects are
   read only while a search shows them. Any kind opens, with a generic page

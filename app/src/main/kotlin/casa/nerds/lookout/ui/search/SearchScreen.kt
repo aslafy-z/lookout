@@ -115,6 +115,15 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           },
           // One line at any font size: the syntax is taught by the suggestion bar and the browse page.
           placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          // Clearing goes back to the browse page, keyboard up for the next search.
+          trailingIcon =
+            if (field.text.isEmpty()) null
+            else ({
+              IconButton(onClick = {
+                viewModel.query.value = ""
+                focus.requestFocus()
+              }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear)) }
+            }),
           singleLine = true,
           colors =
             TextFieldDefaults.colors(
