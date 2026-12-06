@@ -20,6 +20,9 @@ enum class PodState {
   FAIL,
   PENDING,
 
+  /** Terminating: on its way out, still on its machine, not trouble (Now lists one that stays). */
+  LEAVING,
+
   /** Finished (Completed, Evicted): it runs nothing and is left out of the picture. */
   DONE,
 }
@@ -55,6 +58,7 @@ data class PodSummary(
     when {
       status == "Completed" || status == "Evicted" -> PodState.DONE
       reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
+      status == "Terminating" -> PodState.LEAVING
       status.startsWith("Init:") || status in PENDING -> PodState.PENDING
       status == "Running" && ready < containers -> PodState.WARN
       status == "Running" -> PodState.OK
@@ -81,23 +85,23 @@ data class PodSummary(
       when {
         status == "Completed" -> "Succeeded"
         status == "Error" || status == "Evicted" -> "Failed"
-        state == PodState.PENDING && status != "Terminating" -> "Pending"
+        state == PodState.PENDING -> "Pending"
         else -> "Running"
       }
     val first =
       when {
         reason in KubePod.FAILING_WAIT_REASONS -> ContainerState(waiting = StateWaiting(reason))
         reason == "Error" || reason == "OOMKilled" -> ContainerState(terminated = StateTerminated(reason = reason, exitCode = 1))
+        phase == "Pending" && node != null -> ContainerState(waiting = StateWaiting(status))
         else -> ContainerState(running = StateRunning())
       }
     val statuses = List(containers.coerceAtLeast(1)) { i -> ContainerStatus(ready = i < ready, restartCount = if (i == 0) restarts else 0, state = if (i == 0) first else ContainerState(running = StateRunning())) }
     val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", "Unschedulable")) else emptyList()
-        phase == "Pending" && node != null -> ContainerState(waiting = StateWaiting(status))
     return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, podIP = ip, containerStatuses = statuses, conditions = scheduling))
   }
 
   companion object {
-    private val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing", "Terminating")
+    private val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing")
     private const val CRASH_LOOP = "CrashLoopBackOff"
     const val LOOP_RESTARTS = 3
     val LOOP_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(10)

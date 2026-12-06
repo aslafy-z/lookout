@@ -44,6 +44,15 @@ class FleetTest {
   }
 
   @Test
+  fun aTerminatingPodIsOnItsMachineButNeitherPendingNorTrouble() {
+    val m = Fleet.withPods(Fleet.machine(node("jupiter", "space"), now), listOf(pod("a", "jupiter", "Terminating"), pod("b", "jupiter", "ContainerCreating")))
+    assertEquals(2, m.pods)
+    assertEquals(1, m.pending)
+    assertEquals(0, m.degraded)
+    assertEquals(listOf("b"), m.troubled.map { it.name })
+  }
+
+  @Test
   fun podsAreSortedByMachineOnce() {
     val pods = listOf(pod("a", "jupiter", "Running"), pod("b", "polaris", "Init:CrashLoopBackOff"), pod("c", "jupiter", "Pending"), pod("d", "jupiter", "Completed"), pod("e", null, "Pending"), pod("f", "jupiter", "Error"), pod("g", "gone", "Running"))
     val byMachine = Fleet.podsByMachine(pods)

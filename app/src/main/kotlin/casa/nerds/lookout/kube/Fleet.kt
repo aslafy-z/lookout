@@ -96,7 +96,7 @@ object Fleet {
   /** [machine] with the counts of [pods] that run on it (finished pods left out). */
   fun withPods(machine: FleetMachine, pods: List<PodSummary>): FleetMachine {
     val mine = pods.filter { it.node == machine.name && it.state != PodState.DONE }
-    val troubled = mine.filter { it.state != PodState.OK }.sortedBy { listOf(PodState.FAIL, PodState.PENDING, PodState.WARN).indexOf(it.state) }
+    val troubled = mine.filter { it.state != PodState.OK && it.state != PodState.LEAVING }.sortedBy { listOf(PodState.FAIL, PodState.PENDING, PodState.WARN).indexOf(it.state) }
     return machine.copy(
       pods = mine.size,
       failing = mine.count { it.state == PodState.FAIL },
