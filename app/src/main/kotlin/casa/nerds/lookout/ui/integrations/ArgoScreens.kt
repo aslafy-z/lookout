@@ -9,25 +9,37 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +50,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoAppCounts
+import casa.nerds.lookout.integrations.ArgoAppFilter
+import casa.nerds.lookout.integrations.ArgoAppState
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.WriteAction
@@ -48,43 +63,132 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.healthOf
+import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.objects.roleOf
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private fun ArgoApp.rank(): Int = when {
-  health == "Degraded" || health == "Missing" -> 0
-  sync == "OutOfSync" -> 1
-  health == "Progressing" -> 2
-  else -> 3
-}
+/** The apps a filter keeps, and what each chip would show. */
+private data class ArgoAppsView(val shown: List<ArgoApp>, val counts: ArgoAppCounts, val total: Int, val needLook: Int)
 
 @Composable
 fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val apps = app.data(cluster).argoApps
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+  var text by rememberSaveable { mutableStateOf("") }
+  var states by rememberSaveable { mutableStateOf(emptySet<ArgoAppState>()) }
+  var project by rememberSaveable { mutableStateOf<String?>(null) }
+  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     ScreenHeader(stringResource(R.string.argo_title), null, onBack)
-    WhenOn(IntegrationKind.ARGO_CD) { LoadContent(apps) { apps ->
-      val sorted = apps.sortedWith(compareBy<ArgoApp> { it.rank() }.thenBy { it.metadata.name })
-      LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { Text(stringResource(R.string.argo_summary, apps.size, apps.count { it.rank() < 3 }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(sorted, key = { it.metadata.namespace + "/" + it.metadata.name }) { a ->
-          Surface(onClick = { navigate(ArgoAppKey(a.metadata.namespace, a.metadata.name)) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-              StatusPill(a.sync, healthOf(a.sync))
-              StatusPill(a.health, healthOf(a.health))
+    WhenOn(IntegrationKind.ARGO_CD) {
+      FilterField(text) { text = it }
+      Box(Modifier.weight(1f)) {
+        LoadContent(apps) { all ->
+          val filter = ArgoAppFilter(states, project, text)
+          val view by
+            produceState<ArgoAppsView?>(null, all, filter) {
+              value = withContext(Dispatchers.Default) { ArgoAppsView(Argo.filter(all, filter), Argo.counts(all, filter), all.size, all.count { Argo.rank(it) < 3 }) }
+            }
+          val v = view ?: return@LoadContent
+          Column(Modifier.fillMaxSize()) {
+            FilterChips(v.counts, states, project, onState = { states = if (it in states) states - it else states + it }, onProject = { project = if (project == it) null else it })
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              item {
+                Text(
+                  if (filter.isEmpty) stringResource(R.string.argo_summary, v.total, v.needLook) else stringResource(R.string.argo_summary_filtered, v.shown.size, v.total),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              if (v.shown.isEmpty()) item { Text(stringResource(R.string.argo_none_match), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
+              items(v.shown, key = { it.metadata.namespace + "/" + it.metadata.name }) { a -> AppRow(a) { navigate(ArgoAppKey(a.metadata.namespace, a.metadata.name)) } }
             }
           }
         }
       }
-    } }
+    }
   }
+}
+
+/** One app of the list: its name, its project and namespace, the first thing Argo CD says is wrong, and its two states. */
+@Composable
+private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
+  val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
+  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.weight(1f)) {
+        Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(
+          listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
+          style = MaterialTheme.typography.bodySmall,
+          color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      StatusPill(a.sync, healthOf(a.sync))
+      StatusPill(a.health, healthOf(a.health))
+    }
+  }
+}
+
+/** The text that narrows the list, with a way to empty it. */
+@Composable
+private fun FilterField(text: String, onChange: (String) -> Unit) {
+  Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
+      TextField(
+        value = text,
+        onValueChange = onChange,
+        placeholder = { Text(stringResource(R.string.argo_filter_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        singleLine = true,
+        colors =
+          TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+          ),
+        modifier = Modifier.weight(1f),
+      )
+      if (text.isNotEmpty()) TextButton(onClick = { onChange("") }, modifier = Modifier.heightIn(min = 48.dp).padding(end = 4.dp)) { Text(stringResource(R.string.argo_filter_clear)) }
+    }
+  }
+}
+
+/** A chip per state, then one per project when the apps span several, each with the count it would show. */
+@Composable
+private fun FilterChips(counts: ArgoAppCounts, states: Set<ArgoAppState>, project: String?, onState: (ArgoAppState) -> Unit, onProject: (String) -> Unit) {
+  LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(ArgoAppState.entries, key = { "s-$it" }) { state ->
+      val label =
+        when (state) {
+          ArgoAppState.OUT_OF_SYNC -> R.string.argo_filter_out_of_sync
+          ArgoAppState.DEGRADED -> R.string.argo_filter_degraded
+          ArgoAppState.PROGRESSING -> R.string.argo_filter_progressing
+        }
+      Chip(stringResource(label, counts.states[state] ?: 0), state in states) { onState(state) }
+    }
+    items(counts.projects, key = { "p-${it.first}" }) { (name, count) -> Chip(stringResource(R.string.argo_filter_project, name, count), project == name) { onProject(name) } }
+  }
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+  FilterChip(
+    selected = selected,
+    onClick = onClick,
+    label = { Text(label) },
+    leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+  )
 }
 
 @Composable

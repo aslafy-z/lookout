@@ -161,7 +161,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
-- **Argo CD**: an app's page says why it is not synced or healthy: its
+- **Argo CD**: the list of apps, the ones that need a look first, each
+  with its project, its namespace and the first error Argo CD reports on
+  it. A text field narrows it by name, namespace or project, and chips by
+  state (out of sync, degraded or missing, progressing) and by project when
+  the apps span several; each chip carries the count it would show. An
+  app's page says why it is not synced or healthy: its
   conditions in full (ComparisonError, SyncError, InvalidSpecError,
   OrphanedResourceWarning...), errors first, the health message, every
   source with the revision last compared (an app with several sources has

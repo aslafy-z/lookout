@@ -1,5 +1,24 @@
 package casa.nerds.lookout.integrations
 
+/** A state of an application the list of apps can be narrowed to. */
+enum class ArgoAppState {
+  OUT_OF_SYNC,
+  DEGRADED,
+  PROGRESSING,
+}
+
+/**
+ * What narrows the list of apps: any of [states] when some are picked, [project] when one is,
+ * and [text] in the app's name, namespace or project.
+ */
+data class ArgoAppFilter(val states: Set<ArgoAppState> = emptySet(), val project: String? = null, val text: String = "") {
+  val isEmpty: Boolean
+    get() = states.isEmpty() && project == null && text.isBlank()
+}
+
+/** How many apps each filter chip stands for, the projects by name. */
+data class ArgoAppCounts(val states: Map<ArgoAppState, Int>, val projects: List<Pair<String, Int>>)
+
 /** One source of an app with the revision the live state was last compared with, when known. */
 data class ArgoSourceLine(val source: ArgoSource, val revision: String?)
 
@@ -20,7 +39,7 @@ data class ArgoAppView(
   val history: List<ArgoHistory>,
 )
 
-/** What Lookout works out of Argo CD applications: why one is not healthy or synced. */
+/** What Lookout works out of Argo CD applications: why one is not healthy or synced, and which to show. */
 object Argo {
 
   fun view(app: ArgoApp): ArgoAppView {
@@ -35,6 +54,51 @@ object Argo {
   /** The managed resources as lines to copy: kind, namespace, name, sync status, health and its message, tab-separated. */
   fun resourcesText(groups: List<ArgoResourceGroup>): String =
     groups.flatMap { it.resources }.joinToString("\n") { r -> listOf(r.kind, r.namespace.orEmpty(), r.name, r.status.orEmpty(), r.health?.status.orEmpty(), r.health?.message.orEmpty()).joinToString("\t") }
+
+  /** Degraded and missing apps first, then out of sync, then progressing. */
+  fun rank(app: ArgoApp): Int =
+    when {
+      ArgoAppState.DEGRADED in states(app) -> 0
+      ArgoAppState.OUT_OF_SYNC in states(app) -> 1
+      ArgoAppState.PROGRESSING in states(app) -> 2
+      else -> 3
+    }
+
+  /** A missing app counts as degraded: both mean it does not run as its source says. */
+  fun states(app: ArgoApp): Set<ArgoAppState> =
+    setOfNotNull(
+      ArgoAppState.OUT_OF_SYNC.takeIf { app.sync == "OutOfSync" },
+      ArgoAppState.DEGRADED.takeIf { app.health == "Degraded" || app.health == "Missing" },
+      ArgoAppState.PROGRESSING.takeIf { app.health == "Progressing" },
+    )
+
+  /** The apps [filter] keeps, the ones that need a look first. */
+  fun filter(apps: List<ArgoApp>, filter: ArgoAppFilter): List<ArgoApp> =
+    apps
+      .filter { app ->
+        matches(app, filter.text) &&
+          (filter.states.isEmpty() || states(app).any { it in filter.states }) &&
+          (filter.project == null || app.spec.project == filter.project)
+      }
+      .sortedWith(compareBy<ArgoApp> { rank(it) }.thenBy { it.metadata.name }.thenBy { it.metadata.namespace })
+
+  /**
+   * The count on each chip, among the apps the text of [filter] keeps: a chip tells what picking
+   * it would show. Projects are listed only when the apps span several; the picked one stays
+   * listed even at zero, so it can be let go.
+   */
+  fun counts(apps: List<ArgoApp>, filter: ArgoAppFilter): ArgoAppCounts {
+    val typed = apps.filter { matches(it, filter.text) }
+    val counted = typed.groupingBy { it.spec.project }.eachCount()
+    val projects = (counted.keys + listOfNotNull(filter.project)).sorted().map { it to (counted[it] ?: 0) }
+    return ArgoAppCounts(ArgoAppState.entries.associateWith { state -> typed.count { state in states(it) } }, if (apps.map { it.spec.project }.distinct().size > 1) projects else emptyList())
+  }
+
+  private fun matches(app: ArgoApp, text: String): Boolean {
+    val words = text.trim().lowercase().split(' ').filter { it.isNotEmpty() }
+    val hay = "${app.metadata.name} ${app.metadata.namespace} ${app.spec.project}".lowercase()
+    return words.all { it in hay }
+  }
 
   /** Every source of [app], each with the revision of the last comparison. */
   fun sources(app: ArgoApp): List<ArgoSourceLine> =

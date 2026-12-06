@@ -12,6 +12,9 @@ class ArgoTest {
 
   private fun app(text: String) = json.decodeFromString(ArgoApp.serializer(), text)
 
+  private fun named(name: String, project: String, sync: String, health: String, namespace: String = "argocd") =
+    app("""{"metadata":{"name":"$name","namespace":"$namespace"},"spec":{"project":"$project"},"status":{"sync":{"status":"$sync"},"health":{"status":"$health"}}}""")
+
   private val shop =
     app(
       """{"metadata":{"name":"shop","namespace":"argocd"},
@@ -138,5 +141,55 @@ class ArgoTest {
       Argo.resultsText(Argo.syncResults(shop.status.operationState)).lines().first(),
     )
     assertEquals("Deployment\tshop\tweb\tOutOfSync\tDegraded\texceeded its progress deadline", Argo.resourcesText(Argo.resourceGroups(shop.status.resources)).lines().first())
+  }
+
+  private val apps =
+    listOf(
+      named("billing", "tenants", "Synced", "Healthy"),
+      named("shop", "tenants", "OutOfSync", "Degraded"),
+      named("media", "default", "OutOfSync", "Healthy", namespace = "argo-system"),
+      named("metrics", "platform", "Synced", "Progressing"),
+      named("ghost", "platform", "Unknown", "Missing"),
+    )
+
+  @Test
+  fun anEmptyFilterKeepsEveryAppWorstFirst() {
+    assertTrue(ArgoAppFilter().isEmpty)
+    assertEquals(listOf("ghost", "shop", "media", "metrics", "billing"), Argo.filter(apps, ArgoAppFilter()).map { it.metadata.name })
+  }
+
+  @Test
+  fun stateChipsAddUpAndAMissingAppCountsAsDegraded() {
+    assertEquals(listOf("ghost", "shop"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.DEGRADED))).map { it.metadata.name })
+    assertEquals(listOf("shop", "media", "metrics"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.OUT_OF_SYNC, ArgoAppState.PROGRESSING))).map { it.metadata.name })
+  }
+
+  @Test
+  fun aProjectAndTextNarrowWhatTheStatesKeep() {
+    assertEquals(listOf("shop"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.DEGRADED), project = "tenants")).map { it.metadata.name })
+    assertEquals(listOf("ghost", "metrics"), Argo.filter(apps, ArgoAppFilter(project = "platform")).map { it.metadata.name })
+    assertEquals(listOf("media"), Argo.filter(apps, ArgoAppFilter(text = " ARGO-system ")).map { it.metadata.name })
+    assertEquals(listOf("metrics"), Argo.filter(apps, ArgoAppFilter(text = "platform met")).map { it.metadata.name })
+    assertFalse(ArgoAppFilter(text = "x").isEmpty)
+  }
+
+  @Test
+  fun chipsCountWhatTheTextKeeps() {
+    val all = Argo.counts(apps, ArgoAppFilter())
+    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 2, ArgoAppState.DEGRADED to 2, ArgoAppState.PROGRESSING to 1), all.states)
+    assertEquals(listOf("default" to 1, "platform" to 2, "tenants" to 2), all.projects)
+    val typed = Argo.counts(apps, ArgoAppFilter(text = "tenants"))
+    assertEquals(mapOf(ArgoAppState.OUT_OF_SYNC to 1, ArgoAppState.DEGRADED to 1, ArgoAppState.PROGRESSING to 0), typed.states)
+    assertEquals(listOf("tenants" to 2), typed.projects)
+  }
+
+  @Test
+  fun thePickedProjectKeepsItsChipWhenTheTextLeavesItNothing() {
+    assertEquals(listOf("platform" to 0, "tenants" to 2), Argo.counts(apps, ArgoAppFilter(project = "platform", text = "tenants")).projects)
+  }
+
+  @Test
+  fun appsOfOneProjectGetNoProjectChip() {
+    assertEquals(emptyList<Pair<String, Int>>(), Argo.counts(apps.filter { it.spec.project == "tenants" }, ArgoAppFilter()).projects)
   }
 }
