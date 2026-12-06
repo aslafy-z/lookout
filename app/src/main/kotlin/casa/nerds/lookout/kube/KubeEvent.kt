@@ -24,11 +24,19 @@ data class KubeEvent(
   val occurrences: Int
     get() = maxOf(series?.count ?: 0, count ?: 0, 1)
 
-  /** The newest time this event object reports, falling back to its creation. */
-  val lastSeen: Instant?
-    get() =
+  /**
+   * The newest time this event object reports, falling back to its creation. Read from its text
+   * the first time it is asked and kept: every fold of a cluster's events asks each of them
+   * several times, and a list that nothing folds costs no reading.
+   */
+  val lastSeen: Instant? by
+    lazy(LazyThreadSafetyMode.PUBLICATION) {
       listOfNotNull(series?.lastObservedTime, lastTimestamp, eventTime, metadata.creationTimestamp)
         .firstNotNullOfOrNull { runCatching { Instant.parse(it) }.getOrNull() }
+    }
+
+  /** When this event object says it first happened, falling back to [lastSeen]; kept like it. */
+  val firstSeen: Instant? by lazy(LazyThreadSafetyMode.PUBLICATION) { firstTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: lastSeen }
 }
 
 @Serializable

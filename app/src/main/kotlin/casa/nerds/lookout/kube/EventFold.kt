@@ -52,10 +52,8 @@ object EventFold {
       objectName = o.name,
       namespace = o.namespace ?: newest.metadata.namespace,
       occurrences = group.sumOf { it.occurrences },
-      firstSeen = group.mapNotNull { it.firstTimestamp?.let(::parseOrNull) ?: it.lastSeen }.minOrNull(),
+      firstSeen = group.mapNotNull { it.firstSeen }.minOrNull(),
       lastSeen = newest.lastSeen,
     )
   }
-
-  private fun parseOrNull(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
 }

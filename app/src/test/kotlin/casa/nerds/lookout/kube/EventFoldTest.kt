@@ -89,6 +89,57 @@ class EventFoldTest {
   }
 
   @Test
+  fun anEventReadFromJsonKnowsWhenItWasSeen() {
+    val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    val text =
+      """{"metadata":{"name":"a","uid":"a","creationTimestamp":"2026-12-04T10:00:00Z"},"reason":"BackOff","type":"Warning",
+         "firstTimestamp":"2026-12-04T11:00:00Z","lastTimestamp":"2026-12-04T12:00:00Z","series":{"count":4,"lastObservedTime":"2026-12-04T13:00:00.000000Z"}}"""
+    val e = json.decodeFromString(KubeEvent.serializer(), text)
+    assertEquals(java.time.Instant.parse("2026-12-04T13:00:00Z"), e.lastSeen)
+    assertEquals(java.time.Instant.parse("2026-12-04T11:00:00Z"), e.firstSeen)
+    // The times are worked out from the fields, never stored with them.
+    assertEquals(e, json.decodeFromString(KubeEvent.serializer(), json.encodeToString(KubeEvent.serializer(), e)))
+    assertEquals(false, "lastSeen" in json.encodeToString(KubeEvent.serializer(), e))
+  }
+
+  @Test
+  fun anEventWithoutAReadableTimeFallsBackInOrder() {
+    val created = KubeEvent(metadata = ObjectMeta(name = "a", uid = "a", creationTimestamp = "2026-12-04T10:00:00Z"), lastTimestamp = "not a time")
+    assertEquals(java.time.Instant.parse("2026-12-04T10:00:00Z"), created.lastSeen)
+    assertEquals(created.lastSeen, created.firstSeen)
+    assertEquals(null, KubeEvent(metadata = ObjectMeta(name = "b", uid = "b")).lastSeen)
+    // A copy with another time is seen at that time.
+    assertEquals(java.time.Instant.parse("2026-12-04T15:00:00Z"), created.copy(lastTimestamp = "2026-12-04T15:00:00Z").lastSeen)
+  }
+
+  @Test
+  fun aFoldedRowStartsAtItsOldestEvent() {
+    val rows =
+      EventFold.rows(
+        listOf(
+          event("a", "BackOff", last = "2026-12-04T13:00:00Z").copy(firstTimestamp = "2026-12-04T09:00:00Z"),
+          event("b", "BackOff", last = "2026-12-04T14:06:00Z").copy(firstTimestamp = "2026-12-04T12:00:00Z"),
+          event("c", "BackOff", last = "2026-12-04T08:00:00Z"),
+        ),
+        warningsOnly = false,
+        foldRepeats = true,
+      )
+    assertEquals(java.time.Instant.parse("2026-12-04T08:00:00Z"), rows.single().firstSeen)
+    assertEquals(java.time.Instant.parse("2026-12-04T14:06:00Z"), rows.single().lastSeen)
+  }
+
+  @Test
+  fun warningsSinceKeepsTheRecentWarnings() {
+    val events =
+      listOf(
+        event("a", "BackOff", last = "2026-12-04T13:00:00Z"),
+        event("b", "BackOff", last = "2026-12-04T14:06:00Z"),
+        event("c", "Pulled", type = "Normal", last = "2026-12-04T14:07:00Z"),
+      )
+    assertEquals(listOf("b"), EventFold.warningsSince(events, java.time.Instant.parse("2026-12-04T14:00:00Z")).map { it.metadata.name })
+  }
+
+  @Test
   fun seriesCountWinsOverDeprecatedCount() {
     val e = event("a", "BackOff", count = 1, last = "2026-12-04T13:00:00Z").copy(series = EventSeries(count = 9))
     assertEquals(9, e.occurrences)
