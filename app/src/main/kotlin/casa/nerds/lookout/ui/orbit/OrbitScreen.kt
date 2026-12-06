@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -17,8 +16,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,8 +45,6 @@ import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodState
-import casa.nerds.lookout.navigation.CephKey
-import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
@@ -57,14 +53,16 @@ import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.integrations.View
+import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 
 /**
  * The machines of the cluster, grouped by site (their topology zone): what runs where, what is
- * down, and with Talos the etcd quorum, each machine's version, unhealthy services and KubeSpan
- * link. Trouble sorts first, at both levels.
+ * down, and with Talos each machine's version, unhealthy services and KubeSpan link. Trouble
+ * sorts first, at both levels. etcd, Ceph and the Talos resources open from chips above the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,6 +73,8 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val pulling by vm.pulling.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
+  // What runs on the machines themselves has its own screen: etcd on the control planes, Ceph on the disks.
+  val links = rememberViews().filter { it.kind == IntegrationKind.TALOS || it.kind == IntegrationKind.ROOK_CEPH }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Text(stringResource(R.string.tab_orbit), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp))
@@ -85,13 +85,9 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     }
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item(key = "summary") { Summary(s, navigate) }
+        item(key = "summary") { Summary(s) }
         s.problem?.let { item(key = "problem") { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
-        if (s.talos) {
-          item(key = "etcd") { EtcdCard(s.etcd) { navigate(EtcdKey(s.etcd?.node)) } }
-          item(key = "talos-resources") { TalosResourcesCard { navigate(TalosFleetTypesKey) } }
-        }
-        if (s.cephOn) item(key = "ceph") { CephCard(s) { navigate(CephKey) } }
+        if (links.isNotEmpty() || s.talos) item(key = "links") { Links(links, s.talos, navigate) }
         val machines = s.machines
         if (machines == null) {
           // The problem line above already says why nothing is shown; "reading" only while it is.
@@ -117,95 +113,23 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
 }
 
 @Composable
-private fun Summary(s: FleetUiState.Ready, navigate: (NavKey) -> Unit) {
+private fun Summary(s: FleetUiState.Ready) {
   val sum = s.summary ?: return
-  Column(Modifier.padding(horizontal = 4.dp)) {
-    Text(
-      listOfNotNull(
-        stringResource(R.string.fleet_ready, sum.ready, sum.machines),
-        sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) },
-        sum.pods?.let { pluralStringResource(R.plurals.fleet_pods, it, it) },
-      ).joinToString(" · "),
-      style = MaterialTheme.typography.bodyMedium,
-      color = if (sum.ready < sum.machines) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    val notClean = sum.notClean ?: 0
-    val unscheduled = sum.unscheduled ?: 0
-    if (notClean > 0 || unscheduled > 0) {
-      TextButton(onClick = { navigate(SearchKey("is:failing ")) }, contentPadding = PaddingValues(0.dp)) {
-        Text(
-          listOfNotNull(
-            pluralStringResource(R.plurals.fleet_not_clean, notClean, notClean).takeIf { notClean > 0 },
-            pluralStringResource(R.plurals.fleet_unscheduled, unscheduled, unscheduled).takeIf { unscheduled > 0 },
-          ).joinToString(" · "),
-        )
-      }
-    }
-  }
+  Text(
+    listOfNotNull(stringResource(R.string.fleet_ready, sum.ready, sum.machines), sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) }).joinToString(" · "),
+    style = MaterialTheme.typography.bodyMedium,
+    color = if (sum.ready < sum.machines) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(horizontal = 4.dp),
+  )
 }
 
+/** Ways to the screens about the machines as a whole, by name: each screen tells its own state. */
 @Composable
-private fun EtcdCard(etcd: EtcdLine?, onOpen: () -> Unit) {
-  val colors = LookoutTheme.colors
-  val text =
-    when {
-      etcd == null -> stringResource(R.string.machines_etcd_checking)
-      etcd.error != null -> stringResource(R.string.fleet_etcd_silent, etcd.error)
-      etcd.members == 1 -> stringResource(R.string.fleet_etcd_single)
-      else -> stringResource(R.string.fleet_etcd_quorum, etcd.members ?: 0, (etcd.members ?: 0) / 2)
-    }
-  Surface(onClick = onOpen, enabled = etcd?.members != null, shape = RoundedCornerShape(16.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      HealthGlyph(
-        when {
-          etcd == null -> Health.PENDING
-          etcd.error != null -> Health.FAIL
-          etcd.members == 1 -> Health.WARN
-          else -> Health.OK
-        }
-      )
-      Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
-    }
-  }
-}
-
-/** Ceph runs on the machines' disks: its health and how full it is, opening the Ceph view. */
-@Composable
-private fun CephCard(s: FleetUiState.Ready, onOpen: () -> Unit) {
-  val colors = LookoutTheme.colors
-  val ceph = s.ceph
-  val text =
-    when {
-      s.cephError != null -> stringResource(R.string.fleet_ceph_silent, s.cephError)
-      ceph == null -> stringResource(R.string.fleet_ceph_checking)
-      ceph.fill != null -> stringResource(R.string.fleet_ceph_full, ceph.health, ceph.fill)
-      else -> stringResource(R.string.fleet_ceph, ceph.health)
-    }
-  Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      HealthGlyph(
-        when {
-          s.cephError != null || ceph?.health == "ERR" -> Health.FAIL
-          ceph == null -> Health.PENDING
-          ceph.warn -> Health.WARN
-          else -> Health.OK
-        }
-      )
-      Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer, modifier = Modifier.weight(1f))
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = colors.onMachineContainer)
-    }
-  }
-}
-
-/** The way to one Talos resource type read on every machine, through the type picker. */
-@Composable
-private fun TalosResourcesCard(onOpen: () -> Unit) {
-  val colors = LookoutTheme.colors
-  Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(stringResource(R.string.fleet_talos_resources), style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer, modifier = Modifier.weight(1f))
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = colors.onMachineContainer)
-    }
+private fun Links(views: List<View>, talos: Boolean, navigate: (NavKey) -> Unit) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    views.forEach { view -> AssistChip(onClick = { navigate(view.key) }, label = { Text(view.title) }) }
+    // One Talos resource type read on every machine, through the type picker.
+    if (talos) AssistChip(onClick = { navigate(TalosFleetTypesKey) }, label = { Text(stringResource(R.string.fleet_talos_resources)) })
   }
 }
 

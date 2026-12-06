@@ -7,9 +7,10 @@ short list.
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now.
-The cluster pill on Now, or a tap on the Now tab while it shows, opens a sheet
-with the cluster's views (Argo CD apps, Ceph, Alerts, etcd, each with what it
-shows right now), its settings page, and the clusters to switch to. Every
+The cluster pill on Now, or a tap on the Now tab while it shows, opens the
+cluster sheet: the clusters on the phone, each with a radio that puts it in
+use and a row that opens its page, and the card that adds a kubeconfig. It
+tells nothing Now already shows about the cluster in use. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
@@ -85,8 +86,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   typing `kind:` lists the matching kinds, and a custom kind's objects are
   read only while a search shows them. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
-  page of its own. Recent and pinned objects per cluster; pins also show on
-  Now.
+  page of its own. The empty search lists the objects opened lately, per
+  cluster; pinned objects are chips on Now, under the tiles.
 - **Objects**: a page per kind, with its numbers as tiles and its own list:
   workloads (rollout, strategy, containers with images and resources), Pods,
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
@@ -202,8 +203,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned
   from 85 %), and with Talos its
-  version, unhealthy services, KubeSpan link and the etcd card. With Rook
-  Ceph, a card with its health and how full it is opens the Ceph view. Tap a
+  version, unhealthy services and KubeSpan link. Chips above the list open
+  what runs on the machines as a whole, by name: etcd and the Talos
+  resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
+  are on Now's tiles and on their own screens. Tap a
   machine for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
@@ -317,10 +320,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   token), with a count such as "2 of 6 machines match".
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
-  replaces it. Each cluster has its own page: its views (Argo CD apps, Ceph,
-  Alerts, etcd) with what each shows right now, its integrations with their
-  switches and Rescan, Talos, and Remove, which drops what was kept for the
-  cluster. A cluster that is not in use only offers to be used or removed.
+  replaces it. Each cluster has its own page: its integrations with their
+  switches and Rescan (a row whose integration adds a view, Argo CD apps,
+  Ceph or Alerts, opens it), Talos, and Remove, which drops what was kept
+  for the cluster. A cluster that is not in use only offers to be used or removed.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
@@ -593,3 +596,8 @@ on every page that has some (objects, Argo CD apps, an alert, machines, etcd,
 a cluster's settings): reads first, then changes, removals apart at the end,
 and a menu for those that do not fit. The rule, and what stays out of the
 bar, is in [`ui.md`](ui.md).
+
+Each fact has one place: Now's tiles give one number each and open the screen
+that owns the detail; the cluster sheet, the cluster's page, Machines and
+Search link to those screens by name without repeating their numbers. The
+table of which surface owns what is in [`ui.md`](ui.md), "One place per fact".

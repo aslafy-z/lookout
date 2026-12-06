@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
-import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSummary
@@ -14,8 +13,6 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
 import casa.nerds.lookout.talos.talosCall
-import casa.nerds.lookout.ui.integrations.CephLine
-import casa.nerds.lookout.ui.integrations.Views
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,18 +25,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** etcd as the card at the top of the tab tells it: members, and the control plane asked. */
-data class EtcdLine(val members: Int?, val node: String?, val error: String?)
 
 sealed interface FleetUiState {
   data object Starting : FleetUiState
@@ -50,31 +41,24 @@ sealed interface FleetUiState {
     val cluster: String,
     /** Null until the node list answered once. */
     val machines: List<FleetMachine>? = null,
-    val pods: List<PodSummary>? = null,
-    /** [pods] by the machine they run on, for rows painted after the pod list arrived. */
+    /** The pods by the machine they run on, for rows painted after the pod list arrived. */
     val podsByMachine: Map<String, List<PodSummary>>? = null,
     val problem: String? = null,
-    /** Whether a talosconfig is paired: Talos rows, the etcd card and links show. */
+    /** Whether a talosconfig is paired: Talos rows and links show. */
     val talos: Boolean = false,
-    val etcd: EtcdLine? = null,
-    /** Whether Rook Ceph is found and turned on for this cluster: the Ceph card shows. */
-    val cephOn: Boolean = false,
-    /** Null while the CephCluster is read, or when it has no health yet. */
-    val ceph: CephLine? = null,
-    val cephError: String? = null,
     /** Where machine usage was read, shown once under the list. */
     val usageSource: String? = null,
     /** The last usage read, by node name, for rows painted after it arrived. */
     val usageByNode: Map<String, NodeUsage> = emptyMap(),
   ) : FleetUiState {
     val summary: FleetSummary?
-      get() = machines?.let { Fleet.summary(it, pods) }
+      get() = machines?.let(Fleet::summary)
   }
 }
 
 /**
  * The machines of the selected cluster: nodes paint the rows at once, the pod list fills the
- * counts, then the Talos API fills each row and the etcd card. Nodes and pods are the shared
+ * counts, then the Talos API fills each row. Nodes and pods are the shared
  * lists; the Talos API is read only on open and on a pull, as it costs a call per machine.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -108,16 +92,15 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             send(current)
             val data = app.data(cluster)
             follow(data, ::update)
-            followCeph(data, ::update)
             followUsage(data, ::update)
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             val talos = data.hasTalos()
-            update { it.copy(talos = talos, etcd = it.etcd.takeIf { talos }) }
+            update { it.copy(talos = talos) }
             if (talos) followTalos(data, followed, ::update)
             while (true) {
               refreshRequests.receive()
               try {
-                data.refresh(*(followed + listOfNotNull(data.cephClusters.takeIf { current.cephOn })).toTypedArray())
+                data.refresh(*followed.toTypedArray())
               } finally {
                 // Also when another cluster is selected in the middle of the pull.
                 _pulling.value = false
@@ -146,7 +129,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
         // Sorting a cluster's pods by machine is the long part: off the main thread.
         val byMachine = withContext(Dispatchers.Default) { Fleet.podsByMachine(pods) }
-        update { s -> s.copy(pods = pods, podsByMachine = byMachine, machines = s.machines?.let { Fleet.withPods(it, byMachine) }) }
+        update { s -> s.copy(podsByMachine = byMachine, machines = s.machines?.let { Fleet.withPods(it, byMachine) }) }
       }
     }
   }
@@ -160,20 +143,10 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
     }
   }
 
-  /** Ceph health and fill for its card, read only while Rook Ceph is found and turned on. */
-  private fun CoroutineScope.followCeph(data: ClusterData, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
-    launch {
-      combine(app.integrations.found, app.integrations.disabled) { found, off -> found.orEmpty().any { it.kind == IntegrationKind.ROOK_CEPH && it.id !in off } }
-        .distinctUntilChanged()
-        .flatMapLatest { on -> if (on) data.cephClusters.state.map { true to it } else flowOf(false to null) }
-        .collect { (on, read) -> update { it.copy(cephOn = on, ceph = read?.value?.let(Views::ceph), cephError = read?.error) } }
-    }
-  }
-
   /**
-   * The Talos API fills the rows and the etcd card: KubeSpan links in one call, etcd through a
-   * control plane, then one call per machine. Each is read again every few minutes while shown,
-   * and on a pull, as they cost a call per machine. Adds what it follows to [followed].
+   * The Talos API fills the rows: KubeSpan links in one call, then one call per machine. Each is
+   * read again every few minutes while shown, and on a pull, as they cost a call per machine.
+   * Adds what it follows to [followed].
    */
   private fun CoroutineScope.followTalos(data: ClusterData, followed: MutableList<Resource<*>>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     val peers = data.read("talos|kubespan-peers", ClusterData.SLOW_POLL) { talosCall { talos().list(CosiType.KUBESPAN_PEERS, null).map { it.spec(KubeSpanPeerSpec.serializer()) } } }
@@ -184,16 +157,6 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         update { s ->
           s.copy(machines = s.machines?.map { m -> byName[m.name]?.let { p -> m.copy(link = p.state, linkHandshake = p.lastHandshakeTime?.let { t -> runCatching { Instant.parse(t) }.getOrNull() }) } ?: m })
         }
-      }
-    }
-    launch {
-      // etcd answers through a control plane, known once the nodes are.
-      val now = Instant.now()
-      val cp = data.nodes.state.mapNotNull { it.value }.first().map { Fleet.machine(it, now) }.firstOrNull { it.controlPlane }?.address
-      val etcd = data.etcdMembers(cp)
-      followed += etcd
-      etcd.state.collect { l ->
-        if (l.value != null || l.error != null) update { it.copy(etcd = EtcdLine(l.value?.size, cp, l.error)) }
       }
     }
     launch {

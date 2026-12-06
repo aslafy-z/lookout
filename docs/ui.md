@@ -58,3 +58,34 @@ What stays out of the bar:
 - **Shell screens** are the exception to the header rule: their bottom is the
   input (line mode) or the keys row glued to the keyboard (terminal mode), so
   text size (A-, A+) and Copy all sit in the header.
+
+## One place per fact
+
+A fact (a count, a status, a list, an action) is shown where it belongs.
+Another surface links to that place by name, or leaves the fact out. Before
+adding something to a surface, find where it already shows.
+
+Now's tiles are the one overview of a cluster: one number each, and a tap
+opens the screen that owns the detail. No third surface repeats a tile.
+
+| Fact | Owner | Elsewhere |
+|---|---|---|
+| What needs a person, and how many | Now (headline and cards) | Nowhere |
+| Machines ready | Machines (summary line, rows) | Now tile, opens Machines |
+| Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
+| Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
+| Argo CD apps synced | Argo CD apps | Now tile |
+| Ceph health and fill | Ceph | Now tile; a chip on Machines and in Search, by name |
+| etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
+| Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |
+| Warnings of the last hour | Events | Now: the three newest, and their count on a tile when no Alertmanager is in use |
+| Clusters on the phone: pick, add, open one | Settings, and the cluster sheet of Now with the same rows | The pill on Now names the one in use |
+| Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
+| Views of the cluster in use, by name | Search (empty search) | Now tiles, Machines chips and integration rows open them too |
+| Pinned objects | Now (chips) | The pin in the header of the object's page |
+| Objects opened lately | Search (empty search) | Nowhere |
+| Kinds and namespaces with their counts | Search (empty search) | Nowhere |
+
+A list of links (the views in Search, the chips on Machines, the integration
+rows) carries names only, from the one list in `ui/integrations/Views.kt`.
+A status next to a link is a second copy of what the screen behind it says.

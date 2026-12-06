@@ -1,7 +1,5 @@
 package casa.nerds.lookout.ui.integrations
 
-import casa.nerds.lookout.integrations.AmAlert
-import casa.nerds.lookout.integrations.AmStatus
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoHealth
 import casa.nerds.lookout.integrations.ArgoStatus
@@ -45,7 +43,6 @@ class ViewsTest {
     val views = Views.list(listOf(alertmanager, certManager, ceph, argo), emptySet(), EtcdKey("10.0.0.1"))
     assertEquals(listOf("Argo CD apps", "Ceph", "Alerts", "etcd"), views.map { it.title })
     assertEquals(listOf(ArgoAppsKey, CephKey, AlertsKey, EtcdKey("10.0.0.1")), views.map { it.key })
-    assertTrue(views.all { it.status == null && !it.warn })
   }
 
   @Test
@@ -64,17 +61,10 @@ class ViewsTest {
   }
 
   @Test
-  fun statusLinesTellWhatEachViewShows() {
-    val facts =
-      ViewFacts(
-        apps = listOf(app("Synced", "Healthy"), app("Synced", "Healthy"), app("OutOfSync", "Healthy")),
-        ceph = listOf(CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_OK", capacity = CephCapacity(bytesUsed = 43, bytesTotal = 100))))),
-        alerts = listOf(AmAlert(), AmAlert(status = AmStatus(silencedBy = listOf("s1")))),
-        etcdMembers = 3,
-      )
-    val views = Views.list(listOf(argo, ceph, alertmanager), emptySet(), EtcdKey(null), facts)
-    assertEquals(listOf("2/3 synced", "OK · 43% full", "1 firing", "3 members"), views.map { it.status })
-    assertEquals(listOf(true, false, true, false), views.map { it.warn })
+  fun appsAndCephReadAsOneLineEach() {
+    assertEquals(AppsLine(synced = 2, total = 3, warn = true), Views.apps(listOf(app("Synced", "Healthy"), app("Synced", "Healthy"), app("OutOfSync", "Healthy"))))
+    val ceph = listOf(CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_OK", capacity = CephCapacity(bytesUsed = 43, bytesTotal = 100)))))
+    assertEquals(CephLine("OK", 43, warn = false), Views.ceph(ceph))
   }
 
   @Test

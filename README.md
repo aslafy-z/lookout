@@ -48,7 +48,7 @@ All screenshots show sample data from a local test cluster.
   <tr>
     <td align="center"><b>Argo CD</b>: an app with Sync and Refresh</td>
     <td align="center"><b>Machines</b>: nodes with pods and capacity</td>
-    <td align="center"><b>Cluster</b>: its views and the integrations found</td>
+    <td align="center"><b>Cluster</b>: the integrations found, each opening its view</td>
   </tr>
 </table>
 
@@ -84,8 +84,8 @@ The full description of every screen is in
 **Machines and Talos**
 
 - Machines grouped by zone, a machine that is down first, with pod counts and
-  capacity, CPU and memory in use, and Ceph health and fill when Rook Ceph
-  runs.
+  capacity, CPU and memory in use, and links to etcd, Ceph and the Talos
+  resources.
 - With a talosconfig: Talos version, unhealthy services, KubeSpan, service
   logs and kernel messages, and etcd per member (quorum, leader, database
   size, alarms).
@@ -114,7 +114,7 @@ The full description of every screen is in
 - An empty search browses: the cluster's views, every indexed kind and the
   busiest namespaces, with counts.
 - Every kind the cluster serves can be opened, CRDs included.
-- Recent and pinned objects per cluster.
+- Recent objects per cluster; pinned objects are chips on Now.
 
 **Objects and integrations**
 
@@ -209,8 +209,8 @@ and how updates work.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
    Settings. It is paired by context name when the names match (`admin@lab`
    and `lab`).
-4. Open Now. The cluster pill at the top switches clusters and opens the
-   cluster's views.
+4. Open Now. The cluster pill at the top switches clusters, opens a
+   cluster's page and adds another kubeconfig.
 
 The phone must be able to reach the API server (and the Talos API) itself,
 for example over a VPN. A kubeconfig that relies on an exec plugin or an

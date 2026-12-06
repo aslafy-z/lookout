@@ -227,7 +227,8 @@
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_views">Views</string>
     <string name="cluster_integration_found">found</string>
-    <string name="cluster_not_in_use">Its views, integrations and Talos appear once this cluster is in use.</string>
+    <string name="cluster_integration_open">Open %1$s</string>
+    <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="settings_introduction">Introduction</string>
@@ -281,8 +282,6 @@
     <string name="about_built_on">Built on Kotlin, Jetpack Compose, Material 3, OkHttp, kotlinx.serialization, kaml, and for the Talos API protobuf and Bouncy Castle, with gRPC spoken over OkHttp.</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="settings_replay_onboarding">Show it again</string>
-    <string name="now_switch">Switch cluster</string>
-    <string name="now_cluster_settings">Cluster settings</string>
     <string name="tab_search">Search</string>
     <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
     <string name="talos_api">Talos API</string>
@@ -316,7 +315,6 @@
     <string name="etcd_db">Database: %1$s in use of %2$s</string>
     <string name="etcd_raft">term %1$d · index %2$d · %3$d to apply</string>
     <string name="etcd_alarm">Alarm: %1$s</string>
-    <string name="machines_etcd_checking">etcd · checking members…</string>
     <string name="fleet_empty">No cluster yet.</string>
     <string name="fleet_import_failed">Import failed: %1$s</string>
     <plurals name="fleet_imported">
@@ -370,7 +368,6 @@
     <string name="search_indexing">Indexing the objects of %1$s…</string>
     <string name="search_indexed">%1$d objects indexed in %2$s</string>
     <string name="search_recent">Recent</string>
-    <string name="search_pinned">Pinned</string>
     <string name="object_pin">Pin</string>
     <string name="object_unpin">Unpin</string>
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
@@ -414,7 +411,7 @@
     <string name="integrations_rescan">Rescan integrations</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
-    <string name="integrations_generic">A switch turns off the screens, tiles and panels its integration adds; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
+    <string name="integrations_generic">A row with an arrow opens the screen its integration adds. A switch turns off its screens, tiles and panels; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
     <string name="alerts_title">Alerts</string>
@@ -925,12 +922,6 @@
     <string name="fleet_loading">Reading the machines…</string>
     <string name="fleet_ready">%1$d/%2$d ready</string>
     <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
-    <plurals name="fleet_pods"><item quantity="one">%1$d pod</item><item quantity="other">%1$d pods</item></plurals>
-    <plurals name="fleet_not_clean"><item quantity="one">%1$d pod not running cleanly</item><item quantity="other">%1$d pods not running cleanly</item></plurals>
-    <plurals name="fleet_unscheduled"><item quantity="one">%1$d unscheduled</item><item quantity="other">%1$d unscheduled</item></plurals>
-    <string name="fleet_etcd_single">etcd · 1 member: if it stops, the Kubernetes API stops with it</string>
-    <string name="fleet_etcd_quorum">etcd · %1$d members · survives %2$d down</string>
-    <string name="fleet_etcd_silent">etcd does not answer (%1$s)</string>
     <string name="fleet_links_up">links up</string>
     <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>
     <string name="fleet_not_ready_for">NotReady %1$s</string>
@@ -950,10 +941,6 @@
     <string name="fleet_usage_cpu">CPU %1$d%% of %2$s</string>
     <string name="fleet_usage_memory">memory %1$d%% of %2$s</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>
-    <string name="fleet_ceph_checking">Ceph · checking health…</string>
-    <string name="fleet_ceph">Ceph · %1$s</string>
-    <string name="fleet_ceph_full">Ceph · %1$s · %2$d%% full</string>
-    <string name="fleet_ceph_silent">Ceph not read (%1$s)</string>
     <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>
     <string name="machines_refresh">Refresh</string>
     <string name="orbit_node">Node</string>

@@ -158,7 +158,7 @@ class ScaleBenchmark {
       },
       Case("Machines: ${machines.size} rows from nodes", REFRESH) { cluster.nodes.map { Fleet.machine(it, cluster.now) } },
       Case("Machines: pods counted on each machine", REFRESH) { Fleet.withPods(machines, pods) },
-      Case("Machines: summary line and sites, per composition", FRAME) { Fleet.summary(counted, pods) to Fleet.sites(counted) },
+      Case("Machines: summary line and sites, per composition", FRAME) { Fleet.summary(counted) to Fleet.sites(counted) },
       Case("Events: list of ${cluster.events.size} read from JSON (${eventList.length / 1024} KiB)", REFRESH) { snapshots.decodeFromString(EventList.serializer(), eventList) },
       Case("Events: ${cluster.events.size} folded, warnings only", REFRESH) { EventFold.rows(cluster.events, warningsOnly = true, foldRepeats = true) },
       Case("Events: all folded", REFRESH) { EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = true) },

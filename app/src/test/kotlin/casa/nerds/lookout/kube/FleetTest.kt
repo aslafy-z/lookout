@@ -62,8 +62,7 @@ class FleetTest {
     val sites = Fleet.sites(ms)
     assertEquals(listOf("space", "amsterdam", null), sites.map { it.zone })
     assertEquals(listOf("wasabi", "jupiter"), sites[0].machines.map { it.name })
-    val s = Fleet.summary(ms, listOf(pod("x", null, "Pending"), pod("y", "polaris", "Running")))
-    assertEquals(FleetSummary(ready = 3, machines = 4, sites = 2, pods = 2, notClean = 1, unscheduled = 1), s)
+    assertEquals(FleetSummary(ready = 3, machines = 4, sites = 2), Fleet.summary(ms))
   }
 
   @Test
