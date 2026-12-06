@@ -107,6 +107,29 @@ object Search {
     return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing)
   }
 
+  /**
+   * The index of a cluster: its pods with their machine, address and problem, then [others] (the
+   * metadata of every other indexed kind) with workloads marked failing through their pods and
+   * nodes carrying their addresses from [nodeAddresses].
+   */
+  fun index(pods: List<PodSummary>, others: List<IndexedObject>, nodeAddresses: Map<String, List<String>>): List<IndexedObject> =
+    withProblems(pods.map { it.asPod() }, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty()) else it })
+
+  /** Pods with their machine and problem, and workloads marked failing through their pods. */
+  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>): List<IndexedObject> {
+    val troubles = pods.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
+    val byWorkload = troubles.groupBy({ it.first.workload }, { it.second })
+    val workloads =
+      others.map { o ->
+        val reasons = o.namespace?.let { byWorkload[WorkloadRef(o.kind, it, o.name)] }
+        if (reasons == null) o else o.copy(problem = "${reasons.size} pod${if (reasons.size > 1) "s" else ""} ${reasons.first()}")
+      }
+    val problems = troubles.associate { it.first.metadata.uid to it.second }
+    return pods.map { p ->
+      IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid], addresses = listOfNotNull(p.status.podIP))
+    } + workloads
+  }
+
   /** Every match, best first. With no text, the order is by namespace, then kind, then name, for browsing. */
   fun search(index: List<IndexedObject>, query: SearchQuery): List<SearchHit> {
     val hits =

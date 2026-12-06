@@ -7,8 +7,6 @@ import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.IndexedObject
-import casa.nerds.lookout.kube.KubePod
-import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.ui.integrations.View
@@ -58,7 +56,7 @@ data class SearchUiState(
 data class KindChoice(val token: String, val kind: String, val group: String, val namespaced: Boolean)
 
 /** A custom kind the query asks for, and its objects once read. */
-private class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, val error: String?)
+internal class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, val error: String?)
 
 enum class Grouping {
   NAMESPACE,
@@ -94,8 +92,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         val nodeAddresses = data.nodes.state.map { l -> l.value?.associate { n -> n.metadata.name to n.status.addresses.map { it.address } }.orEmpty() }.distinctUntilChanged()
         val objects =
           combine(pods, others, nodeAddresses) { p, o, addr ->
-            if (p == null || o == null) null
-            else withProblems(p.map { it.asPod() }, o.map { if (it.kind == "Node") it.copy(addresses = addr[it.name].orEmpty()) else it })
+            if (p == null || o == null) null else Search.index(p, o, addr)
           }
         combine(objects, problem) { o, e -> o to e }
       }
@@ -139,82 +136,75 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
 
   val state: StateFlow<SearchUiState> =
     combine(index, query, kindFilter, shown, extras) { (idx, p), q, kind, (shownFor, count), (cat, customList, talos) ->
-        val parsed = Search.parse(q)
-        val completing = Search.completing(q)
-        val kindChoices =
-          completing?.takeIf { it.first == "kind:" }?.let { (_, typed) -> cat?.matching(typed)?.take(KIND_CHOICES)?.map { KindChoice(cat.token(it), it.kind, it.type.group, it.type.namespaced) } }.orEmpty()
-        val completions =
-          completing?.let { (prefix, typed) ->
-            when (prefix) {
-              "kind:" ->
-                if (kindChoices.isNotEmpty()) kindChoices.take(BAR).map { prefix + it.token }
-                else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed) }.sorted().map { prefix + it }
-              else -> {
-                val target = if (prefix == "on:") "Node" else "Namespace"
-                idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
-              }
-            }
-          }.orEmpty()
-        // A custom kind searches its own objects, read on demand; everything else, the index.
-        val own = customList?.takeIf { it.kind == parsed.kind?.let { w -> cat?.resolve(w) } }
-        val source = if (own != null) own.objects else idx
-        val asked = if (own != null) parsed.copy(kind = own.kind.kind) else parsed
-        val all = if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)
-        val filtered = all.filter { kind == null || it.obj.kind == kind }
-        val limit = if (shownFor == q) count else PAGE
-        val blank = q.isBlank() && idx != null
-        SearchUiState(
-          cluster = app.clusters.selected.value?.context,
-          indexing = source == null && own?.error == null,
-          indexed = idx?.size ?: 0,
-          query = q,
-          kindFilter = kind,
-          kindCounts = all.groupingBy { it.obj.kind }.eachCount().toList().sortedByDescending { it.second },
-          hits = filtered.take(limit),
-          more = (filtered.size - limit).coerceAtLeast(0),
-          groupBy =
-            when {
-              parsed.text.isNotEmpty() -> null
-              parsed.kind != null && parsed.namespace == null -> Grouping.NAMESPACE
-              parsed.namespace != null && parsed.kind == null -> Grouping.KIND
-              else -> null
-            },
-          completions = completions,
-          kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
-          namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(NAMESPACES) else emptyList(),
-          otherKinds = if (blank) cat?.kinds?.count { !it.builtIn } ?: 0 else 0,
-          talos = talos,
-          kindChoices = kindChoices,
-          problem = own?.error ?: p,
-        )
+        searchUiState(app.clusters.selected.value?.context, idx, p, q, kind, if (shownFor == q) count else PAGE, cat, customList, talos)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
-  /** Pods with their machine and problem, and workloads marked failing through their pods. */
-  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>): List<IndexedObject> {
-    val troubles = pods.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
-    val byWorkload = troubles.groupBy({ it.first.workload }, { it.second })
-    val workloads =
-      others.map { o ->
-        val reasons = o.namespace?.let { byWorkload[WorkloadRef(o.kind, it, o.name)] }
-        if (reasons == null) o else o.copy(problem = "${reasons.size} pod${if (reasons.size > 1) "s" else ""} ${reasons.first()}")
-      }
-    val problems = troubles.associate { it.first.metadata.uid to it.second }
-    return pods.map { p ->
-      IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid], addresses = listOfNotNull(p.status.podIP))
-    } + workloads
-  }
-
   private companion object {
     const val PAGE = 50
-
-    /** Kinds listed while typing `kind:`; a cluster can serve hundreds. */
-    const val KIND_CHOICES = 100
-
-    /** Kind completions in the bar above the keyboard. */
-    const val BAR = 8
-    const val NAMESPACES = 12
   }
+}
+
+/** Kinds listed while typing `kind:`; a cluster can serve hundreds. */
+private const val KIND_CHOICES = 100
+
+/** Kind completions in the bar above the keyboard. */
+private const val BAR = 8
+private const val NAMESPACES = 12
+
+/**
+ * What the screen shows for [q] typed over the index [idx] (null while it is read): the matches
+ * up to [limit], the completions of an unfinished `ns:`, `on:` or `kind:`, and what browsing
+ * offers while nothing is typed.
+ */
+internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: String?, q: String, kind: String?, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean): SearchUiState {
+  val parsed = Search.parse(q)
+  val completing = Search.completing(q)
+  val kindChoices =
+    completing?.takeIf { it.first == "kind:" }?.let { (_, typed) -> cat?.matching(typed)?.take(KIND_CHOICES)?.map { KindChoice(cat.token(it), it.kind, it.type.group, it.type.namespaced) } }.orEmpty()
+  val completions =
+    completing?.let { (prefix, typed) ->
+      when (prefix) {
+        "kind:" ->
+          if (kindChoices.isNotEmpty()) kindChoices.take(BAR).map { prefix + it.token }
+          else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed) }.sorted().map { prefix + it }
+        else -> {
+          val target = if (prefix == "on:") "Node" else "Namespace"
+          idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
+        }
+      }
+    }.orEmpty()
+  // A custom kind searches its own objects, read on demand; everything else, the index.
+  val own = customList?.takeIf { it.kind == parsed.kind?.let { w -> cat?.resolve(w) } }
+  val source = if (own != null) own.objects else idx
+  val asked = if (own != null) parsed.copy(kind = own.kind.kind) else parsed
+  val all = if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)
+  val filtered = all.filter { kind == null || it.obj.kind == kind }
+  val blank = q.isBlank() && idx != null
+  return SearchUiState(
+    cluster = cluster,
+    indexing = source == null && own?.error == null,
+    indexed = idx?.size ?: 0,
+    query = q,
+    kindFilter = kind,
+    kindCounts = all.groupingBy { it.obj.kind }.eachCount().toList().sortedByDescending { it.second },
+    hits = filtered.take(limit),
+    more = (filtered.size - limit).coerceAtLeast(0),
+    groupBy =
+      when {
+        parsed.text.isNotEmpty() -> null
+        parsed.kind != null && parsed.namespace == null -> Grouping.NAMESPACE
+        parsed.namespace != null && parsed.kind == null -> Grouping.KIND
+        else -> null
+      },
+    completions = completions,
+    kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
+    namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(NAMESPACES) else emptyList(),
+    otherKinds = if (blank) cat?.kinds?.count { !it.builtIn } ?: 0 else 0,
+    talos = talos,
+    kindChoices = kindChoices,
+    problem = own?.error ?: p,
+  )
 }
