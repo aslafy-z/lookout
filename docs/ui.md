@@ -141,6 +141,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Ceph health and fill | Ceph | Now tile; a chip on Machines and in Search, by name |
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
 | Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |
+| The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
+| The events of the Talos machines | Events, merged with the cluster's, behind the "Talos machines" chip | Nowhere |
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
 | Clusters on the phone: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |

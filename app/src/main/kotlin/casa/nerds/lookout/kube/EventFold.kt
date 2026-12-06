@@ -14,6 +14,8 @@ data class EventRow(
   val occurrences: Int,
   val firstSeen: Instant?,
   val lastSeen: Instant?,
+  /** For an event of a Talos machine, where the Talos API reaches that machine. */
+  val talosNode: String? = null,
 )
 
 object EventFold {

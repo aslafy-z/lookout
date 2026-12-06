@@ -78,7 +78,17 @@ opens on it, marked with the time it was read, while fresh data loads.
     alarm (NOSPACE, CORRUPT; one call to a control plane) or when its voting
     members leave no margin: two, or one where the cluster has several
     control planes. A cluster built on one control plane is not listed for
-    it.
+    it;
+  - with a talosconfig paired, from the health each machine reports (the
+    reads Machines makes, shared with it, every 5 min while shown and not on
+    a pull): a machine whose clock is not in sync for over 5 min (a machine
+    told not to sync, a container, is left out), a machine out of the
+    `running` stage for over 10 min, dated by when its MachineStatus last
+    changed, and Talos versions that differ while nothing is being upgraded:
+    every machine runs, none has an upgrade staged, and none changed state in
+    the last 30 min. The versions item opens the Version resource of every
+    machine; three machines stuck in the same stage, or with a clock out of
+    sync, show as one entry.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one entry with their count and namespaces,
@@ -265,7 +275,22 @@ opens on it, marked with the time it was read, while fresh data loads.
   thread over rows folded once, so a keystroke does not fold again. A
   message shows 3 lines; a tap on a longer one opens it whole in place, and
   again closes it. A tap anywhere else on the card opens the object, whose
-  Events tab has the same events with their text selectable.
+  Events tab has the same events with their text selectable. With a
+  talosconfig paired, the events of the Talos machines (`talosctl events`)
+  are merged in by time, and a "Talos machines" chip takes them out: the
+  type of the event is its reason (ServiceState, MachineStatus, Sequence,
+  Phase, Task, Address, ConfigLoadError...), the machine its object under
+  the kind Machine, so the Kind and Reason chips narrow them too, and a tap
+  opens the machine. A failed service, a sequence that ended with an error,
+  a configuration that does not load or validate and a running machine that
+  is not ready are warnings; the rest shows with Warnings off. Fold repeats
+  makes one row of the events of one type about one service, task or
+  sequence of one machine. They come from one `Events` stream per machine
+  (the first 12 machines; a line says so beyond), open only while the tab
+  shows and the chip is on: each starts with the last 200 events the machine
+  kept, and one that breaks says why on a line and is opened again after the
+  last event it gave. An event carries no time: it is read from its id. The
+  newest 500 of each machine are held, in memory only.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned
@@ -274,7 +299,21 @@ opens on it, marked with the time it was read, while fresh data loads.
   above its CPU count, that load: a warning above the count, a failure over
   twice the count, each with its shape. A machine flagged for its load
   sorts with the ones whose pods are in trouble. The load is read with the
-  version, every 5 minutes while the tab shows and on a pull. Chips above the list open
+  version, every 5 minutes while the tab shows and on a pull. Fleet health,
+  one line per finding. Under the summary, for the fleet: Talos versions
+  that differ, each with how many machines run it, a warning unless a
+  machine is being upgraded or has an upgrade staged. On a machine's row: a
+  stage other than `running` and for how long, the conditions that keep it
+  from being ready (the unmet conditions of its MachineStatus), a clock that
+  is not in sync, an upgrade staged for its next reboot with its installer
+  image, and a kubelet whose minor version is not the API server's: a note
+  within the supported skew (three minor versions behind, two for a kubelet
+  before 1.25), a warning beyond it or when the kubelet is the newer one. A
+  machine that is not running, not ready or out of sync sorts with the ones
+  that are down. The Talos part is three resources per machine
+  (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds the
+  image of a staged upgrade), each admitted by `talos/TalosGate.kt` and read
+  with the version; the skew needs no Talos. Chips above the list open
   what runs on the machines as a whole, by name: etcd and the Talos
   resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
   are on Now's tiles and on their own screens. Tap a

@@ -85,6 +85,8 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
+import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.forward.PortForwardsRow
 import casa.nerds.lookout.ui.components.Health
@@ -513,6 +515,18 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), machine = true, note = note, onSnooze = onSnooze) {
         navigate(MachineKey(item.node, item.machine))
       }
+    is AttentionItem.TalosTime -> {
+      val detail = instant(item.since)?.let { stringResource(R.string.now_talos_time_for, ago(it, now)) } ?: stringResource(R.string.now_talos_time)
+      SimpleRow(health, nested, item.machine, detail, machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(item.node, item.machine)) }
+    }
+    is AttentionItem.TalosStage ->
+      SimpleRow(health, nested, item.machine, stringResource(R.string.now_talos_stage, item.stage, ago(instant(item.since), now)), machine = true, note = note, onSnooze = onSnooze) {
+        navigate(MachineKey(item.node, item.machine))
+      }
+    is AttentionItem.TalosDrift ->
+      SimpleRow(health, nested, stringResource(R.string.now_talos_drift_title), stringResource(R.string.now_talos_drift, FleetHealth.versionCounts(item.versions.zip(item.counts)).text()), note = note, onSnooze = onSnooze) {
+        navigate(TalosFleetKey(FleetHealth.VERSION))
+      }
     is AttentionItem.Etcd -> {
       val detail =
         if (item.alarms.isNotEmpty()) stringResource(R.string.now_etcd_alarm, item.alarms.joinToString())
@@ -583,6 +597,8 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
+    ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
+    ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
     ReasonClass.GITOPS ->
       when {

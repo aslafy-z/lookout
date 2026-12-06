@@ -54,6 +54,20 @@ control plane; more of them (to try the quorum guard) are the same
 container run again under another name and address, with the `USERDATA`,
 `PLATFORM` and `TALOSSKU` variables, mounts and labels of the first.
 
+Where Kubernetes does not come up in Docker Talos, the Machines tab still
+needs nodes that say they run Talos at the addresses the Talos API forwards
+to. In a `kind` cluster of your own, a Node object per Talos container does
+it: `kubectl apply` a Node named like the container, then `kubectl patch
+node <name> --subresource=status` with its `InternalIP` (`10.5.0.2`),
+`nodeInfo.osImage` (`Talos (v1.14.6)`), a `kubeletVersion` and a Ready
+condition, and renew a Lease of the same name in `kube-node-lease` every
+10 s so the node controller keeps it Ready. The `kubeletVersion` is free, so
+a skew with the API server can be staged; a machine that never finishes its
+boot (no kubelet image) stages a stage that lasts and its unmet conditions.
+A clock out of sync, Talos versions that differ and a staged upgrade cannot
+be staged in containers: their rules are held by unit tests
+(`FleetHealthTest`).
+
 The debug shell of a machine (`machine.DebugService/ContainerRun`) runs on
 Docker Talos, both profiles. Its image pull needs a registry the node can
 reach: run one on the cluster's Docker network, push the image to it from the

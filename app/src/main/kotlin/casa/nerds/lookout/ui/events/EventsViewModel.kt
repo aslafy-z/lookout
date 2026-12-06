@@ -3,14 +3,18 @@ package casa.nerds.lookout.ui.events
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.TalosEventsState
 import casa.nerds.lookout.kube.EventChips
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventIndex
 import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.talos.TalosEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,14 +22,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class EventFilters(val warningsOnly: Boolean = true, val foldRepeats: Boolean = true, val query: EventQuery = EventQuery())
+/** [talos] merges the events of the Talos machines into the list, where a talosconfig is paired. */
+data class EventFilters(val warningsOnly: Boolean = true, val foldRepeats: Boolean = true, val query: EventQuery = EventQuery(), val talos: Boolean = true)
 
 /** The three kinds of chips the list is narrowed by. */
 enum class EventFacet {
@@ -56,6 +63,10 @@ sealed interface EventsUiState {
     val stale: Boolean = false,
     /** When the events shown were read, while they are [stale] (epoch milliseconds). */
     val asOf: Long? = null,
+    /** A talosconfig is paired: the events of the Talos machines can be merged in. */
+    val talosPaired: Boolean = false,
+    /** What is known of the Talos events while they are merged in; null otherwise. */
+    val talos: TalosEventsState? = null,
   ) : EventsUiState
 
   data class Failed(val cluster: String, val message: String) : EventsUiState
@@ -91,10 +102,14 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
         if (cluster == null) flowOf(EventsUiState.NoCluster)
         else
           // Folding runs when the events or its two toggles change; a chip or a keystroke only narrows the folded rows.
-          combine(app.data(cluster).events.state, filters.map { it.warningsOnly to it.foldRepeats }.distinctUntilChanged()) { feed, (warningsOnly, foldRepeats) ->
-              feed to feed.events?.let { EventIndex(EventFold.rows(it, warningsOnly, foldRepeats)) }
+          combine(app.data(cluster).events.state, talosEvents(app.data(cluster)), filters.map { it.warningsOnly to it.foldRepeats }.distinctUntilChanged()) { feed, talos, (warningsOnly, foldRepeats) ->
+              val machines = talos.second?.events.orEmpty()
+              val rows = feed.events?.let { EventFold.rows(it, warningsOnly, foldRepeats) }
+              // One list of both, newest first.
+              val merged = rows?.let { if (machines.isEmpty()) it else (it + TalosEvents.rows(machines, warningsOnly, foldRepeats)).sortedWith(compareByDescending<EventRow> { r -> r.lastSeen }.thenBy { r -> r.key }) }
+              Triple(feed, talos, merged?.let(::EventIndex))
             }
-            .combine(filters.map { it.query }.distinctUntilChanged()) { (feed, index), query ->
+            .combine(filters.map { it.query }.distinctUntilChanged()) { (feed, talos, index), query ->
               val events = feed.events
               when {
                 events == null || index == null ->
@@ -103,7 +118,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
                   EventsUiState.Live(
                     cluster = cluster.context,
                     rows = index.filter(query),
-                    total = events.size,
+                    total = events.size + (talos.second?.events?.size ?: 0),
                     unfiltered = index.rows.size,
                     chips = index.chips,
                     query = query,
@@ -111,12 +126,32 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
                     problem = feed.problem,
                     stale = feed.stale,
                     asOf = feed.asOf.takeIf { feed.stale },
+                    talosPaired = talos.first,
+                    talos = talos.second,
                   )
               }
             }
       }
       .flowOn(Dispatchers.Default)
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EventsUiState.NoCluster)
+
+  /**
+   * Whether a talosconfig is paired with the cluster, and the events of its Talos machines while
+   * the chip asks for them. The streams run only while this is collected: while the tab shows.
+   */
+  private fun talosEvents(data: ClusterData): Flow<Pair<Boolean, TalosEventsState?>> =
+    flow { emit(data.hasTalos()) }
+      .flatMapLatest { paired ->
+        if (!paired) flowOf<Pair<Boolean, TalosEventsState?>>(false to null)
+        else
+          filters.map { it.talos }.distinctUntilChanged().flatMapLatest { on ->
+            val off: Pair<Boolean, TalosEventsState?> = true to null
+            // The Kubernetes events do not wait for the first answer of the machines.
+            if (on) data.talosEvents.state.map<TalosEventsState, Pair<Boolean, TalosEventsState?>> { true to it }.onStart { emit(off) } else flowOf(off)
+          }
+      }
+
+  fun toggleTalos() = filters.update { it.copy(talos = !it.talos) }
 
   fun toggleWarnings() = filters.update { it.copy(warningsOnly = !it.warningsOnly) }
 

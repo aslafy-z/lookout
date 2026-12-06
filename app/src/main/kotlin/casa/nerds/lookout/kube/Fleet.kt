@@ -1,6 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.talos.FleetFinding
+import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.talos.FleetSubject
 import casa.nerds.lookout.talos.LoadLevel
+import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.text.Txt
 import java.time.Duration
 import java.time.Instant
@@ -43,6 +47,10 @@ data class FleetMachine(
   val cpus: Int = 0,
   /** What it uses now, from metrics-server or the metrics integration; null until read. */
   val usage: NodeUsage? = null,
+  /** What the machine reports of its stage, its clock and a staged upgrade, from the Talos API; null until read. */
+  val health: MachineHealth? = null,
+  /** What the fleet's health rules found about it, one line each. */
+  val findings: List<FleetFinding> = emptyList(),
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -52,7 +60,7 @@ data class FleetMachine(
 
   /** Something about the machine itself, not what runs on it. */
   val down: Boolean
-    get() = !ready || cordoned || unhealthyServices.isNotEmpty() || (link != null && link != "up")
+    get() = !ready || cordoned || unhealthyServices.isNotEmpty() || (link != null && link != "up") || health?.troubled == true
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
@@ -133,6 +141,16 @@ object Fleet {
       .groupBy { it.zone }
       .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(compareByDescending<FleetMachine> { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name })) }
       .sortedWith(compareBy<FleetSite> { it.zone == null }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.zone })
+
+  /**
+   * [machines] each with what the health rules found about it, and what they found about the
+   * fleet as a whole. [apiServer] is the API server's version, null until read.
+   */
+  fun withFindings(machines: List<FleetMachine>, apiServer: String?): Pair<List<FleetMachine>, List<FleetFinding>> {
+    val found = FleetHealth.findings(machines.map { FleetSubject(it.name, it.address, it.talosVersion, it.kubelet, it.health) }, apiServer)
+    val byMachine = found.groupBy { it.machine }
+    return machines.map { m -> (byMachine[m.name].orEmpty()).let { if (it == m.findings) m else m.copy(findings = it) } } to byMachine[null].orEmpty()
+  }
 
   fun summary(machines: List<FleetMachine>) = FleetSummary(ready = machines.count { it.ready }, machines = machines.size, sites = machines.mapNotNull { it.zone }.distinct().size)
 }

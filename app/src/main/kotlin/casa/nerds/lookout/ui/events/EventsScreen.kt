@@ -69,7 +69,10 @@ import casa.nerds.lookout.kube.EventChips
 import casa.nerds.lookout.kube.EventIndex
 import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.data.TalosEventsState
+import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.talos.TalosEvents
 import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -113,6 +116,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     LazyRow(Modifier.nestedScroll(KeepSideways), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       item(key = "warnings") { Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings) }
       item(key = "fold") { Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold) }
+      if (live?.talosPaired == true) item(key = "talos") { Toggle(filters.talos, viewModel::toggleTalos, R.string.events_talos) }
       if (live != null) {
         items(EventFacet.entries, key = { it.name }) { f -> FacetChip(f, selectedOf(filters.query, f), open = facet == f) { facet = if (facet == f) null else f } }
       }
@@ -128,7 +132,8 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       is EventsUiState.Live ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
           when {
-            s.rows.isNotEmpty() -> EventList(s, onClear = clear, navigate = navigate)
+            // A Talos machine that does not answer has its line even when no row shows.
+            s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, onClear = clear, navigate = navigate)
             !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match), stringResource(R.string.events_clear_filters), clear)
             else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
           }
@@ -271,6 +276,7 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
     if (state.problem != null) {
       item(key = "problem") { Selectable(Modifier.padding(4.dp)) { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
     }
+    state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
     if (!state.query.isEmpty) {
       item(key = "narrowed") {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +297,8 @@ private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -
   val target =
     row.objectName?.let { name ->
       val kind = row.objectKind ?: return@let null
-      ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+      // An event of a Talos machine opens that machine.
+      if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
     }
   Surface(
     onClick = { target?.let(navigate) },
@@ -348,6 +355,20 @@ private fun EventMessage(message: String, whole: Boolean, onWhole: () -> Unit) {
       onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
     )
     if (whole || cut) Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+  }
+}
+
+/** Why the Talos events of a machine do not come, one line per machine, and which machines are followed when not all are. */
+@Composable
+private fun TalosNotes(talos: TalosEventsState) {
+  if (talos.problems.isEmpty() && talos.followed >= talos.machines) return
+  Selectable(Modifier.padding(4.dp)) {
+    Column {
+      talos.problems.toSortedMap().forEach { (machine, why) -> Text(stringResource(R.string.events_talos_problem, machine, why), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+      if (talos.followed < talos.machines) {
+        Text(stringResource(R.string.events_talos_capped, talos.followed, talos.machines), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      }
+    }
   }
 }
 

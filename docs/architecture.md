@@ -121,7 +121,10 @@ package `casa.nerds.lookout`).
   interface as an exec WebSocket. Message classes are generated from the
   protos in `app/src/main/proto/`. `TalosOps.kt` holds the three calls that
   change a machine and `Quorum.kt` the arithmetic that refuses the ones that
-  would cost etcd its quorum.
+  would cost etcd its quorum. `FleetHealth.kt` holds the rules of the fleet's
+  health (what Machines lists and what Now takes from it) and
+  `TalosEvents.kt` the decoding of the `Events` stream, which
+  `data/TalosEventsFeed.kt` keeps open per machine while Events shows.
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.

@@ -90,6 +90,13 @@
         <item quantity="other">%1$d voting members: one failure stops every write to the cluster</item>
     </plurals>
     <string name="now_group_talos_services">%1$d machines with %2$s not healthy</string>
+    <string name="now_talos_time">Clock not in sync: certificates and etcd need the right time</string>
+    <string name="now_talos_time_for">Clock not in sync for %1$s: certificates and etcd need the right time</string>
+    <string name="now_talos_stage">Talos stage %1$s for %2$s</string>
+    <string name="now_talos_drift_title">Talos versions differ</string>
+    <string name="now_talos_drift">%1$s, and no upgrade under way</string>
+    <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
+    <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
     <plurals name="now_alert_detail">
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
@@ -143,6 +150,9 @@
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
+    <string name="events_talos">Talos machines</string>
+    <string name="events_talos_problem">Talos events of %1$s: %2$s</string>
+    <string name="events_talos_capped">Talos events of the first %1$d of %2$d machines</string>
     <string name="events_filter_placeholder">Object, reason or message</string>
     <string name="events_facet_namespace">Namespace</string>
     <string name="events_facet_kind">Kind</string>
@@ -1172,6 +1182,24 @@
     <string name="fleet_usage_cpu">CPU %1$d%% of %2$s</string>
     <string name="fleet_usage_memory">memory %1$d%% of %2$s</string>
     <string name="fleet_load_high">Load %1$s, above its %2$d CPUs</string>
+    <string name="fleet_health_drift">Talos versions differ: %1$s</string>
+    <string name="fleet_health_drift_upgrading">Talos versions differ while an upgrade is under way: %1$s</string>
+    <plurals name="fleet_health_version_count">
+        <item quantity="one">%1$s on %2$d machine</item>
+        <item quantity="other">%1$s on %2$d machines</item>
+    </plurals>
+    <string name="fleet_health_kubelet_within">kubelet %1$s, API server %2$s: within the supported skew</string>
+    <string name="fleet_health_kubelet_ahead">kubelet %1$s is newer than the API server (%2$s): not supported</string>
+    <plurals name="fleet_health_kubelet_behind">
+        <item quantity="one">kubelet %1$s is %2$d minor version behind the API server (%3$s); %4$d are supported</item>
+        <item quantity="other">kubelet %1$s is %2$d minor versions behind the API server (%3$s); %4$d are supported</item>
+    </plurals>
+    <string name="fleet_health_stage">Talos stage: %1$s</string>
+    <string name="fleet_health_stage_for">Talos stage: %1$s for %2$s</string>
+    <string name="fleet_health_unmet">Not ready: %1$s</string>
+    <string name="fleet_health_time">Clock not in sync</string>
+    <string name="fleet_health_time_for">Clock not in sync for %1$s</string>
+    <string name="fleet_health_staged">Upgrade staged for the next reboot: %1$s</string>
     <string name="fleet_load_over">Load %1$s, over twice its %2$d CPUs</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>
     <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>

@@ -8,6 +8,7 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSummary
+import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.kube.NodeUsage
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
@@ -50,6 +51,10 @@ sealed interface FleetUiState {
     val usageSource: String? = null,
     /** The last usage read, by node name, for rows painted after it arrived. */
     val usageByNode: Map<String, NodeUsage> = emptyMap(),
+    /** The API server's version, which the kubelets are held against; null until read. */
+    val apiServer: String? = null,
+    /** What the health rules found about the fleet as a whole; a machine's own findings are on its row. */
+    val findings: List<FleetFinding> = emptyList(),
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
@@ -85,7 +90,11 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             var current = last?.takeIf { it.first == cluster.key }?.second ?: FleetUiState.Ready(cluster.context)
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
-              current = change(current)
+              current = change(current).let { s ->
+                val machines = s.machines ?: return@let s
+                val (rows, fleet) = Fleet.withFindings(machines, s.apiServer)
+                s.copy(machines = rows, findings = fleet)
+              }
               last = cluster.key to current
               trySend(current)
             }
@@ -93,6 +102,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             val data = app.data(cluster)
             follow(data, ::update)
             followUsage(data, ::update)
+            launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             val talos = data.hasTalos()
             update { it.copy(talos = talos) }
@@ -120,7 +130,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         val fresh = withContext(Dispatchers.Default) { Instant.now().let { now -> nodes.map { Fleet.machine(it, now) } } }
         update { s ->
           val before = s.machines.orEmpty().associateBy { it.name }
-          val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError, load1 = b.load1, cpus = b.cpus) } ?: m }.map { m -> m.copy(usage = s.usageByNode[m.name]) }
+          val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError, load1 = b.load1, cpus = b.cpus, health = b.health) } ?: m }.map { m -> m.copy(usage = s.usageByNode[m.name]) }
           s.copy(machines = s.podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
         }
       }
@@ -167,6 +177,9 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos && started.add(it.address.orEmpty()) }.forEach { m ->
           val node = data.talosNode(m.address)
           followed += node
+          val health = data.talosHealth(m.address)
+          followed += health
+          launch { health.state.mapNotNull { it.value }.distinctUntilChanged().collect { h -> change(update, m.name) { it.copy(health = h) } } }
           launch {
             node.state.collect { l ->
               val info = l.value
