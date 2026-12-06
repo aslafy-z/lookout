@@ -63,7 +63,13 @@ data class LabelExpression(val key: String, val operator: String, val values: Li
 }
 
 /** What draining [node] comes to: whether it is cordoned already, and every pod on it with its fate. */
-data class DrainPlan(val node: String, val cordoned: Boolean, val pods: List<DrainPod>) {
+data class DrainPlan(
+  val node: String,
+  val cordoned: Boolean,
+  val pods: List<DrainPod>,
+  /** Other nodes that are Ready and not cordoned, so can take what is evicted; null when they could not be read. */
+  val otherNodes: Int? = null,
+) {
 
   /** The pods a drain evicts, in order; the ones without a controller only when [withBare]. */
   fun targets(withBare: Boolean): List<DrainPod> = pods.filter { it.fate == DrainFate.EVICT || (withBare && it.fate == DrainFate.BARE) }
@@ -119,6 +125,14 @@ object Drain {
         // A budget its controller has not counted yet allows nothing.
         allowed = pdb.text("status", "disruptionsAllowed")?.toIntOrNull() ?: 0,
       )
+    }
+
+  /** How many nodes other than [node] in [nodes] are Ready and not cordoned. */
+  fun otherSchedulable(node: String, nodes: List<JsonObject>): Int =
+    nodes.count { n ->
+      n.text("metadata", "name") != node &&
+        n.text("spec", "unschedulable") != "true" &&
+        (n.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == "True" }
     }
 
   /** The plan for [node], cordoned or not as [cordoned] says, from the pod objects [pods] bound to it. */

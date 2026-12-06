@@ -168,4 +168,13 @@ class DrainTest {
     assertEquals(429, e.code)
     assertTrue(e.message!!.contains("disruption budget"))
   }
+
+  @Test
+  fun otherNodesCountOnlyReadyAndSchedulableOnes() {
+    fun node(name: String, ready: String, cordoned: Boolean) =
+      json("""{"metadata":{"name":"$name"},"spec":{"unschedulable":$cordoned},"status":{"conditions":[{"type":"Ready","status":"$ready"}]}}""")
+    val nodes = listOf(node("a", "True", false), node("b", "True", true), node("c", "False", false), node("d", "True", false))
+    assertEquals(1, Drain.otherSchedulable("a", nodes))
+    assertEquals(0, Drain.otherSchedulable("a", listOf(node("a", "True", false))))
+  }
 }

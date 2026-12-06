@@ -202,6 +202,8 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
       state.cordonRefused,
     )
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
+    // A single-node cluster, or every other node cordoned or down: evicted pods have nowhere to run.
+    if (plan.otherNodes == 0 && evict.isNotEmpty()) Text(stringResource(R.string.drain_nowhere), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }
