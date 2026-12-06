@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -157,15 +159,17 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
   val catalog = data?.talosCatalog
   val type = catalog?.state?.collectAsStateWithLifecycle()?.value?.value?.find(key.type)
   val resources = remember(data, key.node, type) { if (data == null || type == null) null else data.talosResources(key.node, type) }
+  val listState = rememberLazyListState()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.type.substringBefore('.'), "${key.machine} · ${key.type.substringAfter('.')}", onBack) { if (resources != null) LiveMarker(loaded(resources)) }
+    ScrollEdge(listState)
     if (type == null) {
       // The catalog is still being read, could not be, or does not hold this type.
       LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp)) }
     } else {
       LoadContent(resources) { list ->
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           items(list, key = { it.id }) { r -> ResourceRow(type, r) { navigate(TalosResourceKey(key.node, key.machine, type.type, r.id)) } }
         }

@@ -50,7 +50,9 @@ What stays out of the bar:
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin, "in
-  use"), never an action.
+  use"), never an action. On the Machine page and the Talos resource pages a
+  hairline (`ScrollEdge`) shows under it once the list has left its top, so
+  rows cut there read as scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
   input (line mode) or the keys row glued to the keyboard (terminal mode), so
   text size (A-, A+) and Copy all sit in the header.
