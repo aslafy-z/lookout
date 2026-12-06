@@ -58,6 +58,7 @@ mise run emulator      # start medium_phone
 mise run run           # build, install and launch
 mise run test          # JVM unit tests
 mise run test:device   # Compose UI tests on the running emulator
+mise run bench:scale   # time the derivations over a made-up 3000-pod cluster (see below)
 mise run shot          # screenshot to build/shot.png
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
@@ -160,8 +161,99 @@ profile build: 37 ms for a tab switch, 39 ms for a Pod page tab, 57 ms to
 open a Pod page, 8 ms a key in Search, 26 ms for a swipe of Now, 64 ms for a
 fling through a log. Every screen draws no frame at rest. A cold start
 measured 175 to 260 ms on a quiet host. All of it on a small cluster: what
-grows with the number of pods (Now, the search index) was not measured at
-size.
+grows with the number of pods is timed by the scale benchmark below.
+
+### At the size of a real cluster
+
+The test cluster has 22 pods. What the app works out from its lists
+(the search index and a query, Now's items, the pods of each machine, the
+event fold, the pod Table, a log) is timed on the JVM over a made-up
+cluster: 3000 pods on 60 nodes in 80 namespaces, 400 Deployments, 15 000
+events, 300 CRD kinds, 2000 objects of one of them and a log of 10 000
+lines.
+
+```bash
+mise run bench:scale   # about a minute; prints the table, kept in app/build/reports/scale-benchmark.md
+```
+
+`ScaleCluster` (`app/src/test/kotlin/casa/nerds/lookout/scale/`) builds the
+cluster as the API server would send it, the pod list as the JSON text of a
+Table with the metadata and managed fields a real answer carries.
+`ScaleBenchmark.largeCluster` runs each derivation until the JIT has
+compiled it, then 15 times, and prints the median, the worst run and the
+memory a run allocates. It only runs with `-Pscale`; `mise run test` skips
+it and runs every derivation once over a 60-pod cluster instead, so the
+benchmark cannot go stale. A new derivation that grows with the cluster
+gets a case there.
+
+The budgets are JVM times: 16 ms for what a keystroke costs, 100 ms for
+what a refresh costs, 2 ms for what runs in composition. A phone is slower:
+count 10 times the JVM time for a mid-range one (an assumption, not
+measured), and more where a run allocates a lot, since its garbage
+collector is slower too. A log holds 2000 lines in the app, a fifth of the
+benchmark's.
+
+### Numbers of 2026-12-06
+
+JVM 17 on the development laptop, median of three runs of the benchmark,
+each run alternating the code before (`d12e0ed`) and after the three fixes
+that followed it.
+
+| Derivation | Before ms | After ms | Before KiB | After KiB |
+| --- | --- | --- | --- | --- |
+| Pods: Table JSON of 3000 rows read (8012 KiB) | 42.88 | 18.21 | 76113 | 25655 |
+| Search: index of 6825 objects built | 0.50 | 0.61 | 1759 | 1763 |
+| Search: key, nothing typed | 0.28 | 0.28 | 121 | 121 |
+| Search: key `k` | 1.28 | 1.19 | 1432 | 1432 |
+| Search: key `ku` | 0.91 | 0.91 | 891 | 891 |
+| Search: key `kube-api` | 0.76 | 0.75 | 513 | 513 |
+| Search: key `kind:pod ns:media` | 0.09 | 0.09 | 9 | 9 |
+| Search: key `10.42.3.1` | 0.75 | 0.77 | 491 | 491 |
+| Search: key `ns:te` | 0.09 | 0.09 | 8 | 8 |
+| Search: key `kind:c` (300 CRD kinds) | 0.15 | 0.16 | 30 | 30 |
+| Search: key `is:failing` | 0.32 | 0.32 | 66 | 66 |
+| Search: key `certificate api` (2000 custom objects) | 0.79 | 0.76 | 465 | 465 |
+| Now: pod lines as pods | 0.20 | 0.16 | 1291 | 1289 |
+| Now: items from pods and nodes (86 items) | 0.24 | 0.17 | 262 | 259 |
+| Now: items sorted, snoozed and grouped | 0.03 | 0.02 | 81 | 81 |
+| Now: warnings of the last hour, three newest rows | 2.68 | 0.08 | 8608 | 84 |
+| Machines: 60 rows from nodes | 0.09 | 0.08 | 253 | 257 |
+| Machines: pods counted on each machine | 1.30 | 0.09 | 101 | 133 |
+| Machines: summary line and sites, per composition | 0.11 | 0.02 | 39 | 36 |
+| Events: list of 15 000 read from JSON (8632 KiB) | 15.49 | 15.11 | 29603 | 30892 |
+| Events: 15 000 folded, warnings only | 5.41 | 0.55 | 17464 | 876 |
+| Events: all folded | 17.55 | 1.55 | 50774 | 2138 |
+| Events: all, one row each | 15.87 | 2.30 | 49277 | 3575 |
+| Events: all folded, the first time after a list | 19.05 | 20.11 | 51827 | 50183 |
+| Events: snapshot of all written as JSON | 20.24 | 20.06 | 58907 | 58907 |
+| Logs: 10 000 lines split from their timestamps | 23.40 | 23.40 | 27339 | 27339 |
+| Logs: 10 000 lines read apart, first view | 12.84 | 12.22 | 32344 | 32344 |
+| Logs: a batch of 50 new lines while following | 0.46 | 0.49 | 671 | 671 |
+| Logs: key `error` in the filter | 7.73 | 7.67 | 3827 | 3827 |
+
+Nothing was over its budget on the JVM before the fixes. Three derivations
+were, once counted 10 times for a phone, or ran on the main thread:
+
+- **The pod Table.** The answer was parsed into a JSON tree, managed fields
+  included, which are most of it. It is now read straight into the fields a
+  line needs; an answer that does not fit is read through the tree as
+  before.
+- **The event fold.** Each fold read the time of every event from its text,
+  several times, and a busy cluster refolds every 300 ms. An event now
+  reads its times once, the first time it is asked: the first fold after a
+  list costs what it did, the next ones a tenth.
+- **The pods of each machine.** Every machine scanned the whole pod list,
+  on the main thread, and the summary line worked out each pod's state
+  again in composition. The pods are sorted by machine once, off the main
+  thread, and a pod line works out its state once.
+
+Left alone, with their cost known: a key in Search (1.2 ms over 6825
+objects), the snapshot of the events written every 5 s while they change
+(20 ms and 58 MiB, on the IO dispatcher), splitting log lines from their
+timestamps and filtering them (2.3 µs and 0.8 µs a line, for 2000 lines at
+most in the app). Not measured: a phone, the garbage collector's pauses,
+the network and the JSON of the other lists (nodes, the metadata of the
+index), drawing the lists.
 
 ## Releases
 
