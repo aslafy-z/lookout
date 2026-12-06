@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -52,7 +54,7 @@ class KubeWritesTest {
   @Test
   fun refusesKindsWithoutRollouts() = runTest {
     val error = runCatching { writes().apply(WriteAction.Restart("Job", "x", "y"), dryRun = true) }.exceptionOrNull()
-    assertTrue(error is IllegalArgumentException)
+    assertTrue(error is TxtException)
   }
 
   @Test
@@ -128,7 +130,7 @@ class KubeWritesTest {
   fun anEditOfAnObjectThatMovedOnSendsNothing() = runTest {
     server.enqueue(MockResponse(body = shop("42", "nginx:1.27")))
     val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = true) }.exceptionOrNull()
-    assertEquals(ObjectEdits.CONFLICT, error!!.message)
+    assertEquals(ObjectEdits.CONFLICT.en(), error!!.en())
     assertEquals(1, server.requestCount)
   }
 
@@ -137,6 +139,6 @@ class KubeWritesTest {
     server.enqueue(MockResponse(body = shop("41", "nginx:1.27")))
     server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","message":"Operation cannot be fulfilled on deployments.apps \"shop\": the object has been modified; please apply your changes to the latest version and try again"}"""))
     val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = false) }.exceptionOrNull()
-    assertEquals(ObjectEdits.CONFLICT, error!!.message)
+    assertEquals(ObjectEdits.CONFLICT.en(), error!!.en())
   }
 }

@@ -75,6 +75,14 @@ open class TxtException(val txt: Txt, cause: Throwable? = null) : IllegalStateEx
     get() = Words.say(txt)
 }
 
+/** Throws a [TxtException] that says [txt]. */
+fun refuse(txt: Txt): Nothing = throw TxtException(txt)
+
+/** Throws a [TxtException] that says [txt] unless [condition] holds. */
+inline fun checkTxt(condition: Boolean, txt: () -> Txt) {
+  if (!condition) throw TxtException(txt())
+}
+
 /** A [TxtException] for what callers handle as an I/O failure. */
 open class TxtIOException(val txt: Txt, cause: Throwable? = null) : java.io.IOException(null, cause) {
   override val message: String

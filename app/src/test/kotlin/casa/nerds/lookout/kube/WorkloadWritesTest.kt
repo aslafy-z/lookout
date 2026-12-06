@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -132,9 +134,9 @@ class WorkloadWritesTest {
   @Test
   fun rollbackIsRefusedWhenPausedOrWhenTheRevisionMoved() {
     val set = replicaSet("site-1", 1, "nginx:1.26")
-    assertEquals("This Deployment is paused; resume it before rolling back", runCatching { WorkloadWrites.rollback(deployment(2, "nginx:1.27", paused = true), set, 1) }.exceptionOrNull()?.message)
-    assertEquals("Revision 3 changed since it was read; open the Deployment again", runCatching { WorkloadWrites.rollback(deployment(4, "nginx:1.27"), set, 3) }.exceptionOrNull()?.message)
-    assertEquals("This ReplicaSet does not belong to the Deployment", runCatching { WorkloadWrites.rollback(deployment(2, "nginx:1.27"), replicaSet("x-1", 1, "redis:7", owner = "d-9"), 1) }.exceptionOrNull()?.message)
+    assertEquals("This Deployment is paused; resume it before rolling back", runCatching { WorkloadWrites.rollback(deployment(2, "nginx:1.27", paused = true), set, 1) }.exceptionOrNull()?.en())
+    assertEquals("Revision 3 changed since it was read; open the Deployment again", runCatching { WorkloadWrites.rollback(deployment(4, "nginx:1.27"), set, 3) }.exceptionOrNull()?.en())
+    assertEquals("This ReplicaSet does not belong to the Deployment", runCatching { WorkloadWrites.rollback(deployment(2, "nginx:1.27"), replicaSet("x-1", 1, "redis:7", owner = "d-9"), 1) }.exceptionOrNull()?.en())
   }
 
   @Test
@@ -174,7 +176,7 @@ class WorkloadWritesTest {
   @Test
   fun runNowWithoutAJobNameSendsNothing() = runTest {
     val error = runCatching { writes().apply(WriteAction.RunCronJob("db", "backup", ""), dryRun = true) }.exceptionOrNull()
-    assertTrue(error is IllegalArgumentException)
+    assertTrue(error is TxtException)
     assertEquals(0, server.requestCount)
   }
 

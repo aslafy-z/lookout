@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -51,7 +52,7 @@ class IntegrationWritesTest {
   @Test
   fun argoSyncIsRefusedWhileAnOperationRuns() {
     val error = runCatching { IntegrationWrites.argoSync(WriteAction.ArgoSync("a", "b", "main"), json("""{"operation":{"sync":{}}}""")) }.exceptionOrNull()
-    assertEquals("Another operation is already in progress on this application", error?.message)
+    assertEquals("Another operation is already in progress on this application", error?.en())
   }
 
   @Test
@@ -59,7 +60,7 @@ class IntegrationWritesTest {
     val running = json("""{"metadata":{"resourceVersion":"9"},"operation":{"sync":{}},"status":{"operationState":{"phase":"Running"}}}""")
     assertEquals("""{"metadata":{"resourceVersion":"9"},"status":{"operationState":{"phase":"Terminating"}}}""", IntegrationWrites.argoTerminate(running))
     val error = runCatching { IntegrationWrites.argoTerminate(json("""{"status":{"operationState":{"phase":"Succeeded"}}}""")) }.exceptionOrNull()
-    assertEquals("No operation is in progress on this application", error?.message)
+    assertEquals("No operation is in progress on this application", error?.en())
   }
 
   private val rolledOut =
@@ -100,7 +101,7 @@ class IntegrationWritesTest {
 
   @Test
   fun anArgoRollbackIsRefusedAsTheServerRefusesIt() {
-    fun refusal(current: String, id: Long = 7) = runCatching { IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", id, "aaaaaaa"), json(current)) }.exceptionOrNull()?.message
+    fun refusal(current: String, id: Long = 7) = runCatching { IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", id, "aaaaaaa"), json(current)) }.exceptionOrNull()?.en()
     assertEquals("Rollback cannot be initiated when auto-sync is enabled", refusal("""{"spec":{"syncPolicy":{"automated":{}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
     assertEquals("Another operation is already in progress on this application", refusal("""{"operation":{"sync":{}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
     assertEquals("This application has no deployment with id 12", refusal(rolledOut, id = 12))
@@ -146,9 +147,9 @@ class IntegrationWritesTest {
       """{"metadata":{"resourceVersion":"77"},"status":{"targetPrimary":"pg-app-2","targetPrimaryTimestamp":"2026-12-05T12:00:00.123456Z","phase":"Switchover in progress","phaseReason":"Switching over to pg-app-2"}}""",
       IntegrationWrites.databasePromote(cluster, "pg-app-2", now),
     )
-    assertEquals("pg-app-1 is already the primary", runCatching { IntegrationWrites.databasePromote(cluster, "pg-app-1", now) }.exceptionOrNull()?.message)
+    assertEquals("pg-app-1 is already the primary", runCatching { IntegrationWrites.databasePromote(cluster, "pg-app-1", now) }.exceptionOrNull()?.en())
     val moving = json("""{"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-2"}}""")
-    assertEquals("The primary is already changing; wait for it to settle", runCatching { IntegrationWrites.databasePromote(moving, "pg-app-3", now) }.exceptionOrNull()?.message)
+    assertEquals("The primary is already changing; wait for it to settle", runCatching { IntegrationWrites.databasePromote(moving, "pg-app-3", now) }.exceptionOrNull()?.en())
   }
 
   @Test

@@ -1465,4 +1465,50 @@
     <string name="link_cronjob">cronjob</string>
     <string name="link_job">job</string>
     <string name="link_node">node</string>
+
+    <!-- Why an edit or a change is refused before anything is sent (kube/ObjectEdits.kt and the writes) -->
+    <string name="edit_conflict">This object changed since the page read it, so nothing was sent. Close this, look at it again, then redo the edit.</string>
+    <string name="edit_refused_no_container">This object has no container %1$s any more.</string>
+    <string name="edit_refused_image_blank">Type the image to run.</string>
+    <string name="edit_refused_image_space">An image reference has no space in it.</string>
+    <string name="edit_refused_image_same">%1$s already runs this image.</string>
+    <string name="edit_refused_variable_blank">Type the name of the variable.</string>
+    <string name="edit_refused_variable_name">A variable name has no space and no = in it.</string>
+    <string name="edit_refused_variable_reference">%1$s takes its value from %2$s (valueFrom), not from a value written here. Lookout does not edit references: change what it points to, or the manifest.</string>
+    <string name="edit_refused_variable_absent">%1$s has no variable %2$s to remove.</string>
+    <string name="edit_refused_same_value">%1$s already has this value.</string>
+    <string name="edit_refused_label_key_blank">Type the key of the label.</string>
+    <string name="edit_refused_annotation_key_blank">Type the key of the annotation.</string>
+    <string name="edit_refused_system_key">%1$s is under %2$s/, a prefix Kubernetes and its components own: they write it and act on it. Lookout does not change it.</string>
+    <string name="edit_refused_key_invalid">%1$s is not a valid key: an optional DNS prefix and a slash, then at most 63 letters, digits, - _ or . that start and end with a letter or digit.</string>
+    <string name="edit_refused_label_absent">This object has no label %1$s to remove.</string>
+    <string name="edit_refused_annotation_absent">This object has no annotation %1$s to remove.</string>
+    <string name="edit_refused_label_value">A label value is at most 63 letters, digits, - _ or . that start and end with a letter or digit.</string>
+    <string name="edit_refused_resource">Only cpu and memory are edited here.</string>
+    <string name="edit_refused_limit_absent">%1$s has no %2$s limit to remove.</string>
+    <string name="edit_refused_request_absent">%1$s has no %2$s request to remove.</string>
+    <string name="edit_refused_quantity">%1$s is not a quantity. Write it as 250m or 0.5 for CPU, 128Mi or 1Gi for memory.</string>
+    <string name="edit_refused_limit_same">The %1$s limit of %2$s is already %3$s.</string>
+    <string name="edit_refused_request_same">The %1$s request of %2$s is already %3$s.</string>
+    <string name="edit_source_secret">the Secret %1$s</string>
+    <string name="edit_source_config_map">the ConfigMap %1$s</string>
+    <string name="edit_source_field">the pod\'s field %1$s</string>
+    <string name="edit_source_resource">the container\'s %1$s</string>
+    <string name="edit_source_reference">a reference</string>
+    <string name="write_cronjob_no_template">This CronJob has no job template</string>
+    <string name="write_cronjob_no_name">This CronJob has no name</string>
+    <string name="write_cronjob_no_uid">This CronJob has no uid</string>
+    <string name="write_rollback_paused">This Deployment is paused; resume it before rolling back</string>
+    <string name="write_rollback_not_owned">This ReplicaSet does not belong to the Deployment</string>
+    <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the Deployment again</string>
+    <string name="write_rollback_no_template">Revision %1$s has no pod template</string>
+    <string name="write_argo_operation_running">Another operation is already in progress on this application</string>
+    <string name="write_argo_rollback_auto_sync">Rollback cannot be initiated when auto-sync is enabled</string>
+    <string name="write_argo_no_deployment">This application has no deployment with id %1$d</string>
+    <string name="write_argo_no_source">This deployment kept no source: sync to its revision instead</string>
+    <string name="write_argo_no_operation">No operation is in progress on this application</string>
+    <string name="write_cnpg_already_primary">%1$s is already the primary</string>
+    <string name="write_cnpg_primary_changing">The primary is already changing; wait for it to settle</string>
+    <string name="write_job_no_name">The Job to create has no name</string>
+    <string name="write_kind_not_restartable">%1$s cannot be restarted or scaled</string>
 </resources>

@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.TxtException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -171,7 +175,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
           .copy(body = Drain.eviction(action.namespace, action.name, action.uid))
       is WriteAction.CronSuspend -> send("PATCH", ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name), WorkloadWrites.cronSuspend(action.suspend), MERGE, dryRun)
       is WriteAction.RunCronJob -> {
-        require(action.job.isNotEmpty()) { "The Job to create has no name" }
+        checkTxt(action.job.isNotEmpty()) { txt(R.string.write_job_no_name) }
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
         send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
       }
@@ -188,7 +192,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
             exchange("PATCH", action.path, patch.body, if (patch.strategic) STRATEGIC_MERGE else MERGE, dryRun)
           } catch (e: KubeApiException) {
             // The body carries the version the page read: the object changed between the read above and the patch.
-            if (e.code == CONFLICT) throw IllegalStateException(ObjectEdits.CONFLICT, e) else throw e
+            if (e.code == CONFLICT) throw TxtException(ObjectEdits.CONFLICT, e) else throw e
           }
         val diff = withContext(Dispatchers.Default) { ObjectEdits.diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
         Sent("PATCH", action.path, patch.body, diff)
@@ -216,7 +220,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     }
 
   private fun type(kind: String): ResourceType {
-    require(kind in RESTARTABLE) { "$kind cannot be restarted or scaled" }
+    checkTxt(kind in RESTARTABLE) { txt(R.string.write_kind_not_restartable, kind) }
     return ResourceTypes.forKind(kind)!!
   }
 
