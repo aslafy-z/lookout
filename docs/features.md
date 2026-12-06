@@ -899,7 +899,7 @@ every shell and every port-forward before anything is sent, and the buttons are 
 reason.
 
 A pod, a Service or a workload page forwards a port, from Forward port in
-its bar, as `kubectl port-forward` does: a port of the phone, on `127.0.0.1`
+the menu of its bar, as `kubectl port-forward` does: a port of the phone, on `127.0.0.1`
 only, leads to a port of a pod through the API server's portforward
 subresource. A pod offers the TCP ports its containers declare and any other
 port typed in; a Service offers its ports, each led to its target port in
@@ -915,13 +915,15 @@ and the screen lock is asked each time one starts. It then stays open when
 you leave Lookout, held by a foreground service, until you stop it: the app
 lock and the time away do not end it. Each forward has an ongoing
 notification for as long as it runs (the local address, the pod or Service
-and its port, the namespace and the cluster): a tap opens it in the browser
-when it is a web page, else the list in the app, and Stop ends it. Android
+and its port, the namespace and the cluster): a tap opens the list in the
+app, Open in browser (a web page only) opens it, Copy URL (Copy address
+when it is no web page) puts `http://127.0.0.1:<port>` (or
+`127.0.0.1:<port>`) on the clipboard, and Stop ends that forward. Android
 asks for the right to show notifications the first time; refused, the
 forward still runs and shows in the list. The list of the forwards that
 run, of every cluster, is one sheet, Port forwards: it opens when a forward
-starts, from that notification, and from the Port forwards row under Safety
-on a cluster's page. It gives each forward's address with a copy button,
+starts, from that notification, and from a row on Now that says how many
+forwards run and where they listen, shown only while one runs. It gives each forward's address with a copy button,
 the connections open and served, why the last one failed (nothing listens
 on the port, the right to `pods/portforward` is missing), Open in browser
 and Stop. Stopping closes the listener and every connection. Setting the
