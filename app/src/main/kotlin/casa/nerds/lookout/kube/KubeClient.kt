@@ -25,8 +25,14 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
-/** Read access to one API server. Changes to objects go through [writes], commands run in containers through [exec], debug containers are added through [debug], node shell pods are created through [nodeShell]. */
-class KubeClient(private val server: String, private val http: OkHttpClient) {
+/**
+ * Read access to one API server. Changes to objects go through [writes], commands run in containers through [exec], debug containers are added through [debug], node shell pods are created through [nodeShell].
+ * [namespaces] are the ones read when the credentials cannot list across the cluster.
+ */
+class KubeClient(private val server: String, private val http: OkHttpClient, namespaces: suspend () -> List<String> = { emptyList() }) {
+
+  /** What these credentials may list, learned on this connection and kept with it. */
+  val access = Access(server, http, namespaces)
 
   val writes = KubeWrites(server, http)
 
@@ -48,13 +54,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
       }
     }
 
-  /** Every event in every namespace, read in pages of 500 from one consistent snapshot. */
-  suspend fun listEvents(): EventList {
+  /** Every event of [namespace], or of every namespace, read in pages of 500 from one consistent snapshot. */
+  suspend fun listEvents(namespace: String? = null): EventList {
     val items = mutableListOf<KubeEvent>()
     var token: String? = null
     var page: EventList
     do {
-      val query = "/api/v1/events?limit=500" + (token?.let { "&continue=" + enc(it) } ?: "")
+      val query = collection("/api/v1", "events", namespace) + "?limit=500" + (token?.let { "&continue=" + enc(it) } ?: "")
       page = get(query, EventList.serializer())
       items += page.items
       token = page.metadata.`continue`?.takeIf { it.isNotEmpty() }
@@ -83,11 +89,11 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
     return get("$base?fieldSelector=" + enc("involvedObject.kind=$kind,involvedObject.name=$name"), EventList.serializer())
   }
 
-  /** Every pod as one `kubectl get pods` line, far lighter than [listPods] for a whole cluster. */
-  suspend fun podSummaries(fieldSelector: String? = null): List<PodSummary> =
+  /** Every pod, or every pod of [namespace], as one `kubectl get pods` line, far lighter than [listPods] for a whole cluster. */
+  suspend fun podSummaries(fieldSelector: String? = null, namespace: String? = null): List<PodSummary> =
     withContext(Dispatchers.IO) {
       val select = fieldSelector?.let { "&fieldSelector=" + enc(it) }.orEmpty()
-      val req = Request.Builder().url("$server/api/v1/pods?includeObject=Metadata&resourceVersion=0$select").header("Accept", PodTable.ACCEPT).get().build()
+      val req = Request.Builder().url(server + collection("/api/v1", "pods", namespace) + "?includeObject=Metadata&resourceVersion=0$select").header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         PodTable.parse(response.body.string())
@@ -95,15 +101,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
     }
 
   /**
-   * Names and labels of every object of [type], without their spec or status: the API
-   * answers with PartialObjectMetadata, which keeps the search index small.
+   * Names and labels of every object of [type], or of those of [namespace], without their spec
+   * or status: the API answers with PartialObjectMetadata, which keeps the search index small.
    */
-  suspend fun listMetadata(type: ResourceType): List<IndexedObject> =
+  suspend fun listMetadata(type: ResourceType, namespace: String? = null): List<IndexedObject> =
     withContext(Dispatchers.IO) {
       val prefix = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
       val req =
         Request.Builder()
-          .url(server + "$prefix/${type.plural}?resourceVersion=0")
+          .url(server + collection(prefix, type.plural, namespace) + "?resourceVersion=0")
           .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
           .get()
           .build()
@@ -117,13 +123,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
 
   /**
    * The CronJob that owns each Job it started, by the Job's namespace and name, from a
-   * metadata-only list.
+   * metadata-only list of every Job, or of those of [namespace].
    */
-  suspend fun cronJobsOfJobs(): Map<Pair<String, String>, String> =
+  suspend fun cronJobsOfJobs(namespace: String? = null): Map<Pair<String, String>, String> =
     withContext(Dispatchers.IO) {
       val req =
         Request.Builder()
-          .url("$server/apis/batch/v1/jobs?resourceVersion=0")
+          .url(server + collection("/apis/batch/v1", "jobs", namespace) + "?resourceVersion=0")
           .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
           .get()
           .build()
@@ -254,8 +260,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
       awaitClose { call.cancel() }
     }
 
-  fun watchEvents(resourceVersion: String?): Flow<WatchEvent<KubeEvent>> =
-    watch("/api/v1/events", resourceVersion, KubeEvent.serializer())
+  /** The events of [namespace], or of every namespace, as they change. */
+  fun watchEvents(resourceVersion: String?, namespace: String? = null): Flow<WatchEvent<KubeEvent>> =
+    watch(collection("/api/v1", "events", namespace), resourceVersion, KubeEvent.serializer())
 
   private val watchHttp: OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
 
@@ -264,6 +271,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
 
   companion object {
     val json = Json { ignoreUnknownKeys = true }
+
+    /** The path of the list of [plural] under the API [prefix]: of [namespace], or of the whole cluster. */
+    fun collection(prefix: String, plural: String, namespace: String?): String =
+      if (namespace == null) "$prefix/$plural" else "$prefix/namespaces/${java.net.URLEncoder.encode(namespace, "UTF-8")}/$plural"
 
     /**
      * One line of a watch stream: {"type": ..., "object": {...}}. A line that cannot be read

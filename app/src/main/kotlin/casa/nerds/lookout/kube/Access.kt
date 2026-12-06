@@ -1,0 +1,198 @@
+package casa.nerds.lookout.kube
+
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** A list the app reads: [resource] of the API [group], in every namespace when [namespaced], else one list for the cluster. */
+data class Listed(val group: String, val resource: String, val namespaced: Boolean = true) {
+  constructor(type: ResourceType) : this(type.group, type.plural, type.namespaced)
+
+  companion object {
+    val PODS = Listed("", "pods")
+    val EVENTS = Listed("", "events")
+    val SERVICES = Listed("", "services")
+    val CLAIMS = Listed("", "persistentvolumeclaims")
+    val JOBS = Listed("batch", "jobs")
+    val NODES = Listed("", "nodes", namespaced = false)
+    val NAMESPACES = Listed("", "namespaces", namespaced = false)
+
+    /** The lists asked about when a connection opens: what every tab reads first. */
+    val ASKED_FIRST = listOf(PODS, EVENTS, NODES, NAMESPACES)
+  }
+}
+
+/** What the credentials may do in one namespace, as a SelfSubjectRulesReview answers. */
+data class NamespaceRules(
+  /** The API server could not tell every rule (a webhook authorizer, say): a list not found here may still be allowed. */
+  val incomplete: Boolean,
+  val rules: List<ResourceRule>,
+) {
+  /** Whether [what] may be listed in the namespace; what the rules leave open is tried. */
+  fun mayList(what: Listed): Boolean = incomplete || rules.any { it.lists(what) }
+
+  companion object {
+    /** Nothing known: every list is tried. */
+    val UNKNOWN = NamespaceRules(incomplete = true, rules = emptyList())
+
+    /** The answer of the API server to a SelfSubjectRulesReview, a JSON object. */
+    fun parse(body: String): NamespaceRules {
+      val status = KubeClient.json.decodeFromString(RulesReview.serializer(), body).status
+      return NamespaceRules(status.incomplete, status.resourceRules)
+    }
+  }
+}
+
+@Serializable
+data class ResourceRule(
+  val verbs: List<String> = emptyList(),
+  val apiGroups: List<String> = emptyList(),
+  val resources: List<String> = emptyList(),
+  val resourceNames: List<String> = emptyList(),
+) {
+  /** A rule held to named objects does not allow a list of them all. */
+  fun lists(what: Listed): Boolean =
+    resourceNames.isEmpty() && ("list" in verbs || "*" in verbs) && (what.group in apiGroups || "*" in apiGroups) && (what.resource in resources || "*" in resources)
+}
+
+@Serializable private data class RulesReview(val status: RulesStatus = RulesStatus())
+
+@Serializable private data class RulesStatus(val incomplete: Boolean = false, val resourceRules: List<ResourceRule> = emptyList())
+
+/** What the cluster page and the Machines tab tell of the access of a connection. */
+data class AccessView(
+  /** Pods can be listed across the cluster: nothing is narrowed to namespaces. */
+  val everyNamespace: Boolean,
+  /** The namespaces read in place of the cluster: the one of the kubeconfig context first, then those the person added. */
+  val namespaces: List<String>,
+  /** Nodes can be listed. */
+  val nodes: Boolean,
+) {
+  val limited: Boolean
+    get() = !everyNamespace || !nodes
+}
+
+/**
+ * What the credentials of one connection may list, learned once and kept with it. A list the
+ * cluster refuses as a whole (403, or a SelfSubjectAccessReview that says so) is read in each of
+ * [namespaces] in its place; a list that has no namespaces (nodes) is then left out.
+ */
+class Access(private val server: String, private val http: OkHttpClient, private val namespaces: suspend () -> List<String>) {
+  /** The lists refused across the cluster. */
+  private val refused = ConcurrentHashMap.newKeySet<Listed>()
+  private val rules = ConcurrentHashMap<String, NamespaceRules>()
+  private val learning = Mutex()
+  @Volatile private var asked = false
+
+  /**
+   * [read] across the cluster (null), or once per namespace when the cluster refuses that: the
+   * answers by namespace. A namespace that refuses the list is left out, as is all of a list
+   * without namespaces. Any other failure is thrown.
+   */
+  suspend fun <T> perScope(what: Listed, read: suspend (namespace: String?) -> T): Map<String?, T> {
+    askOnce()
+    if (what !in refused) {
+      try {
+        return mapOf(null to read(null))
+      } catch (e: KubeApiException) {
+        if (e.code != FORBIDDEN) throw e
+        refused += what
+      }
+    }
+    if (!what.namespaced) return emptyMap()
+    return coroutineScope {
+      namespaces()
+        .map { namespace ->
+          async {
+            if (!rulesOf(namespace).mayList(what)) return@async null
+            try {
+              namespace to read(namespace)
+            } catch (e: KubeApiException) {
+              if (e.code != FORBIDDEN) throw e
+              null
+            }
+          }
+        }
+        .awaitAll()
+        .filterNotNull()
+        .toMap()
+    }
+  }
+
+  /** The items of [what] the credentials may read: the whole list, or those of each namespace one after the other. */
+  suspend fun <T> list(what: Listed, read: suspend (namespace: String?) -> List<T>): List<T> = perScope(what, read).values.flatten()
+
+  /** What is known of the access by now, asking the API server first when nothing was asked yet. */
+  suspend fun view(): AccessView {
+    askOnce()
+    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused)
+  }
+
+  /**
+   * One SelfSubjectAccessReview per list of [Listed.ASKED_FIRST], once: a list refused there is
+   * never asked across the cluster. A review that fails teaches nothing, and the list is tried.
+   */
+  private suspend fun askOnce() {
+    if (asked) return
+    learning.withLock {
+      if (asked) return
+      coroutineScope { Listed.ASKED_FIRST.map { what -> async { if (runCatching { mayListEverywhere(what) }.getOrNull() == false) refused += what } }.awaitAll() }
+      asked = true
+    }
+  }
+
+  private suspend fun rulesOf(namespace: String): NamespaceRules = rules[namespace] ?: (runCatching { reviewRules(namespace) }.getOrNull() ?: NamespaceRules.UNKNOWN).also { rules[namespace] = it }
+
+  private suspend fun mayListEverywhere(what: Listed): Boolean {
+    val review = buildJsonObject {
+      put("apiVersion", "authorization.k8s.io/v1")
+      put("kind", "SelfSubjectAccessReview")
+      putJsonObject("spec") {
+        putJsonObject("resourceAttributes") {
+          put("verb", "list")
+          put("group", what.group)
+          put("resource", what.resource)
+        }
+      }
+    }
+    return KubeClient.json.decodeFromString(AccessReview.serializer(), post("selfsubjectaccessreviews", review.toString())).status.allowed
+  }
+
+  private suspend fun reviewRules(namespace: String): NamespaceRules {
+    val review = buildJsonObject {
+      put("apiVersion", "authorization.k8s.io/v1")
+      put("kind", "SelfSubjectRulesReview")
+      putJsonObject("spec") { put("namespace", namespace) }
+    }
+    return NamespaceRules.parse(post("selfsubjectrulesreviews", review.toString()))
+  }
+
+  private suspend fun post(resource: String, body: String): String =
+    withContext(Dispatchers.IO) {
+      val request = Request.Builder().url("$server/apis/authorization.k8s.io/v1/$resource").header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).build()
+      http.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        response.body.string()
+      }
+    }
+
+  companion object {
+    private const val FORBIDDEN = 403
+
+    /** A namespace name as the API server takes one: a DNS label. */
+    fun isNamespaceName(name: String): Boolean = name.length <= 63 && Regex("[a-z0-9]([-a-z0-9]*[a-z0-9])?").matches(name)
+  }
+}
