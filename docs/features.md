@@ -570,3 +570,8 @@ on every page that has some (objects, Argo CD apps, an alert, machines, etcd,
 a cluster's settings): reads first, then changes, removals apart at the end,
 and a menu for those that do not fit. The rule, and what stays out of the
 bar, is in [`ui.md`](ui.md).
+
+Each fact has one place: Now's tiles give one number each and open the screen
+that owns the detail; the cluster sheet, the cluster's page, Machines and
+Search link to those screens by name without repeating their numbers. The
+table of which surface owns what is in [`ui.md`](ui.md), "One place per fact".

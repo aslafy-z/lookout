@@ -50,6 +50,10 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 - The actions of a page go in the shared bottom bar
   (`ui/components/ActionBar.kt`); `docs/ui.md` says what goes in it and what
   stays out.
+- One place per fact: a count, a status, a list or an action shows on the
+  surface that owns it, and other surfaces link to it by name. `docs/ui.md`,
+  "One place per fact", says which surface owns what; check it before adding
+  information to a screen.
 - Every value a person reads can be copied. Strings live in
   `res/values/strings.xml`.
 - An object of an integration opens on the screen that knows it
