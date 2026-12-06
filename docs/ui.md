@@ -131,6 +131,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The state of an object in a word (a Node's "Ready", a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
+| The state of a pod | Its page: how many containers are ready in the headline, what is wrong under it, each container's state on its card | Details leaves the phase out once the cards are there; a card leaves out the reason the page gives under its headline |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |

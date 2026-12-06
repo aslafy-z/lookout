@@ -105,7 +105,9 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
   (what the headline says is not a tile too: how many pods of a workload
   are ready, a Node's "Ready", a claim's "Bound"):
-  workloads (rollout, strategy, containers with images and resources), Pods,
+  workloads (rollout, strategy, containers with images and resources), Pods
+  (containers ready in the headline, each container's state on its card, the
+  phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
   kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each
   copyable), Secrets (keys and sizes; a value shows on Show and copies as

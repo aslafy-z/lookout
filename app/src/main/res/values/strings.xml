@@ -364,6 +364,10 @@
         <item quantity="one">%1$s · %2$d restart</item>
         <item quantity="other">%1$s · %2$d restarts</item>
     </plurals>
+    <plurals name="container_restarts">
+        <item quantity="one">%1$d restart</item>
+        <item quantity="other">%1$d restarts</item>
+    </plurals>
 
     <string name="logs_previous">Previous run</string>
     <string name="logs_filter">Filter, regex allowed</string>

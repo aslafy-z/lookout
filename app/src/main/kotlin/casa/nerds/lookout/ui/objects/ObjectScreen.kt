@@ -349,6 +349,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 private fun ObjectDetail.listed(): Set<NavKey> =
   (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
+/**
+ * The rows of Details without the state the page tells elsewhere: a phase that is the headline,
+ * and a pod's phase once its container cards tell the state of each container.
+ */
+private fun ObjectDetail.detailRows(): List<Pair<String, String>> {
+  val podPhase = pod?.takeIf { it.status.containerStatuses.isNotEmpty() }?.status?.phase
+  return facts.filterNot { (_, value) -> value == headline || value == podPhase }
+}
+
 /** A shell asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
@@ -401,7 +410,9 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
               Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-              Text(pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              // The reason the page gives under its headline is not told again on the card of the container it comes from.
+              val state = if (reason == d.problem) pluralStringResource(R.plurals.container_restarts, c.restartCount, c.restartCount) else pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount)
+              Text(state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(c.image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             c.lastState.terminated?.let { t ->
@@ -439,9 +450,10 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         }
       }
     }
-    if (d.facts.isNotEmpty()) {
+    val details = d.detailRows()
+    if (details.isNotEmpty()) {
       item { Section(stringResource(R.string.object_details)) }
-      item { Facts(d.facts) }
+      item { Facts(details) }
     }
     if (d.conditions.isNotEmpty()) {
       item { Section(stringResource(R.string.object_conditions)) }
