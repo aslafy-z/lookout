@@ -108,14 +108,19 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by
-  severity. An alert opens on a page of its own: severity and state, summary
+  severity. An "Inhibited N" chip shows while Alertmanager holds alerts back
+  under an inhibit rule: they are listed there, each with the alert that
+  inhibits it, and count neither as firing (the Now tile, a view's line, an
+  object's "alerts N" chip) nor as silenced; an alert both silenced and
+  inhibited is filed under silenced. An alert opens on a page of its own: severity and state, summary
   and description, since when (age and time), the objects it names
   (namespace, pod, workload, CronJob, Job, claim, node) as chips that open
   them, the silences that hold it back (comment, author, end, matchers),
-  every label and annotation with its copy button, and the generator address.
-  Runbook (`runbook_url`) and Generator open in the browser. Inhibited alerts
-  are left out. Silence, on an alert or a group, and Expire, on a silence,
-  are described under Actions.
+  the alerts that inhibit it, each opening its own page (one Alertmanager no
+  longer lists shows as its fingerprint), every label and annotation with
+  its copy button, and the generator address. Runbook (`runbook_url`) and
+  Generator open in the browser. Silence, on an alert or a group, and
+  Expire, on a silence, are described under Actions.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics or Prometheus (cAdvisor
   series). On windows past an hour each point's CPU rate covers its whole

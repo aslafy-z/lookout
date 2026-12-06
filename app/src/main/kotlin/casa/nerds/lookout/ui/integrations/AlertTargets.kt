@@ -62,9 +62,9 @@ object AlertTargets {
 
   private val WEB = Regex("""https?://[^\s/]\S*""", RegexOption.IGNORE_CASE)
 
-  /** How many of [alerts] fire, unsilenced, about the object at [key]. */
+  /** How many of [alerts] fire, neither silenced nor inhibited, about the object at [key]. */
   fun firingFor(alerts: List<AmAlert>, key: ObjectKey): Int =
-    alerts.count { a -> !a.silenced && keyOf(a)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true }
+    alerts.count { a -> a.firing && keyOf(a)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true }
 }
 
 /**

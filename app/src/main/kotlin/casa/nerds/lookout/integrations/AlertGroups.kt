@@ -9,8 +9,31 @@ data class AlertGroup(val name: String, val alerts: List<AmAlert>) {
     get() = severities.first().first
 }
 
+/** What Alertmanager does with an active alert: it notifies for it, or a silence or another alert holds it back. */
+enum class AlertState {
+  FIRING,
+  SILENCED,
+
+  /** Held back by an alert that fires, and by no silence. */
+  INHIBITED,
+}
+
 /** The alert list as the Alerts screen shows it: filtered, then grouped by name. */
 object AlertGroups {
+
+  /** A silenced alert counts as silenced even when another alert inhibits it too: its silences are what can be acted on. */
+  fun stateOf(alert: AmAlert): AlertState =
+    when {
+      alert.silenced -> AlertState.SILENCED
+      alert.inhibited -> AlertState.INHIBITED
+      else -> AlertState.FIRING
+    }
+
+  /** How many of [alerts] are in each state. */
+  fun counts(alerts: List<AmAlert>): Map<AlertState, Int> = alerts.groupingBy(::stateOf).eachCount()
+
+  /** The alerts of [alerts] that inhibit [alert], as Alertmanager names them by fingerprint; those it no longer lists are left out. */
+  fun inhibitors(alert: AmAlert, alerts: List<AmAlert>): List<AmAlert> = alert.status.inhibitedBy.mapNotNull { id -> alerts.firstOrNull { it.fingerprint == id } }
 
   /** What an alert without a `severity` label is filed under. */
   const val NO_SEVERITY = "none"
@@ -31,9 +54,9 @@ object AlertGroups {
   /** The severities [alerts] carry, the most severe first. */
   fun severities(alerts: List<AmAlert>): List<String> = alerts.map(::severityOf).distinct().sortedWith(compareBy<String> { rank(it) }.thenBy { it })
 
-  /** The firing alerts, or the [silenced] ones, of [severities] (of any when empty). */
-  fun filter(alerts: List<AmAlert>, silenced: Boolean, severities: Set<String>): List<AmAlert> =
-    alerts.filter { it.silenced == silenced && (severities.isEmpty() || severityOf(it) in severities) }
+  /** The alerts in [state] of [severities] (of any when empty). */
+  fun filter(alerts: List<AmAlert>, state: AlertState, severities: Set<String>): List<AmAlert> =
+    alerts.filter { stateOf(it) == state && (severities.isEmpty() || severityOf(it) in severities) }
 
   /** [alerts] by name: the groups with the most severe alert first, then by name. */
   fun group(alerts: List<AmAlert>): List<AlertGroup> =

@@ -421,6 +421,10 @@
     <string name="alerts_subtitle">Alertmanager · Lookout never pages</string>
     <string name="alerts_firing">Firing %1$d</string>
     <string name="alerts_silenced">Silenced %1$d</string>
+    <string name="alerts_inhibited">Inhibited %1$d</string>
+    <string name="alerts_inhibited_what">Alertmanager does not notify for these while the alert that inhibits them fires.</string>
+    <string name="alerts_inhibited_by">Inhibited by %1$s</string>
+    <string name="alerts_inhibited_by_more">Inhibited by %1$s and %2$d more</string>
     <string name="alerts_none">Nothing here.</string>
     <string name="alerts_never_pages">Alerts attach to the object they name. Your pager keeps paging.</string>
     <plurals name="alerts_count">
@@ -446,6 +450,10 @@
     <string name="alert_generator">generatorURL</string>
     <string name="alert_open_link">Open in the browser</string>
     <string name="alert_silenced_by">Silenced by</string>
+    <string name="alert_inhibited_by">Inhibited by</string>
+    <string name="alert_inhibited_what">Alertmanager does not notify for this alert while these fire.</string>
+    <string name="alert_inhibitor_gone">%1$s, an alert no longer listed</string>
+    <string name="alert_fingerprint">fingerprint</string>
     <string name="alert_silences_reading">Reading the silences…</string>
     <string name="alert_silences_gone">Alertmanager no longer lists these silences.</string>
     <string name="alert_silence_id">silence id</string>

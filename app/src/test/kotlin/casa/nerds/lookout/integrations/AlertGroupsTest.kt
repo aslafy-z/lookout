@@ -7,12 +7,12 @@ import org.junit.Test
 
 class AlertGroupsTest {
 
-  private fun alert(name: String, severity: String?, id: String, silenced: Boolean = false, startsAt: String = "2026-12-05T10:00:00Z") =
+  private fun alert(name: String, severity: String?, id: String, silenced: Boolean = false, startsAt: String = "2026-12-05T10:00:00Z", inhibitedBy: List<String> = emptyList()) =
     AmAlert(
       labels = listOfNotNull("alertname" to name, severity?.let { "severity" to it }).toMap(),
       startsAt = startsAt,
       fingerprint = id,
-      status = AmStatus(silencedBy = if (silenced) listOf("s") else emptyList()),
+      status = AmStatus(silencedBy = if (silenced) listOf("s") else emptyList(), inhibitedBy = inhibitedBy),
     )
 
   private val alerts =
@@ -27,7 +27,7 @@ class AlertGroupsTest {
 
   @Test
   fun groupsByNameTheMostSevereFirst() {
-    val groups = AlertGroups.group(AlertGroups.filter(alerts, silenced = false, severities = emptySet()))
+    val groups = AlertGroups.group(AlertGroups.filter(alerts, AlertState.FIRING, severities = emptySet()))
     assertEquals(listOf("Crash", "Backup", "Watchdog"), groups.map { it.name })
     val crash = groups.first()
     assertEquals("critical", crash.worst)
@@ -38,10 +38,29 @@ class AlertGroupsTest {
 
   @Test
   fun filtersBySilencedAndSeverity() {
-    assertEquals(listOf("d"), AlertGroups.filter(alerts, silenced = true, severities = emptySet()).map { it.fingerprint })
-    assertEquals(listOf("c1", "c3"), AlertGroups.filter(alerts, silenced = false, severities = setOf("warning")).map { it.fingerprint })
-    assertEquals(listOf("w", "b"), AlertGroups.filter(alerts, silenced = false, severities = setOf("info", AlertGroups.NO_SEVERITY)).map { it.fingerprint })
-    assertEquals(emptyList<String>(), AlertGroups.filter(alerts, silenced = true, severities = setOf("warning")).map { it.fingerprint })
+    assertEquals(listOf("d"), AlertGroups.filter(alerts, AlertState.SILENCED, severities = emptySet()).map { it.fingerprint })
+    assertEquals(listOf("c1", "c3"), AlertGroups.filter(alerts, AlertState.FIRING, severities = setOf("warning")).map { it.fingerprint })
+    assertEquals(listOf("w", "b"), AlertGroups.filter(alerts, AlertState.FIRING, severities = setOf("info", AlertGroups.NO_SEVERITY)).map { it.fingerprint })
+    assertEquals(emptyList<String>(), AlertGroups.filter(alerts, AlertState.SILENCED, severities = setOf("warning")).map { it.fingerprint })
+  }
+
+  @Test
+  fun anInhibitedAlertIsNeitherFiringNorSilenced() {
+    val all = alerts + alert("Crash", "warning", "i1", inhibitedBy = listOf("c2")) + alert("Disk", "warning", "i2", silenced = true, inhibitedBy = listOf("d"))
+    assertEquals(listOf("i1"), AlertGroups.filter(all, AlertState.INHIBITED, emptySet()).map { it.fingerprint })
+    // Silenced and inhibited at once: filed under silenced, where its silence can be expired.
+    assertEquals(listOf("d", "i2"), AlertGroups.filter(all, AlertState.SILENCED, emptySet()).map { it.fingerprint })
+    assertEquals(alerts.filter { !it.silenced }, AlertGroups.filter(all, AlertState.FIRING, emptySet()))
+    assertEquals(mapOf(AlertState.FIRING to 5, AlertState.SILENCED to 2, AlertState.INHIBITED to 1), AlertGroups.counts(all))
+    assertEquals(false, all.first { it.fingerprint == "i1" }.firing)
+    assertEquals(true, all.first { it.fingerprint == "c2" }.firing)
+  }
+
+  @Test
+  fun namesTheAlertsThatInhibitOne() {
+    val held = alert("Crash", "warning", "i", inhibitedBy = listOf("c2", "left", "d"))
+    assertEquals(listOf("c2", "d"), AlertGroups.inhibitors(held, alerts + held).map { it.fingerprint })
+    assertEquals(emptyList<AmAlert>(), AlertGroups.inhibitors(alerts.first(), alerts))
   }
 
   @Test

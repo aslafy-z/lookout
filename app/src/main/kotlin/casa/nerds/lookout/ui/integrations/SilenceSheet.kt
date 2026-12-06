@@ -87,7 +87,7 @@ fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanage
   val duration = preset ?: Silences.parseDuration(custom)
   val problem = Silences.problem(matchers, duration, comment)
   val action = remember(matchers, duration, comment, problem) { if (problem == null && duration != null) AlertWrite.Silence(matchers, startsAt, startsAt + duration, comment) else null }
-  val firing = remember(alerts) { alerts.filter { !it.silenced } }
+  val firing = remember(alerts) { alerts.filter { it.firing } }
   val covered = remember(matchers, firing) { Silences.coverage(matchers, firing) }
   val hint =
     when (problem) {

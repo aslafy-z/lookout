@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.integrations
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.AlertGroup
 import casa.nerds.lookout.integrations.AlertGroups
+import casa.nerds.lookout.integrations.AlertState
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Silences
@@ -67,7 +69,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
   val readOnly = cluster.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
-  var silenced by rememberSaveable { mutableStateOf(false) }
+  var state by rememberSaveable { mutableStateOf(AlertState.FIRING) }
   var severities by rememberSaveable { mutableStateOf(listOf<String>()) }
   var open by rememberSaveable { mutableStateOf(listOf<String>()) }
   var silencing by remember { mutableStateOf<AlertGroup?>(null) }
@@ -77,63 +79,85 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.alerts_title), stringResource(R.string.alerts_subtitle), onBack)
     WhenOn(IntegrationKind.ALERTMANAGER) {
-      LoadContent(data.alerts) { (am, alerts) ->
-        val inState = remember(alerts, silenced) { AlertGroups.filter(alerts, silenced, emptySet()) }
-        val present = remember(inState) { AlertGroups.severities(inState) }
-        // A severity no alert carries any more is no filter.
-        val chosen = severities.filter { it in present }.toSet()
-        val groups = remember(inState, chosen) { AlertGroups.group(AlertGroups.filter(inState, silenced, chosen)) }
-        val now = Instant.now()
-        Column {
-          Text(am.service.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
-          LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-            item { FilterChip(selected = !silenced, onClick = { silenced = false }, label = { Text(stringResource(R.string.alerts_firing, alerts.count { !it.silenced })) }, modifier = Modifier.heightIn(min = 48.dp)) }
-            item { FilterChip(selected = silenced, onClick = { silenced = true }, label = { Text(stringResource(R.string.alerts_silenced, alerts.count { it.silenced })) }, modifier = Modifier.heightIn(min = 48.dp)) }
-            items(present) { severity ->
-              FilterChip(
-                selected = severity in chosen,
-                onClick = { severities = if (severity in chosen) severities - severity else severities + severity },
-                label = { Text("$severity ${inState.count { AlertGroups.severityOf(it) == severity }}") },
-                modifier = Modifier.heightIn(min = 48.dp),
-              )
-            }
-          }
-          LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
-            if (groups.isEmpty()) item(key = "none") { Text(stringResource(R.string.alerts_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(groups, key = { it.name }) { group ->
-              GroupCard(
-                group,
-                now,
-                whole = group.name in open,
-                onWhole = { open = if (group.name in open) open - group.name else open + group.name },
-                // A silenced group has its silences on each alert's page.
-                onSilence = if (silenced) null else ({ silencing = group }),
-                canSilence = !readOnly,
-                onOpen = { navigate(AlertKey(it.fingerprint)) },
-              )
-            }
-            item(key = "foot") {
-              Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (readOnly) Text(stringResource(R.string.read_only_reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.alerts_never_pages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+          LoadContent(data.alerts) { (am, alerts) ->
+            val counts = remember(alerts) { AlertGroups.counts(alerts) }
+            val inState = remember(alerts, state) { AlertGroups.filter(alerts, state, emptySet()) }
+            val present = remember(inState) { AlertGroups.severities(inState) }
+            // A severity no alert carries any more is no filter.
+            val chosen = severities.filter { it in present }.toSet()
+            val groups = remember(inState, chosen) { AlertGroups.group(AlertGroups.filter(inState, state, chosen)) }
+            val now = Instant.now()
+            Column {
+              Text(am.service.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
+              LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                item { FilterChip(selected = state == AlertState.FIRING, onClick = { state = AlertState.FIRING }, label = { Text(stringResource(R.string.alerts_firing, counts[AlertState.FIRING] ?: 0)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                item { FilterChip(selected = state == AlertState.SILENCED, onClick = { state = AlertState.SILENCED }, label = { Text(stringResource(R.string.alerts_silenced, counts[AlertState.SILENCED] ?: 0)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                // Shown while an alert is inhibited, and while chosen, so it can be left.
+                val inhibited = counts[AlertState.INHIBITED] ?: 0
+                if (inhibited > 0 || state == AlertState.INHIBITED) {
+                  item { FilterChip(selected = state == AlertState.INHIBITED, onClick = { state = AlertState.INHIBITED }, label = { Text(stringResource(R.string.alerts_inhibited, inhibited)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                }
+                items(present) { severity ->
+                  FilterChip(
+                    selected = severity in chosen,
+                    onClick = { severities = if (severity in chosen) severities - severity else severities + severity },
+                    label = { Text("$severity ${inState.count { AlertGroups.severityOf(it) == severity }}") },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                  )
+                }
+              }
+              LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
+                if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (groups.isEmpty()) item(key = "none") { Text(stringResource(R.string.alerts_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(groups, key = { it.name }) { group ->
+                  GroupCard(
+                    group,
+                    now,
+                    whole = group.name in open,
+                    onWhole = { open = if (group.name in open) open - group.name else open + group.name },
+                    // A silenced group has its silences on each alert's page; an inhibited one is quiet already.
+                    onSilence = if (state == AlertState.FIRING) ({ silencing = group }) else null,
+                    canSilence = !readOnly,
+                    note = { a -> inhibitedBy(a, alerts) },
+                    onOpen = { navigate(AlertKey(it.fingerprint)) },
+                  )
+                }
+                item(key = "foot") {
+                  Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (readOnly) Text(stringResource(R.string.read_only_reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.alerts_never_pages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  }
+                }
               }
             }
-          }
-        }
-        silencing?.let { group ->
-          // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-          SilenceSheet(Silences.commonLabels(group.alerts), alerts, am.service.toString(), cluster.context, data::alertWrite) { message ->
-            silencing = null
-            if (message != null) {
-              notice = message
-              scope.launch { data.refresh(data.alerts, data.silences) }
+            silencing?.let { group ->
+              // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
+              SilenceSheet(Silences.commonLabels(group.alerts), alerts, am.service.toString(), cluster.context, data::alertWrite) { message ->
+                silencing = null
+                if (message != null) {
+                  notice = message
+                  scope.launch { data.refresh(data.alerts, data.silences) }
+                }
+              }
             }
           }
         }
       }
     }
   }
+}
+
+/** "Inhibited by" and the alerts that hold [alert] back, as far as Alertmanager still lists them; null when it names none. */
+@Composable
+private fun inhibitedBy(alert: AmAlert, alerts: List<AmAlert>): String? {
+  if (!alert.inhibited) return null
+  val by = remember(alert, alerts) { AlertGroups.inhibitors(alert, alerts) }
+  val first = by.firstOrNull() ?: return null
+  val name = listOfNotNull(first.name, first.target).joinToString(" · ")
+  return if (by.size == 1) stringResource(R.string.alerts_inhibited_by, name) else stringResource(R.string.alerts_inhibited_by_more, name, by.size - 1)
 }
 
 /** The glyph of a severity: critical, page and error fail, a warning warns, the others inform. */
@@ -145,7 +169,7 @@ fun severityHealth(severity: String?): Health =
   }
 
 @Composable
-private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: () -> Unit, onSilence: (() -> Unit)?, canSilence: Boolean, onOpen: (AmAlert) -> Unit) {
+private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: () -> Unit, onSilence: (() -> Unit)?, canSilence: Boolean, note: @Composable (AmAlert) -> String?, onOpen: (AmAlert) -> Unit) {
   Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(vertical = 12.dp)) {
       Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -162,7 +186,7 @@ private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: 
       }
       (if (whole) group.alerts else group.alerts.take(SHOWN)).forEach { a ->
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        AlertRow(a, now) { onOpen(a) }
+        AlertRow(a, now, note(a)) { onOpen(a) }
       }
       if (group.alerts.size > SHOWN) {
         TextButton(onClick = onWhole, modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)) {
@@ -173,12 +197,14 @@ private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: 
   }
 }
 
+/** One alert in a list: what it names, its summary, a [note] about it, and since when it fires. */
 @Composable
-private fun AlertRow(a: AmAlert, now: Instant, onClick: () -> Unit) {
+fun AlertRow(a: AmAlert, now: Instant, note: String? = null, onClick: () -> Unit) {
   Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       a.target?.let { Text(listOfNotNull(it, a.targetNamespace).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
       Text(a.summary ?: stringResource(R.string.alerts_no_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
     Text(ago(a.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
   }

@@ -81,7 +81,7 @@ object Views {
         add(View("Ceph", CephKey, IntegrationKind.ROOK_CEPH, line?.let { l -> listOfNotNull(l.health, l.fill?.let { "$it% full" }).joinToString(" · ") }, line?.warn == true))
       }
       if (active(IntegrationKind.ALERTMANAGER)) {
-        val firing = facts.alerts?.count { !it.silenced }
+        val firing = facts.alerts?.count { it.firing }
         add(View("Alerts", AlertsKey, IntegrationKind.ALERTMANAGER, firing?.let { "$it firing" }, (firing ?: 0) > 0))
       }
       if (etcd != null) add(View("etcd", etcd, IntegrationKind.TALOS, facts.etcdMembers?.let { if (it == 1) "1 member" else "$it members" }))

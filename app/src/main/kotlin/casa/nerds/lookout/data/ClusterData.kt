@@ -233,7 +233,7 @@ class ClusterData(
       withContext(Dispatchers.Default) { Attention.claims(claims, classes, Instant.now()) }
     }
 
-  /** Active alerts, silenced ones included, of the Alertmanager in use. */
+  /** Active alerts, silenced and inhibited ones included, of the Alertmanager in use. */
   val alerts: Resource<Pair<Integration, List<AmAlert>>> =
     Resource(scope, queue) {
       val kube = kube()
