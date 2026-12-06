@@ -1,5 +1,7 @@
-# A single-node VictoriaMetrics scraping cAdvisor through each kubelet, labelled with
-# `node` the way victoria-metrics-k8s-stack does, so Lookout's metric panels have data.
+# A single-node VictoriaMetrics scraping cAdvisor and the kubelet (volume stats) of each node,
+# labelled with `node` the way victoria-metrics-k8s-stack does, and a kube-state-metrics that
+# only watches pods (restart counts), so Lookout's metric panels have data. VictoriaMetrics
+# keeps its data on a claim and has requests and limits, so its own page shows every chart.
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: vmsingle, namespace: monitoring}
@@ -11,6 +13,10 @@ rules:
 - apiGroups: [""]
   resources: [nodes, nodes/metrics, nodes/proxy]
   verbs: [get, list, watch]
+# For kube-state-metrics.
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [list, watch]
 - nonResourceURLs: [/metrics, /metrics/cadvisor]
   verbs: [get]
 ---
@@ -18,7 +24,9 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata: {name: lookout-dev-vmsingle}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: lookout-dev-vmsingle}
-subjects: [{kind: ServiceAccount, name: vmsingle, namespace: monitoring}]
+subjects:
+- {kind: ServiceAccount, name: vmsingle, namespace: monitoring}
+- {kind: ServiceAccount, name: kube-state-metrics, namespace: monitoring}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -34,11 +42,33 @@ data:
       kubernetes_sd_configs: [{role: node}]
       relabel_configs:
       - {source_labels: [__meta_kubernetes_node_name], target_label: node}
+    - job_name: kubelet
+      scheme: https
+      tls_config: {insecure_skip_verify: true}
+      bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+      kubernetes_sd_configs: [{role: node}]
+      relabel_configs:
+      - {source_labels: [__meta_kubernetes_node_name], target_label: node}
+    - job_name: kube-state-metrics
+      static_configs: [{targets: ['kube-state-metrics.monitoring.svc:8080']}]
+---
+# A local volume, not a hostPath one: the kubelet measures only the first.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vmsingle-data
+  namespace: monitoring
+  annotations: {volumeType: local}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: vmsingle-lookout, namespace: monitoring}
 spec:
+  # The data directory is locked by the pod that runs.
+  strategy: {type: Recreate}
   selector: {matchLabels: {app: vmsingle}}
   template:
     metadata: {labels: {app: vmsingle}}
@@ -47,10 +77,15 @@ spec:
       containers:
       - name: vmsingle
         image: victoriametrics/victoria-metrics:v1.102.1
-        args: [-httpListenAddr=:8429, -promscrape.config=/etc/vm/scrape.yaml, -promscrape.config.strictParse=false, -retentionPeriod=1d]
+        args: [-httpListenAddr=:8429, -promscrape.config=/etc/vm/scrape.yaml, -promscrape.config.strictParse=false, -retentionPeriod=1d, -storageDataPath=/storage]
         ports: [{containerPort: 8429}]
-        volumeMounts: [{name: scrape, mountPath: /etc/vm}]
-      volumes: [{name: scrape, configMap: {name: vmsingle-scrape}}]
+        resources:
+          requests: {cpu: 50m, memory: 128Mi}
+          limits: {memory: 512Mi}
+        volumeMounts: [{name: scrape, mountPath: /etc/vm}, {name: data, mountPath: /storage}]
+      volumes:
+      - {name: scrape, configMap: {name: vmsingle-scrape}}
+      - {name: data, persistentVolumeClaim: {claimName: vmsingle-data}}
 ---
 apiVersion: v1
 kind: Service
@@ -58,3 +93,32 @@ metadata: {name: vmsingle-lookout, namespace: monitoring}
 spec:
   selector: {app: vmsingle}
   ports: [{port: 8429, targetPort: 8429}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: kube-state-metrics, namespace: monitoring}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kube-state-metrics, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: kube-state-metrics}}
+  template:
+    metadata: {labels: {app: kube-state-metrics}}
+    spec:
+      serviceAccountName: kube-state-metrics
+      containers:
+      - name: kube-state-metrics
+        image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.15.0
+        args: [--resources=pods]
+        ports: [{containerPort: 8080}]
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: kube-state-metrics, namespace: monitoring}
+spec:
+  selector: {app: kube-state-metrics}
+  ports: [{port: 8080, targetPort: 8080}]

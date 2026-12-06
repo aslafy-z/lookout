@@ -42,8 +42,9 @@ up; the Talos API still answers, and a `kind` cluster
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
 operators, Flux) in good and bad states, an Alertmanager with two test alerts
-and a single-node VictoriaMetrics scraping cAdvisor, so every integration
-screen, kind page and Now item has data. No operator runs: the objects carry
+and a single-node VictoriaMetrics scraping cAdvisor, the kubelet (volume
+stats) and a kube-state-metrics that watches pods, so every integration
+screen, kind page, chart and Now item has data. No operator runs: the objects carry
 the status a real one would write, with dates set relative to the load. It
 also creates namespaces to try the shell in. `shell` has a busybox Deployment
 with two replicas and a `pause` pod, whose image has no shell.
