@@ -106,6 +106,9 @@ object Fleet {
     )
   }
 
+  /** Each of [machines] with the counts of [pods] that run on it. */
+  fun withPods(machines: List<FleetMachine>, pods: List<PodSummary>): List<FleetMachine> = machines.map { withPods(it, pods) }
+
   /** Machines grouped by zone: a machine down first, then pods in trouble, then by name; the zoneless last. */
   fun sites(machines: List<FleetMachine>): List<FleetSite> =
     machines

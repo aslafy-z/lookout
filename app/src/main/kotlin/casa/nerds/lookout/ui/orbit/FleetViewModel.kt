@@ -136,13 +136,13 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         update { s ->
           val before = s.machines.orEmpty().associateBy { it.name }
           val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError) } ?: m }.map { m -> m.copy(usage = s.usageByNode[m.name]) }
-          s.copy(machines = s.pods?.let { pods -> rows.map { Fleet.withPods(it, pods) } } ?: rows)
+          s.copy(machines = s.pods?.let { pods -> Fleet.withPods(rows, pods) } ?: rows)
         }
       }
     }
     launch {
       data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
-        update { s -> s.copy(pods = pods, machines = s.machines?.map { Fleet.withPods(it, pods) }) }
+        update { s -> s.copy(pods = pods, machines = s.machines?.let { Fleet.withPods(it, pods) }) }
       }
     }
   }
