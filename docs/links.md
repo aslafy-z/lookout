@@ -58,7 +58,9 @@ Rules of writing:
   the unlock.
 - Back from a linked page goes to the tab the page belongs to (Now for
   alerts and integration screens, Machines for a machine or a Node, Search
-  for any other object and for logs), then leaves the app like from any tab.
+  for any other object and for logs), whatever was in front when the link
+  came: Settings or any other page opened over the tabs closes first. From
+  that tab Back does what it does from any tab: to Now, then out of the app.
 - Only the `lookout://` scheme: Lookout takes no `https://` links. An
   `https://` link opens an app without asking only when the app's developer
   proves they own the domain, and Lookout has no domain to verify.

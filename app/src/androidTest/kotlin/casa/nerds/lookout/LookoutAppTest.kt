@@ -39,6 +39,17 @@ class LookoutAppTest {
     rule.onNodeWithText(rule.activity.getString(R.string.search_placeholder)).assertExists()
   }
 
+  // Whatever the link names, the screens pushed over the tabs give way to it.
+  @Test
+  fun aLinkClosesSettings() {
+    val settings = rule.activity.getString(R.string.settings_title)
+    rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription(settings).fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithContentDescription(settings).performClick()
+    rule.waitUntil(5_000) { rule.onAllNodesWithText(settings).fetchSemanticsNodes().isNotEmpty() }
+    (rule.activity.application as LookoutApplication).pendingLink.value = "lookout://object/Pod/default/missing"
+    rule.waitUntil(5_000) { rule.onAllNodesWithText(settings).fetchSemanticsNodes().isEmpty() }
+  }
+
   @Test
   fun settingsImportAKubeconfigFromTheClipboard() {
     val kubeconfig =
