@@ -29,6 +29,10 @@ class Integrations(context: Context) {
   @Volatile private var seen = Seen()
   private val _disabled = MutableStateFlow<Set<String>>(emptySet())
   val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
+  private val _mimirTenant = MutableStateFlow(Mimir.DEFAULT_TENANT)
+
+  /** The tenant named on every request to the Mimir of the cluster in use. */
+  val mimirTenant: StateFlow<String> = _mimirTenant.asStateFlow()
   @Volatile private var cluster: String? = null
 
   /** Drops what discovery found for [cluster], keeping its switches; the next discovery looks again. */
@@ -42,13 +46,14 @@ class Integrations(context: Context) {
 
   /** Drops the choices kept for clusters that are gone. */
   fun forget(clusters: Collection<String>) {
-    prefs.edit().apply { clusters.forEach(::remove) }.apply()
+    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)) } }.apply()
     seenPrefs.edit().apply { clusters.forEach(::remove) }.apply()
   }
 
   fun use(cluster: String?) {
     this.cluster = cluster
     _problem.value = null
+    _mimirTenant.value = cluster?.let { prefs.getString(tenantKey(it), null) } ?: Mimir.DEFAULT_TENANT
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
     _found.value = if (seen.groups != null || seen.services != null || seen.nodeOs != null) integrationsOf(seen) else null
     _disabled.value = cluster?.let { prefs.getStringSet(it, null) }?.toSet() ?: emptySet()
@@ -62,6 +67,20 @@ class Integrations(context: Context) {
     _disabled.value = next
     prefs.edit().putStringSet(c, next).apply()
   }
+
+  /** Keeps [tenant] for the cluster in use and names it on the requests to its Mimir from now on. */
+  fun setMimirTenant(tenant: String) {
+    val c = cluster ?: return
+    _mimirTenant.value = tenant
+    prefs.edit().putString(tenantKey(c), tenant).apply()
+    _found.value = _found.value?.map { Mimir.withTenant(it, tenant) }
+  }
+
+  /** The store every chart and usage figure is read from: the first found and on of [MetricsStores.STORES]. */
+  fun metricsStore(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value)
+
+  /** What reports on the alerting rules: the first found and on of [MetricsStores.RULE_ENGINES]. */
+  fun ruleEngine(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value, MetricsStores.RULE_ENGINES)
 
   /** The first enabled integration of these kinds, in the order given. */
   fun active(vararg kinds: IntegrationKind): Integration? =
@@ -92,16 +111,16 @@ class Integrations(context: Context) {
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
     val all = integrationsOf(seen)
-    // VictoriaMetrics answers the Prometheus API, so a Prometheus found next to it starts off.
-    if (_disabled.value.isEmpty() && cluster != null && all.any { it.kind == IntegrationKind.VICTORIA_METRICS }) {
-      all.filter { it.kind == IntegrationKind.PROMETHEUS }.forEach { setEnabled(it, false) }
-    }
+    if (_disabled.value.isEmpty() && cluster != null) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
     _found.value = all
     all
   }
 
   private fun integrationsOf(seen: Seen) =
-    Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty())
+    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty())).map { Mimir.withTenant(it, _mimirTenant.value) }
+
+  /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
+  private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
