@@ -1010,6 +1010,7 @@
     <string name="talos_types_filter">Filter types</string>
     <string name="talos_types_none">No types match.</string>
     <string name="talos_resources_none">None on this machine.</string>
+    <string name="talos_size_of">%1$s (%2$s bytes)</string>
     <plurals name="talos_fleet_machines">
         <item quantity="one">%1$d machine · %2$s</item>
         <item quantity="other">%1$d machines · %2$s</item>

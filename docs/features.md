@@ -353,7 +353,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All
   types" lists every type the cluster defines, with a filter. A type opens its
-  resources on that machine: id and the columns `talosctl get` prints. A row
+  resources on that machine: id and the columns `talosctl get` prints. Where
+  the id is a key or a number, the row and its page are called by what the
+  spec names the resource, and the id comes under it: a KubeSpan peer by its
+  label, else its endpoint (its id is a WireGuard public key), an affiliate
+  by its hostname, an extension by its name, and any other resource whose id
+  is a number or a long key by its label, hostname, name, endpoint or
+  address. A column or a field that counts bytes (`receiveBytes`, `size`)
+  reads as a size, with the exact count next to it on the page. A row
   opens the page of its resource: type, namespace, id, version, phase, owner,
   when it was created and updated, its labels, the top-level fields of its
   spec as rows (a nested object or a list of objects stays folded, with its

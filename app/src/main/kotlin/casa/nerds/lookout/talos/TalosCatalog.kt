@@ -33,20 +33,31 @@ data class TalosType(
   val name: String
     get() = type.substringBefore('.')
 
-  /** The print columns of [resource] on one line, `Stage: running · Ready: true`. */
-  fun summary(resource: CosiResource): String {
+  /**
+   * The print columns of [resource] on one line, `Stage: running · Ready: true`. A column that
+   * counts bytes reads as a size, and the one that holds [titled], what the row is already
+   * called by, is left out.
+   */
+  fun summary(resource: CosiResource, titled: String? = null): String {
     val spec = resource.specTree()
-    return columns.mapNotNull { c -> c.path?.let { valueAt(spec, it) }?.takeIf { it.isNotEmpty() }?.let { "${c.name}: $it" } }.joinToString(" · ")
+    return columns
+      .mapNotNull { c ->
+        val path = c.path ?: return@mapNotNull null
+        val value = spec.valueAt(path)?.takeIf { it.isNotEmpty() && it != titled } ?: return@mapNotNull null
+        "${c.name}: ${TalosValues.size(path.last(), value) ?: value}"
+      }
+      .joinToString(" · ")
   }
+}
 
-  private fun valueAt(root: YamlNode?, path: List<String>): String? {
-    var node = root
-    for (key in path) node = (node as? YamlMap)?.get<YamlNode>(key) ?: return null
-    return when (node) {
-      is YamlScalar -> node.content
-      is YamlList -> node.items.mapNotNull { (it as? YamlScalar)?.content }.joinToString(", ")
-      else -> null
-    }
+/** The plain value at [path] under this node, a list of plain values joined; null for anything deeper or absent. */
+internal fun YamlNode?.valueAt(path: List<String>): String? {
+  var node = this
+  for (key in path) node = (node as? YamlMap)?.get<YamlNode>(key) ?: return null
+  return when (node) {
+    is YamlScalar -> node.content
+    is YamlList -> node.items.mapNotNull { (it as? YamlScalar)?.content }.joinToString(", ")
+    else -> null
   }
 }
 

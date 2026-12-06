@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -53,12 +54,14 @@ import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.talos.TalosType
+import casa.nerds.lookout.talos.TalosValues
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.keyboardPadding
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
 /** The reads of the selected cluster, or null when none is selected. */
@@ -179,20 +182,24 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
 }
 
 /**
- * One resource: its id, then its print columns. A tap opens its page, and the copy menu copies
- * the id, the column values or the YAML. The values of a type [TalosGate] masks stay hidden
- * until shown.
+ * One resource: its id, then its print columns. Where the id is a key or a number, what the
+ * spec calls the resource comes first and the id under it, cut in its middle. A tap opens its
+ * page, and the copy menu copies the id, the column values or the YAML. The values of a type
+ * [TalosGate] masks stay hidden until shown, the name taken from them too.
  */
 @Composable
 fun ResourceRow(type: TalosType, r: CosiResource, onOpen: () -> Unit) {
   val masked = TalosGate.masked(type)
   var shown by rememberSaveable(r.id + "|shown") { mutableStateOf(!masked) }
-  val summary = remember(type, r) { type.summary(r) }
+  val name = remember(type, r) { TalosValues.title(type, r) }
+  val title = name.takeIf { shown }
+  val summary = remember(type, r, title) { type.summary(r, title) }
   Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-          Text(r.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          Text(title ?: r.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          if (title != null) Text(r.id, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
           val line = if (shown) summary else MASK
           if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
