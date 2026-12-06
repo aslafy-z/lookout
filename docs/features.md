@@ -161,6 +161,20 @@ opens on it, marked with the time it was read, while fresh data loads.
   log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
+- **Argo CD**: an app's page says why it is not synced or healthy: its
+  conditions in full (ComparisonError, SyncError, InvalidSpecError,
+  OrphanedResourceWarning...), errors first, the health message, every
+  source with the revision last compared (an app with several sources has
+  one per source), how the last operation ended, and what the last sync did
+  to each object, hooks included: the failed ones first, the others behind
+  a row. The resources it manages are grouped by kind, the kinds holding a
+  degraded or out-of-sync one first, each row with its sync and health
+  state and what its health check said; past 30 resources, the kinds
+  without trouble start folded. Every row opens its object. The history
+  lists the syncs the app kept; a row opens a sheet with what it deployed
+  (each source and its revision), when, who started it, and Roll back.
+  Messages and revisions copy, and so do the sync results and the resources
+  as tab-separated lines.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and

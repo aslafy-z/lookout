@@ -121,6 +121,9 @@ The full description of every screen is in
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, Flux and Talos.
+- Argo CD apps: why one is not synced or healthy (conditions, the result of
+  the last sync per resource, every source), its resources by kind, each
+  opening its object, and its history.
 - Alerts grouped by name, filtered by severity or silenced; an alert's page
   has its labels and annotations, the runbook link, its silences and the
   objects it names.
