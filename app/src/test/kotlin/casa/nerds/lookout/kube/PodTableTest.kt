@@ -58,6 +58,40 @@ class PodTableTest {
   }
 
   @Test
+  fun whatTheServerSendsAlongIsPassedOver() {
+    val heavy =
+      table.replace(
+        """"metadata":{"name":"ml-2","namespace":"media"}""",
+        """"metadata":{"name":"ml-2","namespace":"media","uid":"u-2","annotations":{"a":"b"},"labels":{"app":"ml"},"creationTimestamp":"2026-12-01T08:00:00Z","managedFields":[{"manager":"kubelet","fieldsV1":{"f:status":{"f:podIPs":{".":{},"k:{\"ip\":\"10.0.0.6\"}":{}}}}}]}""",
+      )
+    val ml = PodTable.parse(heavy)[1]
+    assertEquals(PodMeta("ml-2", "media", "u-2", mapOf("app" to "ml"), creationTimestamp = "2026-12-01T08:00:00Z"), ml.meta)
+    assertEquals(PodTable.parse(table).map { it.copy(meta = PodMeta()) }, PodTable.parse(heavy).map { it.copy(meta = PodMeta()) })
+  }
+
+  @Test
+  fun aRowWhoseMetadataCannotBeReadKeepsItsCells() {
+    val odd = table.replace(""""metadata":{"name":"pg-0","namespace":"db"}""", """"metadata":{"name":"pg-0","namespace":"db","labels":["not","a","map"]}""")
+    val pods = PodTable.parse(odd)
+    assertEquals(PodSummary("db", "pg-0", null, "Pending", 0, 1, 0), pods[2])
+    // The other rows read as they do from a table without the odd one.
+    assertEquals(PodTable.parse(table).filterIndexed { i, _ -> i != 2 }, pods.filterIndexed { i, _ -> i != 2 })
+    assertEquals(PodMeta("web-1", "media"), pods[0].meta)
+  }
+
+  @Test
+  fun bothWaysOfReadingATableAgree() {
+    val json = casa.nerds.lookout.scale.ScaleCluster(casa.nerds.lookout.scale.ScaleSize.SMALL).podTableJson
+    assertEquals(PodTable.leniently(json), PodTable.parse(json))
+    assertEquals(PodTable.leniently(table), PodTable.parse(table))
+  }
+
+  @Test
+  fun anAnswerThatIsNoTableHasNoRows() {
+    assertEquals(emptyList<PodSummary>(), PodTable.parse("""{"kind":"PodList","items":[]}"""))
+  }
+
+  @Test
   fun aRunningPodThatKeepsRestartingStaysACrashLoop() {
     fun running(restarts: Int, ago: java.time.Duration?) = PodSummary("ns", "p", "n", "Running", 1, 1, restarts, lastRestart = ago)
     val looping = running(7, java.time.Duration.ofSeconds(40))

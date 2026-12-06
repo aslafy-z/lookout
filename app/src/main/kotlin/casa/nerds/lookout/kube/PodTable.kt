@@ -1,7 +1,11 @@
 package casa.nerds.lookout.kube
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -120,7 +124,35 @@ object PodTable {
   /** Accept header that asks the API server for a Table instead of the objects. */
   const val ACCEPT = "application/json;as=Table;v=v1;g=meta.k8s.io,application/json"
 
+  /**
+   * The rows of a Table answer. Read straight into the few fields a line needs, so what the
+   * server sends along and Lookout never shows (annotations, managed fields: most of the answer)
+   * is skipped without being built. An answer that does not fit that shape is read again
+   * [leniently].
+   */
   fun parse(text: String): List<PodSummary> {
+    val table =
+      try {
+        json.decodeFromString(Table.serializer(), text)
+      } catch (_: SerializationException) {
+        return leniently(text)
+      }
+    val columns = table.columnDefinitions.map { it.name.orEmpty() }
+    val name = columns.indexOf("Name")
+    val ready = columns.indexOf("Ready")
+    val status = columns.indexOf("Status")
+    val restarts = columns.indexOf("Restarts")
+    val ip = columns.indexOf("IP")
+    val node = columns.indexOf("Node")
+    return table.rows.map { row ->
+      fun cell(index: Int) = row.cells.getOrNull(index) as? JsonPrimitive
+      val meta = row.source?.metadata
+      summary(cell(name), cell(ready), cell(status), cell(restarts), cell(ip), cell(node), meta?.namespace, meta?.name, meta ?: PodMeta())
+    }
+  }
+
+  /** Reads a Table through its JSON tree: a row whose metadata cannot be read keeps its cells. */
+  internal fun leniently(text: String): List<PodSummary> {
     val table = json.parseToJsonElement(text).jsonObject
     val columns = table["columnDefinitions"]?.jsonArray.orEmpty().map { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull.orEmpty() }
     fun cell(cells: JsonArray, name: String) = columns.indexOf(name).takeIf { it >= 0 }?.let { cells.getOrNull(it) as? JsonPrimitive }
@@ -128,20 +160,38 @@ object PodTable {
       val r = row.jsonObject
       val cells = r["cells"]?.jsonArray ?: JsonArray(emptyList())
       val meta = (r["object"] as? JsonObject)?.get("metadata")?.jsonObject
-      val ready = cell(cells, "Ready")?.contentOrNull.orEmpty().split('/')
-      PodSummary(
-        namespace = meta?.get("namespace")?.jsonPrimitive?.contentOrNull.orEmpty(),
-        name = cell(cells, "Name")?.contentOrNull ?: meta?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty(),
-        node = cell(cells, "Node")?.contentOrNull?.takeIf { it.isNotEmpty() && it != "<none>" },
-        ip = cell(cells, "IP")?.contentOrNull?.takeIf { it.isNotEmpty() && it != "<none>" },
-        status = cell(cells, "Status")?.contentOrNull.orEmpty(),
-        ready = ready.getOrNull(0)?.toIntOrNull() ?: 0,
-        containers = ready.getOrNull(1)?.toIntOrNull() ?: 0,
-        // Recent servers print "3 (2m ago)" where older ones print 3.
-        restarts = cell(cells, "Restarts")?.let { it.intOrNull ?: it.contentOrNull?.substringBefore(' ')?.toIntOrNull() } ?: 0,
-        lastRestart = cell(cells, "Restarts")?.contentOrNull?.let(::restartAge),
-        meta = meta?.let { runCatching { json.decodeFromJsonElement(PodMeta.serializer(), it) }.getOrNull() } ?: PodMeta(),
+      summary(
+        cell(cells, "Name"), cell(cells, "Ready"), cell(cells, "Status"), cell(cells, "Restarts"), cell(cells, "IP"), cell(cells, "Node"),
+        meta?.get("namespace")?.jsonPrimitive?.contentOrNull,
+        meta?.get("name")?.jsonPrimitive?.contentOrNull,
+        meta?.let { runCatching { json.decodeFromJsonElement(PodMeta.serializer(), it) }.getOrNull() } ?: PodMeta(),
       )
     }
   }
+
+  /** One line from its cells; the name falls back to the one the row's object carries. */
+  private fun summary(name: JsonPrimitive?, ready: JsonPrimitive?, status: JsonPrimitive?, restarts: JsonPrimitive?, ip: JsonPrimitive?, node: JsonPrimitive?, namespace: String?, metaName: String?, meta: PodMeta): PodSummary {
+    val counts = ready?.contentOrNull.orEmpty().split('/')
+    return PodSummary(
+      namespace = namespace.orEmpty(),
+      name = name?.contentOrNull ?: metaName.orEmpty(),
+      node = node?.contentOrNull?.takeIf { it.isNotEmpty() && it != "<none>" },
+      ip = ip?.contentOrNull?.takeIf { it.isNotEmpty() && it != "<none>" },
+      status = status?.contentOrNull.orEmpty(),
+      ready = counts.getOrNull(0)?.toIntOrNull() ?: 0,
+      containers = counts.getOrNull(1)?.toIntOrNull() ?: 0,
+      // Recent servers print "3 (2m ago)" where older ones print 3.
+      restarts = restarts?.let { it.intOrNull ?: it.contentOrNull?.substringBefore(' ')?.toIntOrNull() } ?: 0,
+      lastRestart = restarts?.contentOrNull?.let(::restartAge),
+      meta = meta,
+    )
+  }
+
+  @Serializable private class Table(val columnDefinitions: List<Column> = emptyList(), val rows: List<Row> = emptyList())
+
+  @Serializable private class Column(val name: String? = null)
+
+  @Serializable private class Row(val cells: List<JsonElement> = emptyList(), @SerialName("object") val source: RowObject? = null)
+
+  @Serializable private class RowObject(val metadata: PodMeta = PodMeta())
 }
