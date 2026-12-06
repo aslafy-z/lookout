@@ -40,9 +40,15 @@ data class CephLine(val health: String, val fill: Int?, val warn: Boolean)
 
 object Views {
 
-  /** etcd opens through a control plane, so only with a talosconfig paired and one in [nodes]. */
-  fun etcdKey(talosPaired: Boolean, nodes: List<KubeNode>?): EtcdKey? =
-    if (!talosPaired) null else nodes?.firstOrNull { it.isControlPlane }?.let { EtcdKey(it.internalIp) }
+  /**
+   * etcd opens through a control plane, so only with a talosconfig paired and one in [nodes]:
+   * one that reports Talos when there is one, as the Talos API answers for no other.
+   */
+  fun etcdKey(talosPaired: Boolean, nodes: List<KubeNode>?): EtcdKey? {
+    if (!talosPaired) return null
+    val controlPlanes = nodes?.filter { it.isControlPlane }.orEmpty()
+    return (controlPlanes.firstOrNull { it.runsTalos } ?: controlPlanes.firstOrNull())?.let { EtcdKey(it.internalIp) }
+  }
 
   /** The views of a cluster, in the order every list shows them: one per integration found and turned on. */
   fun list(found: List<Integration>, disabled: Set<String>, etcd: EtcdKey?): List<View> {
