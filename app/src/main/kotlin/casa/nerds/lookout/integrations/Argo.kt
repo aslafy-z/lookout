@@ -55,11 +55,14 @@ object Argo {
   fun resourcesText(groups: List<ArgoResourceGroup>): String =
     groups.flatMap { it.resources }.joinToString("\n") { r -> listOf(r.kind, r.namespace.orEmpty(), r.name, r.status.orEmpty(), r.health?.status.orEmpty(), r.health?.message.orEmpty()).joinToString("\t") }
 
-  /** Degraded and missing apps first, then out of sync, then progressing. */
+  /**
+   * Degraded and missing apps first, then the ones out of sync or that Argo CD reports an error
+   * on (an app it cannot compare is neither out of sync nor unhealthy), then progressing.
+   */
   fun rank(app: ArgoApp): Int =
     when {
       ArgoAppState.DEGRADED in states(app) -> 0
-      ArgoAppState.OUT_OF_SYNC in states(app) -> 1
+      ArgoAppState.OUT_OF_SYNC in states(app) || app.status.conditions.any(::isError) -> 1
       ArgoAppState.PROGRESSING in states(app) -> 2
       else -> 3
     }

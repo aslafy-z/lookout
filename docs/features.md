@@ -225,7 +225,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
-- **Argo CD**: the list of apps, the ones that need a look first, each
+- **Argo CD**: the list of apps, the ones that need a look first
+  (degraded or missing, then out of sync or with an error condition, such
+  as an app Argo CD cannot compare with its source, then progressing), each
   with its project, its namespace and the first error Argo CD reports on
   it. A text field narrows it by name, namespace or project, and chips by
   state (out of sync, degraded or missing, progressing) and by project when

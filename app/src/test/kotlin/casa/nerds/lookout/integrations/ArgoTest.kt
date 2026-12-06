@@ -164,6 +164,29 @@ class ArgoTest {
     assertEquals(listOf("ghost", "shop", "media", "metrics", "billing"), Argo.filter(apps, ArgoAppFilter()).map { it.metadata.name })
   }
 
+  /** An app whose source cannot be read: Argo CD can compare nothing, so its sync is Unknown and its health stays as it was. */
+  private val unreadable =
+    app(
+      """{"metadata":{"name":"dns","namespace":"argocd"},"spec":{"project":"default","source":{"repoURL":"oci://registry.example.com/deploy/dns","path":".","targetRevision":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},
+      "status":{"sync":{"status":"Unknown"},"health":{"status":"Healthy"},"conditions":[
+        {"type":"SharedResourceWarning","message":"Namespace/dns is part of applications argocd/dns and edge","lastTransitionTime":"2026-10-18T12:14:28Z"},
+        {"type":"ComparisonError","message":"Failed to load target state: failed to generate manifest for source 1 of 1: rpc error: code = Unknown desc = failed to resolve revision","lastTransitionTime":"2026-11-30T21:26:33Z"}]}}"""
+    )
+
+  private val warned =
+    app(
+      """{"metadata":{"name":"edge","namespace":"argocd"},"spec":{"project":"default"},
+      "status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"},"conditions":[
+        {"type":"SharedResourceWarning","message":"Namespace/dns is part of applications argocd/edge and dns","lastTransitionTime":"2026-10-18T12:14:28Z"}]}}"""
+    )
+
+  @Test
+  fun anAppWithAnErrorConditionNeedsALookAndAWarningDoesNot() {
+    assertEquals(1, Argo.rank(unreadable))
+    assertEquals(3, Argo.rank(warned))
+    assertEquals(listOf("ghost", "shop", "dns", "media", "metrics", "billing", "edge"), Argo.filter(apps + unreadable + warned, ArgoAppFilter()).map { it.metadata.name })
+  }
+
   @Test
   fun stateChipsAddUpAndAMissingAppCountsAsDegraded() {
     assertEquals(listOf("ghost", "shop"), Argo.filter(apps, ArgoAppFilter(states = setOf(ArgoAppState.DEGRADED))).map { it.metadata.name })
