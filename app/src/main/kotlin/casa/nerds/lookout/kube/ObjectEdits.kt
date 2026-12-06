@@ -189,9 +189,14 @@ object ObjectEdits {
 
   private fun settled(obj: JsonObject): JsonObject = (obj["metadata"] as? JsonObject)?.let { JsonObject(obj + ("metadata" to JsonObject(it - COUNTERS))) } ?: obj
 
-  /** Whether [key] is under `kubernetes.io/` or `k8s.io/`, or a subdomain of either: the prefixes reserved for Kubernetes itself. */
+  /**
+   * Whether [key] is under `kubernetes.io/` or `k8s.io/`, or a subdomain of either: the prefixes
+   * reserved for Kubernetes itself. The recommended labels (`app.kubernetes.io/`) and node roles
+   * (`node-role.kubernetes.io/`) are meant for people and tools to set, so they stay editable.
+   */
   fun systemOwned(key: String): Boolean {
     val prefix = key.substringBefore('/', "")
+    if (prefix in USER_PREFIXES) return false
     return SYSTEM.any { prefix == it || prefix.endsWith(".$it") }
   }
 
@@ -245,6 +250,7 @@ object ObjectEdits {
   private val COUNTERS = setOf("generation", "resourceVersion")
   private val LISTS = listOf("containers", "initContainers")
   private val SYSTEM = listOf("kubernetes.io", "k8s.io")
+  private val USER_PREFIXES = setOf("app.kubernetes.io", "node-role.kubernetes.io")
   val RESOURCES = listOf("cpu", "memory")
   private const val NAME_MAX = 63
   private val NAME = Regex("[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?")

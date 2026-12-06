@@ -121,14 +121,14 @@ class ObjectEditsTest {
 
   @Test
   fun keysKubernetesOwnsAreRefusedWithTheReason() {
-    for (key in listOf("kubernetes.io/hostname", "app.kubernetes.io/name", "node.k8s.io/x", "k8s.io/x", "deployment.kubernetes.io/revision")) {
+    for (key in listOf("kubernetes.io/hostname", "node.kubernetes.io/instance-type", "node.k8s.io/x", "k8s.io/x", "deployment.kubernetes.io/revision")) {
       assertTrue(key, ObjectEdits.systemOwned(key))
       val said = ObjectEdits.refusal(deployment, ObjectEdit.Meta(annotation = false, key, "x"))!!
       assertTrue(said, said.contains("a prefix Kubernetes and its components own"))
     }
     val removal = ObjectEdits.refusal(deployment, ObjectEdit.Meta(annotation = true, "deployment.kubernetes.io/revision", null))!!
     assertTrue(removal, removal.startsWith("deployment.kubernetes.io/revision is under deployment.kubernetes.io/"))
-    for (key in listOf("app", "example.com/kubernetes.io", "mykubernetes.io/x", "k8s.io", "argocd.argoproj.io/instance")) assertFalse(key, ObjectEdits.systemOwned(key))
+    for (key in listOf("app", "example.com/kubernetes.io", "mykubernetes.io/x", "k8s.io", "argocd.argoproj.io/instance", "app.kubernetes.io/name", "node-role.kubernetes.io/worker")) assertFalse(key, ObjectEdits.systemOwned(key))
   }
 
   @Test

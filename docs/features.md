@@ -242,8 +242,10 @@ each integration's own tool does:
     one container, set or removed.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
-    of either (`app.kubernetes.io/name`, `deployment.kubernetes.io/revision`)
-    are refused: Kubernetes and its components own them.
+    of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
+    are refused: Kubernetes and its components own them. The recommended
+    labels (`app.kubernetes.io/name`) and node roles
+    (`node-role.kubernetes.io/worker`) are meant for people and stay editable.
 
   Pod template edits are strategic merge patches that name one container
   and one field; labels and annotations are JSON merge patches, which custom
