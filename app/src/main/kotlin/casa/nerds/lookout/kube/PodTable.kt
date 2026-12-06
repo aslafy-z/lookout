@@ -62,6 +62,10 @@ data class PodSummary(
     }
   }
 
+  /** The status to show: a crash loop read while its container runs for a moment is told as the loop it is. */
+  val shownStatus: String
+    get() = if (crashLooping) CRASH_LOOP else status
+
   /** Pending with no machine: the scheduler could not place it yet. */
   val unscheduled: Boolean
     get() = node == null

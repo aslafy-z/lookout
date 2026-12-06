@@ -102,4 +102,12 @@ class PodTableTest {
     assertEquals(PodState.OK, running(2, java.time.Duration.ofSeconds(40)).state)
     assertEquals(PodState.OK, running(7, null).state)
   }
+
+  @Test
+  fun aCrashLoopReadWhileItRunsShowsAsTheLoop() {
+    // 5/5 Running with 898 restarts, the last 42 s ago: the line of a controller that restarts every few minutes.
+    assertEquals("CrashLoopBackOff", PodSummary("storage", "ctrlplugin-5bbd6667f9-zfzrd", "n", "Running", 5, 5, 898, lastRestart = java.time.Duration.ofSeconds(42)).shownStatus)
+    assertEquals("Running", PodSummary("storage", "mgr-a", "n", "Running", 2, 2, 8, lastRestart = java.time.Duration.ofHours(22)).shownStatus)
+    assertEquals("ContainerCreating", PodSummary("monitoring", "logs-backend-0", "n", "ContainerCreating", 0, 2, 0).shownStatus)
+  }
 }
