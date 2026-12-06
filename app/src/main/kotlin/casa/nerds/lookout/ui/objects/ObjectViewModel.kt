@@ -53,7 +53,10 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: String,
   val problem: String?,
+  /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,
+  /** The Flux object that manages it: its kind and name. */
+  val fluxOwner: Pair<String, String>? = null,
   val links: List<Link>,
   val pod: KubePod?,
   val pods: List<KubePod>,
@@ -255,6 +258,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       headline = headline,
       problem = problem,
       gitOpsOwner = gitOps,
+      fluxOwner = fluxOwner(labels),
       links = links,
       pod = pod,
       pods = pods,
@@ -292,6 +296,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     fun argoApp(labels: Map<String, String>, annotations: Map<String, String>): String? =
       annotations["argocd.argoproj.io/tracking-id"]?.substringBefore(':')?.takeIf { it.isNotEmpty() }
         ?: labels["argocd.argoproj.io/instance"]
+
+    /** Flux labels what a Kustomization applies and what a HelmRelease installs with the name of that object. */
+    fun fluxOwner(labels: Map<String, String>): Pair<String, String>? =
+      labels["kustomize.toolkit.fluxcd.io/name"]?.takeIf { it.isNotEmpty() }?.let { "Kustomization" to it }
+        ?: labels["helm.toolkit.fluxcd.io/name"]?.takeIf { it.isNotEmpty() }?.let { "HelmRelease" to it }
   }
 }
 

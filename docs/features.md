@@ -268,6 +268,11 @@ server-side dry run, needs the phone's screen lock or a fingerprint, and
 carries the field manager `lookout`. A phone without a screen lock cannot
 write. Everything else is read-only.
 
+An object that Argo CD manages (its tracking annotation or instance label)
+or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
+`helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
+confirmation sheet of a change to it warns that the change may be undone.
+
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the
 phone from the alert list (regular expressions as Java reads them, which

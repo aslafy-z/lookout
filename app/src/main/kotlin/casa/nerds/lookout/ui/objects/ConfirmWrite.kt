@@ -54,7 +54,9 @@ import kotlinx.coroutines.launch
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
  * run that also gives the exact request to show, then asks for the screen lock before sending
- * it. [onDone] gets a message to show, or null when cancelled.
+ * it. [gitOpsOwner] names what manages the object from Git, if anything ("Argo CD app shop"):
+ * the sheet warns that the change may be undone. [onDone] gets a message to show, or null when
+ * cancelled.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

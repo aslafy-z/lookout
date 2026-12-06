@@ -254,7 +254,9 @@
     </plurals>
 
     <string name="back">Back</string>
-    <string name="object_gitops_owner">Owned by Argo CD app %1$s. Live edits get reverted.</string>
+    <string name="object_gitops_owner">Owned by %1$s. Live edits get reverted.</string>
+    <string name="gitops_argo">Argo CD app %1$s</string>
+    <string name="gitops_flux">Flux %1$s %2$s</string>
     <string name="object_overview">Overview</string>
     <string name="object_events">Events %1$d</string>
     <string name="object_yaml">YAML</string>
@@ -398,7 +400,7 @@
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_target">%1$s · cluster %2$s</string>
     <string name="write_replicas">%1$d → %2$d replicas</string>
-    <string name="write_gitops">Argo CD app %1$s manages this object; it may undo a change Git does not hold.</string>
+    <string name="write_gitops">%1$s manages this object; it may undo a change Git does not hold.</string>
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
     <string name="write_confirm">Confirm with screen lock</string>

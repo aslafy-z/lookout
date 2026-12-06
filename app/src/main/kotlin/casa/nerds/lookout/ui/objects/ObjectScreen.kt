@@ -138,13 +138,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val d = s.detail
         val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
         val shellPods = d.pod?.let(::listOf) ?: d.pods
+        // Who puts the object back as Git has it, named for the banner and for the warning of a change.
+        val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
         // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
         val collapsing = rememberCollapsingHeader()
         Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
           Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (d.gitOpsOwner != null) {
+            if (owner != null) {
               Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.object_gitops_owner, d.gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
               }
             }
             Text(d.headline, style = MaterialTheme.typography.headlineSmall)
@@ -256,7 +258,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->
+            ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
               pending = null
               // An edit holds to the version the page read: read it again, so one refused as stale can be redone.
               if (message == null && action is WriteAction.Edit) viewModel.refresh()
