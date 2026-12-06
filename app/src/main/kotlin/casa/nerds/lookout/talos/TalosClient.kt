@@ -19,6 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.transform
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
@@ -119,22 +120,57 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
    */
   suspend fun list(namespace: String, type: String, node: String?): List<CosiResource> {
     val request = cosi.resource.StateOuterClass.ListRequest.newBuilder().setNamespace(namespace).setType(type).build().toByteArray()
-    return grpc.serverStream("cosi.resource.State/List", request, headersFor(node)).map {
-      val r = cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource
-      val m = r.metadata
-      CosiResource(
-        id = m.id,
-        yamlSpec = r.spec.yamlSpec,
-        namespace = m.namespace,
-        type = m.type,
-        version = m.version,
-        owner = m.owner,
-        phase = m.phase,
-        created = if (m.hasCreated()) Instant.ofEpochSecond(m.created.seconds, m.created.nanos.toLong()) else null,
-        updated = if (m.hasUpdated()) Instant.ofEpochSecond(m.updated.seconds, m.updated.nanos.toLong()) else null,
-        labels = m.labelsMap,
-      )
+    return grpc.serverStream("cosi.resource.State/List", request, headersFor(node)).map { resource(cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource) }
+  }
+
+  /**
+   * The resource [id] of the type named [type] in [namespace] on [node], or null when the machine
+   * has none under that id. Like [list], it answers for any type: [TalosGate] comes first.
+   */
+  suspend fun get(namespace: String, type: String, id: String, node: String?): CosiResource? {
+    val request = cosi.resource.StateOuterClass.GetRequest.newBuilder().setNamespace(namespace).setType(type).setId(id).build().toByteArray()
+    return try {
+      resource(cosi.resource.StateOuterClass.GetResponse.parseFrom(grpc.unary("cosi.resource.State/Get", request, headersFor(node))).resource)
+    } catch (e: GrpcException) {
+      if (e.code == GRPC_NOT_FOUND) null else throw e
     }
+  }
+
+  /**
+   * The resources of the type named [type] in [namespace] on [node] as they change, until
+   * cancelled: what exists, [CosiEvent.Bootstrapped], then every change. With [id], that one
+   * resource: its state or its absence first, then its changes. [TalosGate] comes first here too.
+   */
+  fun watch(namespace: String, type: String, id: String?, node: String?): Flow<CosiEvent> {
+    val request = cosi.resource.StateOuterClass.WatchRequest.newBuilder().setNamespace(namespace).setType(type).setApiVersion(WATCH_API)
+    if (id != null) request.setId(id) else request.setOptions(cosi.resource.StateOuterClass.WatchOptions.newBuilder().setBootstrapContents(true))
+    return grpc.follow("cosi.resource.State/Watch", request.build().toByteArray(), headersFor(node)).transform { message ->
+      cosi.resource.StateOuterClass.WatchResponse.parseFrom(message).eventList.forEach { e ->
+        when (e.eventType) {
+          cosi.resource.StateOuterClass.EventType.CREATED, cosi.resource.StateOuterClass.EventType.UPDATED -> emit(CosiEvent.Put(resource(e.resource)))
+          cosi.resource.StateOuterClass.EventType.DESTROYED -> emit(CosiEvent.Gone(e.resource.metadata.id.ifEmpty { id.orEmpty() }))
+          cosi.resource.StateOuterClass.EventType.BOOTSTRAPPED -> emit(CosiEvent.Bootstrapped)
+          cosi.resource.StateOuterClass.EventType.ERRORED -> emit(CosiEvent.Failed(e.error))
+          else -> Unit
+        }
+      }
+    }
+  }
+
+  private fun resource(r: cosi.resource.ResourceOuterClass.Resource): CosiResource {
+    val m = r.metadata
+    return CosiResource(
+      id = m.id,
+      yamlSpec = r.spec.yamlSpec,
+      namespace = m.namespace,
+      type = m.type,
+      version = m.version,
+      owner = m.owner,
+      phase = m.phase,
+      created = if (m.hasCreated()) Instant.ofEpochSecond(m.created.seconds, m.created.nanos.toLong()) else null,
+      updated = if (m.hasUpdated()) Instant.ofEpochSecond(m.updated.seconds, m.updated.nanos.toLong()) else null,
+      labels = m.labelsMap,
+    )
   }
 
   /** Load, CPU counters and memory of [node], read at once. */
@@ -235,6 +271,10 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
 
   companion object {
     private const val MAX_LINKS = 8
+    private const val GRPC_NOT_FOUND = 5
+
+    /** The watch version that adds the Bootstrapped and Errored events. */
+    private const val WATCH_API = 1
 
     /**
      * Talos client keys are Ed25519, which Android's own TLS stack cannot sign with, so the
