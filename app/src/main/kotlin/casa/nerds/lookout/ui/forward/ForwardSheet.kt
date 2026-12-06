@@ -72,6 +72,9 @@ private data class ForwardChoices(val pod: String?, val ports: List<ForwardPort>
 /** Whether a forward can be asked from the page of an object of [kind] with [pods] under it. */
 fun forwardable(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.isNotEmpty()
 
+/** Whether a forward can start now: a Service finds its pod when asked, a pod or workload needs a container that runs. */
+fun canForward(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.any { it.runningContainers.isNotEmpty() }
+
 private fun KubePod.ready(): Boolean = status.phase == "Running" && metadata.deletionTimestamp == null && status.conditions.any { it.type == "Ready" && it.status == "True" }
 
 /**

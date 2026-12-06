@@ -99,6 +99,7 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.forward.ForwardSheet
+import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.shell.NodeShellSheet
@@ -245,7 +246,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
                 },
                 logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
-                if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly, menu = true) { forwarding = true } else null,
+                if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods), menu = true) { forwarding = true } else null,
                 createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
                 // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
                 d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
