@@ -85,10 +85,19 @@ sealed interface WriteAction {
     val revision: Long,
     val images: List<String>,
   ) : WriteAction
+
+  /**
+   * One targeted [edit] of the object at [path], which the page read at [resourceVersion]: it
+   * is refused if the object changed since.
+   */
+  data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction
 }
 
-/** A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. */
-data class Sent(val method: String, val path: String, val body: String?)
+/**
+ * A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. An
+ * edit also gives [diff], the object as the API server answered it against the object before.
+ */
+data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null)
 
 /**
  * The calls that change the objects of a cluster. Each one can run as a server-side dry run
@@ -143,6 +152,19 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.replicaSet))
         send("PATCH", path, WorkloadWrites.rollback(get(path), replicaSet, action.revision), JSON_PATCH, dryRun)
       }
+      is WriteAction.Edit -> {
+        val before = get(action.path)
+        val patch = ObjectEdits.patch(before, action.edit, action.resourceVersion)
+        val answer =
+          try {
+            exchange("PATCH", action.path, patch.body, if (patch.strategic) STRATEGIC_MERGE else MERGE, dryRun)
+          } catch (e: KubeApiException) {
+            // The body carries the version the page read: the object changed between the read above and the patch.
+            if (e.code == CONFLICT) throw IllegalStateException(ObjectEdits.CONFLICT, e) else throw e
+          }
+        val diff = withContext(Dispatchers.Default) { ObjectEdits.diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
+        Sent("PATCH", action.path, patch.body, diff)
+      }
     }
 
   /**
@@ -170,7 +192,13 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     return ResourceTypes.forKind(kind)!!
   }
 
-  private suspend fun send(method: String, path: String, body: String?, contentType: String?, dryRun: Boolean): Sent =
+  private suspend fun send(method: String, path: String, body: String?, contentType: String?, dryRun: Boolean): Sent {
+    exchange(method, path, body, contentType, dryRun)
+    return Sent(method, path, body)
+  }
+
+  /** Sends a change, or has it checked, and gives the API server's answer: the object as the change leaves it. */
+  private suspend fun exchange(method: String, path: String, body: String?, contentType: String?, dryRun: Boolean): String =
     withContext(Dispatchers.IO) {
       val query = buildString {
         append("?fieldManager=lookout")
@@ -178,8 +206,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
       val requestBody = body?.toRequestBody(contentType!!.toMediaType())
       val request = Request.Builder().url(server + path + query).header("Accept", "application/json").method(method, requestBody).build()
-      http.newCall(request).execute().use { response -> if (!response.isSuccessful) throw KubeApiException.from(response) }
-      Sent(method, path, body)
+      http.newCall(request).execute().use { response -> if (response.isSuccessful) response.body.string() else throw KubeApiException.from(response) }
     }
 
   companion object {
@@ -188,5 +215,6 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     private const val MERGE = "application/merge-patch+json"
     private const val JSON_PATCH = "application/json-patch+json"
     private const val JSON = "application/json"
+    private const val CONFLICT = 409
   }
 }

@@ -214,7 +214,8 @@ opens on it, marked with the time it was read, while fresh data loads.
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
 deleting a pod its controller recreates, what kubectl does to a node, a
-CronJob and a Deployment, and what each integration's own tool does:
+CronJob and a Deployment, a few targeted edits shown as a diff, and what
+each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
@@ -228,6 +229,34 @@ CronJob and a Deployment, and what each integration's own tool does:
   the current one, less the `pod-template-hash` label). The sheet names both
   revisions and their images. A Deployment without an earlier revision has no
   such action.
+- Any object: Edit, one small change to one field, never a YAML editor. The
+  action opens the list of the edits its kind takes, then a short form
+  prefilled from the object:
+  - Image (Deployment, StatefulSet, DaemonSet): the image of one container
+    of the pod template, init containers included.
+  - Environment variable (same kinds): set, add or remove one plain `value`
+    of one container. A variable that takes its value from `valueFrom` (a
+    Secret, a ConfigMap, a field) is refused, and the form says where the
+    value lives.
+  - Requests and limits (same kinds): the CPU or memory request or limit of
+    one container, set or removed.
+  - Label and Annotation (every kind): add, change or remove one, on the
+    object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
+    of either (`app.kubernetes.io/name`, `deployment.kubernetes.io/revision`)
+    are refused: Kubernetes and its components own them.
+
+  Pod template edits are strategic merge patches that name one container
+  and one field; labels and annotations are JSON merge patches, which custom
+  resources take too. Each body carries the `resourceVersion` the page read:
+  an object that changed since is refused, by the app before it sends and by
+  the API server if it changes in between, and the sheet says so in plain
+  words. The sheet shows a diff of the object as the dry run returned it
+  against the object now, as YAML: only the changed lines, three lines
+  around them and the keys above them
+  (`spec › template › spec › containers › name: web`), removed lines in the
+  error colors and added ones in the OK colors, with a copy button.
+  `generation` and `resourceVersion`, which every write moves, are left out
+  of it, and a Secret's values stay hidden.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options)
@@ -253,6 +282,11 @@ Each one names its target, shows the exact request, is checked with a
 server-side dry run, needs the phone's screen lock or a fingerprint, and
 carries the field manager `lookout`. A phone without a screen lock cannot
 write. Everything else is read-only.
+
+An object that Argo CD manages (its tracking annotation or instance label)
+or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
+`helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
+confirmation sheet of a change to it warns that the change may be undone.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the

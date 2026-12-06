@@ -110,6 +110,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var nodeShell by remember { mutableStateOf(false) }
+  var editing by remember { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
   LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
@@ -138,13 +139,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val d = s.detail
         val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
         val shellPods = d.pod?.let(::listOf) ?: d.pods
+        // Who puts the object back as Git has it, named for the banner and for the warning of a change.
+        val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
         // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
         val collapsing = rememberCollapsingHeader()
         Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
           Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (d.gitOpsOwner != null) {
+            if (owner != null) {
               Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.object_gitops_owner, d.gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
               }
             }
             Text(d.headline, style = MaterialTheme.typography.headlineSmall)
@@ -194,7 +197,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               // On a page without logs, bringing a Flux object up to date is what it is opened for.
               d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) } +
               // A change, not a read: it creates a privileged pod on the node.
-              listOfNotNull(if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null)
+              listOfNotNull(
+                if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null,
+                // One action for every targeted edit: its sheet lists the ones this kind takes.
+                d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
+              )
           val dimmed =
             when {
               readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
@@ -252,9 +259,17 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               onCancel = { nodeShell = false },
             )
           }
+          d.edits?.takeIf { editing }?.let { source ->
+            EditSheet(source, onCancel = { editing = false }) { edit ->
+              editing = false
+              pending = WriteAction.Edit(source.path, key.namespace.orEmpty(), key.name, source.resourceVersion, edit)
+            }
+          }
           pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), d.gitOpsOwner, viewModel::write) { message ->
+            ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
               pending = null
+              // An edit holds to the version the page read: read it again, so one refused as stale can be redone.
+              if (message == null && action is WriteAction.Edit) viewModel.refresh()
               if (message != null) {
                 createdJob = (action as? WriteAction.RunCronJob)?.let { ObjectKey("Job", it.namespace, it.job) }
                 notice = createdJob?.let { app.getString(R.string.write_job_created, it.name) } ?: message

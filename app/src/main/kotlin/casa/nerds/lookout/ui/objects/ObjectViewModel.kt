@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
@@ -52,7 +53,10 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: String,
   val problem: String?,
+  /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,
+  /** The Flux object that manages it: its kind and name. */
+  val fluxOwner: Pair<String, String>? = null,
   val links: List<Link>,
   val pod: KubePod?,
   val pods: List<KubePod>,
@@ -71,6 +75,8 @@ data class ObjectDetail(
   val page: KindPage? = null,
   /** What can be done to an object of an integration, each a button. */
   val actions: List<WriteAction> = emptyList(),
+  /** What the targeted edits start from; null when the object has no version to hold them to. */
+  val edits: ObjectEdits.Source? = null,
 )
 
 sealed interface ObjectUiState {
@@ -252,6 +258,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       headline = headline,
       problem = problem,
       gitOpsOwner = gitOps,
+      fluxOwner = fluxOwner(labels),
       links = links,
       pod = pod,
       pods = pods,
@@ -265,6 +272,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpoints = endpoints,
       page = page,
       actions = WorkloadWrites.actions(type.group, key.kind, raw, replicaSets) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
+      edits = raw.path("metadata", "resourceVersion")?.str()?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
     )
   }
 
@@ -288,6 +296,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     fun argoApp(labels: Map<String, String>, annotations: Map<String, String>): String? =
       annotations["argocd.argoproj.io/tracking-id"]?.substringBefore(':')?.takeIf { it.isNotEmpty() }
         ?: labels["argocd.argoproj.io/instance"]
+
+    /** Flux labels what a Kustomization applies and what a HelmRelease installs with the name of that object. */
+    fun fluxOwner(labels: Map<String, String>): Pair<String, String>? =
+      labels["kustomize.toolkit.fluxcd.io/name"]?.takeIf { it.isNotEmpty() }?.let { "Kustomization" to it }
+        ?: labels["helm.toolkit.fluxcd.io/name"]?.takeIf { it.isNotEmpty() }?.let { "HelmRelease" to it }
   }
 }
 
