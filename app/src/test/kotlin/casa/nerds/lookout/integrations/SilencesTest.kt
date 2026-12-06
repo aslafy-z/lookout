@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.kube.KubeClient
 import java.time.Duration
 import java.time.Instant
@@ -165,6 +166,6 @@ class SilencesTest {
     assertEquals("DELETE", sent.method)
     assertEquals("/api/v1/namespaces/monitoring/services/alertmanager-operated:9093/proxy/api/v2/silence/0c2f6b2e-8a51-4f0e-9d3a-6f1d0e3f9a11", sent.path)
     assertNull(sent.body)
-    assertThrows(IllegalArgumentException::class.java) { Silences.request(am, AlertWrite.Expire("../../pods")) }
+    assertThrows(TxtException::class.java) { Silences.request(am, AlertWrite.Expire("../../pods")) }
   }
 }

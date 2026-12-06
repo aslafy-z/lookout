@@ -19,7 +19,7 @@ class WriteGateTest {
     var sent = false
     val error = runCatching { WriteGate { true }.pass { sent = true } }.exceptionOrNull()
     assertTrue(error is ReadOnlyException)
-    assertEquals(ReadOnlyException.MESSAGE, error!!.en())
+    assertEquals(ReadOnlyException.MESSAGE.en(), error!!.en())
     assertFalse(sent)
   }
 

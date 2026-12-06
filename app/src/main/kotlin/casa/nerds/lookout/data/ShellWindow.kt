@@ -1,5 +1,8 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Words
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +69,7 @@ class ShellWindow(private val clock: () -> Long) {
     const val AWAY_MS = 60_000L
 
     /** Why a session's record says it ended when its window did. */
-    const val ENDED = "window ended"
+    val ENDED: String
+      get() = Words.say(txt(R.string.journal_window_ended))
   }
 }

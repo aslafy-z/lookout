@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.TxtException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -228,7 +232,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   init {
     viewModelScope.launch {
       try {
-        val d = app.currentData() ?: throw IllegalStateException("No cluster selected")
+        val d = app.currentData() ?: refuse(txt(R.string.error_no_cluster))
         data = d
         // Without a log store the screen is the live log alone, whatever kept discovery from answering.
         val store = runCatching { d.logStore() }.getOrNull()?.kind?.title
@@ -244,7 +248,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
             emptyList()
           }
         if (pods.isEmpty()) {
-          if (store == null) throw IllegalStateException(NO_PODS)
+          if (store == null) refuse(txt(R.string.logs_no_pods))
           // Nothing runs to read a log from: what the store kept is all there is.
           _state.update { it.copy(gone = true, history = true, follow = false, previous = false) }
           loadHistory()
@@ -376,7 +380,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
               async {
                 runCatching {
                   val text = d.call(Priority.USER) { c -> c.logs(key.namespace, pod, s.container, s.previous, tail) }
-                  if (text.startsWith("unable to retrieve container logs")) throw IllegalStateException(UNAVAILABLE)
+                  if (text.startsWith("unable to retrieve container logs")) refuse(txt(R.string.logs_unavailable))
                   withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod.takeIf { tagged }) }.toList() }
                 }
               }
@@ -384,7 +388,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           }
         // A pod without a previous run (or not started yet) is skipped while others have lines.
         val ok = results.mapNotNull { it.getOrNull() }
-        if (ok.isEmpty()) throw results.first().exceptionOrNull() ?: IllegalStateException(UNAVAILABLE)
+        if (ok.isEmpty()) throw results.first().exceptionOrNull() ?: TxtException(txt(R.string.logs_unavailable))
         val merged = withContext(Dispatchers.Default) { LogLine.merge(ok).takeLast(MAX_LINES) }
         _state.update { it.copy(lines = merged, loading = false) }
         if (_state.value.follow) startFollow()
@@ -432,8 +436,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     const val BATCH_MS = 150L
     const val MAX_LINES = 2_000
     const val SEEN = 500
-    const val UNAVAILABLE = "This run's log is no longer kept by the kubelet."
-    const val NO_PODS = "No pod of this workload is running now."
+
 
     /** How many lines a history holds on screen: ten pages. */
     const val HISTORY_LINES = 5_000

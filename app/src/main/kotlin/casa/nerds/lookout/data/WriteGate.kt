@@ -1,9 +1,14 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
+
 /** A change or a shell refused before anything reached the cluster, because the cluster is set read-only. */
-class ReadOnlyException : IllegalStateException(MESSAGE) {
+class ReadOnlyException : TxtException(MESSAGE) {
   companion object {
-    const val MESSAGE = "This cluster is read-only in Lookout: nothing was sent to it."
+    val MESSAGE: Txt = txt(R.string.error_read_only)
   }
 }
 

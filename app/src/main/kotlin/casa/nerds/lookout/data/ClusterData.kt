@@ -1,5 +1,9 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.integrations.AlertWrite
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
@@ -216,7 +220,7 @@ class ClusterData(
   }
 
   override suspend fun talos(): TalosClient {
-    val context = talosContext() ?: throw IllegalStateException("Add a talosconfig for this cluster in Settings, Talos")
+    val context = talosContext() ?: refuse(txt(R.string.error_no_talosconfig))
     return connecting.withLock { talosClient?.takeIf { it.first == context }?.second ?: TalosClient(context).also { talosClient = context to it } }
   }
 
@@ -331,7 +335,7 @@ class ClusterData(
 
   private suspend fun alertmanager(kube: KubeClient): Integration {
     integrations.ready(kube)
-    return integrations.active(IntegrationKind.ALERTMANAGER) ?: error("No Alertmanager found, or it is turned off")
+    return integrations.active(IntegrationKind.ALERTMANAGER) ?: refuse(txt(R.string.error_no_alertmanager))
   }
 
   /**
@@ -360,7 +364,7 @@ class ClusterData(
   suspend fun logHistory(subject: LogSubject, start: Instant, before: Instant, limit: Int = LogPaging.PAGE): List<StoredLine> =
     call(Priority.USER) { kube ->
       integrations.ready(kube)
-      val store = integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) ?: error("No log store found, or it is turned off")
+      val store = integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) ?: refuse(txt(R.string.error_no_log_store))
       LogStore(kube, store).page(subject, start, before, limit)
     }
 
@@ -455,7 +459,7 @@ class ClusterData(
         emitAll(talos().watch(admitted.defaultNamespace, admitted.type, id, node).batched(WATCH_BATCH).map { events -> state.fold(events).also { state = it } })
       }
       .filter { it.ready }
-      .startingWithin(WATCH_START) { IllegalStateException("The Talos watch sent nothing in ${WATCH_START / 1000} s") }
+      .startingWithin(WATCH_START) { TxtException(txt(R.string.error_talos_watch_silent, WATCH_START / 1000)) }
       .flowOn(Dispatchers.Default)
 
   /** [type] as the catalog holds it, read first if needed: what [TalosGate] lets a read be sent with. */
@@ -479,7 +483,7 @@ class ClusterData(
     }
 
   /** The API server's version (`v1.36.4`); it changes with an upgrade only, so it is read seldom. */
-  val version: Resource<String> = Resource(scope, queue, poll = CATALOG_POLL) { kube().raw("/version")["gitVersion"]?.jsonPrimitive?.contentOrNull ?: error("The API server told no version") }
+  val version: Resource<String> = Resource(scope, queue, poll = CATALOG_POLL) { kube().raw("/version")["gitVersion"]?.jsonPrimitive?.contentOrNull ?: refuse(txt(R.string.error_no_version)) }
 
   /** What the Talos API tells about the machine at [address]: version, services. */
   fun talosNode(address: String?): Resource<TalosNodeInfo> = read("talos|node|$address", SLOW_POLL) { talosCall { talos().node(address) } }

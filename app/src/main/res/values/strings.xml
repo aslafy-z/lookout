@@ -1621,4 +1621,28 @@
     <string name="talosconfig_no_certificate_found">No certificate found in the talosconfig</string>
     <string name="journal_left_before_answer">left before the machine answered</string>
     <string name="etcd_finding_no_leader">No member reports a leader: an election is under way or quorum is lost.</string>
+
+    <!-- Failures worded outside the UI: reads, log stores, silences, journal -->
+    <string name="error_read_only">This cluster is read-only in Lookout: nothing was sent to it.</string>
+    <string name="error_no_talosconfig">Add a talosconfig for this cluster in Settings, Talos</string>
+    <string name="error_no_alertmanager">No Alertmanager found, or it is turned off</string>
+    <string name="error_no_log_store">No log store found, or it is turned off</string>
+    <string name="error_talos_watch_silent">The Talos watch sent nothing in %1$d s</string>
+    <string name="error_no_version">The API server told no version</string>
+    <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
+    <string name="logs_no_pods">No pod of this workload is running now.</string>
+    <string name="log_store_query_failed">query failed</string>
+    <string name="log_store_no_pod">%1$s has no running pod (its Service has no endpoints).</string>
+    <string name="log_store_unreachable">%1$s is unreachable from the API server</string>
+    <string name="log_store_overloaded">%1$s is overloaded and refused the query (HTTP %2$d).</string>
+    <string name="log_store_refused_query">%1$s refused the query</string>
+    <string name="log_store_tenant">%1$s keeps its logs per tenant and Lookout names none (HTTP 401).</string>
+    <string name="log_store_no_proxy_access">These credentials may not reach %1$s through the API server (no access to services/proxy).</string>
+    <string name="log_store_login">%1$s asks for a login Lookout does not have (HTTP %2$d).</string>
+    <string name="log_store_not_found">%1$s does not answer queries at this Service (HTTP 404).</string>
+    <string name="log_store_answered">%1$s answered HTTP %2$d</string>
+    <string name="log_store_timeout">%1$s did not answer within %2$d s: it may be down, or slow over a window this wide.</string>
+    <string name="silence_no_service">This Alertmanager has no service to reach it by</string>
+    <string name="silence_bad_id">Not a silence id: %1$s</string>
+    <string name="journal_window_ended">window ended</string>
 </resources>

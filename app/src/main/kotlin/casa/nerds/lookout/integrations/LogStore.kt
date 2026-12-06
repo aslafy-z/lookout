@@ -1,5 +1,11 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import java.net.URLEncoder
@@ -94,7 +100,7 @@ object LogQueries {
   /** The lines of a Loki answer, newest first. Loki answers one stream per set of labels. */
   fun parseLoki(text: String): List<StoredLine> {
     val answer = json.decodeFromString(LokiAnswer.serializer(), text)
-    if (answer.status != "success") throw IllegalStateException(answer.error ?: "query failed")
+    if (answer.status != "success") throw TxtException(answer.error?.let(::raw) ?: txt(R.string.log_store_query_failed))
     return answer.data.result
       .flatMap { stream ->
         stream.values.mapNotNull { v ->
@@ -127,21 +133,21 @@ object LogQueries {
       .toList()
 
   /** Why a log store did not answer, in plain words. [said] is the failure as the API server or the store told it. */
-  fun explain(store: String, code: Int, said: String): String {
+  fun explain(store: String, code: Int, said: String): Txt {
     val told = said.removePrefix("HTTP $code: ").removePrefix("HTTP $code").trim()
     val detail = if (told.isEmpty()) "" else ": $told"
     return when {
       // The API server answers 503 itself when no pod backs the Service.
-      code == 503 && "no endpoints" in told -> "$store has no running pod (its Service has no endpoints)."
+      code == 503 && "no endpoints" in told -> txt(R.string.log_store_no_pod, store)
       // The API server could not reach the pod behind the Service: not the store's own answer.
-      code in 500..504 && UNREACHABLE.any { it in told } -> "$store is unreachable from the API server$detail"
-      code == 429 || code == 503 -> "$store is overloaded and refused the query (HTTP $code)."
-      code == 400 || code == 422 -> "$store refused the query$detail"
-      code == 401 && "org id" in told -> "$store keeps its logs per tenant and Lookout names none (HTTP 401)."
-      code == 403 && "services/proxy" in told -> "These credentials may not reach $store through the API server (no access to services/proxy)."
-      code == 401 || code == 403 -> "$store asks for a login Lookout does not have (HTTP $code)."
-      code == 404 -> "$store does not answer queries at this Service (HTTP 404)."
-      else -> "$store answered HTTP $code$detail"
+      code in 500..504 && UNREACHABLE.any { it in told } -> txt(R.string.log_store_unreachable, store) + detail
+      code == 429 || code == 503 -> txt(R.string.log_store_overloaded, store, code)
+      code == 400 || code == 422 -> txt(R.string.log_store_refused_query, store) + detail
+      code == 401 && "org id" in told -> txt(R.string.log_store_tenant, store)
+      code == 403 && "services/proxy" in told -> txt(R.string.log_store_no_proxy_access, store)
+      code == 401 || code == 403 -> txt(R.string.log_store_login, store, code)
+      code == 404 -> txt(R.string.log_store_not_found, store)
+      else -> txt(R.string.log_store_answered, store, code) + detail
     }
   }
 
@@ -191,9 +197,9 @@ class LogStore(private val kube: KubeClient, private val integration: Integratio
       try {
         withTimeout(timeoutMs) { kube.text(integration.service!!.proxyPath(integration.pathPrefix + query)) }
       } catch (e: TimeoutCancellationException) {
-        throw IllegalStateException("$title did not answer within ${timeoutMs / 1000} s: it may be down, or slow over a window this wide.")
+        throw TxtException(txt(R.string.log_store_timeout, title, timeoutMs / 1000))
       } catch (e: KubeApiException) {
-        throw IllegalStateException(LogQueries.explain(title, e.code, e.message.orEmpty()))
+        throw TxtException(LogQueries.explain(title, e.code, e.message.orEmpty()))
       }
     return withContext(Dispatchers.Default) { if (loki) LogQueries.parseLoki(text) else LogQueries.parseVictoria(text) }
   }
