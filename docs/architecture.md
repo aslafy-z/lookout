@@ -29,7 +29,10 @@ package `casa.nerds.lookout`).
   encrypted journal next to the shell sessions. A drain (`ClusterData.drain`,
   `data/NodeDrain.kt`) is a cordon and one Eviction per pod, every one of
   them a `WriteAction` through `ClusterData.write`, dry run first, under one
-  unlock for the whole drain.
+  unlock for the whole drain. A port-forward (`ClusterData.forwards`,
+  `data/PortForwards.kt`) reaches inside the cluster as a shell does, so it
+  passes the same gate when it starts and at every connection made to it,
+  and the same unlock; a cluster set read-only loses its forwards at once.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
@@ -54,6 +57,12 @@ package `casa.nerds.lookout`).
   client with watches, the few writes, the plan of a drain (`Drain.kt`: what
   is evicted, left or lost, and which PodDisruptionBudgets hold), exec over
   WebSocket, debug containers, node shell pods, and event folding.
+  `kube/KubePortForward.kt` and `PortForwardChannel.kt` are the port-forward
+  over the API server's `pods/portforward` WebSocket (`v4.channel.k8s.io`):
+  the request names the port, the node answers on two channels, data on 0
+  and errors on 1, each opened by the port number in two bytes, low byte
+  first. One WebSocket is one connection to the pod's port, so every
+  connection relayed gets a WebSocket of its own.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.
   Plain Kotlin: the exec arguments (`KubeloginExec`), the device grant's
   polling rules (`DeviceFlow`), the authorization code request with PKCE and
@@ -65,7 +74,19 @@ package `casa.nerds.lookout`).
   sessions and runs the one sign-in at a time on the application's scope,
   so it goes on behind the browser.
 - `data/`: what the screens read of a cluster, shared and queued, and the gate
-  every write and shell passes.
+  every write, shell and port-forward passes. `PortForwards.kt` holds every
+  forward that runs, for the whole app: a listener bound to `127.0.0.1`
+  only, and one tunnel per connection it accepts. A local side done sending
+  leaves its tunnel open until the pod is done too (or silent for 30 s):
+  closing the WebSocket earlier cuts the answer short.
+- `forward/PortForwardService.kt`: the foreground service that keeps the
+  process alive while a forward runs, with one ongoing notification per
+  forward. Its type is `specialUse` (`FOREGROUND_SERVICE_SPECIAL_USE`, with
+  the subtype property that says what it does): `dataSync` is for transfers
+  that end and is capped at six hours a day, and `connectedDevice` is for
+  an external device and asks for a Bluetooth, USB, NFC or network-change
+  permission. It
+  ends with the last forward, and the forwards end with it.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through
