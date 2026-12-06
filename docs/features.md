@@ -506,6 +506,45 @@ that cannot pull the image, or cannot run the container, answers in its own
 words, which the sheet or the terminal shows. A read-only cluster refuses
 the pull and the run, and the action is dimmed with the reason.
 
+A Talos machine also takes three changes through the Talos API, each on a
+sheet that names the machine, says what the call does and shows it field by
+field as it is sent. The Talos API has no dry run, and the sheet says so;
+the screen lock comes before every call, a read-only cluster refuses them
+and dims their buttons, and a refusal for the talosconfig's role names the
+roles that may ask (`os:admin`, `os:operator`).
+
+- **Restart** on a service row of the machine's page
+  (`machine.MachineService/ServiceRestart`, `talosctl service <id> restart`).
+  The machine decides which services take it: Talos 1.14 restarts `kubelet`
+  and answers that `etcd` and `machined` do not support a restart through
+  the API, and those words are shown.
+- **Reboot** in the machine's bar (`machine.MachineService/Reboot`, mode
+  `DEFAULT`, `talosctl reboot`). When the machine is a Kubernetes node that
+  is Ready, "Drain the node first" is offered and on: the sheet then holds
+  the drain's plan and dry run, the drain runs after the screen lock as on a
+  Node page, and the reboot is sent only once every pod to evict is gone.
+  A drain that is stopped, or left with pods held or failed, sends no
+  reboot.
+- **Hand off leadership** in the bar of the etcd screen
+  (`machine.MachineService/EtcdForfeitLeadership`, `talosctl etcd
+  forfeit-leadership`), sent to the leader's machine; the answer names the
+  new leader. Dimmed, with the reason, when etcd has one voting member or no
+  known leader.
+
+Before a reboot of a machine that may hold an etcd member (every machine
+but a known worker), and before a restart of `etcd`, the sheet reads etcd's
+members and asks each one for its status, 4 s at most per member, then
+counts what would be left: a member is healthy when it answers, follows a
+leader and reports no error. The call is refused, with the count and the
+members to bring back first, when it would leave fewer healthy voting
+members than quorum (one of two healthy of three, either of two), and when
+etcd cannot be read. It warns when quorum is kept with nothing to spare
+(one of three healthy). When the machine holds etcd's only member, the
+button stays off until "The whole cluster goes down until this machine is
+back; do it anyway" is ticked. A member that is already unhealthy takes
+nothing away and is not held back. etcd is counted again right before the
+call, after a drain.
+
 A Node page opens a shell on the node itself, from Node shell in its bar,
 as `kubectl debug node/<name>` does: a pod named
 `lookout-node-<node>-<5 random characters>` (at most 63 characters) pinned to
@@ -545,7 +584,11 @@ memory only; each session leaves an encrypted record per cluster (target,
 the node for a node shell, the machine, image and profile for a Talos debug
 shell, command, duration and exit code, in line mode every line with its
 exit code;
-never what was typed into a terminal, never output), the last 200 kept. A
+never what was typed into a terminal, never output), the last 200 kept.
+A restart, a reboot or a leadership hand-off asked of a Talos machine is
+kept in the same list (the machine, the call with its fields, and whether
+the machine accepted it or what it answered), written before the call is
+sent. A
 cluster can be set read-only: the data layer then refuses every write and
 every shell before anything is sent, and the buttons are dimmed with the
 reason.

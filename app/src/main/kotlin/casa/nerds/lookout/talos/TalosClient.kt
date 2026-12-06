@@ -100,15 +100,39 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     }
   }
 
-  suspend fun etcdStatus(node: String?): EtcdMemberStatus {
-    val response = Machine.EtcdStatusResponse.parseFrom(grpc.unary("machine.MachineService/EtcdStatus", ByteArray(0), headersFor(node)))
+  /**
+   * Every member [node] lists, each asked for its own status and alarms through its address:
+   * what the etcd screen shows and the quorum guard counts. A member that does not answer
+   * within [MEMBER_DEADLINE] ms comes back without a status, with why: one machine that is
+   * down does not hold back what the others say.
+   */
+  suspend fun etcdViews(node: String?): List<EtcdMemberView> = coroutineScope {
+    etcdMembers(node)
+      .map { m ->
+        async {
+          val at = m.address ?: node
+          runCatching { EtcdMemberView(m, etcdStatus(at, MEMBER_DEADLINE), runCatching { etcdAlarms(at, MEMBER_DEADLINE) }.getOrDefault(emptyList()), null) }
+            .getOrElse { EtcdMemberView(m, null, emptyList(), if (it is java.io.InterruptedIOException) "no answer in ${MEMBER_DEADLINE / 1000} s" else it.message ?: "unreachable") }
+        }
+      }
+      .map { it.await() }
+  }
+
+  /**
+   * Sends [op] and gives the machine's answer as it came. A change to the machine, and the Talos
+   * API has no dry run: callers pass the write gate first.
+   */
+  suspend fun send(op: TalosOp): ByteArray = grpc.unary(op.method, op.message(), headersFor(op.node))
+
+  suspend fun etcdStatus(node: String?, deadlineMs: Long? = null): EtcdMemberStatus {
+    val response = Machine.EtcdStatusResponse.parseFrom(grpc.unary("machine.MachineService/EtcdStatus", ByteArray(0), headersFor(node), deadlineMs))
     val s = response.messagesList.first().memberStatus
     return EtcdMemberStatus(s.memberId, s.dbSize, s.dbSizeInUse, s.leader, s.raftIndex, s.raftTerm, s.raftAppliedIndex, s.errorsList, s.isLearner, s.protocolVersion)
   }
 
   /** Alarms raised on [node]'s member, as etcd names them (NOSPACE, CORRUPT). */
-  suspend fun etcdAlarms(node: String?): List<String> {
-    val response = Machine.EtcdAlarmListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdAlarmList", ByteArray(0), headersFor(node)))
+  suspend fun etcdAlarms(node: String?, deadlineMs: Long? = null): List<String> {
+    val response = Machine.EtcdAlarmListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdAlarmList", ByteArray(0), headersFor(node), deadlineMs))
     return response.messagesList.flatMap { it.memberAlarmsList }.filter { it.alarm != Machine.EtcdMemberAlarm.AlarmType.NONE }.map { it.alarm.name }.distinct()
   }
 
@@ -290,6 +314,9 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
 
   companion object {
     private const val MAX_LINKS = 8
+
+    /** How long one etcd member is waited for when every member is asked at once. */
+    private const val MEMBER_DEADLINE = 4_000L
     private const val GRPC_NOT_FOUND = 5
 
     /** The watch version that adds the Bootstrapped and Errored events. */

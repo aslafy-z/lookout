@@ -10,11 +10,12 @@ it a list of `PageAction` and never lays out action buttons itself.
 - **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Runbook,
   Refresh, Rescan), then changes (Restart, Scale, Roll back, Cordon, Drain,
   Node shell, Run now, Sync, Reconcile, Suspend, Renew, Switch primary,
-  Edit, Silence, Debug shell, Use this cluster, Unpair), then removals
-  (Delete pod, Remove kubeconfig). Node shell is a change, unlike Shell: it
-  creates a pod. So is Debug shell on a Talos machine: it has the machine
-  pull an image and run a privileged container. The bar sorts by
-  `ActionRole`, so a page cannot get it wrong.
+  Edit, Silence, Debug shell, Reboot, Hand off leadership, Use this
+  cluster, Unpair), then removals (Delete pod, Remove kubeconfig). Node
+  shell is a change, unlike Shell: it creates a pod. So is Debug shell on a
+  Talos machine: it has the machine pull an image and run a privileged
+  container. Reboot is a change, not a removal: the machine comes back. The
+  bar sorts by `ActionRole`, so a page cannot get it wrong.
 - **One Edit.** The targeted edits (image, environment variable, requests
   and limits, label, annotation) share one action, Edit, the last change of
   an object's page. Its sheet (`EditSheet`) lists the ones the kind takes;
@@ -39,19 +40,20 @@ What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `NodeShellSheet`, `TalosDebugSheet`,
-  `DrainSheet`) keep their own 56 dp full-width button at the bottom of the
-  sheet, Cancel under it. On the drain sheet, which runs for a while, the
-  buttons stay in view under the part that scrolls, so Stop is never under
-  a long plan, and once something was sent the sheet closes with its
-  button, not with a swipe.
+  `DrainSheet`, `TalosOpSheet`) keep their own 56 dp full-width button at
+  the bottom of the sheet, Cancel under it. On the two sheets that run for
+  a while (a drain, a reboot after a drain) the buttons stay in view under
+  the part that scrolls, so Stop is never under a long plan, and once
+  something was sent the sheet closes with its button, not with a swipe.
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a
   failing workload and Snooze on every card on Now, Machine, Node and Its
   pods on a machine card, File and Paste on an "add a config" card, Silence
   on a group of alerts, Expire on a silence, Delete on a node shell pod of a
   cluster's Safety section). They act on that card, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
-  on a masked value, Remove on one stored file, Retry on a pod a drain could
-  not evict, and every copy button, which sits next to what it copies.
+  on a masked value, Remove on one stored file, Restart on a Talos service,
+  Retry on a pod a drain could not evict, and every copy button, which sits
+  next to what it copies.
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin, "in

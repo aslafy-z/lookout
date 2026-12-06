@@ -37,6 +37,7 @@ import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
+import casa.nerds.lookout.talos.EtcdMemberView
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
@@ -56,6 +57,7 @@ import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -168,6 +170,27 @@ class ClusterData(
 
   /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling and running pass the same gate as [write]. */
   val talosDebug = TalosDebugShells(key.substringAfter('/'), gate, journal, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
+
+  /** A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes the same gate as [write] and is recorded. */
+  val talosWrites = TalosWrites(key.substringAfter('/'), gate, journal, { talos().send(it) })
+
+  /**
+   * etcd's members with what each reports of itself, asked of the machine at [node] and, when it
+   * does not answer, of the endpoint: what the quorum guard of a reboot or a restart of etcd
+   * counts. Read at once, ahead of the queue: a person waits on it before a change.
+   */
+  suspend fun etcdNow(node: String?): List<EtcdMemberView> =
+    talosCall {
+      val talos = talos()
+      try {
+        talos.etcdViews(node)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        if (node == null) throw e
+        talos.etcdViews(null)
+      }
+    }
 
   /** The node shell pods Lookout created in this cluster and that are still there, running or not. */
   fun nodeShellPods(): Resource<List<NodeShellPod>> = read("nodeShellPods") { kube().nodeShell.list() }

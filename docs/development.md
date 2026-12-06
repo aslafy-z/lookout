@@ -38,6 +38,22 @@ up; the Talos API still answers, and a `kind` cluster
 `adb reverse tcp:<port> tcp:<port>`, push both files to
 `/sdcard/Download/` with `adb push`, and add them from Settings.
 
+With a registry on the cluster's network that holds every image of
+`talosctl image default` (pull each on the host, push it under its path
+without the registry host), and one `RegistryMirrorConfig` per registry
+(`docker.io`, `ghcr.io`, `registry.k8s.io`, `gcr.io`) given to `cluster
+create` with `--config-patch`, Kubernetes does come up in Docker Talos. Two
+things then differ from a real machine. The kubelet evicts everything when
+the host's disk is nearly full: a `KubeletConfig` patch with
+`config.evictionHard` set to `0%` for `nodefs.available`,
+`nodefs.inodesFree` and `imagefs.available` stops that. And a machine in a
+container refuses `Reboot` ("method is not supported in container mode"),
+as it refuses a restart of `etcd` through the API everywhere: the reboot
+has only been seen up to that answer. `cluster create docker` makes one
+control plane; more of them (to try the quorum guard) are the same
+container run again under another name and address, with the `USERDATA`,
+`PLATFORM` and `TALOSSKU` variables, mounts and labels of the first.
+
 The debug shell of a machine (`machine.DebugService/ContainerRun`) runs on
 Docker Talos, both profiles. Its image pull needs a registry the node can
 reach: run one on the cluster's Docker network, push the image to it from the

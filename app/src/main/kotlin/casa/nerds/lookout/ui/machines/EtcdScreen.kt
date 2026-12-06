@@ -21,6 +21,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.talos.TalosOp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -41,31 +49,24 @@ import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 
 /** etcd as each member reports it through the Talos API: quorum, leader, database and raft. */
 @Composable
 fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
   val etcd =
-    rememberRead("etcd|${key.node}") {
-      val talos = talos()
-      val members = talos.etcdMembers(key.node)
-      val views =
-        coroutineScope {
-          members.map { m ->
-            async {
-              val node = m.address ?: key.node
-              runCatching { EtcdMemberView(m, talos.etcdStatus(node), runCatching { talos.etcdAlarms(node) }.getOrDefault(emptyList()), null) }
-                .getOrElse { EtcdMemberView(m, null, emptyList(), it.message ?: "unreachable") }
-            }
-          }.awaitAll()
-        }
-      Etcd.read(views)
-    }
+    rememberRead("etcd|${key.node}") { Etcd.read(talos().etcdViews(key.node)) }
 
   val (_, pull) = rememberPull(etcd)
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val readOnly = selected?.key in readOnlyKeys
+  val reading = loaded(etcd).value
+  val leader = reading?.let { r -> r.members.firstOrNull { it.member.hostname == r.leader } }
+  val voters = reading?.members.orEmpty().count { !it.member.isLearner }
+  var forfeit by remember { mutableStateOf<TalosOp.ForfeitLeadership?>(null) }
+  var forfeitFrom by remember { mutableStateOf("") }
+  var notice by remember { mutableStateOf<String?>(null) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader("etcd", stringResource(R.string.etcd_subtitle), onBack)
@@ -94,7 +95,36 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
         items(r.members, key = { it.member.id }) { MemberCard(it, isLeader = it.member.hostname == r.leader) }
       }
     } }
-    ActionBar(listOf(PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, onClick = pull)))
+    ActionBar(
+      listOf(
+        PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, onClick = pull),
+        // Sent to the leader's own machine: only the leader can give the leadership away.
+        PageAction(stringResource(R.string.talos_forfeit), ActionRole.CHANGE, enabled = !readOnly && leader != null && voters > 1) {
+          leader?.let {
+            forfeitFrom = it.member.hostname
+            forfeit = TalosOp.ForfeitLeadership(it.member.address ?: key.node)
+          }
+        },
+      ),
+      reason =
+        when {
+          readOnly -> stringResource(R.string.read_only_reason)
+          reading == null -> null
+          voters <= 1 -> stringResource(R.string.talos_forfeit_alone)
+          leader == null -> stringResource(R.string.talos_forfeit_no_leader)
+          else -> null
+        },
+      notice = notice,
+    )
+  }
+  forfeit?.let { op ->
+    TalosOpSheet(op, forfeitFrom, guarded = false, drainNode = null) { answer ->
+      forfeit = null
+      if (answer != null) {
+        notice = answer
+        pull()
+      }
+    }
   }
 }
 

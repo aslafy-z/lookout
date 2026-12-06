@@ -296,7 +296,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   }
 }
 
-/** The shell sessions opened on this cluster, newest first: where, what was run, how it ended. Never output. */
+/** The shell sessions opened on this cluster and the changes asked of its Talos machines, newest first: where, what was run, how it ended. Never output. */
 @Composable
 private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
   val records by produceState(emptyList<ExecRecord>(), cluster.key) { value = app.data(cluster).execRecords().asReversed() }
@@ -319,6 +319,12 @@ private fun describe(r: ExecRecord): String = buildString {
   append(java.time.Instant.ofEpochMilli(r.startedAt).atZone(java.time.ZoneId.systemDefault()).format(SESSION_TIME))
   append("  ")
   val talos = r.talosDebug
+  if (r.mode == ExecRecord.MODE_TALOS_CALL) {
+    // One call, not a session: the machine, the call with its fields, and how the machine answered.
+    append("Talos call · machine ").append(r.node.orEmpty()).append("\n").append(r.argv.joinToString(" · "))
+    append(" · ").append(r.drop ?: if (r.exit == 0) "accepted" else "no answer kept")
+    return@buildString
+  }
   if (talos != null) {
     append("Talos debug · machine ").append(r.node.orEmpty()).append(" · ").append(talos.image).append(" · ").append(talos.profile)
   } else {

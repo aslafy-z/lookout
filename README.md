@@ -149,6 +149,10 @@ The full description of every screen is in
 - A shell on a node, as `kubectl debug node` gives: a privileged pod with the
   node's root at `/host`, shown before it is created, deleted on leaving or
   listed until it is.
+- On a Talos machine: restart a service, reboot (after a drain when it is a
+  Ready node) and hand off etcd leadership, through the Talos API. It has
+  no dry run: the call is shown field by field before the screen lock. A
+  reboot or a restart of etcd that would cost etcd its quorum is refused.
 - A debug shell on a Talos machine, as `talosctl debug` gives, through the
   Talos API alone: it works with Kubernetes down. The machine pulls the
   image, the container is removed when the session ends.
