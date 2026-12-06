@@ -62,6 +62,51 @@ class IntegrationWritesTest {
     assertEquals("No operation is in progress on this application", error?.message)
   }
 
+  private val rolledOut =
+    """{"metadata":{"resourceVersion":"77"},"spec":{"syncPolicy":{"syncOptions":["CreateNamespace=true"]}},"status":{"history":[
+    {"id":7,"revision":"aaaaaaa","source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main","helm":{"valueFiles":["prod.yaml"]}}},
+    {"id":8,"revision":"bbbbbbb","source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main"}}]}}"""
+
+  @Test
+  fun anArgoRollbackSyncsToTheRevisionAndSourceOfTheHistoryEntry() {
+    assertEquals(
+      """{"metadata":{"resourceVersion":"77"},"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revision":"aaaaaaa",""" +
+        """"source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main","helm":{"valueFiles":["prod.yaml"]}},""" +
+        """"syncStrategy":{"apply":{}},"syncOptions":["CreateNamespace=true"]}}}""",
+      IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", 7, "aaaaaaa"), json(rolledOut)),
+    )
+  }
+
+  @Test
+  fun anArgoRollbackCarriesPruneAndDryRun() {
+    val body = IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb", prune = true, preview = true), json(rolledOut))
+    assertTrue(body, """"revision":"bbbbbbb"""" in body && """"prune":true,"dryRun":true,"syncStrategy":{"apply":{}}""" in body)
+  }
+
+  @Test
+  fun anArgoRollbackOfSeveralSourcesSendsEachWithItsRevision() {
+    val current =
+      json(
+        """{"status":{"history":[{"id":3,"revisions":["1.4.1","fedcba9"],"sources":[
+        {"repoURL":"https://charts.example.com","chart":"metrics","targetRevision":"1.4.1"},{"repoURL":"https://git.example.com/values.git","targetRevision":"main","ref":"values"}]}]}}"""
+      )
+    assertEquals(
+      """{"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revisions":["1.4.1","fedcba9"],"sources":[""" +
+        """{"repoURL":"https://charts.example.com","chart":"metrics","targetRevision":"1.4.1"},{"repoURL":"https://git.example.com/values.git","targetRevision":"main","ref":"values"}],""" +
+        """"syncStrategy":{"apply":{}}}}}""",
+      IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "stack", 3, "1.4.1 fedcba9"), current),
+    )
+  }
+
+  @Test
+  fun anArgoRollbackIsRefusedAsTheServerRefusesIt() {
+    fun refusal(current: String, id: Long = 7) = runCatching { IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", id, "aaaaaaa"), json(current)) }.exceptionOrNull()?.message
+    assertEquals("Rollback cannot be initiated when auto-sync is enabled", refusal("""{"spec":{"syncPolicy":{"automated":{}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
+    assertEquals("Another operation is already in progress on this application", refusal("""{"operation":{"sync":{}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
+    assertEquals("This application has no deployment with id 12", refusal(rolledOut, id = 12))
+    assertEquals("This deployment kept no source: sync to its revision instead", refusal("""{"status":{"history":[{"id":7,"revision":"a"}]}}"""))
+  }
+
   @Test
   fun fluxReconcileAndForceCarryTheSameTime() {
     assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z"}}}""", IntegrationWrites.fluxReconcile(force = false, now))
@@ -154,6 +199,19 @@ class IntegrationWritesTest {
     val patch = server.takeRequest()
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argo-system/applications/media?fieldManager=lookout", patch.target)
     assertEquals("""{"metadata":{"resourceVersion":"5"},"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revision":"main","prune":true,"syncStrategy":{"hook":{}}}}}""", patch.body!!.utf8())
+  }
+
+  @Test
+  fun argoRollbackPatchesTheApplicationItRead() = runTest {
+    server.enqueue(MockResponse(body = rolledOut))
+    server.enqueue(MockResponse(body = "{}"))
+    val sent = writes().apply(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb"), dryRun = true)
+    assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop", server.takeRequest().target)
+    val patch = server.takeRequest()
+    assertEquals("PATCH", patch.method)
+    assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop?fieldManager=lookout&dryRun=All", patch.target)
+    assertEquals(sent.body, patch.body!!.utf8())
+    assertTrue(sent.body!!, """"sync":{"revision":"bbbbbbb","source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main"},"syncStrategy":{"apply":{}}""" in sent.body!!)
   }
 
   @Test

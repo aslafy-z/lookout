@@ -102,6 +102,13 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
             Triple(R.string.write_option_out_of_sync, a.outOfSyncOnly) { action = a.copy(outOfSyncOnly = !a.outOfSyncOnly) },
             Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) },
           )
+        is WriteAction.ArgoRollback -> {
+          Text(stringResource(R.string.write_argo_rollback_to, a.id, a.revision), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          Options(
+            Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
+            Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
+          )
+        }
         is WriteAction.FluxReconcile -> if (a.helm) Options(Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
         is WriteAction.DatabasePromote -> {
           Text(stringResource(R.string.write_promote_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -223,7 +230,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon else R.string.write_uncordon
     is WriteAction.RunCronJob -> R.string.write_run_now
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
-    is WriteAction.Rollback -> R.string.write_rollback
+    is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
     is WriteAction.Edit -> R.string.edit
   }
 
@@ -238,6 +245,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_title
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
     is WriteAction.ArgoSync -> R.string.write_argo_sync_title
+    is WriteAction.ArgoRollback -> R.string.write_argo_rollback_title
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_title
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_title
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_title else R.string.write_flux_resume_title
@@ -269,6 +277,7 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_effect
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
     is WriteAction.ArgoSync -> R.string.write_argo_sync_effect
+    is WriteAction.ArgoRollback -> R.string.write_argo_rollback_effect
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_effect
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_effect
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_effect else R.string.write_flux_resume_effect

@@ -611,6 +611,9 @@
     <string name="write_argo_sync_effect">Argo CD applies what its source holds at the target revision. Prune also deletes what the source no longer holds. Dry run works the sync out without applying it. Force deletes and recreates what cannot be patched.</string>
     <string name="write_argo_refresh_effect">Argo CD compares the application with its source again. Nothing is applied.</string>
     <string name="write_argo_hard_refresh_effect">Argo CD drops its cached manifests, renders them again and compares. Nothing is applied.</string>
+    <string name="write_argo_rollback_title">Roll this application back?</string>
+    <string name="write_argo_rollback_effect">Argo CD syncs the application back to this deployment, as argocd app rollback does: its revision and source, applied without hooks. Prune also deletes what it did not hold. The app then stays out of sync with its target revision.</string>
+    <string name="write_argo_rollback_to">Deployment %1$d · %2$s</string>
     <string name="write_argo_terminate_effect">Argo CD stops the sync where it is. What it already applied stays applied.</string>
     <string name="write_flux_reconcile">Reconcile</string>
     <string name="write_flux_suspend">Suspend</string>

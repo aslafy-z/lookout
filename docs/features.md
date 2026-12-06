@@ -347,8 +347,14 @@ each integration's own tool does:
   of it, and a Secret's values stay hidden.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
-  server writes, with Prune, Dry run, Only out-of-sync and Force as options)
-  and Terminate while an operation runs.
+  server writes, with Prune, Dry run, Only out-of-sync and Force as options),
+  Terminate while an operation runs, and Roll back to an entry of the
+  history: the `operation` that `argocd app rollback` has the server write
+  (that entry's revision and source, or each of them for an app with several
+  sources, applied without hooks, with the app's own sync options; Prune and
+  Dry run as options). It is refused with the reason while auto-sync is on,
+  which would undo it, while an operation runs, and for an entry that kept
+  no source.
 - Flux Kustomizations and HelmReleases: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
   HelmRelease upgrade), Suspend and Resume.
