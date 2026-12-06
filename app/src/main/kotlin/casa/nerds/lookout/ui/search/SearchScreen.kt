@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.search
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -127,10 +131,12 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {
-      // The empty page is a menu: each list shows two lines (five recent rows) until asked for the rest.
+      // The empty page is a menu: each list shows two lines (five recent rows); its header offers the rest.
       var allKinds by rememberSaveable { mutableStateOf(false) }
       var allNamespaces by rememberSaveable { mutableStateOf(false) }
       var allRecent by rememberSaveable { mutableStateOf(false) }
+      var kindsHidden by remember(state.kinds.size) { mutableIntStateOf(0) }
+      var namespacesHidden by remember(state.namespaces.size) { mutableIntStateOf(0) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item {
           Text(
@@ -140,37 +146,40 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        if (pins.isNotEmpty()) item { Text(stringResource(R.string.search_pinned), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+        if (pins.isNotEmpty()) item { SectionHeader(stringResource(R.string.search_pinned)) }
         items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
         if (state.kinds.isNotEmpty()) {
-          item { Text(stringResource(R.string.search_browse), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-          item { BrowseChips(state.kinds, allKinds, { allKinds = it }) { kind ->
-            // Browsing reads the list, so the keyboard steps aside.
-            focusManager.clearFocus()
-            viewModel.query.value = "kind:${Search.short(kind)} "
-          } }
-          // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
-          if (state.otherKinds > 0) item {
-            AssistChip(onClick = { viewModel.query.value = "kind:" }, label = { Text(stringResource(R.string.search_other_kinds, state.otherKinds)) })
+          item { SectionHeader(stringResource(R.string.search_browse), foldLabel(allKinds, kindsHidden, state.kinds.size)) { allKinds = !allKinds } }
+          item {
+            BrowseChips(state.kinds, allKinds, { kindsHidden = it }) { kind ->
+              // Browsing reads the list, so the keyboard steps aside.
+              focusManager.clearFocus()
+              viewModel.query.value = "kind:${Search.short(kind)} "
+            }
           }
+          // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
           // Talos resources live on the machines, not in the API server: they open the fleet view.
-          if (state.talos) item {
-            AssistChip(onClick = { navigate(TalosFleetTypesKey) }, label = { Text(stringResource(R.string.fleet_talos_resources)) })
+          if (state.otherKinds > 0 || state.talos) item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              if (state.otherKinds > 0) LinkChip(stringResource(R.string.search_other_kinds, state.otherKinds)) { viewModel.query.value = "kind:" }
+              if (state.talos) LinkChip(stringResource(R.string.fleet_talos_resources)) { navigate(TalosFleetTypesKey) }
+            }
           }
         }
         if (state.namespaces.isNotEmpty()) {
-          item { Text(stringResource(R.string.search_namespaces), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-          item { BrowseChips(state.namespaces, allNamespaces, { allNamespaces = it }) { ns ->
-            focusManager.clearFocus()
-            viewModel.query.value = "ns:$ns "
-          } }
+          item { SectionHeader(stringResource(R.string.search_namespaces), foldLabel(allNamespaces, namespacesHidden, state.namespaces.size)) { allNamespaces = !allNamespaces } }
+          item {
+            BrowseChips(state.namespaces, allNamespaces, { namespacesHidden = it }) { ns ->
+              focusManager.clearFocus()
+              viewModel.query.value = "ns:$ns "
+            }
+          }
         }
         val recent = recents.filter { it !in pins }
-        if (recent.isNotEmpty()) item { Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
-        if (!allRecent && recent.size > RECENT_SHOWN) item {
-          TextButton(onClick = { allRecent = true }) { Text(stringResource(R.string.search_see_all, recent.size)) }
+        if (recent.isNotEmpty()) item {
+          SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
         }
+        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
@@ -254,21 +263,51 @@ private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
 
 private const val RECENT_SHOWN = 5
 
+/** A section title, with what folds or unfolds its list on the same line. */
+@Composable
+private fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
+  Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+    if (action != null) TextButton(onClick = onAction) { Text(action) }
+  }
+}
+
+/** "See all (N)" while some are left out, "Show fewer" once all are shown, nothing when all fit. */
+@Composable
+private fun foldLabel(all: Boolean, hidden: Int, total: Int): String? =
+  when {
+    all -> stringResource(R.string.search_show_fewer)
+    hidden > 0 -> stringResource(R.string.search_see_all, total)
+    else -> null
+  }
+
+/** A chip that opens another list rather than filtering this one. */
+@Composable
+private fun LinkChip(label: String, onClick: () -> Unit) {
+  AssistChip(
+    onClick = onClick,
+    label = { Text(label) },
+    trailingIcon = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+  )
+}
+
 /**
- * One chip per entry with its count, on two lines at most until [all]; "See all" when some are
- * left out, "Show fewer" once all are shown. A tap on a chip browses it.
+ * One chip per entry with its count, on two lines at most until [all]. [onHidden] gets how many
+ * the two lines leave out. A tap on a chip browses it.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onAll: (Boolean) -> Unit, onPick: (String) -> Unit) {
+private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onHidden: (Int) -> Unit, onPick: (String) -> Unit) {
   FlowRow(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     maxLines = if (all) Int.MAX_VALUE else CHIP_LINES,
+    // The indicator takes no room: it only reports what the two lines leave out to the section header.
+    // The shown count exists once the row is laid out, so it is read when the indicator is placed.
     overflow =
-      FlowRowOverflow.expandOrCollapseIndicator(
-        expandIndicator = { TextButton(onClick = { onAll(true) }) { Text(stringResource(R.string.search_see_all, entries.size)) } },
-        collapseIndicator = { TextButton(onClick = { onAll(false) }) { Text(stringResource(R.string.search_show_fewer)) } },
-      ),
+      FlowRowOverflow.expandIndicator {
+        val scope = this
+        Box(Modifier.layout { _, _ -> layout(0, 0) { onHidden(scope.totalItemCount - scope.shownItemCount) } })
+      },
   ) {
     entries.forEach { (name, count) ->
       AssistChip(

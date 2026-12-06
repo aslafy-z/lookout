@@ -38,7 +38,7 @@ data class SearchUiState(
   /** How [hits] are grouped under headers while browsing; null for a ranked list. */
   val groupBy: Grouping? = null,
   val completions: List<String> = emptyList(),
-  /** Every indexed kind and the namespaces holding the most objects, for browsing with an empty query. */
+  /** Every indexed kind and every namespace, most objects first, for browsing with an empty query. */
   val kinds: List<Pair<String, Int>> = emptyList(),
   val namespaces: List<Pair<String, Int>> = emptyList(),
   /** How many kinds beyond the indexed ones the cluster serves (CRDs, mostly). */
@@ -141,7 +141,6 @@ private const val KIND_CHOICES = 100
 
 /** Kind completions in the bar above the keyboard. */
 private const val BAR = 8
-private const val NAMESPACES = 12
 
 /**
  * What the screen shows for [q] typed over the index [idx] (null while it is read): the matches
@@ -190,7 +189,7 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
       },
     completions = completions,
     kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
-    namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(NAMESPACES) else emptyList(),
+    namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
     otherKinds = if (blank) cat?.kinds?.count { !it.builtIn } ?: 0 else 0,
     talos = talos,
     kindChoices = kindChoices,
