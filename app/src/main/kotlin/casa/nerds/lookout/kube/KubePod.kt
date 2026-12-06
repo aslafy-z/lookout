@@ -68,13 +68,21 @@ data class OwnerReference(val kind: String = "", val name: String = "", val uid:
 data class PodSpec(
   val nodeName: String? = null,
   val containers: List<ContainerSpec> = emptyList(),
+  val initContainers: List<ContainerSpec> = emptyList(),
+  /** Requests and limits set for the pod as a whole, which then stand for its containers'. */
+  val resources: ResourceBounds = ResourceBounds(),
   val volumes: List<Volume> = emptyList(),
   val ephemeralContainers: List<EphemeralContainerSpec> = emptyList(),
 )
 
 @Serializable data class EphemeralContainerSpec(val name: String = "", val image: String = "", val targetContainerName: String? = null)
 
-@Serializable data class ContainerSpec(val name: String = "", val image: String = "")
+/** [restartPolicy] is "Always" on an init container that keeps running next to the others (a sidecar). */
+@Serializable
+data class ContainerSpec(val name: String = "", val image: String = "", val resources: ResourceBounds = ResourceBounds(), val restartPolicy: String? = null)
+
+/** Quantities by resource name ("cpu", "memory"), as written in the spec ("250m", "128Mi"). */
+@Serializable data class ResourceBounds(val requests: Map<String, String> = emptyMap(), val limits: Map<String, String> = emptyMap())
 
 @Serializable data class Volume(val name: String = "", val persistentVolumeClaim: ClaimRef? = null, val configMap: NamedRef? = null, val secret: SecretRef? = null)
 

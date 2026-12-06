@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +25,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Prom
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodResources
+import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -36,15 +40,36 @@ fun NodeMetrics(node: String) {
   }
 }
 
-/** The metrics of [pods] of [namespace] taken together: one pod, or the pods of a workload. */
+/**
+ * The metrics of [pods] of [namespace] taken together: one pod, or the pods of a workload. CPU
+ * and memory are drawn against what the pods ask for and may use, summed from their specs.
+ */
 @Composable
-fun PodMetrics(namespace: String, pods: List<String>) {
-  val matcher = Prom.podMatcher(pods)
+fun PodMetrics(namespace: String, pods: List<KubePod>) {
+  val matcher = remember(pods) { Prom.podMatcher(pods.map { it.metadata.name }) }
+  val cpu = levels(remember(pods) { PodResources.cpu(pods) }, ::cores)
+  val memory = levels(remember(pods) { PodResources.memory(pods) }, ::bytes)
   MetricsPanel { window ->
-    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, ::cores)
-    UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes)
+    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, ::cores, cpu)
+    UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, memory)
   }
 }
+
+/** The request as a dashed level and the limit as a solid one, each saying so when there is none. */
+@Composable
+private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLevel> =
+  listOf(
+    ChartLevel(of.request?.let { stringResource(R.string.metrics_requests, format(it)) } ?: stringResource(R.string.metrics_no_request), of.request, dashed = true),
+    ChartLevel(
+      when {
+        of.limit != null -> stringResource(R.string.metrics_limit, format(of.limit))
+        of.unbounded < of.containers -> stringResource(R.string.metrics_no_limit_some, of.unbounded, of.containers)
+        else -> stringResource(R.string.metrics_no_limit)
+      },
+      of.limit,
+      dashed = false,
+    ),
+  )
 
 /**
  * The window to look back over (1 h at first), [charts] for it, then where the numbers come
@@ -64,16 +89,16 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
   }
 }
 
-/** [query] as one line over [window]; its rate covers the step on long windows. */
+/** [query] as one line over [window], read against [levels]; its rate covers the step on long windows. */
 @Composable
-private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String) {
+private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String, levels: List<ChartLevel> = emptyList()) {
   MetricRead(
     "$key|${window.name}|$query",
     title,
     fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() },
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
   ) { points ->
-    LineChart(title, points, window.label, format)
+    LineChart(title, points, window.label, format, levels)
   }
 }
 

@@ -200,8 +200,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
               else -> null
             }
-          val podNames = d.pod?.let { listOf(it.metadata.name) } ?: d.pods.map { it.metadata.name }
-          val metrics = hasMetrics() && (node || (key.namespace != null && podNames.isNotEmpty()))
+          val metrics = hasMetrics() && (node || (key.namespace != null && shellPods.isNotEmpty()))
           val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
           // Tabs follow a swipe, and a tap on a tab slides to it.
           val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
@@ -214,7 +213,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             when (tabs[page]) {
               stringResource(R.string.object_metrics) -> {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                  if (node) NodeMetrics(key.name) else PodMetrics(key.namespace!!, podNames)
+                  if (node) NodeMetrics(key.name) else PodMetrics(key.namespace!!, shellPods)
                 }
               }
               stringResource(R.string.object_yaml) -> Yaml(d.yaml)

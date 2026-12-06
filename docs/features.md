@@ -85,6 +85,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics or Prometheus (cAdvisor
   series). On windows past an hour each point's CPU rate covers its whole
   step, so a peak shows as its average over that step.
+  Each chart is read on its own and says on one line why it has nothing to
+  show. For pods and workloads:
+  - **Requests and limits**: CPU and memory are drawn against what the pods
+    shown ask for (dashed line) and may use (thin solid line), summed from
+    their specs, with the amounts under the chart. "no limit" when a
+    container has none, since the others' sum is then no ceiling.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
   start (Follow floats over the lines), times on the phone's clock, one chip row

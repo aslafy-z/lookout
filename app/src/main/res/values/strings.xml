@@ -302,6 +302,11 @@
     <string name="metrics_stale">This chart may be old: %1$s</string>
     <string name="metrics_cpu">CPU</string>
     <string name="metrics_memory">Memory</string>
+    <string name="metrics_requests">requests %1$s</string>
+    <string name="metrics_no_request">no request</string>
+    <string name="metrics_limit">limit %1$s</string>
+    <string name="metrics_no_limit">no limit</string>
+    <string name="metrics_no_limit_some">no limit on %1$d of %2$d containers</string>
     <string name="load_no_cluster">No cluster selected.</string>
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>

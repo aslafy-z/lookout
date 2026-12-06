@@ -1,12 +1,15 @@
 package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -15,7 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -39,34 +45,64 @@ fun ChartCard(title: String, value: String? = null, content: @Composable ColumnS
   }
 }
 
-/** One metric over time inside a [ChartCard]: the range and a line. */
+/**
+ * A level drawn across a chart: dashed for what is asked for, solid and thin for a ceiling.
+ * Without a [value] it is only told in the legend ("no limit").
+ */
+data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean)
+
+/** One metric over time inside a [ChartCard]: the range, a line, and [levels] it is read against. */
 @Composable
-fun LineChart(title: String, points: List<Point>, window: String, format: (Double) -> String) {
+fun LineChart(title: String, points: List<Point>, window: String, format: (Double) -> String, levels: List<ChartLevel> = emptyList()) {
   val values = points.map { it.value }.filter { !it.isNaN() }
   val color = MaterialTheme.colorScheme.primary
   val grid = MaterialTheme.colorScheme.outlineVariant
+  val levelColor = MaterialTheme.colorScheme.onSurfaceVariant
   if (values.size < 2) {
     Text(stringResource(R.string.metrics_no_data, window), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-    return
+  } else {
+    val max = values.max()
+    val described = (listOf(stringResource(R.string.metrics_described, title, window, format(values.first()), format(values.last()), format(max))) + levels.map { it.label }).joinToString(", ")
+    val min = values.min().coerceAtMost(0.0)
+    // The axis holds the levels too, so the line reads against them.
+    val top = (levels.mapNotNull { it.value } + max).max()
+    Text(stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+    Canvas(
+      Modifier.fillMaxWidth().height(72.dp).padding(top = 6.dp).semantics {
+        contentDescription = described
+      }
+    ) {
+      val span = (top - min).takeIf { it > 0 } ?: 1.0
+      // A level at the top of the axis keeps its whole stroke.
+      val plot = size.height - 2.dp.toPx()
+      fun y(v: Double) = size.height - ((v - min) / span * plot).toFloat()
+      drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+      levels.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it)) } }
+      val path = Path()
+      values.forEachIndexed { i, v ->
+        val x = size.width * i / (values.size - 1)
+        if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
+      }
+      drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
+    }
   }
-  val max = values.max()
-  val described = stringResource(R.string.metrics_described, title, window, format(values.first()), format(values.last()), format(max))
-  val min = values.min().coerceAtMost(0.0)
-  Text(stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
-  Canvas(
-    Modifier.fillMaxWidth().height(72.dp).padding(top = 6.dp).semantics {
-      contentDescription = described
+  if (levels.isNotEmpty()) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
+      levels.forEach { level ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          if (level.value != null) Canvas(Modifier.size(width = 20.dp, height = 8.dp)) { drawLevel(level.dashed, levelColor, size.height / 2) }
+          Text(level.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
     }
-  ) {
-    val span = (max - min).takeIf { it > 0 } ?: 1.0
-    drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
-    val path = Path()
-    values.forEachIndexed { i, v ->
-      val x = size.width * i / (values.size - 1)
-      val y = size.height - ((v - min) / span * size.height).toFloat()
-      if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
+  }
+}
+
+private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
+  if (dashed) {
+    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+  } else {
+    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
   }
 }
 
