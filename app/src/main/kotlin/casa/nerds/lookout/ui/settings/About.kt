@@ -142,13 +142,9 @@ internal fun VersionRows(versions: List<Pair<String, String>>) {
   }
 }
 
-/** The end of Settings: the introduction, versions to copy, where to report a problem, credits. */
+/** The end of Settings: versions to copy, where to report a problem, credits. */
 internal fun LazyListScope.about(navigate: (NavKey) -> Unit) {
   item { Section(stringResource(R.string.settings_about)) }
-  item {
-    val app = LocalContext.current.applicationContext as LookoutApplication
-    NavRow(stringResource(R.string.settings_introduction), stringResource(R.string.settings_replay_onboarding), onClick = app.onboarding::replay)
-  }
   item {
     val context = LocalContext.current
     val uri = LocalUriHandler.current

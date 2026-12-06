@@ -38,18 +38,4 @@ class OnboardingTest {
     o.decide(hasClusters = false)
     assertEquals(false, o.showing.value)
   }
-
-  @Test
-  fun settingsReplaysItUntilItIsClosed() {
-    val o = onboarding(done = true)
-    o.replay()
-    assertEquals(true, o.showing.value)
-    assertTrue(o.replaying)
-    // A late answer about clusters does not close a replay.
-    o.decide(hasClusters = true)
-    assertEquals(true, o.showing.value)
-    o.finish()
-    assertEquals(false, o.showing.value)
-    assertFalse(o.replaying)
-  }
 }

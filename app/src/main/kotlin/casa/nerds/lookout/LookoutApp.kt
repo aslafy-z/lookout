@@ -254,7 +254,6 @@ fun LookoutApp() {
             app.onboarding.finish()
             open(TopLevel.NOW)
           },
-          onCancel = if (app.onboarding.replaying) app.onboarding::finish else null,
         )
       false -> Unit
     }

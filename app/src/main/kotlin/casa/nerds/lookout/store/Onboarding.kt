@@ -15,9 +15,6 @@ class Onboarding(done: Boolean, private val markDone: () -> Unit) {
   private val _showing = MutableStateFlow(if (done) false else null)
   val showing: StateFlow<Boolean?> = _showing.asStateFlow()
 
-  /** Whether it was opened from Settings: closing it then goes back there. */
-  var replaying = false
-    private set
 
   /** Settles a first start, once the stored clusters are read. */
   fun decide(hasClusters: Boolean) {
@@ -25,14 +22,8 @@ class Onboarding(done: Boolean, private val markDone: () -> Unit) {
     if (hasClusters) finish() else _showing.value = true
   }
 
-  fun replay() {
-    replaying = true
-    _showing.value = true
-  }
-
   fun finish() {
     markDone()
-    replaying = false
     _showing.value = false
   }
 

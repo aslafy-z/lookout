@@ -295,7 +295,6 @@
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
-    <string name="settings_introduction">Introduction</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
@@ -344,7 +343,6 @@
     </plurals>
     <string name="about_license_unknown">license not stated</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
-    <string name="settings_replay_onboarding">Show it again</string>
     <string name="tab_search">Search</string>
     <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
     <string name="talos_api">Talos API</string>

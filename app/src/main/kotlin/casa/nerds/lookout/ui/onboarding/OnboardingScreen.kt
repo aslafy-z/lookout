@@ -47,16 +47,15 @@ import kotlinx.coroutines.launch
  * between pages sits in one row at the bottom, under the thumb: Back, the progress dots and
  * the button that moves on. A swipe turns the page too.
  *
- * [onDone] runs after the last step. [onCancel] is set when leaving from the first page should
- * close the introduction (a replay); without it, Back there leaves the app.
+ * [onDone] runs after the last step. Back on the first page leaves the app.
  */
 @Composable
-fun OnboardingScreen(onDone: () -> Unit, onCancel: (() -> Unit)?, steps: List<OnboardingStep> = onboardingSteps((LocalContext.current.applicationContext as LookoutApplication).updates.available)) {
+fun OnboardingScreen(onDone: () -> Unit, steps: List<OnboardingStep> = onboardingSteps((LocalContext.current.applicationContext as LookoutApplication).updates.available)) {
   val pager = rememberPagerState { steps.size }
   val scope = rememberCoroutineScope()
   val page = pager.currentPage
-  val canGoBack = page > 0 || onCancel != null
-  val goBack: () -> Unit = { if (page > 0) scope.launch { pager.animateScrollToPage(page - 1) } else onCancel?.invoke() }
+  val canGoBack = page > 0
+  val goBack: () -> Unit = { if (page > 0) scope.launch { pager.animateScrollToPage(page - 1) } }
 
   BackHandler(enabled = canGoBack, onBack = goBack)
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
