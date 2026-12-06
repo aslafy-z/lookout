@@ -18,6 +18,7 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -82,6 +83,19 @@ class PortForwardsTest {
   }
 
   private fun Socket.hear(length: Int): String = String(getInputStream().readNBytes(length))
+
+  /**
+   * Nothing of [forward] answers on its port any more. The port is free again, and another
+   * process on the host (a parallel test run) may take it at once, so a refused connection is
+   * not the only right answer: a connection that does not echo is one too.
+   */
+  private fun assertNotRelayed(forward: PortForward) {
+    val socket = runCatching { connect(forward).apply { soTimeout = 1_000 } }.getOrNull() ?: return
+    socket.use { s ->
+      runCatching { s.say("hi") }
+      assertNotEquals("echo:hi", runCatching { s.hear(7) }.getOrNull())
+    }
+  }
 
   private fun eventually(what: () -> Boolean) {
     val until = System.currentTimeMillis() + 5_000
@@ -214,7 +228,7 @@ class PortForwardsTest {
       assertEquals(-1, socket.getInputStream().read())
     }
     assertEquals(emptyList<PortForward>(), running())
-    assertThrows(IOException::class.java) { connect(forward) }
+    assertNotRelayed(forward)
   }
 
   @Test
@@ -232,7 +246,7 @@ class PortForwardsTest {
     connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
     eventually { running().isEmpty() }
     assertEquals(0, server.requestCount)
-    assertThrows(IOException::class.java) { connect(forward) }
+    assertNotRelayed(forward)
   }
 
   @Test
