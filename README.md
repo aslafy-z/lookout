@@ -126,7 +126,7 @@ The full description of every screen is in
 - With VictoriaLogs or Loki in the cluster, the history of a pod's or a
   workload's logs over an hour to a week, read back as you scroll, and the
   logs of a pod that is gone.
-- Integrations are discovered, not configured: VictoriaMetrics or Prometheus
+- Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, Flux and Talos.
