@@ -343,7 +343,7 @@ private fun NowContent(
               navigate(CephKey)
             }
           }
-          s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, stringResource(R.string.now_tile_etcd), Modifier.weight(1f)) { navigate(key) } }
+          s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } }
           repeat(3 - more) { Spacer(Modifier.weight(1f)) }
         }
       }
