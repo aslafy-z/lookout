@@ -4,23 +4,33 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
+import okio.BufferedSource
 
 /**
  * gRPC calls over OkHttp's HTTP/2: a POST of one length-prefixed protobuf message, answered
  * by messages and a grpc-status trailer. [serverStream] reads a stream to its end, which suits
- * the Talos list calls; [follow] hands messages over as they come, for logs that never end.
+ * the Talos list calls; [follow] hands messages over as they come, for logs that never end;
+ * [duplex] also sends messages for as long as the call lasts, for a terminal.
  */
 class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
@@ -32,17 +42,23 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
     call(method, request, headers)
 
   /** A server-streaming call that stays open: each message as it arrives, until cancelled. */
-  fun follow(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): Flow<ByteArray> = callbackFlow {
-    val call = streamHttp.newCall(request(method, request, headers))
+  fun follow(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): Flow<ByteArray> =
+    received(method, streamHttp.newCall(request(method, request, headers)))
+
+  /**
+   * A bidirectional call, which needs HTTP/2. Nothing is sent before [GrpcDuplex.messages] is
+   * collected; what [GrpcDuplex.send] was given before that goes out first, in order.
+   */
+  fun duplex(method: String, headers: Map<String, String> = emptyMap()): GrpcDuplex = GrpcDuplex { body -> received(method, streamHttp.newCall(builder(method, headers).post(body).build())) }
+
+  /** The messages [call] answers with, each as it arrives; cancelling the collection cancels the call. */
+  private fun received(method: String, call: Call): Flow<ByteArray> = callbackFlow {
     launch(Dispatchers.IO) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
           val source = response.body.source()
-          while (!source.exhausted()) {
-            if (source.readByte().toInt() != 0) throw GrpcException(-1, "Compressed gRPC messages are not supported")
-            send(source.readByteArray(source.readInt().toLong()))
-          }
+          while (true) send(readFrame(source) ?: break)
           checkStatus(method, response.headers, response)
         }
         close()
@@ -56,13 +72,10 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   /** No read timeout: a followed log can stay quiet for minutes. */
   private val streamHttp by lazy { http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build() }
 
-  private fun request(method: String, request: ByteArray, headers: Map<String, String>) =
-    Request.Builder()
-      .url("$baseUrl/$method")
-      .header("te", "trailers")
-      .apply { headers.forEach { (k, v) -> header(k, v) } }
-      .post(frame(request).toRequestBody(GRPC))
-      .build()
+  private fun request(method: String, request: ByteArray, headers: Map<String, String>) = builder(method, headers).post(frame(request).toRequestBody(GRPC)).build()
+
+  private fun builder(method: String, headers: Map<String, String>) =
+    Request.Builder().url("$baseUrl/$method").header("te", "trailers").apply { headers.forEach { (k, v) -> header(k, v) } }
 
   private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>): List<ByteArray> =
     withContext(Dispatchers.IO) {
@@ -85,10 +98,17 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   }
 
   companion object {
-    private val GRPC = "application/grpc".toMediaType()
+    internal val GRPC = "application/grpc".toMediaType()
 
     fun frame(message: ByteArray): ByteArray =
       ByteBuffer.allocate(5 + message.size).put(0).putInt(message.size).put(message).array()
+
+    /** The next message of [source], read whole, or null at the end of the stream. */
+    fun readFrame(source: BufferedSource): ByteArray? {
+      if (source.exhausted()) return null
+      if (source.readByte().toInt() != 0) throw GrpcException(-1, "Compressed gRPC messages are not supported")
+      return source.readByteArray(source.readInt().toLong())
+    }
 
     fun unframe(body: ByteArray): List<ByteArray> {
       val buffer = ByteBuffer.wrap(body)
@@ -101,6 +121,66 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
         messages += ByteArray(length).also { buffer.get(it) }
       }
       return messages
+    }
+  }
+}
+
+/**
+ * One bidirectional call: each message handed to [send] goes out as a frame of its own, flushed
+ * at once, while the server's come in through [messages]. [open] starts the call with the
+ * request body it is given.
+ */
+class GrpcDuplex internal constructor(private val open: (RequestBody) -> Flow<ByteArray>) {
+  // What waits to be written. Never full, so a key typed on the main thread does not wait on the network.
+  private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
+
+  /** Queues [message] for the server; false once the call is over or [finish] was called. */
+  fun send(message: ByteArray): Boolean = outbox.trySend(message).isSuccess
+
+  /** Half-closes the call once what was queued is written: the server sees the requests end, and may still answer. */
+  fun finish() {
+    outbox.close()
+  }
+
+  /**
+   * Connects when collected, once, and gives each message of the server as it arrives. The flow
+   * ends when the server ends the call with status OK and fails with a [GrpcException]
+   * otherwise. Cancelling it cancels the call.
+   */
+  val messages: Flow<ByteArray> = flow {
+    val stream = CompletableDeferred<BufferedSink>()
+    val body =
+      object : RequestBody() {
+        override fun contentType() = Grpc.GRPC
+
+        override fun isDuplex() = true
+
+        // OkHttp hands the request stream over and goes on to read the answer: the writer below keeps it.
+        override fun writeTo(sink: BufferedSink) {
+          stream.complete(sink)
+        }
+      }
+    coroutineScope {
+      val writer =
+        launch(Dispatchers.IO) {
+          try {
+            val sink = stream.await()
+            for (message in outbox) {
+              sink.write(Grpc.frame(message))
+              sink.flush()
+            }
+            sink.close()
+          } catch (e: IOException) {
+            // The call is over; the answer says how.
+            outbox.close()
+          }
+        }
+      try {
+        emitAll(open(body))
+      } finally {
+        outbox.close()
+        writer.cancel()
+      }
     }
   }
 }
