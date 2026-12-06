@@ -87,4 +87,56 @@ class KubeWritesTest {
     val error = runCatching { writes().apply(WriteAction.Restart("Deployment", "a", "b"), dryRun = true) }.exceptionOrNull() as KubeApiException
     assertEquals("deployments.apps is forbidden", error.message)
   }
+
+  private val editPath = "/apis/apps/v1/namespaces/web/deployments/shop"
+
+  private fun shop(version: String, image: String) =
+    """{"kind":"Deployment","metadata":{"name":"shop","resourceVersion":"$version"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"$image"}]}}}}"""
+
+  private fun edit(edit: ObjectEdit) = WriteAction.Edit(editPath, "web", "shop", "41", edit)
+
+  @Test
+  fun anEditReadsTheObjectPatchesItAndDiffsTheAnswer() = runTest {
+    server.enqueue(MockResponse(body = shop("41", "nginx:1.27")))
+    server.enqueue(MockResponse(body = shop("41", "nginx:1.28")))
+    val sent = writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = true)
+    assertEquals("$editPath", server.takeRequest().target)
+    val patch = server.takeRequest()
+    assertEquals("PATCH", patch.method)
+    assertEquals("$editPath?fieldManager=lookout&dryRun=All", patch.target)
+    assertEquals("application/strategic-merge-patch+json; charset=utf-8", patch.headers["Content-Type"])
+    assertEquals(sent.body, patch.body!!.utf8())
+    assertEquals(
+      listOf(DiffLine(DiffMark.REMOVED, "        image: \"nginx:1.27\""), DiffLine(DiffMark.ADDED, "        image: \"nginx:1.28\"")),
+      sent.diff!!.filter { it.mark == DiffMark.REMOVED || it.mark == DiffMark.ADDED },
+    )
+  }
+
+  @Test
+  fun aLabelEditIsAMergePatch() = runTest {
+    server.enqueue(MockResponse(body = shop("41", "nginx:1.27")))
+    server.enqueue(MockResponse(body = shop("42", "nginx:1.27")))
+    writes().apply(edit(ObjectEdit.Meta(annotation = false, "tier", "front")), dryRun = false)
+    server.takeRequest()
+    val patch = server.takeRequest()
+    assertEquals("$editPath?fieldManager=lookout", patch.target)
+    assertEquals("application/merge-patch+json; charset=utf-8", patch.headers["Content-Type"])
+    assertEquals("""{"metadata":{"resourceVersion":"41","labels":{"tier":"front"}}}""", patch.body!!.utf8())
+  }
+
+  @Test
+  fun anEditOfAnObjectThatMovedOnSendsNothing() = runTest {
+    server.enqueue(MockResponse(body = shop("42", "nginx:1.27")))
+    val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = true) }.exceptionOrNull()
+    assertEquals(ObjectEdits.CONFLICT, error!!.message)
+    assertEquals(1, server.requestCount)
+  }
+
+  @Test
+  fun aConflictTheServerFindsReadsTheSame() = runTest {
+    server.enqueue(MockResponse(body = shop("41", "nginx:1.27")))
+    server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","message":"Operation cannot be fulfilled on deployments.apps \"shop\": the object has been modified; please apply your changes to the latest version and try again"}"""))
+    val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = false) }.exceptionOrNull()
+    assertEquals(ObjectEdits.CONFLICT, error!!.message)
+  }
 }

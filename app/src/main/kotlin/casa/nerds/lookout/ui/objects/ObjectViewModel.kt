@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
@@ -71,6 +72,8 @@ data class ObjectDetail(
   val page: KindPage? = null,
   /** What can be done to an object of an integration, each a button. */
   val actions: List<WriteAction> = emptyList(),
+  /** What the targeted edits start from; null when the object has no version to hold them to. */
+  val edits: ObjectEdits.Source? = null,
 )
 
 sealed interface ObjectUiState {
@@ -265,6 +268,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpoints = endpoints,
       page = page,
       actions = WorkloadWrites.actions(type.group, key.kind, raw, replicaSets) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
+      edits = raw.path("metadata", "resourceVersion")?.str()?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
     )
   }
 

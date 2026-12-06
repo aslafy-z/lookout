@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,6 +23,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,14 +33,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.DiffLine
+import casa.nerds.lookout.kube.DiffMark
+import casa.nerds.lookout.kube.LineDiff
+import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.ActionRole
+import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
@@ -66,7 +75,8 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       .onFailure { check = it.message; checkFailed = true }
   }
 
-  ModalBottomSheet(onDismissRequest = { onDone(null) }) {
+  // An edit's diff is what the sheet is opened for: it opens at full height so the diff is not under the fold.
+  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = initial is WriteAction.Edit)) {
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
       Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -119,6 +129,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       if (gitOpsOwner != null) {
         Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+      request?.diff?.let { DiffBlock(it) }
       request?.let { sent ->
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -157,6 +168,33 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
   }
 }
 
+/** The lines an edit changes, removed ones in the error colors and added ones in the OK colors, with a copy of the whole as text. */
+@Composable
+private fun DiffBlock(lines: List<DiffLine>) {
+  val colors = LookoutTheme.colors
+  Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+      Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.write_diff), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        if (lines.isNotEmpty()) CopyButton(stringResource(R.string.write_diff_copy)) { LineDiff.text(lines) }
+      }
+      if (lines.isEmpty()) Text(stringResource(R.string.write_diff_none), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+      else Text(stringResource(R.string.write_diff_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
+      lines.forEach { line ->
+        val (sign, background, color) =
+          when (line.mark) {
+            DiffMark.ADDED -> Triple("+ ", colors.healthOkContainer, colors.onHealthOkContainer)
+            DiffMark.REMOVED -> Triple("- ", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+            DiffMark.SAME -> Triple("  ", Color.Transparent, MaterialTheme.colorScheme.onSurface)
+            DiffMark.WHERE -> Triple("", Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        if (line.mark == DiffMark.WHERE) Text(line.text, style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        else Text(sign + line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 12.dp))
+      }
+    }
+  }
+}
+
 /** The choices of a change, as chips: each a label, whether it is on, and what a tap does. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -184,6 +222,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.RunCronJob -> R.string.write_run_now
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.Rollback -> R.string.write_rollback
+    is WriteAction.Edit -> R.string.edit
   }
 
 /** Where the button that starts [a] sits among a page's actions. */
@@ -207,6 +246,17 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.RunCronJob -> R.string.write_run_now_title
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
     is WriteAction.Rollback -> R.string.write_rollback_title
+    is WriteAction.Edit ->
+      when (val e = a.edit) {
+        is ObjectEdit.Image -> R.string.write_edit_image_title
+        is ObjectEdit.Env -> if (e.value == null) R.string.write_edit_env_remove_title else R.string.write_edit_env_title
+        is ObjectEdit.Resources -> if (e.quantity == null) R.string.write_edit_resources_remove_title else R.string.write_edit_resources_title
+        is ObjectEdit.Meta ->
+          when {
+            e.annotation -> if (e.value == null) R.string.write_edit_annotation_remove_title else R.string.write_edit_annotation_title
+            else -> if (e.value == null) R.string.write_edit_label_remove_title else R.string.write_edit_label_title
+          }
+      }
   }
 
 private fun effectOf(a: WriteAction) =
@@ -227,4 +277,9 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
     is WriteAction.Rollback -> R.string.write_rollback_effect
+    is WriteAction.Edit ->
+      when (val e = a.edit) {
+        is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect
+        else -> R.string.write_edit_template_effect
+      }
   }

@@ -9,10 +9,14 @@ it a list of `PageAction` and never lays out action buttons itself.
 
 - **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Runbook,
   Refresh, Rescan), then changes (Restart, Scale, Roll back, Cordon, Node
-  shell, Run now, Sync, Reconcile, Suspend, Renew, Switch primary, Silence,
-  Use this cluster, Unpair), then removals (Delete pod, Remove kubeconfig).
-  Node shell is a change, unlike Shell: it creates a pod. The bar sorts by
-  `ActionRole`, so a page cannot get it wrong.
+  shell, Run now, Sync, Reconcile, Suspend, Renew, Switch primary, Edit,
+  Silence, Use this cluster, Unpair), then removals (Delete pod, Remove
+  kubeconfig). Node shell is a change, unlike Shell: it creates a pod. The
+  bar sorts by `ActionRole`, so a page cannot get it wrong.
+- **One Edit.** The targeted edits (image, environment variable, requests
+  and limits, label, annotation) share one action, Edit, the last change of
+  an object's page. Its sheet (`EditSheet`) lists the ones the kind takes;
+  they never get a button each.
 - **Look.**
   - Filled: the one action the page is most opened for (Logs on an object,
     Sync on an Argo CD app, Reconcile on a Flux object without pods, Use
@@ -26,12 +30,13 @@ it a list of `PageAction` and never lays out action buttons itself.
   no running container) keeps its place, disabled, and one line above the
   buttons says why. What the last action did shows there too.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
-- **No bar** on a page without actions (Ceph, the alert list, a ConfigMap).
+- **No bar** on a page without actions (Ceph, the alert list). Every object
+  page has at least Edit: labels and annotations apply to any kind.
 
 What stays out of the bar:
 
-- **Confirmation and connect sheets** (`ConfirmWrite`, `SilenceSheet`,
-  `ShellConnect`, `NodeShellSheet`) keep
+- **Confirmation and connect sheets** (`ConfirmWrite`, `EditSheet`,
+  `SilenceSheet`, `ShellConnect`, `NodeShellSheet`) keep
   their own 56 dp full-width button at the bottom of the sheet, Cancel
   under it.
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a

@@ -123,9 +123,11 @@ The full description of every screen is in
 **Actions and shell**
 
 - A short list of writes: restart, scale, roll back a Deployment to its
-  previous revision, delete a pod its controller recreates, cordon and
-  uncordon a node, run a CronJob now, suspend and resume it, Argo CD sync and
-  refresh, Flux reconcile, suspend and resume, cert-manager renew,
+  previous revision, targeted edits shown as a diff before they are sent
+  (one container's image, one environment variable, one request or limit,
+  one label or annotation), delete a pod its controller recreates, cordon
+  and uncordon a node, run a CronJob now, suspend and resume it, Argo CD
+  sync and refresh, Flux reconcile, suspend and resume, cert-manager renew,
   CloudNativePG restart and switch primary, Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock. Alertmanager has no
