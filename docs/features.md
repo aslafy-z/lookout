@@ -47,6 +47,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   - pods on a node for over 10 min whose containers have not started
     (ContainerCreating, Init), one item per workload, with the last warning
     event of one of them (FailedAttachVolume, FailedMount);
+  - pods running but not ready for over 10 min (since their Ready condition
+    turned false), one item per workload, with the last warning event of one
+    of them (a failed readiness probe, say);
   - pods still there 10 min after the end of their grace period (stuck
     Terminating, a finalizer or a dead node), one item per workload;
   - PersistentVolumeClaims Pending for over 5 min, with the StorageClass

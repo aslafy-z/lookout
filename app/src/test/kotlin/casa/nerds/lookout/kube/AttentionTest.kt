@@ -270,4 +270,45 @@ class AttentionTest {
     val items = Attention.items(PodTable.parse(table).map { it.asPod() }, emptyList(), now)
     assertTrue(items.single() is AttentionItem.FailingWorkload)
   }
+
+  private fun unready(name: String, since: String?, rs: String? = "web-5d9f", hash: String? = "5d9f", deleting: String? = null) =
+    KubePod(
+      metadata =
+        PodMeta(
+          name = name,
+          namespace = "media",
+          labels = listOfNotNull(hash?.let { "pod-template-hash" to it }).toMap(),
+          ownerReferences = listOfNotNull(rs?.let { OwnerReference(kind = "ReplicaSet", name = it, controller = true) }),
+          deletionTimestamp = deleting,
+        ),
+      status =
+        PodStatus(
+          phase = "Running",
+          conditions = listOfNotNull(since?.let { PodCondition("Ready", "False", "ContainersNotReady", lastTransitionTime = it) }),
+          containerStatuses = listOf(ContainerStatus(name = "app", ready = false, state = ContainerState(running = StateRunning()))),
+        ),
+    )
+
+  @Test
+  fun runningPodsNotReadyPastTheGraceAreListedByWorkload() {
+    val warnings = mapOf(("media" to "web-b") to "Unhealthy: Readiness probe failed: HTTP probe failed with statuscode: 503")
+    val items =
+      Attention.items(
+        listOf(
+          unready("web-a", "2026-12-04T13:00:00Z"),
+          unready("web-b", "2026-12-04T12:00:00Z"),
+          unready("blip", "2026-12-04T14:00:00Z", rs = null, hash = null),
+          unready("leaving", "2026-12-04T12:00:00Z", rs = null, hash = null, deleting = "2026-12-04T14:05:00Z"),
+          unready("line", null, rs = null, hash = null),
+        ),
+        emptyList(),
+        now,
+        warnings = warnings,
+      )
+    assertEquals(
+      listOf(AttentionItem.NotReadyWorkload(WorkloadRef("Deployment", "media", "web"), listOf("web-b", "web-a"), "2026-12-04T12:00:00Z", "Unhealthy: Readiness probe failed: HTTP probe failed with statuscode: 503")),
+      items,
+    )
+    assertEquals("Deployment|media|web|pods-not-ready", items.single().id.key)
+  }
 }

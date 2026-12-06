@@ -27,6 +27,18 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
       return status.containerStatuses.firstNotNullOfOrNull { it.state.waiting?.reason } ?: "Pending"
     }
 
+  /**
+   * Since when a running pod with nothing failing has had containers that are not ready, from
+   * its Ready condition; null when it is ready, not running, failing or asked to go, or when
+   * the condition carries no time (a line of the pod table does not).
+   */
+  val notReadySince: Instant?
+    get() {
+      if (status.phase != "Running" || problem != null || metadata.deletionTimestamp != null) return null
+      val ready = status.conditions.firstOrNull { it.type == "Ready" }?.takeIf { it.status == "False" } ?: return null
+      return ready.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    }
+
   val isUnschedulable: Boolean
     get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason == "Unschedulable" }
 
@@ -117,7 +129,7 @@ data class PodStatus(
 )
 
 @Serializable
-data class PodCondition(val type: String = "", val status: String = "", val reason: String? = null, val message: String? = null)
+data class PodCondition(val type: String = "", val status: String = "", val reason: String? = null, val message: String? = null, val lastTransitionTime: String? = null)
 
 @Serializable
 data class ContainerStatus(

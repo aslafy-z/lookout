@@ -272,8 +272,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         pods = light
         update { it.copy(summary = it.summary.copy(podsRunning = light.count { pod -> pod.status.phase == "Running" || pod.status.phase == "Succeeded" }, pods = light.size)) }
         reassess()
-        // The few pods that need a person are read whole: container names, the scheduler's message.
-        val troubled = light.filter { it.problem != null || it.isUnschedulable }.take(DETAILED)
+        // The few pods that need a person are read whole: container names, the scheduler's message,
+        // and for a running pod not ready, since when (the table line carries no time).
+        val troubled = (light.filter { it.problem != null || it.isUnschedulable } + light.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } }).take(DETAILED)
         if (troubled.isEmpty()) return@collectLatest
         val whole = coroutineScope { troubled.map { t -> async { runCatching { data.call { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
         pods = Attention.withDetails(light, whole)

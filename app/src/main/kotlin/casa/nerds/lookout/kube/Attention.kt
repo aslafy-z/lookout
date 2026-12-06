@@ -75,6 +75,17 @@ sealed interface AttentionItem {
   }
 
   /**
+   * Pods of one workload running but not ready [since] longer than [Attention.NOT_READY_GRACE]:
+   * they take no traffic. [warning] is the last warning event about one of them, when there is
+   * one ("Unhealthy: Readiness probe failed: …").
+   */
+  @Serializable
+  data class NotReadyWorkload(val workload: WorkloadRef, val pods: List<String>, val since: String, val warning: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * A PersistentVolumeClaim Pending [since] longer than [Attention.CLAIM_GRACE] with nothing left
    * to wait for. [storageClass] is the class it asks for, null for none; [classMissing] says the
    * cluster has no such class.
@@ -191,6 +202,9 @@ object Attention {
   /** Volumes attached and images pulled within this is a slow start; past it, something is in the way. */
   val STARTING_GRACE: Duration = Duration.ofMinutes(10)
 
+  /** A pod not ready for less than this is starting, rolling or blipping. */
+  val NOT_READY_GRACE: Duration = Duration.ofMinutes(10)
+
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
 
@@ -248,7 +262,21 @@ object Attention {
         .filter { it.isReady && it.pressures.isEmpty() }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
-    return failing + failingCronJobs + notReady + pressure + unschedulable + stuckStarting(pods, now, warnings) + stuckDeletions(pods, now) + cordoned
+    return failing + failingCronJobs + notReady + pressure + unschedulable + stuckStarting(pods, now, warnings) + notReady(pods, now, warnings) + stuckDeletions(pods, now) + cordoned
+  }
+
+  /** The running pods not ready past [NOT_READY_GRACE], by workload, the longest first. */
+  private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>): List<AttentionItem> {
+    val limit = now.minus(NOT_READY_GRACE)
+    return pods
+      .mapNotNull { p -> p.notReadySince?.takeIf { it < limit }?.let { p to it } }
+      .groupBy { it.first.workload }
+      .map { (workload, group) ->
+        val sorted = group.sortedBy { it.second }
+        val warning = sorted.firstNotNullOfOrNull { (p, _) -> warnings[p.metadata.namespace.orEmpty() to p.metadata.name] }
+        AttentionItem.NotReadyWorkload(workload, sorted.map { it.first.metadata.name }, sorted.first().second.toString(), warning)
+      }
+      .sortedBy { it.since }
   }
 
   /** The pods on a node past [STARTING_GRACE] that have not started, by workload, the longest waiting first. */
@@ -361,6 +389,7 @@ object Attention {
         is AttentionItem.Unschedulable -> subjects(workload, pods.map { it.metadata.name })
         is AttentionItem.StuckDeletion -> subjects(workload, pods)
         is AttentionItem.StuckStarting -> subjects(workload, pods)
+        is AttentionItem.NotReadyWorkload -> subjects(workload, pods)
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))

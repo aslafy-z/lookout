@@ -83,6 +83,11 @@
     <string name="now_group_alerts">%1$d critical alerts firing</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
+    <plurals name="now_not_ready_detail">
+        <item quantity="one">Not ready for %2$s · %3$s in %4$s</item>
+        <item quantity="other">%1$d pods not ready, the first for %2$s · %3$s in %4$s</item>
+    </plurals>
+    <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>
     <string name="now_group_crash">%1$d workloads keep crashing</string>
