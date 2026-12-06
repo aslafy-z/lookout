@@ -414,6 +414,13 @@
 
     <string name="metrics_reading">Reading metrics from %1$s…</string>
     <string name="metrics_unreachable">Metrics unreachable: %1$s</string>
+    <string name="metrics_tenant">%1$s · tenant %2$s</string>
+    <string name="mimir_tenant">Tenant</string>
+    <string name="mimir_tenant_change">Change</string>
+    <string name="mimir_tenant_title">Mimir tenant</string>
+    <string name="mimir_tenant_hint">Sent as %1$s with every request to this Mimir. Empty means %2$s, the tenant Mimir uses when multitenancy is off.</string>
+    <string name="mimir_tenant_invalid">A tenant holds letters, digits and !-_.*\'() only, 150 at most. A | joins several.</string>
+    <string name="mimir_tenant_save">Use %1$s</string>
     <string name="metrics_stale">This chart may be old: %1$s</string>
     <string name="top_source">Now, from metrics-server</string>
     <string name="top_of_allocatable">%2$d %% of %1$s allocatable</string>

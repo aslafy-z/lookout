@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -17,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NodeMetrics
 import casa.nerds.lookout.kube.NodeUsageParse
@@ -34,11 +35,20 @@ enum class MetricsSource {
   NONE,
 }
 
-/** VictoriaMetrics or Prometheus when one is found and on, else metrics-server when the cluster serves it. */
+/** The metrics store in use, followed as integrations are found, switched or given another tenant. */
+@Composable
+internal fun rememberMetricsStore(): Integration? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val found by app.integrations.found.collectAsStateWithLifecycle()
+  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
+  return remember(found, disabled) { app.integrations.metricsStore() }
+}
+
+/** A metrics store when one is found and on, else metrics-server when the cluster serves it. */
 @Composable
 fun metricsSource(): MetricsSource {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  if (app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) != null) return MetricsSource.STORE
+  if (rememberMetricsStore() != null) return MetricsSource.STORE
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return MetricsSource.NONE
   val catalog by app.data(cluster).catalog.state.collectAsStateWithLifecycle()
   return if (catalog.value?.kinds?.any { it.type.group == METRICS_GROUP } == true) MetricsSource.SERVER else MetricsSource.NONE

@@ -205,6 +205,7 @@ private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit)
       else -> {
         list.forEach { integration ->
           IntegrationRow(integration, enabled = integration.id !in disabled, view = views.firstOrNull { it.kind == integration.kind }, onOpen = navigate) { app.integrations.setEnabled(integration, it) }
+          if (integration.kind == IntegrationKind.MIMIR) MimirTenantRow(app)
         }
       }
     }
