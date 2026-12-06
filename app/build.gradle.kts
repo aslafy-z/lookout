@@ -172,3 +172,13 @@ protobuf {
     }
   }
 }
+
+// `-Pscale` turns on the scale benchmark (ScaleBenchmark), which the normal test run skips.
+val scale = providers.gradleProperty("scale").isPresent
+
+tasks.withType<Test>().configureEach {
+  systemProperty("lookout.scale", scale)
+  systemProperty("lookout.scale.out", layout.buildDirectory.file("reports/scale-benchmark.md").get().asFile.path)
+  // A benchmark is asked for its numbers of now, never for a cached result.
+  if (scale) outputs.upToDateWhen { false }
+}

@@ -1,0 +1,176 @@
+package casa.nerds.lookout.scale
+
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.EventList
+import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.PodTable
+import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.kube.Snooze
+import casa.nerds.lookout.kube.Snoozes
+import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.store.EventsSnapshot
+import casa.nerds.lookout.ui.logs.LogLine
+import casa.nerds.lookout.ui.logs.LogReader
+import casa.nerds.lookout.ui.now.NowUiState
+import casa.nerds.lookout.ui.search.CustomList
+import casa.nerds.lookout.ui.search.searchUiState
+import java.io.File
+import java.time.Duration
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/**
+ * Times what the app derives on a refresh or a keystroke, over a made-up cluster of the size
+ * real ones have (see [ScaleSize.LARGE]). `mise run bench:scale` runs it and prints the table;
+ * `docs/development.md` ("Measuring performance") tells how to read it.
+ */
+class ScaleBenchmark {
+
+  /** One derivation: what a person does that runs it, and how long it may take on the JVM. */
+  private class Case(val name: String, val budgetMs: Double, val run: () -> Any?)
+
+  private class Row(val case: Case, val median: Double, val worst: Double, val allocatedKib: Long)
+
+  /**
+   * Bytes this thread allocated so far. Asked through reflection: the JVM that runs the tests
+   * has the counter, the Android classes the tests compile against do not name it.
+   */
+  private val allocatedBytes: () -> Long =
+    runCatching {
+        val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+        val read = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+        val thread = Thread.currentThread().id
+        val counter: () -> Long = { read.invoke(bean, thread) as Long }
+        counter().let { counter }
+      }
+      .getOrDefault { 0L }
+
+  /** Every derivation runs once over a small cluster in the normal test run, so none goes stale. */
+  @Test
+  fun everyDerivationRunsOnASmallCluster() {
+    val cluster = ScaleCluster(ScaleSize.SMALL)
+    val cases = cases(cluster)
+    cases.forEach { assertTrue(it.name, it.run() != null) }
+    assertEquals(ScaleSize.SMALL.pods, PodTable.parse(cluster.podTableJson).size)
+  }
+
+  @Test
+  fun largeCluster() {
+    assumeTrue("set -Pscale to run the scale benchmark", System.getProperty("lookout.scale") == "true")
+    val size = ScaleSize.LARGE
+    val cluster = ScaleCluster(size)
+    val cases = cases(cluster)
+    val rows =
+      cases.map { case ->
+        // Until the JIT has compiled it: at least 30 runs and half a second.
+        val warmUntil = System.nanoTime() + 500_000_000
+        var warm = 0
+        while (warm < 30 || System.nanoTime() < warmUntil) {
+          sink = case.run()
+          warm++
+        }
+        val times = List(RUNS) { val t = System.nanoTime(); sink = case.run(); (System.nanoTime() - t) / 1e6 }.sorted()
+        val before = allocatedBytes()
+        repeat(RUNS) { sink = case.run() }
+        Row(case, times[RUNS / 2], times.last(), (allocatedBytes() - before) / RUNS / 1024)
+      }
+    val table = buildString {
+      appendLine("Scale benchmark: ${size.pods} pods, ${size.nodes} nodes, ${size.namespaces} namespaces, ${size.deployments} Deployments, ${size.events} events, ${size.crdKinds} CRD kinds, ${size.customObjects} objects of one, ${size.logLines} log lines")
+      appendLine("JVM ${System.getProperty("java.version")}, median and worst of $RUNS runs after warm-up in ms, memory allocated by a run in KiB")
+      appendLine()
+      appendLine("| Derivation | Median ms | Worst ms | Budget ms | Allocated KiB |")
+      appendLine("| --- | --- | --- | --- | --- |")
+      rows.forEach { r -> appendLine("| ${r.case.name} | ${"%.2f".format(r.median)} | ${"%.2f".format(r.worst)} | ${"%.0f".format(r.case.budgetMs)}${if (r.median > r.case.budgetMs) " OVER" else ""} | ${r.allocatedKib} |") }
+    }
+    println(table)
+    System.getProperty("lookout.scale.out")?.let { File(it).apply { parentFile.mkdirs() }.writeText(table) }
+  }
+
+  private fun cases(cluster: ScaleCluster): List<Case> {
+    val pods = PodTable.parse(cluster.podTableJson)
+    val index = Search.index(pods, cluster.others, cluster.nodeAddresses)
+    val custom = CustomList(cluster.customKind, cluster.customObjects, null)
+    fun key(name: String, q: String, customList: CustomList? = null) =
+      Case("Search: key `$name`", KEY) { searchUiState("scale", index, null, q, null, 50, cluster.catalog, customList, talos = true) }
+
+    val light = pods.map { it.asPod() }
+    val items = Attention.items(light, cluster.nodes, cluster.now, cluster.cronJobs)
+    val nowMs = cluster.now.toEpochMilli()
+    val snoozes = items.filterIndexed { i, _ -> i % 5 == 0 }.associate { it.id.key to Snooze(until = nowMs + 3_600_000) }
+
+    val machines = cluster.nodes.map { Fleet.machine(it, cluster.now) }
+    val counted = Fleet.withPods(machines, pods)
+    val snapshots = Json { ignoreUnknownKeys = true }
+    val eventList = snapshots.encodeToString(EventList.serializer(), EventList(items = cluster.events))
+
+    val raw = cluster.logLines
+    val lines = raw.map { LogLine.parse(it) }
+    // A followed log: each run drops the oldest lines and brings as many new ones.
+    val followed = LogReader().also { it.view(lines, "", raw = false, errorsOnly = false) }
+    var window = lines
+    var next = 0
+    val typed = LogReader().also { it.view(lines, "", raw = false, errorsOnly = false) }
+
+    return listOf(
+      Case("Pods: Table JSON of ${pods.size} rows read (${cluster.podTableJson.length / 1024} KiB)", REFRESH) { PodTable.parse(cluster.podTableJson) },
+      Case("Search: index of ${index.size} objects built", REFRESH) { Search.index(pods, cluster.others, cluster.nodeAddresses) },
+      key("", ""),
+      key("k", "k"),
+      key("ku", "ku"),
+      key("kube-api", "kube-api"),
+      key("kind:pod ns:media", "kind:pod ns:media"),
+      key("10.42.3.1", "10.42.3.1"),
+      key("ns:te", "ns:te"),
+      key("kind:c", "kind:c"),
+      key("is:failing", "is:failing"),
+      key("certificate api (${cluster.customObjects.size} custom objects)", "certificate api", custom),
+      Case("Now: pod lines as pods", REFRESH) { pods.map { it.asPod() } },
+      Case("Now: items from pods and nodes (${items.size} items)", REFRESH) { Attention.items(light, cluster.nodes, cluster.now, cluster.cronJobs) },
+      Case("Now: items sorted, snoozed and grouped", REFRESH) {
+        // What NowViewModel.state does with each state gathered.
+        val all = NowUiState.Ready("scale", null, core = items).items!!
+        val live = Snoozes.live(snoozes, all, nowMs)
+        Snoozes.arrange(all, live, nowMs)
+      },
+      Case("Now: warnings of the last hour, three newest rows", REFRESH) {
+        EventFold.rows(EventFold.warningsSince(cluster.events, cluster.now.minus(Duration.ofHours(1))), warningsOnly = true, foldRepeats = true).take(3)
+      },
+      Case("Machines: ${machines.size} rows from nodes", REFRESH) { cluster.nodes.map { Fleet.machine(it, cluster.now) } },
+      Case("Machines: pods counted on each machine", REFRESH) { Fleet.withPods(machines, pods) },
+      Case("Machines: summary line and sites, per composition", FRAME) { Fleet.summary(counted, pods) to Fleet.sites(counted) },
+      Case("Events: list of ${cluster.events.size} read from JSON (${eventList.length / 1024} KiB)", REFRESH) { snapshots.decodeFromString(EventList.serializer(), eventList) },
+      Case("Events: ${cluster.events.size} folded, warnings only", REFRESH) { EventFold.rows(cluster.events, warningsOnly = true, foldRepeats = true) },
+      Case("Events: all folded", REFRESH) { EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = true) },
+      Case("Events: all, one row each", REFRESH) { EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = false) },
+      // Events that were never folded, as a list brings them: copies, made within the run.
+      Case("Events: all folded, the first time after a list", REFRESH) { EventFold.rows(cluster.events.map { it.copy() }, warningsOnly = false, foldRepeats = true) },
+      Case("Events: snapshot of all written as JSON", REFRESH) { snapshots.encodeToString(EventsSnapshot.serializer(), EventsSnapshot(cluster.events, 0)) },
+      Case("Logs: ${raw.size} lines split from their timestamps", REFRESH) { raw.map { LogLine.parse(it) } },
+      Case("Logs: ${lines.size} lines read apart, first view", REFRESH) { LogReader().view(lines, "", raw = false, errorsOnly = false) },
+      Case("Logs: a batch of $BATCH new lines while following", KEY) {
+        window = window.subList(BATCH, window.size) + List(BATCH) { LogLine.parse(raw[next++ % raw.size]) }
+        followed.view(window, "", raw = false, errorsOnly = false)
+      },
+      Case("Logs: key `error` in the filter", KEY) { typed.view(lines, "error", raw = false, errorsOnly = false) },
+    )
+  }
+
+  private companion object {
+    const val RUNS = 15
+    const val BATCH = 50
+
+    /** Milliseconds of derivation a keystroke may cost, and a refresh, on the JVM. */
+    const val KEY = 16.0
+    const val REFRESH = 100.0
+
+    /** What runs in composition shares the 16 ms of a frame with layout and drawing. */
+    const val FRAME = 2.0
+
+    /** Keeps the JIT from dropping a derivation whose result nothing reads. */
+    @Volatile var sink: Any? = null
+  }
+}
