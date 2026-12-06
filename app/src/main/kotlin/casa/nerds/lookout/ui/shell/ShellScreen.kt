@@ -89,29 +89,33 @@ fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
 }
 
 /**
- * The header of a shell screen: the pod, or the node of a node shell, then in which [container] of which [cluster] the [shell] runs, and the screen's own actions.
- * A Talos debug shell names its machine, then its image and profile.
+ * The header of a shell screen: the pod, or the node of a node shell, next to the screen's own actions, then on a line
+ * of its own in which [container] of which [cluster] the [shell] runs. A Talos debug shell names its machine, then its
+ * profile and image.
  */
 @Composable
 internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shell: List<String>, onBack: () -> Unit, actions: @Composable () -> Unit) {
-  Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
-    Column(Modifier.weight(1f)) {
-      Selectable { Text(key.node ?: key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
-      Text(
-        when {
-          key.talos != null -> listOf(stringResource(R.string.talos_debug_header), key.talos.run.profile.name, key.talos.run.image, cluster)
-          key.node != null -> listOf(stringResource(R.string.node_shell_header), cluster, shell.joinToString(" "), key.namespace, key.pod)
-          else -> listOf(key.namespace, container, cluster, shell.joinToString(" "))
-        }.joinToString(" · "),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        // Two lines: the header's tools leave little width, and the image or pod is the point.
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
+  Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+      Box(Modifier.weight(1f)) {
+        Selectable { Text(key.node ?: key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+      }
+      actions()
     }
-    actions()
+    Text(
+      when {
+        key.talos != null -> listOf(stringResource(R.string.talos_debug_header), key.talos.run.profile.name, key.talos.run.image, cluster)
+        key.node != null -> listOf(stringResource(R.string.node_shell_header), cluster, shell.joinToString(" "), key.namespace, key.pod)
+        else -> listOf(key.namespace, container, cluster, shell.joinToString(" "))
+      }.joinToString(" · "),
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      // Under the row, at the width of the screen: the actions take none of it, so the image or the pod reads whole.
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 16.dp),
+    )
   }
 }
 

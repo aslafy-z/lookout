@@ -71,7 +71,11 @@ What stays out of the bar:
   rows cut there read as scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
   input (line mode) or the keys row glued to the keyboard (terminal mode), so
-  text size (A-, A+) and Copy all sit in the header.
+  text size (A-, A+) and Copy all sit in the header, next to the pod or
+  machine name. The line that says where the shell runs (namespace,
+  container, cluster, command, or the profile and image of a Talos debug
+  shell) has the width of the screen to itself under them, on two lines at
+  most.
 
 ## What text can be selected
 
