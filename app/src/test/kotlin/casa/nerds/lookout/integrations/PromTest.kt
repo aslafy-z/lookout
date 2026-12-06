@@ -50,4 +50,12 @@ class PromTest {
     assertEquals("sum(increase(kube_pod_container_status_restarts_total{namespace=\"media\",pod=~\"a\"}[5m]))", MetricWindow.HOUR.stretch(q, MetricWindow.HOUR.bars))
     assertEquals(q.replace("[5m]", "[3600s]"), MetricWindow.DAY.stretch(q, MetricWindow.DAY.bars))
   }
+
+  @Test
+  fun networkRatesAreByPodAndCoverTheStepOnLongWindows() {
+    val q = Prom.networkReceive("media", Prom.podMatcher(listOf("a", "b")))
+    assertEquals("sum(rate(container_network_receive_bytes_total{namespace=\"media\",pod=~\"a|b\"}[5m]))", q)
+    assertEquals(q.replace("receive", "transmit"), Prom.networkTransmit("media", Prom.podMatcher(listOf("a", "b"))))
+    assertEquals(q.replace("[5m]", "[1440s]"), MetricWindow.DAY.stretch(q))
+  }
 }

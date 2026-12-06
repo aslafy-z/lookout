@@ -94,6 +94,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   - **Restarts**: container restarts as bars over the window, with their
     total, from kube-state-metrics. Without it, one line says so and gives
     the count the pods carry since they started.
+  - **Network**: bytes per second received and transmitted by the pods, two
+    lines in one chart with a legend (cAdvisor's pod level counters).
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
   start (Follow floats over the lines), times on the phone's clock, one chip row

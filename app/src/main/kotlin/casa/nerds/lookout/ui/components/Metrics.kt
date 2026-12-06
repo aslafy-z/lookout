@@ -33,6 +33,8 @@ import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /** The metrics of a machine: the root cgroup of its node, whole. */
 @Composable
@@ -56,6 +58,7 @@ fun PodMetrics(namespace: String, pods: List<KubePod>) {
     UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, ::cores, cpu)
     UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, memory)
     RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
+    NetworkChart(namespace, matcher, window)
   }
 }
 
@@ -102,9 +105,42 @@ private fun UsageChart(key: String, title: String, query: String, window: Metric
     fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() },
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
   ) { points ->
-    LineChart(title, points, window.label, format, levels)
+    LineChart(title, listOf(ChartLine(points, MaterialTheme.colorScheme.primary)), window.label, format, levels)
   }
 }
+
+/** Bytes per second into and out of the pods of [matcher] over [window], both in one chart. */
+@Composable
+private fun NetworkChart(namespace: String, matcher: String, window: MetricWindow) {
+  val title = stringResource(R.string.metrics_network)
+  val receive = window.stretch(Prom.networkReceive(namespace, matcher))
+  val transmit = window.stretch(Prom.networkTransmit(namespace, matcher))
+  MetricRead(
+    "network|${window.name}|$receive",
+    title,
+    fetch = { prom ->
+      coroutineScope {
+        val received = async { prom.range(receive, window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
+        val transmitted = async { prom.range(transmit, window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
+        received.await() to transmitted.await()
+      }
+    },
+    value = { null },
+  ) { (received, transmitted) ->
+    LineChart(
+      title,
+      listOf(
+        ChartLine(received, MaterialTheme.colorScheme.primary, stringResource(R.string.metrics_receive)),
+        ChartLine(transmitted, LookoutTheme.colors.series[TRANSMIT_SERIES], stringResource(R.string.metrics_transmit)),
+      ),
+      window.label,
+      ::bytesPerSecond,
+    )
+  }
+}
+
+/** The series color of the second line: a warm hue next to the blue of the first, told apart without red or green. */
+private const val TRANSMIT_SERIES = 2
 
 /**
  * Container restarts of the pods of [matcher] as bars over [window], from kube-state-metrics.

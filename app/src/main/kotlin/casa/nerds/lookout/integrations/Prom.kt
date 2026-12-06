@@ -106,6 +106,11 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     fun memory(namespace: String, podMatcher: String) =
       "sum(container_memory_working_set_bytes{namespace=\"$namespace\",$podMatcher,container!=\"\",container!=\"POD\"})"
 
+    /** Bytes per second into the pods; cAdvisor counts a pod's network once, on its sandbox, per interface. */
+    fun networkReceive(namespace: String, podMatcher: String) = "sum(rate(container_network_receive_bytes_total{namespace=\"$namespace\",$podMatcher}[5m]))"
+
+    fun networkTransmit(namespace: String, podMatcher: String) = "sum(rate(container_network_transmit_bytes_total{namespace=\"$namespace\",$podMatcher}[5m]))"
+
     private const val RESTARTS = "kube_pod_container_status_restarts_total"
 
     /** Container restarts within each step, from kube-state-metrics. */

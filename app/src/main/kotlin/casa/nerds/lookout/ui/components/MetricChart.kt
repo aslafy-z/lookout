@@ -52,20 +52,27 @@ fun ChartCard(title: String, value: String? = null, content: @Composable ColumnS
  */
 data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean)
 
-/** One metric over time inside a [ChartCard]: the range, a line, and [levels] it is read against. */
+/** One line of a chart. With a [label] the legend names it, with its latest value. */
+class ChartLine(val points: List<Point>, val color: Color, val label: String? = null)
+
+/** Metrics over time inside a [ChartCard]: the range, a line each, and [levels] they are read against. */
 @Composable
-fun LineChart(title: String, points: List<Point>, window: String, format: (Double) -> String, levels: List<ChartLevel> = emptyList()) {
-  val values = points.map { it.value }.filter { !it.isNaN() }
-  val color = MaterialTheme.colorScheme.primary
+fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, levels: List<ChartLevel> = emptyList()) {
+  val drawn = lines.map { line -> line to line.points.map { it.value }.filter { !it.isNaN() } }
+  val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second }
   val grid = MaterialTheme.colorScheme.outlineVariant
   val levelColor = MaterialTheme.colorScheme.onSurfaceVariant
-  if (values.size < 2) {
+  if (all.isEmpty()) {
     Text(stringResource(R.string.metrics_no_data, window), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
   } else {
-    val max = values.max()
-    val described = (listOf(stringResource(R.string.metrics_described, title, window, format(values.first()), format(values.last()), format(max))) + levels.map { it.label }).joinToString(", ")
-    val min = values.min().coerceAtMost(0.0)
-    // The axis holds the levels too, so the line reads against them.
+    val max = all.max()
+    val described =
+      (drawn.filter { it.second.size >= 2 }.map { (line, values) ->
+        stringResource(R.string.metrics_described, listOfNotNull(title, line.label).joinToString(" "), window, format(values.first()), format(values.last()), format(values.max()))
+      } + levels.map { it.label })
+        .joinToString(", ")
+    val min = all.min().coerceAtMost(0.0)
+    // The axis holds the levels too, so the lines read against them.
     val top = (levels.mapNotNull { it.value } + max).max()
     Text(stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
     Canvas(
@@ -79,23 +86,34 @@ fun LineChart(title: String, points: List<Point>, window: String, format: (Doubl
       fun y(v: Double) = size.height - ((v - min) / span * plot).toFloat()
       drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
       levels.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it)) } }
-      val path = Path()
-      values.forEachIndexed { i, v ->
-        val x = size.width * i / (values.size - 1)
-        if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
+      drawn.forEach { (line, values) ->
+        if (values.size < 2) return@forEach
+        val path = Path()
+        values.forEachIndexed { i, v ->
+          val x = size.width * i / (values.size - 1)
+          if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
+        }
+        drawPath(path, line.color, style = Stroke(width = 2.dp.toPx()))
       }
-      drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
     }
   }
-  if (levels.isNotEmpty()) {
+  val named = drawn.filter { it.first.label != null }
+  if (named.isNotEmpty() || levels.isNotEmpty()) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
-      levels.forEach { level ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (level.value != null) Canvas(Modifier.size(width = 20.dp, height = 8.dp)) { drawLevel(level.dashed, levelColor, size.height / 2) }
-          Text(level.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+      named.forEach { (line, values) ->
+        LegendEntry(listOfNotNull(line.label, values.lastOrNull()?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
       }
+      levels.forEach { level -> LegendEntry(level.label, if (level.value == null) null else ({ drawLevel(level.dashed, levelColor, size.height / 2) })) }
     }
+  }
+}
+
+/** A legend label after a sample of how its line is drawn, when it has one. */
+@Composable
+private fun LegendEntry(label: String, sample: (DrawScope.() -> Unit)?) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (sample != null) Canvas(Modifier.size(width = 20.dp, height = 8.dp), sample)
+    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -132,6 +150,13 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
 fun span(seconds: Long): String = if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h"
 
 fun cores(v: Double): String = if (v < 1) "${(v * 1000).toInt()} m" else "%.2f cores".format(v)
+
+fun bytesPerSecond(v: Double): String =
+  when {
+    v >= 1e6 -> "%.1f MB/s".format(v / 1e6)
+    v >= 1e3 -> "%.0f kB/s".format(v / 1e3)
+    else -> "%.0f B/s".format(v)
+  }
 
 fun bytes(v: Double): String =
   when {

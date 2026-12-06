@@ -307,6 +307,9 @@
     <string name="metrics_limit">limit %1$s</string>
     <string name="metrics_no_limit">no limit</string>
     <string name="metrics_no_limit_some">no limit on %1$d of %2$d containers</string>
+    <string name="metrics_network">Network</string>
+    <string name="metrics_receive">receive</string>
+    <string name="metrics_transmit">transmit</string>
     <string name="metrics_restarts">Restarts</string>
     <string name="metrics_restarts_unknown">No restart history: kube-state-metrics is not scraped. Restarts since the pods started: %1$d.</string>
     <string name="metrics_restarts_none">None in the last %1$s</string>
