@@ -9,9 +9,13 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   val restarts: Int
     get() = status.containerStatuses.sumOf { it.restartCount }
 
-  /** The most telling reason a container of this pod is not running, if any. */
+  /**
+   * The most telling reason a container of this pod is not running, if any. A pod asked to go
+   * has none: its containers stop because of the deletion, which Now tells when it lasts.
+   */
   val problem: String?
     get() {
+      if (metadata.deletionTimestamp != null) return null
       status.containerStatuses.firstNotNullOfOrNull { it.state.waiting?.reason?.takeIf { r -> r in FAILING_WAIT_REASONS } }?.let { return it }
       status.containerStatuses.firstNotNullOfOrNull { c -> c.state.terminated?.takeIf { it.exitCode != 0 }?.let { it.reason ?: "Error" } }?.let { return it }
       return null

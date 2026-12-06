@@ -312,4 +312,32 @@ class AttentionTest {
     )
     assertEquals("Deployment|media|web|pods-not-ready", items.single().id.key)
   }
+
+  @Test
+  fun aPodAskedToGoIsNotFailingThoughItsContainerWasKilled() {
+    val killed =
+      KubePod(
+        metadata = PodMeta(name = "held", namespace = "media", deletionTimestamp = "2026-12-04T14:05:00Z"),
+        status = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus(name = "app", state = ContainerState(terminated = StateTerminated(reason = "Error", exitCode = 137))))),
+      )
+    assertEquals(null, killed.problem)
+    assertTrue(Attention.items(listOf(killed), emptyList(), now).none { it is AttentionItem.FailingWorkload })
+  }
+
+  @Test
+  fun aMachineDownTellsItsTalosServicesOnItsNodeCard() {
+    val node = KubeNode(metadata = NodeMeta(name = "wasabi"))
+    val folded =
+      Attention.foldTalos(
+        listOf(
+          AttentionItem.NodeNotReady(node),
+          AttentionItem.TalosServices("wasabi", "10.0.0.5", listOf("etcd", "kubelet")),
+          AttentionItem.TalosServices("jupiter", "10.0.0.6", listOf("kubelet")),
+        )
+      )
+    assertEquals(
+      listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet")), AttentionItem.TalosServices("jupiter", "10.0.0.6", listOf("kubelet"))),
+      folded,
+    )
+  }
 }
