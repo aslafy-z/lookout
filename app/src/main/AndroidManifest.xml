@@ -30,6 +30,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Where the browser lands after an OpenID Connect sign-in: it brings the app back over the browser. -->
+        <activity
+            android:name=".OidcReturnActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="casa.nerds.lookout" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".update.UpdateJob"
             android:exported="false"

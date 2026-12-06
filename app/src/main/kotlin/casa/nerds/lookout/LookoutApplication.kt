@@ -8,10 +8,16 @@ import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.oidc.OidcConfig
+import casa.nerds.lookout.oidc.OidcSession
+import casa.nerds.lookout.oidc.SignInWay
+import casa.nerds.lookout.oidc.SignIns
 import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.store.ClusterStore
+import casa.nerds.lookout.store.OidcTokenStore
 import casa.nerds.lookout.store.Onboarding
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.NowSnapshot
@@ -29,7 +35,9 @@ import casa.nerds.lookout.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import java.util.concurrent.ConcurrentHashMap
 import okhttp3.OkHttpClient
@@ -98,6 +106,32 @@ class LookoutApplication : Application() {
   /** Shared connection pool and dispatcher; each cluster derives its own TLS settings from it. */
   private val baseHttp = OkHttpClient()
 
+  private val oidcTokens by lazy { OidcTokenStore(this) }
+
+  /** The OpenID Connect sessions of the clusters that sign in that way, and the sign-in that runs. */
+  val signIns by lazy { SignIns(appScope, oidcTokens::of, { KubeTls.issuerClient(it, baseHttp) }, OIDC_RETURN, ::signedIn) }
+
+  /** How [cluster] signs in with OpenID Connect, or null when it does not. */
+  suspend fun oidcConfig(cluster: StoredCluster): OidcConfig? = if (cluster.oidcIssuer == null) null else (runCatching { clusters.resolve(cluster) }.getOrNull()?.auth as? Auth.Oidc)?.config
+
+  /** The OpenID Connect session of [cluster], with its stored tokens read, or null when it signs in another way. */
+  suspend fun oidcSession(cluster: StoredCluster): OidcSession? = oidcConfig(cluster)?.let { config -> withContext(Dispatchers.IO) { signIns.session(cluster.key, config) } }
+
+  /** Starts a sign-in for [cluster], shown by the sign-in sheet. */
+  suspend fun signIn(cluster: StoredCluster, way: SignInWay) {
+    oidcConfig(cluster)?.let { signIns.start(cluster.key, it, way) }
+  }
+
+  /** What failed for want of a token is read again, and integrations are looked for again. */
+  private fun signedIn(clusterKey: String) {
+    val cluster = clusters.clusters.value.firstOrNull { it.key == clusterKey } ?: return
+    appScope.launch {
+      val data = data(cluster)
+      runCatching { data.refresh(data.nodes, data.pods) }
+      if (clusters.selected.value?.key == clusterKey) runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+    }
+  }
+
   override fun onCreate() {
     super.onCreate()
     clusters = ClusterStore(this)
@@ -151,10 +185,19 @@ class LookoutApplication : Application() {
     eventSnapshots.forget(gone)
     execRecords.forget(gone)
     shellSettings.forget(gone)
+    signIns.forget(gone)
+    oidcTokens.forget(gone)
   }
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     val context = clusters.resolve(cluster)
-    return KubeClient(context.server, KubeTls.client(context, baseHttp))
+    val auth = context.auth
+    val session = if (auth is Auth.Oidc) withContext(Dispatchers.IO) { signIns.session(cluster.key, auth.config) } else null
+    return KubeClient(context.server, KubeTls.client(context, baseHttp, session))
+  }
+
+  companion object {
+    /** Where the browser is sent after a sign-in, which `OidcReturnActivity` takes to bring the app back. */
+    const val OIDC_RETURN = "casa.nerds.lookout:/oidc"
   }
 }

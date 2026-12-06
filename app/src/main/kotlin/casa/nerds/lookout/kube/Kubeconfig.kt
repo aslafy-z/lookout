@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.oidc.ExecUser
+import casa.nerds.lookout.oidc.KubeloginExec
+import casa.nerds.lookout.oidc.OidcConfig
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import java.util.Base64
@@ -29,9 +32,14 @@ data class Kubeconfig(
     val auth =
       when {
         user.exec != null ->
-          throw KubeconfigException(
-            "User \"${context.user}\" signs in with the exec plugin \"${user.exec.command}\", which cannot run on a phone"
-          )
+          when (val exec = KubeloginExec.parse(user.exec.command, user.exec.args)) {
+            is ExecUser.Oidc -> Auth.Oidc(exec.config)
+            is ExecUser.Unusable -> throw KubeconfigException("User \"${context.user}\" ${exec.reason}")
+            ExecUser.Other ->
+              throw KubeconfigException(
+                "User \"${context.user}\" signs in with the exec plugin \"${user.exec.command}\", which cannot run on a phone"
+              )
+          }
         user.authProvider != null ->
           throw KubeconfigException("User \"${context.user}\" uses an auth provider, which is not supported")
         user.clientCertificateData != null && user.clientKeyData != null ->
@@ -98,7 +106,7 @@ data class User(
   @SerialName("auth-provider") val authProvider: AuthProvider? = null,
 )
 
-@Serializable data class Exec(val command: String = "")
+@Serializable data class Exec(val command: String = "", val args: List<String> = emptyList())
 
 @Serializable data class AuthProvider(val name: String = "")
 
@@ -124,6 +132,9 @@ sealed interface Auth {
   data class Token(val token: String) : Auth {
     override fun toString() = "Token(<redacted>)"
   }
+
+  /** Signs in at an OpenID Connect issuer, as the kubelogin exec plugin of the kubeconfig would; the ID token is the bearer token. */
+  data class Oidc(val config: OidcConfig) : Auth
 }
 
 class KubeconfigException(message: String, cause: Throwable? = null) : Exception(message, cause)

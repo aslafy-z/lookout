@@ -91,6 +91,9 @@ import casa.nerds.lookout.ui.integrations.ViewRow
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.oidc.SignInCard
+import casa.nerds.lookout.ui.oidc.needsSignIn
+import casa.nerds.lookout.ui.oidc.rememberOidcStatus
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
@@ -274,6 +277,8 @@ private fun NowContent(
   val app = LocalContext.current.applicationContext as LookoutApplication
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.takeIf { it.key == s.key }
+  val signedOut = rememberOidcStatus(cluster)?.needsSignIn() == true
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,7 +304,9 @@ private fun NowContent(
         val at = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))
         Text(stringResource(R.string.now_saved_at, at), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 20.dp))
       }
-      s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
+      // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
+      cluster?.let { SignInCard(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+      if (!signedOut) s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
     }
     item {
       Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

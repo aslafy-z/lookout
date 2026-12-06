@@ -1,9 +1,12 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.oidc.OidcBearer
+import casa.nerds.lookout.oidc.OidcConfig
 import java.io.StringReader
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.SecureRandom
+import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
@@ -20,7 +23,8 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 /** Builds an HTTP client that authenticates to one API server as a kubeconfig context does. */
 object KubeTls {
 
-  fun client(context: ResolvedContext, base: OkHttpClient = OkHttpClient()): OkHttpClient {
+  /** [oidc] gives the bearer token of a context that signs in with OpenID Connect. */
+  fun client(context: ResolvedContext, base: OkHttpClient = OkHttpClient(), oidc: OidcBearer? = null): OkHttpClient {
     val trustManager =
       when {
         context.insecureSkipTlsVerify -> TrustEverything
@@ -38,7 +42,7 @@ object KubeTls {
             .apply { init(store, CharArray(0)) }
             .keyManagers
         }
-        is Auth.Token -> null
+        is Auth.Token, is Auth.Oidc -> null
       }
     val ssl = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustManager), SecureRandom()) }
 
@@ -53,10 +57,39 @@ object KubeTls {
             chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer ${auth.token}").build())
           }
         }
+        if (auth is Auth.Oidc) {
+          val bearer = requireNotNull(oidc) { "An OIDC context needs its session" }
+          addInterceptor { chain ->
+            val token = bearer.token(null)
+            val response = chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
+            // A 401 is answered once with another token: the ID token may have been revoked or expired on the way.
+            val other = if (response.code == 401) bearer.token(token).takeIf { it != token } else null
+            if (other == null) return@addInterceptor response
+            response.close()
+            chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $other").build())
+          }
+        }
       }
       .connectTimeout(10, TimeUnit.SECONDS)
       // A whole-cluster list on a phone link can stall for long stretches before it completes.
       .readTimeout(60, TimeUnit.SECONDS)
+      .build()
+  }
+
+  /** An HTTP client for the issuer of [config]: the system CAs, and the CA the kubeconfig gives for it. */
+  fun issuerClient(config: OidcConfig, base: OkHttpClient = OkHttpClient()): OkHttpClient {
+    val trustManager =
+      when {
+        config.insecureSkipTlsVerify -> TrustEverything
+        config.caPem != null -> EitherTrust(trustManagerFor(parseCertificates(config.caPem)), systemTrustManager())
+        else -> return base.newBuilder().connectTimeout(10, TimeUnit.SECONDS).build()
+      }
+    val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustManager), SecureRandom()) }
+    return base
+      .newBuilder()
+      .sslSocketFactory(ssl.socketFactory, trustManager)
+      .apply { if (config.insecureSkipTlsVerify) hostnameVerifier { _, _ -> true } }
+      .connectTimeout(10, TimeUnit.SECONDS)
       .build()
   }
 
@@ -96,6 +129,20 @@ object KubeTls {
       .trustManagers
       .filterIsInstance<X509TrustManager>()
       .first()
+
+  /** Trusts what [first] or [second] trusts. */
+  private class EitherTrust(private val first: X509TrustManager, private val second: X509TrustManager) : X509TrustManager {
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = first.checkClientTrusted(chain, authType)
+
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) =
+      try {
+        first.checkServerTrusted(chain, authType)
+      } catch (e: CertificateException) {
+        second.checkServerTrusted(chain, authType)
+      }
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = first.acceptedIssuers + second.acceptedIssuers
+  }
 
   /** Only for contexts that set insecure-skip-tls-verify; the UI says so. */
   private object TrustEverything : X509TrustManager {

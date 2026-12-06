@@ -24,3 +24,14 @@ private val CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 /** [at] as a date and a time of day, in [zone]: the phone's unless told. */
 fun clock(at: Instant, zone: ZoneId = ZoneId.systemDefault()): String = CLOCK.format(at.atZone(zone))
+
+/** What is left of [seconds], in its largest unit: "45 s", "12 min", "5 h" or "3 d". */
+fun timeLeft(seconds: Long): String {
+  val s = seconds.coerceAtLeast(0)
+  return when {
+    s < 60 -> "$s s"
+    s < 3600 -> "${s / 60} min"
+    s < 86_400 -> "${s / 3600} h"
+    else -> "${s / 86_400} d"
+  }
+}
