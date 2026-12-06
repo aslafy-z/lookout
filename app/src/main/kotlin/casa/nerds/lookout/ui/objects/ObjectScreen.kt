@@ -412,7 +412,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
     d.pod?.let { pod ->
       items(pod.status.containerStatuses, key = { "c-" + it.name }) { c ->
         val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: stringResource(if (c.state.running != null) R.string.container_running else R.string.container_waiting)
-        // A running container opens its shell on a tap; the last line says so, or that it does not run. A read-only cluster is the action bar's to tell.
+        // A running container opens its shell on a tap, and its last line says so. Why no shell opens (no container runs, a read-only cluster) is the action bar's to tell.
         val running = c.state.running != null
         Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -427,8 +427,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
             c.lastState.terminated?.let { t ->
               Text(stringResource(R.string.object_last_exit, t.reason ?: "Error", t.exitCode), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            if (!running) Text(stringResource(R.string.shell_card_stopped), style = MaterialTheme.typography.labelMedium, color = LookoutTheme.colors.textTertiary)
-            else if (!readOnly) Text(stringResource(R.string.shell_card_open), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (running && !readOnly) Text(stringResource(R.string.shell_card_open), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           }
         }
       }

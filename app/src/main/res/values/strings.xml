@@ -676,7 +676,6 @@
     <string name="shell">Shell</string>
     <string name="shell_none_running">No container is running: no shell to open.</string>
     <string name="shell_card_open">Open a shell</string>
-    <string name="shell_card_stopped">No shell: not running</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
     <string name="shell_custom_hint">Shell and its flags; each line is added as the last argument</string>
