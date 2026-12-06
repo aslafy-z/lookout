@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -492,6 +493,12 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
       }
       // A value on the key's line says enough; size and line count are for the longer ones.
       if (!oneLine) e.detail?.let { Selectable(enabled = target == null) { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+      e.facts.forEach { (label, fact) ->
+        Row(Modifier.padding(top = 2.dp, end = 12.dp)) {
+          Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+          Selectable(Modifier.weight(1f), enabled = target == null) { Text(fact, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+        }
+      }
       if (value != null && !oneLine) {
         val lines = value.lines()
         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {

@@ -18,7 +18,8 @@ class KindPagesTest {
         json(
           """{"metadata":{"generation":4,"annotations":{"deployment.kubernetes.io/revision":"7"}},
           "spec":{"replicas":3,"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":"25%","maxUnavailable":0}},
-          "template":{"spec":{"containers":[{"name":"web","image":"nginx:1.27","resources":{"requests":{"cpu":"100m"},"limits":{"cpu":"1"}}}]}}},
+          "template":{"spec":{"containers":[{"name":"web","image":"nginx:1.27","resources":{"requests":{"cpu":"100m","memory":"70Mi"},"limits":{"cpu":"1"}},
+          "ports":[{"containerPort":53,"protocol":"UDP","name":"dns"},{"containerPort":8080,"protocol":"TCP"}]}]}}},
           "status":{"observedGeneration":3,"readyReplicas":2,"updatedReplicas":1,"availableReplicas":2}}"""
         ),
         "Deployment",
@@ -27,7 +28,10 @@ class KindPagesTest {
     assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
     assertTrue(page.rows.any { it.first == "Rollout" })
-    assertEquals("nginx:1.27\ncpu 100m ≤ 1", page.entries.single().detail)
+    assertEquals(
+      listOf("Image" to "nginx:1.27", "CPU" to "request 100m · limit 1", "Memory" to "request 70 MiB · no limit", "Ports" to "53/UDP\u00A0dns · 8080"),
+      page.entries.single().facts,
+    )
   }
 
   @Test

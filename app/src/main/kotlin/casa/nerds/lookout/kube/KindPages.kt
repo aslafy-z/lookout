@@ -19,7 +19,16 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * One line of a kind's own list: a container, a key, a rule, a job. [value] is shown under it
  * (a ConfigMap value), or kept hidden until asked for when [hidden] (a Secret value).
  */
-data class Entry(val title: String, val detail: String? = null, val ok: Boolean? = null, val target: Ref? = null, val value: String? = null, val hidden: Boolean = false)
+/** [facts] are label and value rows under the title, for an entry with several things to tell. */
+data class Entry(
+  val title: String,
+  val detail: String? = null,
+  val ok: Boolean? = null,
+  val target: Ref? = null,
+  val value: String? = null,
+  val hidden: Boolean = false,
+  val facts: List<Pair<String, String>> = emptyList(),
+)
 
 /**
  * The designed top of an object's overview: what matters for its kind, read from its JSON.
@@ -245,16 +254,29 @@ object KindPages {
     (podSpec?.at("containers") as? JsonArray).orEmpty().map { c ->
       val req = c.at("resources", "requests")
       val lim = c.at("resources", "limits")
-      fun res(k: String) = listOfNotNull(req?.at(k)?.text(), lim?.at(k)?.text()?.let { "≤ $it" }).joinToString(" ").ifEmpty { null }
-      val ports = (c.at("ports") as? JsonArray).orEmpty().mapNotNull { it.at("containerPort")?.text() }
+      // Request and limit side by side; a resource with neither is left out.
+      fun res(k: String, show: (String) -> String): String? {
+        val r = req?.at(k)?.text()
+        val l = lim?.at(k)?.text()
+        if (r == null && l == null) return null
+        return "${r?.let { "request ${show(it)}" } ?: "no request"} · ${l?.let { "limit ${show(it)}" } ?: "no limit"}"
+      }
+      // A port as its number, its protocol when not TCP, and its name: "53/UDP dns", kept on one line.
+      val ports =
+        (c.at("ports") as? JsonArray).orEmpty().mapNotNull { p ->
+          val number = p.at("containerPort")?.text() ?: return@mapNotNull null
+          val protocol = p.at("protocol")?.text()?.takeIf { it != "TCP" }
+          listOfNotNull(number + (protocol?.let { "/$it" } ?: ""), p.at("name")?.text()).joinToString(NO_BREAK)
+        }
       Entry(
         c.at("name")?.text().orEmpty(),
-        listOfNotNull(
-          c.at("image")?.text(),
-          res("cpu")?.let { "cpu $it" },
-          res("memory")?.let { "memory $it" },
-          ports.takeIf { it.isNotEmpty() }?.let { "ports ${it.joinToString()}" },
-        ).joinToString("\n"),
+        facts =
+          listOfNotNull(
+            c.at("image")?.text()?.let { "Image" to it },
+            res("cpu") { it }?.let { "CPU" to it },
+            res("memory", ::bytes)?.let { "Memory" to it },
+            ports.takeIf { it.isNotEmpty() }?.let { "Ports" to it.joinToString(" · ") },
+          ),
       )
     }
 
@@ -294,3 +316,5 @@ object KindPages {
 
   private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }
+
+private const val NO_BREAK = "\u00A0"
