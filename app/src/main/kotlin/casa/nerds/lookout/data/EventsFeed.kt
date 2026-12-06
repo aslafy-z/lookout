@@ -94,7 +94,7 @@ class EventsFeed(
         saving =
           launch {
             delay(SAVE_DELAY)
-            snapshots.write(clusterKey, EventsSnapshot(events.values.toList(), listedAt ?: System.currentTimeMillis()))
+            snapshots.write(clusterKey, EventsSnapshot(newest(events.values), listedAt ?: System.currentTimeMillis()))
           }
       }
     }
@@ -156,9 +156,19 @@ class EventsFeed(
     }
   }
 
-  private companion object {
-    const val STOP_AFTER = 5_000L
-    const val SAVE_DELAY = 5_000L
-    const val BATCH = 300L
+  companion object {
+    private const val STOP_AFTER = 5_000L
+    private const val SAVE_DELAY = 5_000L
+    private const val BATCH = 300L
+
+    /** How many events the snapshot keeps: enough for a cold start, which a list answer replaces soon after. */
+    const val SNAPSHOT_EVENTS = 1_000
+
+    /**
+     * The newest [SNAPSHOT_EVENTS] of [events] by when they last happened. A busy cluster holds
+     * thousands, and every write encodes and encrypts all it is given.
+     */
+    fun newest(events: Collection<KubeEvent>): List<KubeEvent> =
+      if (events.size <= SNAPSHOT_EVENTS) events.toList() else events.sortedByDescending { it.lastSeen ?: java.time.Instant.MIN }.take(SNAPSHOT_EVENTS)
   }
 }

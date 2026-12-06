@@ -247,9 +247,12 @@ were, once counted 10 times for a phone, or ran on the main thread:
   again in composition. The pods are sorted by machine once, off the main
   thread, and a pod line works out its state once.
 
+The snapshot of the events, written every 5 s while they change, cost 20 ms
+and 58 MiB with all 15 000 events; it now keeps the newest 1000, enough for
+a cold start that a list answer replaces soon after.
+
 Left alone, with their cost known: a key in Search (1.2 ms over 6825
-objects), the snapshot of the events written every 5 s while they change
-(20 ms and 58 MiB, on the IO dispatcher), splitting log lines from their
+objects), splitting log lines from their
 timestamps and filtering them (2.3 µs and 0.8 µs a line, for 2000 lines at
 most in the app). Not measured: a phone, the garbage collector's pauses,
 the network and the JSON of the other lists (nodes, the metadata of the
