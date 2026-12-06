@@ -358,15 +358,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 private fun ObjectDetail.listed(): Set<NavKey> =
   (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
-/**
- * The rows of Details without the state the page tells elsewhere: a phase that is the headline,
- * and a pod's phase once its container cards tell the state of each container.
- */
-private fun ObjectDetail.detailRows(): List<Pair<Txt, Txt>> {
-  val podPhase = pod?.takeIf { it.status.containerStatuses.isNotEmpty() }?.status?.phase?.let(::raw)
-  return facts.filterNot { (_, value) -> value == headline || value == podPhase }
-}
-
 /** A shell asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
@@ -458,10 +449,9 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         }
       }
     }
-    val details = d.detailRows()
-    if (details.isNotEmpty()) {
+    if (d.facts.isNotEmpty()) {
       item { Section(stringResource(R.string.object_details)) }
-      item { Facts(details) }
+      item { Facts(d.facts) }
     }
     if (d.conditions.isNotEmpty()) {
       item { Section(stringResource(R.string.object_conditions)) }

@@ -323,7 +323,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       replicas = replicas,
       events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
       yaml = YamlView.render(raw),
-      facts = facts + ObjectFacts.general(raw),
+      facts = facts + ObjectFacts.general(raw, headline = headline, containerCards = pod?.status?.containerStatuses?.isNotEmpty() == true),
       conditions = ObjectFacts.conditions(raw),
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),

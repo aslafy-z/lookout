@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -50,6 +52,17 @@ class ObjectFactsTest {
     val (ready, disk) = ObjectFacts.conditions(obj)
     assertEquals(false, ready.healthy)
     assertEquals(true, disk.healthy)
+  }
+
+  @Test
+  fun leavesOutAPhaseThePageTellsElsewhere() {
+    val at = Instant.parse("2026-12-04T10:00:00Z")
+    val obj = json("""{"metadata":{"creationTimestamp":"2026-12-01T10:00:00Z"},"status":{"phase":"Active"}}""")
+    fun labels(headline: Txt? = null, containerCards: Boolean = false) = ObjectFacts.general(obj, at, headline, containerCards).en().map { it.first }
+    assertEquals("Phase" to "Active", ObjectFacts.general(obj, at).en().last())
+    assertEquals(listOf("Created", "Phase"), labels(headline = raw("Namespace")))
+    assertEquals(listOf("Created"), labels(headline = raw("Active")))
+    assertEquals(listOf("Created"), labels(headline = raw("1 of 2 containers ready"), containerCards = true))
   }
 
   @Test
