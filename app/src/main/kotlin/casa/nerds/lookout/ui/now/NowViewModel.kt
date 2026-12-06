@@ -217,8 +217,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       data.events.state.mapNotNull { it.events }.distinctUntilChanged { a, b -> a === b }.collectLatest { events ->
         val (count, recent) =
           withContext(Dispatchers.Default) {
-            val hourAgo = Instant.now().minus(Duration.ofHours(1))
-            val warnings = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(hourAgo) }
+            val warnings = EventFold.warningsSince(events, Instant.now().minus(Duration.ofHours(1)))
             warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
           }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
