@@ -30,6 +30,7 @@ data class SearchUiState(
   val indexing: Boolean = true,
   val indexed: Int = 0,
   val query: String = "",
+  /** The kind the query names, which the kind chips show selected. */
   val kindFilter: String? = null,
   val kindCounts: List<Pair<String, Int>> = emptyList(),
   val hits: List<SearchHit> = emptyList(),
@@ -97,7 +98,6 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       .flowOn(Dispatchers.Default)
 
   val query = MutableStateFlow("")
-  val kindFilter = MutableStateFlow<String?>(null)
 
   private val catalog: Flow<ApiCatalog?> = clusterData.flatMapLatest { it?.catalog?.state?.map { l -> l.value } ?: flowOf(null) }.distinctUntilChanged { a, b -> a === b }
 
@@ -124,8 +124,8 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   val state: StateFlow<SearchUiState> =
-    combine(index, query, kindFilter, shown, extras) { (idx, p), q, kind, (shownFor, count), (cat, customList, talos) ->
-        searchUiState(app.clusters.selected.value?.context, idx, p, q, kind, if (shownFor == q) count else PAGE, cat, customList, talos)
+    combine(index, query, shown, extras) { (idx, p), q, (shownFor, count), (cat, customList, talos) ->
+        searchUiState(app.clusters.selected.value?.context, idx, p, q, if (shownFor == q) count else PAGE, cat, customList, talos)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
@@ -147,7 +147,7 @@ private const val BAR = 8
  * up to [limit], the completions of an unfinished `ns:`, `on:` or `kind:`, and what browsing
  * offers while nothing is typed.
  */
-internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: String?, q: String, kind: String?, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean): SearchUiState {
+internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: String?, q: String, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
   val kindChoices =
@@ -169,17 +169,19 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
   val source = if (own != null) own.objects else idx
   val asked = if (own != null) parsed.copy(kind = own.kind.kind) else parsed
   val all = if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)
-  val filtered = all.filter { kind == null || it.obj.kind == kind }
+  // The kind chips count the query without its kind, so the others stay there to switch to.
+  val broad = parsed.copy(kind = null)
+  val counted = if (own != null || parsed.kind == null) all else if (idx == null || broad.isEmpty) emptyList() else Search.search(idx, broad)
   val blank = q.isBlank() && idx != null
   return SearchUiState(
     cluster = cluster,
     indexing = source == null && own?.error == null,
     indexed = idx?.size ?: 0,
     query = q,
-    kindFilter = kind,
-    kindCounts = all.groupingBy { it.obj.kind }.eachCount().toList().sortedByDescending { it.second },
-    hits = filtered.take(limit),
-    more = (filtered.size - limit).coerceAtLeast(0),
+    kindFilter = asked.kind,
+    kindCounts = counted.groupingBy { it.obj.kind }.eachCount().toList().sortedByDescending { it.second },
+    hits = all.take(limit),
+    more = (all.size - limit).coerceAtLeast(0),
     groupBy =
       when {
         parsed.text.isNotEmpty() -> null

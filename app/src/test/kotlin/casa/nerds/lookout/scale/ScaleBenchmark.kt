@@ -99,7 +99,7 @@ class ScaleBenchmark {
     val index = Search.index(pods, cluster.others, cluster.nodeAddresses)
     val custom = CustomList(cluster.customKind, cluster.customObjects, null)
     fun key(name: String, q: String, customList: CustomList? = null) =
-      Case("Search: key `$name`", KEY) { searchUiState("scale", index, null, q, null, 50, cluster.catalog, customList, talos = true) }
+      Case("Search: key `$name`", KEY) { searchUiState("scale", index, null, q, 50, cluster.catalog, customList, talos = true) }
 
     val light = pods.map { it.asPod() }
     val items = Attention.items(light, cluster.nodes, cluster.now, cluster.cronJobs)

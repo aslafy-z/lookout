@@ -18,6 +18,15 @@ class SearchTest {
     )
 
   @Test
+  fun aKindChipWritesItsKindIntoTheQuery() {
+    assertEquals("ns:monitoring kind:cm ", Search.withKind("ns:monitoring", "ConfigMap"))
+    assertEquals("ns:monitoring jelly kind:deploy ", Search.withKind("ns:monitoring kind:cm jelly ", "Deployment"))
+    assertEquals("kind:PersistentVolume ", Search.withKind("", "PersistentVolume"))
+    assertEquals("ns:monitoring ", Search.withKind("ns:monitoring kind:cm", null))
+    assertEquals("", Search.withKind("kind:cm ", null))
+  }
+
+  @Test
   fun parsesFilters() {
     assertEquals(SearchQuery("jelly", "media", "Deployment", mapOf("app" to "x")), Search.parse("ns:media deploy/jelly app=x"))
   }

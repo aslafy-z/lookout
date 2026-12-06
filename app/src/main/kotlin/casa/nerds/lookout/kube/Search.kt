@@ -34,6 +34,8 @@ data class SearchHit(val obj: IndexedObject, val score: Int, val matched: IntRan
 
 object Search {
 
+  private val WHITESPACE = Regex("\\s+")
+
   /** Short names people type, mapped to kinds. */
   private val aliases =
     mapOf(
@@ -56,6 +58,16 @@ object Search {
 
   /** The short name a kind is shown and typed as: `deploy`, `svc`, `pvc`. */
   fun short(kind: String): String = SHORT[kind] ?: kind.lowercase()
+
+  /**
+   * [input] with its `kind:` set to [kind], written short when the short name reads back as it,
+   * or taken out when [kind] is null. Ends with a space, ready for more, unless nothing is left.
+   */
+  fun withKind(input: String, kind: String?): String {
+    val rest = input.trim().split(WHITESPACE).filter { it.isNotEmpty() && !it.startsWith("kind:") }
+    val token = kind?.let { k -> "kind:" + (short(k).takeIf { kindFor(it) == k } ?: k) }
+    return (rest + listOfNotNull(token)).joinToString(" ").let { if (it.isEmpty()) it else "$it " }
+  }
 
   /**
    * When the last word is an unfinished `ns:`, `on:` or `kind:`, the prefix and what was typed

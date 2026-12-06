@@ -195,9 +195,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       } else {
       if (state.kindCounts.size > 1) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          item { FilterChip(selected = state.kindFilter == null, onClick = { viewModel.kindFilter.value = null }, label = { Text(stringResource(R.string.search_all, state.kindCounts.sumOf { it.second })) }) }
+          item { FilterChip(selected = state.kindFilter == null, onClick = { viewModel.query.value = Search.withKind(state.query, null) }, label = { Text(stringResource(R.string.search_all, state.kindCounts.sumOf { it.second })) }) }
           items(state.kindCounts, key = { it.first }) { (kind, count) ->
-            FilterChip(selected = state.kindFilter == kind, onClick = { viewModel.kindFilter.value = if (state.kindFilter == kind) null else kind }, label = { Text("$kind $count") })
+            FilterChip(selected = state.kindFilter == kind, onClick = { viewModel.query.value = Search.withKind(state.query, kind.takeIf { it != state.kindFilter }) }, label = { Text("$kind $count") })
           }
         }
       }
