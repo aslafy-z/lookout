@@ -296,8 +296,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   as an app Argo CD cannot compare with its source, or with a health it
   cannot tell, then progressing), each
   with its project, its namespace and the first error Argo CD reports on
-  it, and a pill for its sync or its health only when that is not Synced or
-  Healthy. A text field narrows it by name, namespace or project, and chips by
+  it, and under them a pill for its sync or its health only when that is
+  not Synced or Healthy, so the name keeps the width of the row. A state
+  Argo CD cannot tell reads "Sync Unknown" or "Health Unknown", on the row
+  and on Now, since one "Unknown" alone does not say which. A text field narrows it by name, namespace or project, and chips by
   state (out of sync, degraded or missing, with an error condition, health
   unknown, progressing) and by project when
   the apps span several; each chip carries the count it would show. An

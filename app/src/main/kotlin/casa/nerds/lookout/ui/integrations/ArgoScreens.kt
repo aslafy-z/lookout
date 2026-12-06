@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -123,28 +122,32 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 }
 
-/** One app of the list: its name, its project and namespace, the first thing Argo CD says is wrong, and each of its two states that is not the good one. */
+/**
+ * One app of the list: its name, with the width of the row to itself, its project and
+ * namespace with the first thing Argo CD says is wrong, and under them a pill for each of its
+ * two states that is not the good one. An Unknown pill says whose it is, sync or health.
+ */
 @Composable
 private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
-  Row(
-    Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Column(Modifier.weight(1f)) {
-      Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-      Text(
-        listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-      )
+  val sync = argoSyncLabel(a.sync)
+  val health = argoHealthLabel(a.health)
+  Column(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+    Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    Text(
+      listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
+      style = MaterialTheme.typography.bodySmall,
+      color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (sync != null || health != null) {
+      Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (sync != null) StatusPill(sync, healthOf(a.sync))
+        if (health != null) StatusPill(health, healthOf(a.health))
+      }
     }
-    if (a.sync != SYNCED) StatusPill(a.sync, healthOf(a.sync))
-    if (a.health != HEALTHY) StatusPill(a.health, healthOf(a.health))
   }
 }
 
