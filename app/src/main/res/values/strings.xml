@@ -289,7 +289,7 @@
     <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
     <string name="cluster_safety">Safety</string>
     <string name="cluster_read_only">Read-only</string>
-    <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions and the shell.</string>
+    <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_integration_open">Open %1$s</string>
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
