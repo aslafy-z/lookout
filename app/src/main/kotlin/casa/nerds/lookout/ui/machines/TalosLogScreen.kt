@@ -47,7 +47,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private val _state = MutableStateFlow(TalosLogState(follow = true))
   val state: StateFlow<TalosLogState> = _state.asStateFlow()
   private var followJob: Job? = null
-  private val parse: (String) -> LogLine = if (key.service == null) LogLine::parseDmesg else LogLine::parseService
+  private val parse: (String) -> LogLine = if (key.service == null) { line -> LogLine.parseDmesg(line) } else LogLine::parseService
 
   init {
     stream(replay = true)

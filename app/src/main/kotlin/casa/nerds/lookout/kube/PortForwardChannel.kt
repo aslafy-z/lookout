@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.R
 import java.net.URLEncoder
 
 /** What one message of a port-forward WebSocket carries, once its framing is read. */
@@ -8,7 +12,7 @@ sealed interface ForwardFrame {
   class Data(val bytes: ByteArray) : ForwardFrame
 
   /** Why the forward to the port failed, in the words of the node (nothing listens there, say). */
-  data class Error(val message: String) : ForwardFrame
+  data class Error(val message: Txt) : ForwardFrame
 }
 
 /**
@@ -59,10 +63,10 @@ class PortForwardReader(private val port: Int) {
     while (header.size < PortForwardChannel.HEADER_BYTES && from < payload.size) header += payload[from++]
     if (header.size < PortForwardChannel.HEADER_BYTES) return null
     val named = (header[0].toInt() and 0xff) or ((header[1].toInt() and 0xff) shl 8)
-    if (named != port) return ForwardFrame.Error("The node opened port $named, not port $port")
+    if (named != port) return ForwardFrame.Error(txt(R.string.forward_wrong_port, named, port))
     if (from == payload.size) return null
     val rest = payload.copyOfRange(from, payload.size)
-    return if (channel == PortForwardChannel.dataChannel(0)) ForwardFrame.Data(rest) else ForwardFrame.Error(rest.decodeToString().trim().take(MAX_ERROR))
+    return if (channel == PortForwardChannel.dataChannel(0)) ForwardFrame.Data(rest) else ForwardFrame.Error(raw(rest.decodeToString().trim().take(MAX_ERROR)))
   }
 
   private companion object {

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.text.Txt
 import java.time.Duration
 import java.time.Instant
@@ -37,6 +38,9 @@ data class FleetMachine(
   val link: String? = null,
   val linkHandshake: Instant? = null,
   val talosError: String? = null,
+  /** The 1 minute load and the CPUs that share it, from the Talos API; null and 0 until read. */
+  val load1: Double? = null,
+  val cpus: Int = 0,
   /** What it uses now, from metrics-server or the metrics integration; null until read. */
   val usage: NodeUsage? = null,
 ) {
@@ -50,8 +54,11 @@ data class FleetMachine(
   val down: Boolean
     get() = !ready || cordoned || unhealthyServices.isNotEmpty() || (link != null && link != "up")
 
+  val load: LoadLevel
+    get() = LoadLevel.of(load1, cpus)
+
   val trouble: Boolean
-    get() = down || failing > 0 || pending > 0
+    get() = down || failing > 0 || pending > 0 || load != LoadLevel.OK
 }
 
 /** Machines that share a topology zone. [machines] puts trouble first. */

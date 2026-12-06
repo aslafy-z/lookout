@@ -47,6 +47,9 @@ data class TalosNodeInfo(
   /** Talos runs etcd on control plane machines only. */
   val runsEtcd: Boolean,
   val services: List<TalosService>,
+  /** The 1 minute load and the CPUs that share it; null and 0 when the machine did not tell. */
+  val load1: Double? = null,
+  val cpus: Int = 0,
 ) {
   /** The services that report themselves unhealthy, or that neither run nor finished. */
   val unhealthyServices: List<String>
@@ -83,10 +86,13 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   suspend fun node(node: String?): TalosNodeInfo = coroutineScope {
     val headers = headersFor(node)
     val empty = Empty.getDefaultInstance().toByteArray()
-    // Three calls at once over the one HTTP/2 connection: a far machine costs one round trip.
+    // Five calls at once over the one HTTP/2 connection: a far machine costs one round trip.
     val versionCall = async { Machine.VersionResponse.parseFrom(grpc.unary("machine.MachineService/Version", empty, headers)).messagesList.firstOrNull() }
     val servicesCall = async { Machine.ServiceListResponse.parseFrom(grpc.unary("machine.MachineService/ServiceList", empty, headers)).messagesList.firstOrNull() }
     val hostnameCall = async { Machine.HostnameResponse.parseFrom(grpc.unary("machine.MachineService/Hostname", empty, headers)).messagesList.firstOrNull() }
+    // The load is an extra: a machine that does not tell it still gets its version and services read.
+    val loadCall = async { runCatching { Machine.LoadAvgResponse.parseFrom(grpc.unary("machine.MachineService/LoadAvg", empty, headers)).messagesList.firstOrNull() }.getOrNull() }
+    val statCall = async { runCatching { Machine.SystemStatResponse.parseFrom(grpc.unary("machine.MachineService/SystemStat", empty, headers)).messagesList.firstOrNull() }.getOrNull() }
     val version = versionCall.await()
     val services = servicesCall.await()
     val hostname = hostnameCall.await()
@@ -100,6 +106,8 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
         services?.servicesList.orEmpty().map {
           TalosService(it.id, it.state, healthy = if (it.health.unknown) null else it.health.healthy, lastMessage = it.health.lastMessage)
         },
+      load1 = loadCall.await()?.load1,
+      cpus = statCall.await()?.cpuCount ?: 0,
     )
   }
 

@@ -49,6 +49,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
+import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -162,7 +163,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
         HealthGlyph(
           when {
             !m.ready -> Health.FAIL
-            m.down || m.failing > 0 -> Health.WARN
+            m.down || m.failing > 0 || m.load != LoadLevel.OK -> Health.WARN
             m.pending > 0 -> Health.PENDING
             else -> Health.OK
           }
@@ -180,6 +181,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       }
       Counts(m)
       Usage(m)
+      LoadLine(m)
       Text(
         listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
@@ -225,7 +227,6 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
   }
 }
 
-/** Pods against the machine's room, the troubled counted apart; then its capacity. */
 /** CPU and memory in use against what the machine offers; warns from 85 %. */
 @Composable
 private fun Usage(m: FleetMachine) {
@@ -250,6 +251,27 @@ private fun Usage(m: FleetMachine) {
 
 private const val USAGE_WARN = 85
 
+/** The load of a machine with more to run than its CPUs take; nothing while the load is fine. */
+@Composable
+private fun LoadLine(m: FleetMachine) {
+  val level = m.load
+  val load = m.load1
+  if (level == LoadLevel.OK || load == null) return
+  val over = level == LoadLevel.OVERLOADED
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    HealthGlyph(if (over) Health.FAIL else Health.WARN, size = 10.dp)
+    Text(
+      stringResource(if (over) R.string.fleet_load_over else R.string.fleet_load_high, "%.1f".format(load), m.cpus),
+      style = MaterialTheme.typography.bodySmall,
+      color = if (over) LookoutTheme.colors.healthFail else LookoutTheme.colors.healthWarn,
+      maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+/** Pods against the machine's room, the troubled counted apart; then its capacity. */
 @Composable
 private fun Counts(m: FleetMachine) {
   val colors = LookoutTheme.colors

@@ -170,7 +170,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   On windows past an hour each point's CPU rate covers its whole
   step, so a peak shows as its average over that step.
   Each chart is read on its own and says on one line why it has nothing to
-  show. For pods and workloads:
+  show. A store that does not answer (no answer in 8 s, no pod behind its
+  Service, queries refused as overloaded) is told once for the panel, on
+  one line with Retry: the first read to find out spares the others their
+  own wait for 20 s, the charts with nothing to draw leave, and the ones
+  already drawn stay as they were last read. The charts ask again at their
+  next read, every 30 s while shown, and come back with the first answer.
+  For pods and workloads:
   - **Requests and limits**: CPU and memory are drawn against what the pods
     shown ask for (dashed line) and may use (thin solid line), summed from
     their specs, with the amounts under the chart. "no limit" when a
@@ -192,7 +198,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   then.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
-  start (Follow floats over the lines), times on the phone's clock, one chip row
+  start (Follow floats over the lines), times on the phone's clock (a kernel
+  message of another day carries its date, the buffer going back to the
+  boot), one chip row
   (previous run, pods, containers, errors only, Structured) and a filter with
   Copy. Structured reads JSON and logfmt lines into level and message, the
   fields folded to two lines until tapped. Pods: current or previous run, and a
@@ -241,7 +249,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned
   from 85 %), and with Talos its
-  version, unhealthy services and KubeSpan link. Chips above the list open
+  version, unhealthy services, KubeSpan link and, when its 1 minute load is
+  above its CPU count, that load: a warning above the count, a failure over
+  twice the count, each with its shape. A machine flagged for its load
+  sorts with the ones whose pods are in trouble. The load is read with the
+  version, every 5 minutes while the tab shows and on a pull. Chips above the list open
   what runs on the machines as a whole, by name: etcd and the Talos
   resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
   are on Now's tiles and on their own screens. Tap a
@@ -302,11 +314,19 @@ opens on it, marked with the time it was read, while fresh data loads.
   plain words, or the data). "Right now" shows the load averages, the share
   of CPU time spent working between the last two readings (so it appears with
   the second one) and memory in use, read again every 10 s while the page
-  shows. Mounts list what holds data, the fullest first, with size, used and
+  shows. A 1 minute load above the CPU count is flagged under the averages,
+  as a warning, or as a failure over twice the count, with one line saying
+  that tasks wait for a CPU or a disk. Mounts list what holds data, the fullest first, with size, used and
   percent; one above 85 % is flagged, and a tap opens its files. Each
   filesystem has one line, at its shortest path: the layers of containers
   and the memory volumes of pods (tokens, secrets, shared memory) are left
-  out unless one is nearly full, as is the read-only root of Talos. Processes
+  out unless one is nearly full, as is the read-only root of Talos, and an
+  overlay that repeats the numbers of the filesystem under it (`/opt` over
+  `/var`). A volume the kubelet mounted for pods is named by its claim
+  (`namespace/name`, from the claims of the cluster, read only when a mount
+  is a volume), else by its volume (`pvc-...`), which its path holds; the
+  path itself, with its pod UID, stays in the copied rows and is what a tap
+  opens. Processes
   and Network connections open on a tap and are read only while open, every
   10 s: processes by resident memory or CPU time, the first 30 then "Show
   all", with PID, state, threads and command line; sockets of the host
@@ -341,7 +361,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All
   types" lists every type the cluster defines, with a filter. A type opens its
-  resources on that machine: id and the columns `talosctl get` prints. A row
+  resources on that machine: id and the columns `talosctl get` prints. Where
+  the id is a key or a number, the row and its page are called by what the
+  spec names the resource, and the id comes under it: a KubeSpan peer by its
+  label, else its endpoint (its id is a WireGuard public key), an affiliate
+  by its hostname, an extension by its name, and any other resource whose id
+  is a number or a long key by its label, hostname, name, endpoint or
+  address. A column or a field that counts bytes (`receiveBytes`, `size`)
+  reads as a size, with the exact count next to it on the page. A row
   opens the page of its resource: type, namespace, id, version, phase, owner,
   when it was created and updated, its labels, the top-level fields of its
   spec as rows (a nested object or a list of objects stays folded, with its

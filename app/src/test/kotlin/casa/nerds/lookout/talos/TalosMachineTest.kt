@@ -36,6 +36,19 @@ class TalosMachineTest {
   }
 
   @Test
+  fun aLoadAboveTheCpusIsHighAndOverTwiceThemOverloaded() {
+    assertEquals(LoadLevel.OK, LoadLevel.of(32.0, 32))
+    assertEquals(LoadLevel.HIGH, LoadLevel.of(32.01, 32))
+    assertEquals(LoadLevel.HIGH, LoadLevel.of(64.0, 32))
+    assertEquals(LoadLevel.OVERLOADED, LoadLevel.of(149.0, 32))
+    // Without a CPU count or a load there is nothing to compare.
+    assertEquals(LoadLevel.OK, LoadLevel.of(149.0, 0))
+    assertEquals(LoadLevel.OK, LoadLevel.of(null, 32))
+    val busy = TalosMachine.stats(Machine.LoadAvg.newBuilder().setLoad1(9.0).build(), stat(cpu(10.0, 5.0, 85.0), cores = 4), null)
+    assertEquals(LoadLevel.OVERLOADED, busy.loadLevel)
+  }
+
+  @Test
   fun statsWithoutAnswersAreZeroAndTellNoCpu() {
     val s = TalosMachine.stats(null, null, null)
     assertNull(s.cpu)
@@ -169,14 +182,45 @@ class TalosMachineTest {
         "$pod/volumes/kubernetes.io~empty-dir/cache",
         "$pod/volumes/kubernetes.io~csi/pvc-bbbbbbbb/mount",
         "$pod/volumes/kubernetes.io~csi/pvc-aaaaaaaa/mount",
-        "/opt",
+        // /opt is an overlay over /var and repeats its numbers: /var alone is listed.
         "/var",
         "/run",
         "/dev",
       ),
       list.map { it.mountedOn },
     )
-    assertEquals(listOf(true, false, false, false, false, false, false), list.map { it.nearlyFull })
+    assertEquals(listOf(true, false, false, false, false, false), list.map { it.nearlyFull })
+    // A volume is named after what its pod path holds; a memory volume and a path of the machine are not.
+    assertEquals(listOf(null, "pvc-bbbbbbbb", "pvc-aaaaaaaa", null, null, null), list.map { it.volume })
+  }
+
+  @Test
+  fun aVolumeIsNamedFromAnyOfItsPathsAndOnlyUnderTheKubelet() {
+    val pod = "/var/lib/kubelet/pods/11111111-2222-3333-4444-555555555555"
+    val staged = "/var/lib/kubelet/plugins/kubernetes.io/csi/driver.example/" + "ab".repeat(32) + "/globalmount"
+    val list =
+      TalosMachine.mounts(
+        listOf(
+          // Staged at a path shorter than the pod's: the name still comes from the pod's path.
+          mount("/var/lib/kubelet/plugins/kubernetes.io/csi/pv/x", 10 * MIB, 4 * MIB, "/dev/rbd1"),
+          mount("$pod/volumes/kubernetes.io~csi/pvc-cccccccc/mount", 10 * MIB, 4 * MIB, "/dev/rbd1"),
+          // Staged only, no pod mounts it yet: its hash names nothing, the path stays.
+          mount(staged, 20 * MIB, 4 * MIB, "/dev/rbd2"),
+          // A local volume has a path of the machine, shorter and more telling than its name.
+          mount("/var/mnt/disk1", 30 * MIB, 4 * MIB, "/dev/sdb1"),
+          mount("$pod/volumes/kubernetes.io~local-volume/local-pv-1", 30 * MIB, 4 * MIB, "/dev/sdb1"),
+        )
+      )
+    assertEquals(listOf("/var/mnt/disk1" to null, staged to null, "/var/lib/kubelet/plugins/kubernetes.io/csi/pv/x" to "pvc-cccccccc"), list.map { it.mountedOn to it.volume })
+    assertEquals("data", TalosMachine.volumeOf("$pod/volumes/kubernetes.io~nfs/data"))
+    assertNull(TalosMachine.volumeOf("$pod/volume-subpaths/pvc-cccccccc/app/0"))
+    assertNull(TalosMachine.volumeOf("/var/lib/kubelet"))
+  }
+
+  @Test
+  fun anOverlayWithNumbersOfItsOwnStaysListed() {
+    val list = TalosMachine.mounts(listOf(mount("/var", 1000 * MIB, 100 * MIB), mount("/opt", 1000 * MIB, 100 * MIB, "overlay"), mount("/usr/local", 50 * MIB, 20 * MIB, "overlay")))
+    assertEquals(listOf("/var", "/usr/local"), list.map { it.mountedOn })
   }
 
   @Test

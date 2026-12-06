@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosMachine
@@ -72,7 +73,17 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
     if (s != null) {
       Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          StatRow(stringResource(R.string.machine_load), "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15), stringResource(R.string.machine_load_note, s.cores), null)
+          StatRow(
+            stringResource(R.string.machine_load),
+            "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15),
+            stringResource(R.string.machine_load_note, s.cores),
+            null,
+            when (s.loadLevel) {
+              LoadLevel.OK -> null
+              LoadLevel.HIGH -> Health.WARN to stringResource(R.string.machine_load_high, s.cores)
+              LoadLevel.OVERLOADED -> Health.FAIL to stringResource(R.string.machine_load_over, s.cores)
+            },
+          )
           StatRow(
             stringResource(R.string.machine_cpu),
             cpu?.let { percent(it) } ?: "…",
@@ -92,15 +103,25 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
   }
 }
 
+/** One number of the machine with what it counts. [flag] marks it with a shape and says why in one line. */
 @Composable
-private fun StatRow(label: String, value: String, note: String, fraction: Double?) {
+private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.Top) {
       Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp).padding(top = 2.dp))
-      Selectable {
-        Column {
-          Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
-          Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Column {
+        Selectable {
+          Column {
+            Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+        if (flag != null) {
+          val (health, why) = flag
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            HealthGlyph(health, size = 10.dp)
+            Text(why, style = MaterialTheme.typography.bodySmall, color = if (health == Health.FAIL) LookoutTheme.colors.healthFail else LookoutTheme.colors.healthWarn)
+          }
         }
       }
     }
@@ -219,13 +240,21 @@ private fun owner(s: TalosSocket): String? = s.process?.let { name -> s.pid?.let
 
 private fun socketLine(s: TalosSocket): String = listOf(s.proto, s.local, s.remote ?: "", s.state, owner(s) ?: "").joinToString("\t")
 
-/** Mounts with their fill, the fullest first; one above 85 % is flagged. A mount opens its files. */
-fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, onOpen: (TalosMount) -> Unit) {
+/**
+ * Mounts with their fill, the fullest first; one above 85 % is flagged. A mount opens its files.
+ * A volume of Kubernetes is named by its claim, from [claims] (by volume name), else by its
+ * volume: its kubelet path holds a pod UID and tells less.
+ */
+fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, onOpen: (TalosMount) -> Unit) {
   val list = state.value
   item(key = "mounts") {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.machine_mounts), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-      if (list != null) CopyButton(stringResource(R.string.machine_mounts)) { list.joinToString("\n") { m -> listOf(m.mountedOn, m.filesystem, bytes(m.size.toDouble()), bytes(m.used.toDouble()), percent(m.fill)).joinToString("\t") } }
+      if (list != null) {
+        CopyButton(stringResource(R.string.machine_mounts)) {
+          list.joinToString("\n") { m -> listOfNotNull(m.mountedOn, m.filesystem, bytes(m.size.toDouble()), bytes(m.used.toDouble()), percent(m.fill), m.volume, claims[m.volume]).joinToString("\t") }
+        }
+      }
     }
   }
   if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts)) }
@@ -234,9 +263,10 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, onOpen: (TalosMount) -
     Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       HealthGlyph(if (m.nearlyFull) Health.WARN else Health.OK)
       Column(Modifier.weight(1f)) {
-        Text(m.mountedOn, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+        val claim = claims[m.volume]
+        Text(claim ?: m.volume ?: m.mountedOn, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
         Text(
-          "${m.filesystem} · " + stringResource(R.string.machine_used_of, bytes(m.used.toDouble()), bytes(m.size.toDouble())),
+          listOfNotNull(m.volume.takeIf { claim != null }, m.filesystem, stringResource(R.string.machine_used_of, bytes(m.used.toDouble()), bytes(m.size.toDouble()))).joinToString(" · "),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

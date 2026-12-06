@@ -43,6 +43,7 @@ import casa.nerds.lookout.talos.SpecRow
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.talos.TalosSpecRows
 import casa.nerds.lookout.talos.TalosType
+import casa.nerds.lookout.talos.TalosValues
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
@@ -80,7 +81,9 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
   val listState = rememberLazyListState()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.id, "${key.machine} · ${key.type.substringBefore('.')}", onBack, titleIsData = true, subtitleIsData = true) { if (read != null) LiveMarker(loaded(read)) }
+    // A resource that goes by a key or a number is called by what its spec names it; its id is in the first card.
+    val name = loaded(read).value?.resource?.let { r -> type?.takeIf { !TalosGate.masked(it) }?.let { TalosValues.title(it, r) } }
+    ScreenHeader(name ?: key.id, "${key.machine} · ${key.type.substringBefore('.')}", onBack, titleIsData = true, subtitleIsData = true) { if (read != null) LiveMarker(loaded(read)) }
     ScrollEdge(listState)
     Box(Modifier.weight(1f)) {
       if (type == null) {
@@ -156,7 +159,9 @@ private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean, listSt
             fields.forEach { row ->
               val nested = row.nested
               if (nested == null) {
-                Field(row.key, row.value.orEmpty(), mono = true, sensitive = masked)
+                // A count of bytes reads as a size, the exact count kept next to it and for the copy.
+                val value = row.value.orEmpty()
+                Field(row.key, TalosValues.size(row.key, value)?.let { stringResource(R.string.talos_size_of, it, value) } ?: value, mono = true, sensitive = masked, copy = value)
               } else {
                 val open = row.key in unfolded
                 Fold(row, open, sensitive = masked) { unfolded = if (open) unfolded - row.key else unfolded + row.key }

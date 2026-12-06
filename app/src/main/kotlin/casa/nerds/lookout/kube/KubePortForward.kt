@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.Words
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -108,7 +109,7 @@ class KubePortForward(private val server: String, http: OkHttpClient) {
             webSocket.cancel()
           }
         is ForwardFrame.Error -> {
-          end(frame.message)
+          end(Words.say(frame.message))
           webSocket.close(1000, null)
         }
         null -> Unit

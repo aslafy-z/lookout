@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -63,12 +65,12 @@ class PortForwardChannelTest {
     val reader = PortForwardReader(8080)
     assertNull(reader.read(PortForwardChannel.header(1, 8080)))
     val said = "failed to connect to localhost:8080 inside namespace: connection refused\n"
-    assertEquals(ForwardFrame.Error(said.trim()), reader.read(ExecChannel.frame(1, said.toByteArray())))
+    assertEquals(ForwardFrame.Error(raw(said.trim())), reader.read(ExecChannel.frame(1, said.toByteArray())))
   }
 
   @Test
   fun aHeaderNamingAnotherPortIsAnError() {
-    assertEquals(ForwardFrame.Error("The node opened port 9090, not port 8080"), PortForwardReader(8080).read(PortForwardChannel.header(0, 9090)))
+    assertEquals("The node opened port 9090, not port 8080", (PortForwardReader(8080).read(PortForwardChannel.header(0, 9090)) as ForwardFrame.Error).message.en())
   }
 
   @Test

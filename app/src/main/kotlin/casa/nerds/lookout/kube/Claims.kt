@@ -15,6 +15,10 @@ data class ClaimMeta(val name: String = "", val namespace: String = "", val crea
 
 @Serializable data class ClaimList(val items: List<Claim> = emptyList())
 
+/** The claim bound to each PersistentVolume, as `namespace/name`, by the name of the volume. */
+fun claimsByVolume(claims: List<Claim>): Map<String, String> =
+  claims.mapNotNull { c -> c.spec.volumeName?.takeIf { it.isNotEmpty() }?.let { it to "${c.metadata.namespace}/${c.metadata.name}" } }.toMap()
+
 @Serializable data class StorageClass(val metadata: ClaimMeta = ClaimMeta(), val volumeBindingMode: String? = null)
 
 @Serializable data class StorageClassList(val items: List<StorageClass> = emptyList())
