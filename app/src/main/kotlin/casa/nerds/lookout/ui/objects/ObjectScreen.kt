@@ -72,6 +72,7 @@ import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
@@ -122,6 +123,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(key.kind, key.namespace).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+      val context = app.clusters.selected.collectAsStateWithLifecycle().value?.context
+      CopyMenu(key.name, listOf(stringResource(R.string.copy_name) to { key.name }, stringResource(R.string.copy_link) to { Links.text(key, context) }))
       IconButton(onClick = { app.recents.togglePin(key) }) {
         Icon(
           painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),

@@ -889,6 +889,7 @@
         <item quantity="other">%1$d of %2$d machines match</item>
     </plurals>
     <string name="copy_name">Copy name</string>
+    <string name="copy_link">Copy link</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
     <string name="link_no_cluster">The link names the cluster %1$s, which is not on this phone.</string>
     <string name="link_dismiss">Dismiss</string>
