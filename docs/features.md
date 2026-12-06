@@ -254,7 +254,22 @@ opens on it, marked with the time it was read, while fresh data loads.
   thread over rows folded once, so a keystroke does not fold again. A
   message shows 3 lines; a tap on a longer one opens it whole in place, and
   again closes it. A tap anywhere else on the card opens the object, whose
-  Events tab has the same events with their text selectable.
+  Events tab has the same events with their text selectable. With a
+  talosconfig paired, the events of the Talos machines (`talosctl events`)
+  are merged in by time, and a "Talos machines" chip takes them out: the
+  type of the event is its reason (ServiceState, MachineStatus, Sequence,
+  Phase, Task, Address, ConfigLoadError...), the machine its object under
+  the kind Machine, so the Kind and Reason chips narrow them too, and a tap
+  opens the machine. A failed service, a sequence that ended with an error,
+  a configuration that does not load or validate and a running machine that
+  is not ready are warnings; the rest shows with Warnings off. Fold repeats
+  makes one row of the events of one type about one service, task or
+  sequence of one machine. They come from one `Events` stream per machine
+  (the first 12 machines; a line says so beyond), open only while the tab
+  shows and the chip is on: each starts with the last 200 events the machine
+  kept, and one that breaks says why on a line and is opened again after the
+  last event it gave. An event carries no time: it is read from its id. The
+  newest 500 of each machine are held, in memory only.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned

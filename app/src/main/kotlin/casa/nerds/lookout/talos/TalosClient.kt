@@ -24,6 +24,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transform
 import okhttp3.OkHttpClient
@@ -287,6 +288,17 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
       .collect { out.write(dev.talos.api.common.Common.Data.parseFrom(it).bytes.toByteArray()) }
     val bytes = out.toByteArray()
     return TalosMachine.file(path, bytes.copyOf(minOf(bytes.size, TalosFileGate.READ_CAP)), truncated = bytes.size > TalosFileGate.READ_CAP)
+  }
+
+  /**
+   * The events of [node] as it sends them, until cancelled: first the last [tail] it kept, or
+   * with [after] every one that followed the event of that id, which fails when the machine no
+   * longer keeps it.
+   */
+  fun events(node: String?, tail: Int, after: String? = null): Flow<TalosEvent> {
+    val request = Machine.EventsRequest.newBuilder()
+    if (after != null) request.setTailId(after) else request.setTailEvents(tail)
+    return grpc.follow("machine.MachineService/Events", request.build().toByteArray(), headersFor(node)).mapNotNull { TalosEvents.decode(Machine.Event.parseFrom(it)) }
   }
 
   /** Kernel messages as they are written, after the whole buffer when [replay]. */
