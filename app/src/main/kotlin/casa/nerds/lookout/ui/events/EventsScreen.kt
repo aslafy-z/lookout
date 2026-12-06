@@ -9,10 +9,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import casa.nerds.lookout.kube.EventChip
 import casa.nerds.lookout.kube.EventChips
 import casa.nerds.lookout.kube.EventIndex
@@ -36,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +79,7 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
+import kotlinx.coroutines.flow.drop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +109,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
         viewModel.setText(it)
       }
     }
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(Modifier.nestedScroll(KeepSideways), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       item(key = "warnings") { Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings) }
       item(key = "fold") { Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold) }
       if (live != null) {
@@ -117,7 +127,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       is EventsUiState.Live ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
           when {
-            s.rows.isNotEmpty() -> EventList(s, narrowed = !filters.query.isEmpty, onClear = clear, navigate = navigate)
+            s.rows.isNotEmpty() -> EventList(s, onClear = clear, navigate = navigate)
             !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match, s.unfiltered), stringResource(R.string.events_clear_filters), clear)
             else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
           }
@@ -125,6 +135,14 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     }
   }
 }
+
+/** Keeps what the chip row has left of a sideways drag or fling, which would otherwise turn the page to the next tab. */
+private val KeepSideways =
+  object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = available.copy(y = 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available.copy(y = 0f)
+  }
 
 private fun selectedOf(query: EventQuery, facet: EventFacet): Set<String> =
   when (facet) {
@@ -235,19 +253,25 @@ private fun subtitle(state: EventsUiState): String =
   }
 
 @Composable
-private fun EventList(state: EventsUiState.Live, narrowed: Boolean, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: (NavKey) -> Unit) {
   val now = Instant.now()
+  val list = rememberLazyListState()
+  // Rows narrowed otherwise start again from their top, where the line that counts them is. Not
+  // on the way back from an object, when they are the rows that were left.
+  val narrowedBy by rememberUpdatedState(state.query)
+  LaunchedEffect(list) { snapshotFlow { narrowedBy }.drop(1).collect { list.scrollToItem(0) } }
   // The rows whose message shows whole, by key: a row scrolled away and back stays as it was left.
   var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
+    state = list,
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     if (state.problem != null) {
       item(key = "problem") { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(4.dp)) }
     }
-    if (narrowed) {
+    if (!state.query.isEmpty) {
       item(key = "narrowed") {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(stringResource(R.string.events_shown, state.rows.size, state.unfiltered), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = 4.dp))

@@ -48,6 +48,8 @@ sealed interface EventsUiState {
     val unfiltered: Int,
     /** The chips the rows offer, from before the chips and the text narrow them. */
     val chips: EventChips,
+    /** The chips and the text [rows] were narrowed by. */
+    val query: EventQuery,
     val connected: Boolean,
     val problem: String?,
     /** Shown from the last visit while the list is read again. */
@@ -104,6 +106,7 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
                     total = events.size,
                     unfiltered = index.rows.size,
                     chips = index.chips,
+                    query = query,
                     connected = feed.connected,
                     problem = feed.problem,
                     stale = feed.stale,
