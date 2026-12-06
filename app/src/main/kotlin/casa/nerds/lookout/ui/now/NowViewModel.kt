@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
@@ -216,11 +217,12 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
     var cronJobs: Map<Pair<String, String>, String>? = null
+    var warnings: Map<Pair<String, String>, String> = emptyMap()
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
       val c = cronJobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c) }
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings) }
       update { it.copy(core = items, savedAt = null) }
     }
     launch {
@@ -235,6 +237,12 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             warnings.size to EventFold.rows(warnings, warningsOnly = true, foldRepeats = true).take(3)
           }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
+        // A pod that does not start says why only in its events: the last warning goes on its card.
+        val last = withContext(Dispatchers.Default) { lastPodWarnings(events) }
+        if (last != warnings) {
+          warnings = last
+          reassess()
+        }
       }
     }
     launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
@@ -440,3 +448,10 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     const val DETAILED = 20
   }
 }
+
+/** The last warning event of each pod, "Reason: message", by the pod's namespace and name. */
+internal fun lastPodWarnings(events: List<KubeEvent>): Map<Pair<String, String>, String> =
+  events
+    .filter { it.isWarning && it.involvedObject.kind == "Pod" }
+    .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
+    .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }

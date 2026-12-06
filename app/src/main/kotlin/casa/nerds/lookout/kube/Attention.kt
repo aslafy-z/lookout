@@ -63,6 +63,17 @@ sealed interface AttentionItem {
   }
 
   /**
+   * Pods of one workload placed on a node [since] longer than [Attention.STARTING_GRACE] ago whose
+   * containers have not started: [reason] is where they wait ("ContainerCreating", "Init:0/2"),
+   * [warning] the last warning event about one of them ("FailedAttachVolume: …"), if any.
+   */
+  @Serializable
+  data class StuckStarting(val workload: WorkloadRef, val reason: String, val pods: List<String>, val since: String, val warning: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * A PersistentVolumeClaim Pending [since] longer than [Attention.CLAIM_GRACE] with nothing left
    * to wait for. [storageClass] is the class it asks for, null for none; [classMissing] says the
    * cluster has no such class.
@@ -161,6 +172,9 @@ object Attention {
   /** A pod gone within this of the end of its grace period is a slow stop, not a stuck one. */
   val DELETION_GRACE: Duration = Duration.ofMinutes(10)
 
+  /** Volumes attached and images pulled within this is a slow start; past it, something is in the way. */
+  val STARTING_GRACE: Duration = Duration.ofMinutes(10)
+
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
 
@@ -178,9 +192,16 @@ object Attention {
 
   /**
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
-   * failing pods of those Jobs count as failed runs of their CronJob.
+   * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
+   * warning event of each pod, by its namespace and name, told on a pod that does not start.
    */
-  fun items(pods: List<KubePod>, nodes: List<KubeNode>, now: Instant, cronJobs: Map<Pair<String, String>, String> = emptyMap()): List<AttentionItem> {
+  fun items(
+    pods: List<KubePod>,
+    nodes: List<KubeNode>,
+    now: Instant,
+    cronJobs: Map<Pair<String, String>, String> = emptyMap(),
+    warnings: Map<Pair<String, String>, String> = emptyMap(),
+  ): List<AttentionItem> {
     fun cronJobOf(w: WorkloadRef) = if (w.kind == "Job") cronJobs[w.namespace to w.name] else null
     val (runs, others) = pods.filter { it.problem != null }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
     val failing =
@@ -211,7 +232,21 @@ object Attention {
         .filter { it.isReady && it.pressures.isEmpty() }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
-    return failing + failingCronJobs + notReady + pressure + unschedulable + stuckDeletions(pods, now) + cordoned
+    return failing + failingCronJobs + notReady + pressure + unschedulable + stuckStarting(pods, now, warnings) + stuckDeletions(pods, now) + cordoned
+  }
+
+  /** The pods on a node past [STARTING_GRACE] that have not started, by workload, the longest waiting first. */
+  private fun stuckStarting(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>): List<AttentionItem> {
+    val limit = now.minus(STARTING_GRACE)
+    return pods
+      .mapNotNull { p -> p.starting?.let { reason -> p.startedAt?.takeIf { it < limit }?.let { Triple(p, reason, it) } } }
+      .groupBy { it.first.workload }
+      .map { (workload, stuck) ->
+        val sorted = stuck.sortedBy { it.third }
+        val warning = sorted.firstNotNullOfOrNull { (p, _, _) -> warnings[p.metadata.namespace.orEmpty() to p.metadata.name] }
+        AttentionItem.StuckStarting(workload, sorted.first().second, sorted.map { it.first.metadata.name }, sorted.first().third.toString(), warning)
+      }
+      .sortedBy { it.since }
   }
 
   /** The pods still there [DELETION_GRACE] after the end of their grace period, by workload, the longest stuck first. */
@@ -301,6 +336,7 @@ object Attention {
         is AttentionItem.FailingWorkload -> subjects(workload, pods.map { it.metadata.name })
         is AttentionItem.Unschedulable -> subjects(workload, pods.map { it.metadata.name })
         is AttentionItem.StuckDeletion -> subjects(workload, pods)
+        is AttentionItem.StuckStarting -> subjects(workload, pods)
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))

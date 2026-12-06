@@ -241,4 +241,33 @@ class AttentionTest {
     val items = Attention.items(PodTable.parse(table).map { it.asPod() }, emptyList(), now)
     assertEquals(listOf(AttentionItem.StuckDeletion(WorkloadRef("Pod", "media", "held"), listOf("held"), "2026-12-04T13:00:00Z")), items)
   }
+
+  @Test
+  fun podsThatDoNotStartOnTheirNodeAreListedPastTheGraceWithTheirLastWarning() {
+    val table =
+      """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[""" +
+        """{"cells":["db-0","0/1","ContainerCreating",0,"<none>","wasabi"],"object":{"metadata":{"name":"db-0","namespace":"media","creationTimestamp":"2026-12-04T13:00:00Z","ownerReferences":[{"kind":"StatefulSet","name":"db","controller":true}]}}},""" +
+        """{"cells":["db-1","0/1","Init:0/2",0,"<none>","wasabi"],"object":{"metadata":{"name":"db-1","namespace":"media","creationTimestamp":"2026-12-04T13:30:00Z","ownerReferences":[{"kind":"StatefulSet","name":"db","controller":true}]}}},""" +
+        """{"cells":["fresh","0/1","ContainerCreating",0,"<none>","wasabi"],"object":{"metadata":{"name":"fresh","namespace":"media","creationTimestamp":"2026-12-04T14:00:00Z"}}},""" +
+        """{"cells":["waiting","0/1","Pending",0,"<none>","<none>"],"object":{"metadata":{"name":"waiting","namespace":"media","creationTimestamp":"2026-12-04T13:00:00Z"}}}""" +
+        """]}"""
+    val warnings = mapOf(("media" to "db-1") to "FailedAttachVolume: volume is attached to another node")
+    // The pod with no node is the scheduler's trouble, listed as unschedulable.
+    val items = Attention.items(PodTable.parse(table).map { it.asPod() }, emptyList(), now, warnings = warnings).filterIsInstance<AttentionItem.StuckStarting>()
+    assertEquals(
+      listOf(AttentionItem.StuckStarting(WorkloadRef("StatefulSet", "media", "db"), "ContainerCreating", listOf("db-0", "db-1"), "2026-12-04T13:00:00Z", "FailedAttachVolume: volume is attached to another node")),
+      items,
+    )
+    assertEquals("StatefulSet|media|db|stuck-starting", items.single().id.key)
+  }
+
+  @Test
+  fun aPodThatFailsToStartIsListedAsFailingNotAsStarting() {
+    val table =
+      """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[""" +
+        """{"cells":["pull","0/1","ImagePullBackOff",0,"<none>","wasabi"],"object":{"metadata":{"name":"pull","namespace":"media","creationTimestamp":"2026-12-04T13:00:00Z"}}}""" +
+        """]}"""
+    val items = Attention.items(PodTable.parse(table).map { it.asPod() }, emptyList(), now)
+    assertTrue(items.single() is AttentionItem.FailingWorkload)
+  }
 }

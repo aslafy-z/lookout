@@ -470,6 +470,13 @@ private fun ItemCard(item: AttentionItem, log: String?, alerts: List<String>, no
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
       SimpleCard(health, if (n == 1) item.pods.first() else item.workload.name, detail, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first())) }
     }
+    is AttentionItem.StuckStarting -> {
+      val n = item.pods.size
+      val detail = pluralStringResource(R.plurals.now_stuck_starting_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace, item.reason)
+      SimpleCard(health, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning).joinToString("\n"), note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first()))
+      }
+    }
     is AttentionItem.PendingClaim -> {
       val why =
         when {
@@ -532,6 +539,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.PRESSURE -> stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
+    ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))

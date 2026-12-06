@@ -17,6 +17,16 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
       return null
     }
 
+  /**
+   * On a node and not asked to go, but with containers not started yet and nothing failing:
+   * the waiting reason ("ContainerCreating", "Init:0/2"), or "Pending". Null otherwise.
+   */
+  val starting: String?
+    get() {
+      if (status.phase != "Pending" || spec.nodeName == null || metadata.deletionTimestamp != null || problem != null) return null
+      return status.containerStatuses.firstNotNullOfOrNull { it.state.waiting?.reason } ?: "Pending"
+    }
+
   val isUnschedulable: Boolean
     get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason == "Unschedulable" }
 

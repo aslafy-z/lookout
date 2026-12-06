@@ -39,6 +39,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     a time on it, by when `spec.unschedulable` was written (managed fields).
     A cordon the cluster does not date is not listed, nor is a node already
     listed as NotReady or under pressure;
+  - pods on a node for over 10 min whose containers have not started
+    (ContainerCreating, Init), one item per workload, with the last warning
+    event of one of them (FailedAttachVolume, FailedMount);
   - pods still there 10 min after the end of their grace period (stuck
     Terminating, a finalizer or a dead node), one item per workload;
   - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
