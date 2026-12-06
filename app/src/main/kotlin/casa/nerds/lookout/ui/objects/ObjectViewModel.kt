@@ -33,6 +33,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -115,11 +116,41 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** Sends [action] to the cluster this object was read from, or checks it with a dry run. */
   suspend fun write(action: WriteAction, dryRun: Boolean) = checkNotNull(data) { "No cluster selected" }.write(action, dryRun)
 
+  private val _pulling = MutableStateFlow(false)
+
+  /** A read a person pulled for is running. */
+  val pulling: StateFlow<Boolean> = _pulling.asStateFlow()
+
+  private var reading: Job? = null
+
   init {
     refresh()
   }
 
-  fun refresh() {
+  /** Reads the object again at once, dropping a read already under way (it may predate a write). */
+  fun refresh(): Job {
+    reading?.cancel()
+    return read().also { reading = it }
+  }
+
+  /** A pull: reads again and says so until the answer is shown. */
+  fun pull() {
+    _pulling.value = true
+    viewModelScope.launch {
+      try {
+        refresh().join()
+      } finally {
+        _pulling.value = false
+      }
+    }
+  }
+
+  /** The periodic read: skipped while another read is still under way. */
+  fun poll() {
+    if (reading?.isActive != true) reading = read()
+  }
+
+  private fun read(): Job =
     viewModelScope.launch {
       _state.value =
         try {
@@ -144,7 +175,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ObjectUiState.Failed(e.message ?: e::class.simpleName.orEmpty())
         }
     }
-  }
 
   /** What is left of an object the API server no longer has: for a pod or a workload, its lines in the log store. */
   private suspend fun gone(): ObjectUiState {

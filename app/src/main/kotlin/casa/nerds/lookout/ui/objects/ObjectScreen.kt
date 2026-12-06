@@ -103,12 +103,31 @@ import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.SpaceGrotesk
 import java.time.Instant
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.data.Resource
+import kotlinx.coroutines.delay
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
   val state by viewModel.state.collectAsStateWithLifecycle()
+  val pulling by viewModel.pulling.collectAsStateWithLifecycle()
+  // While the page is on screen it reads the object again now and then, as the shared lists poll.
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(viewModel) {
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) {
+        delay(Resource.POLL)
+        viewModel.poll()
+      }
+    }
+  }
   var tab by rememberSaveable { mutableIntStateOf(0) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
@@ -143,7 +162,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     }
     when (val s = state) {
       ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-      is ObjectUiState.Failed -> Selectable(Modifier.padding(20.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) }
+      is ObjectUiState.Failed ->
+        PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
+          // Scrollable so a pull can read it again.
+          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(20.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
+        }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
@@ -161,153 +184,156 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
         // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
         val collapsing = rememberCollapsingHeader()
-        Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
-          Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (owner != null) {
-              Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
-              }
-            }
-            Selectable {
-              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(d.headline, style = MaterialTheme.typography.headlineSmall)
-                if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-              }
-            }
-            // Links on one line that scrolls sideways: the tabs below need the height.
-            val alerts = rememberFiringAlerts(key)
-            if (d.links.isNotEmpty() || alerts > 0) {
-              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (alerts > 0) item { LinkChip(Link("alerts", "$alerts", AlertsKey)) { navigate(AlertsKey) } }
-                items(d.links) { link -> LinkChip(link) { navigate(link.target) } }
-              }
-            }
-          }
-          // A Node's charts and its shell are its whole machine, with or without Talos.
-          val node = key.kind == "Node" && key.group.isNullOrEmpty()
-          val logPod = d.pod ?: d.pods.firstOrNull()
-          val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
-          val ns = key.namespace
-          val replicas = d.replicas
-          val ask =
-            @Composable { action: WriteAction, primary: Boolean ->
-              PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly) {
-                // The Job is named after the second it was asked for, so the dry run and the request name the same one.
-                pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
-              }
-            }
-          val actions =
-            listOfNotNull(
-              logPod?.let { pod ->
-                val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
-                val logs =
-                  when {
-                    d.pod != null -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.problem != null && pod.restarts > 0)
-                    // One failing pod tells more than all of them merged.
-                    failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
-                    d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
-                    else -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name)
-                  }
-                PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
-              },
-              logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
-              createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
-              if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
-              if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
-              if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
-            ) +
-              // On a page without logs, bringing a Flux object up to date is what it is opened for.
-              d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) } +
-              // A change, not a read: it creates a privileged pod on the node.
-              listOfNotNull(
-                if (node) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly) { draining = true } else null,
-                if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null,
-                // One action for every targeted edit: its sheet lists the ones this kind takes.
-                d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
-              )
-          val dimmed =
-            when {
-              readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
-              shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
-              else -> null
-            }
-          val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
-          // metrics-server has no volume figures: a claim's tab needs a metrics store.
-          val source = metricsSource()
-          val metrics = source != MetricsSource.NONE && (node || (claim && source == MetricsSource.STORE) || (key.namespace != null && shellPods.isNotEmpty()))
-          val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
-          // Tabs follow a swipe, and a tap on a tab slides to it.
-          val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
-          val tabScope = rememberCoroutineScope()
-          LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
-          PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-            tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
-          }
-          // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
-          val metricsLabel = stringResource(R.string.object_metrics)
-          var metricsSeen by rememberSaveable(key) { mutableStateOf(false) }
-          LaunchedEffect(pager.currentPage, tabs) { if (tabs.getOrNull(pager.currentPage) == metricsLabel) metricsSeen = true }
-          HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
-            when (tabs[page]) {
-              metricsLabel -> {
-                if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                  when {
-                    node -> NodeMetrics(key.name)
-                    claim -> ClaimMetrics(key.namespace!!, key.name)
-                    else -> PodMetrics(key.namespace!!, shellPods)
-                  }
+        // Around the collapsing header: a pull opens the header first, then reads the object again.
+        PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
+          Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
+            Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              if (owner != null) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                  Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
                 }
               }
-              stringResource(R.string.object_yaml) -> Yaml(d.yaml)
-              stringResource(R.string.object_overview) -> Overview(d, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
-              else -> Events(d)
-            }
-          }
-          ActionBar(actions, reason = dimmed, notice = notice)
-          shell?.let { ask ->
-            ShellConnect(ask.pods, ask.container) { opened ->
-              shell = null
-              opened?.let(navigate)
-            }
-          }
-          if (nodeShell) {
-            NodeShellSheet(
-              key.name,
-              onOpen = {
-                nodeShell = false
-                navigate(it)
-              },
-              onDelete = {
-                nodeShell = false
-                pending = WriteAction.DeleteNodeShell(it.namespace, it.name)
-              },
-              onCancel = { nodeShell = false },
-            )
-          }
-          if (draining) {
-            DrainSheet(key.name) { message ->
-              draining = false
-              if (message != null) {
-                notice = message
-                viewModel.refresh()
+              Selectable {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Text(d.headline, style = MaterialTheme.typography.headlineSmall)
+                  if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+              }
+              // Links on one line that scrolls sideways: the tabs below need the height.
+              val alerts = rememberFiringAlerts(key)
+              if (d.links.isNotEmpty() || alerts > 0) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  if (alerts > 0) item { LinkChip(Link("alerts", "$alerts", AlertsKey)) { navigate(AlertsKey) } }
+                  items(d.links) { link -> LinkChip(link) { navigate(link.target) } }
+                }
               }
             }
-          }
-          d.edits?.takeIf { editing }?.let { source ->
-            EditSheet(source, onCancel = { editing = false }) { edit ->
-              editing = false
-              pending = WriteAction.Edit(source.path, key.namespace.orEmpty(), key.name, source.resourceVersion, edit)
+            // A Node's charts and its shell are its whole machine, with or without Talos.
+            val node = key.kind == "Node" && key.group.isNullOrEmpty()
+            val logPod = d.pod ?: d.pods.firstOrNull()
+            val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
+            val ns = key.namespace
+            val replicas = d.replicas
+            val ask =
+              @Composable { action: WriteAction, primary: Boolean ->
+                PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly) {
+                  // The Job is named after the second it was asked for, so the dry run and the request name the same one.
+                  pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
+                }
+              }
+            val actions =
+              listOfNotNull(
+                logPod?.let { pod ->
+                  val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
+                  val logs =
+                    when {
+                      d.pod != null -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.problem != null && pod.restarts > 0)
+                      // One failing pod tells more than all of them merged.
+                      failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
+                      d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
+                      else -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name)
+                    }
+                  PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
+                },
+                logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
+                createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
+                if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
+                if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
+                if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
+              ) +
+                // On a page without logs, bringing a Flux object up to date is what it is opened for.
+                d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) } +
+                // A change, not a read: it creates a privileged pod on the node.
+                listOfNotNull(
+                  if (node) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly) { draining = true } else null,
+                  if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null,
+                  // One action for every targeted edit: its sheet lists the ones this kind takes.
+                  d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
+                )
+            val dimmed =
+              when {
+                readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
+                shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
+                else -> null
+              }
+            val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
+            // metrics-server has no volume figures: a claim's tab needs a metrics store.
+            val source = metricsSource()
+            val metrics = source != MetricsSource.NONE && (node || (claim && source == MetricsSource.STORE) || (key.namespace != null && shellPods.isNotEmpty()))
+            val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
+            // Tabs follow a swipe, and a tap on a tab slides to it.
+            val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
+            val tabScope = rememberCoroutineScope()
+            LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
+            PrimaryTabRow(selectedTabIndex = pager.currentPage) {
+              tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
             }
-          }
-          pending?.let { action ->
-            ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
-              pending = null
-              // An edit holds to the version the page read: read it again, so one refused as stale can be redone.
-              if (message == null && action is WriteAction.Edit) viewModel.refresh()
-              if (message != null) {
-                createdJob = (action as? WriteAction.RunCronJob)?.let { ObjectKey("Job", it.namespace, it.job) }
-                notice = createdJob?.let { app.getString(R.string.write_job_created, it.name) } ?: message
-                viewModel.refresh()
+            // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+            val metricsLabel = stringResource(R.string.object_metrics)
+            var metricsSeen by rememberSaveable(key) { mutableStateOf(false) }
+            LaunchedEffect(pager.currentPage, tabs) { if (tabs.getOrNull(pager.currentPage) == metricsLabel) metricsSeen = true }
+            HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+              when (tabs[page]) {
+                metricsLabel -> {
+                  if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    when {
+                      node -> NodeMetrics(key.name)
+                      claim -> ClaimMetrics(key.namespace!!, key.name)
+                      else -> PodMetrics(key.namespace!!, shellPods)
+                    }
+                  }
+                }
+                stringResource(R.string.object_yaml) -> Yaml(d.yaml)
+                stringResource(R.string.object_overview) -> Overview(d, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
+                else -> Events(d)
+              }
+            }
+            ActionBar(actions, reason = dimmed, notice = notice)
+            shell?.let { ask ->
+              ShellConnect(ask.pods, ask.container) { opened ->
+                shell = null
+                opened?.let(navigate)
+              }
+            }
+            if (nodeShell) {
+              NodeShellSheet(
+                key.name,
+                onOpen = {
+                  nodeShell = false
+                  navigate(it)
+                },
+                onDelete = {
+                  nodeShell = false
+                  pending = WriteAction.DeleteNodeShell(it.namespace, it.name)
+                },
+                onCancel = { nodeShell = false },
+              )
+            }
+            if (draining) {
+              DrainSheet(key.name) { message ->
+                draining = false
+                if (message != null) {
+                  notice = message
+                  viewModel.refresh()
+                }
+              }
+            }
+            d.edits?.takeIf { editing }?.let { source ->
+              EditSheet(source, onCancel = { editing = false }) { edit ->
+                editing = false
+                pending = WriteAction.Edit(source.path, key.namespace.orEmpty(), key.name, source.resourceVersion, edit)
+              }
+            }
+            pending?.let { action ->
+              ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
+                pending = null
+                // An edit holds to the version the page read: read it again, so one refused as stale can be redone.
+                if (message == null && action is WriteAction.Edit) viewModel.refresh()
+                if (message != null) {
+                  createdJob = (action as? WriteAction.RunCronJob)?.let { ObjectKey("Job", it.namespace, it.job) }
+                  notice = createdJob?.let { app.getString(R.string.write_job_created, it.name) } ?: message
+                  viewModel.refresh()
+                }
               }
             }
           }

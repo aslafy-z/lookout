@@ -122,6 +122,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   requests, limits and ports behind Details) and then its pods under their
   own title. Every kind also shows age, owner, conditions,
   labels and annotations; tabs for metrics, events and YAML, swiped between.
+  The page reads the object again every 30 s while it is shown, and at once
+  on a pull.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
