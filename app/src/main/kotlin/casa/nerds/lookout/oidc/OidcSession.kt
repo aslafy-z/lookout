@@ -4,7 +4,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtIOException
-import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

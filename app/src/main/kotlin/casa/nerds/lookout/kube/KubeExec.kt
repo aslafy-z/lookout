@@ -4,7 +4,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.TxtIOException
-import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
