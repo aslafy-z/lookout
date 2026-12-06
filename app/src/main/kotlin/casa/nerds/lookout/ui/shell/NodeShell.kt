@@ -246,7 +246,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
 
 /** One labelled line of text to edit, in the sheet's own shape. */
 @Composable
-private fun Field(label: String, value: String, enabled: Boolean, keyboard: KeyboardType, onChange: (String) -> Unit) {
+internal fun Field(label: String, value: String, enabled: Boolean, keyboard: KeyboardType, onChange: (String) -> Unit) {
   Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
     Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {

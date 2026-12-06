@@ -20,6 +20,10 @@ package `casa.nerds.lookout`).
   to an Alertmanager (a silence, its expiry) goes through
   `ClusterData.alertWrite`, behind the same gate and the same unlock;
   Alertmanager has no dry run, so its request is only built to be shown.
+  A debug shell on a Talos machine (`ClusterData.talosDebug`, an image pull
+  and a container run through the Talos API) passes the same gate and the
+  same unlock; the Talos API has no dry run either, so its two calls are
+  shown field by field before the unlock.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
@@ -44,8 +48,11 @@ package `casa.nerds.lookout`).
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through
-  OkHttp. Message classes are generated from the protos in
-  `app/src/main/proto/`.
+  OkHttp: unary, server-streaming, and one bidirectional call (a duplex
+  request body whose frames are written and flushed as they come) for the
+  debug shell, which a terminal session drives through the same `Tty`
+  interface as an exec WebSocket. Message classes are generated from the
+  protos in `app/src/main/proto/`.
 - `store/`: encrypted storage of imported configs.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily

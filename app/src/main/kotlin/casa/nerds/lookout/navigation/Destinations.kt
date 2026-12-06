@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.talos.TalosDebugRun
 import kotlinx.serialization.Serializable
 
 /** The root of the back stack: the main tabs, side by side, swiped between. */
@@ -40,11 +41,24 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
 @Serializable
 data class LogsKey(val namespace: String, val name: String, val container: String? = null, val previous: Boolean = false, val kind: String = "Pod", val history: Boolean = false) : NavKey
 
+/** A Talos debug container: [run] on the machine named [machine], made from [image], the name the machine stored the pulled image under. */
+@Serializable data class TalosDebugTarget(val machine: String, val run: TalosDebugRun, val image: String)
+
 /**
  * A shell session in one container. With [terminal], [shell] runs in a terminal of its own; without, in line mode,
- * every line typed runs as `shell + line`. [node] names the node when [pod] is a node shell pod.
+ * every line typed runs as `shell + line`. [node] names the node when [pod] is a node shell pod. With [talos] the
+ * shell is a Talos debug container instead, always in a terminal: [pod] then holds the machine's name and no namespace.
  */
-@Serializable data class ShellKey(val namespace: String, val pod: String, val container: String, val shell: List<String>, val terminal: Boolean = false, val node: String? = null) : NavKey
+@Serializable
+data class ShellKey(
+  val namespace: String,
+  val pod: String,
+  val container: String,
+  val shell: List<String>,
+  val terminal: Boolean = false,
+  val node: String? = null,
+  val talos: TalosDebugTarget? = null,
+) : NavKey
 
 /** Search, opened with [query] already typed when a screen hands one over. */
 @Serializable data class SearchKey(val query: String = "") : NavKey

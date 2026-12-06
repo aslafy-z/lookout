@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** What the owner set for the shell: the size of the terminal's text, and per cluster the image of its debug containers and the namespace and image of its node shell pods. */
+/** What the owner set for the shell: the size of the terminal's text, and per cluster the image of its debug containers, the namespace and image of its node shell pods, and the image of its Talos debug shells. */
 class ShellSettings(context: Context) {
   private val prefs = context.getSharedPreferences("shell", Context.MODE_PRIVATE)
 
@@ -34,10 +34,18 @@ class ShellSettings(context: Context) {
 
   fun setNodeShell(cluster: String, namespace: String, image: String) = prefs.edit().putString(KEY_NODE_NAMESPACE + cluster, namespace).putString(KEY_NODE_IMAGE + cluster, image).apply()
 
+  /** The image the Talos debug shells of [cluster] last ran from under [profile], if one did. */
+  fun talosDebugImage(cluster: String, profile: String): String? = prefs.getString("$KEY_TALOS_DEBUG_IMAGE$profile|$cluster", null)
+
+  fun setTalosDebugImage(cluster: String, profile: String, image: String) = prefs.edit().putString("$KEY_TALOS_DEBUG_IMAGE$profile|$cluster", image).apply()
+
   /** Drops what was kept for [clusters], which are gone. */
   fun forget(clusters: Collection<String>) {
     val editor = prefs.edit()
-    clusters.forEach { editor.remove(KEY_DEBUG_IMAGE + it).remove(KEY_NODE_NAMESPACE + it).remove(KEY_NODE_IMAGE + it) }
+    clusters.forEach { cluster ->
+      editor.remove(KEY_DEBUG_IMAGE + cluster).remove(KEY_NODE_NAMESPACE + cluster).remove(KEY_NODE_IMAGE + cluster)
+      prefs.all.keys.filter { it.startsWith(KEY_TALOS_DEBUG_IMAGE) && it.endsWith("|$cluster") }.forEach { editor.remove(it) }
+    }
     editor.apply()
   }
 
@@ -49,5 +57,6 @@ class ShellSettings(context: Context) {
     private const val KEY_DEBUG_IMAGE = "debug_image|"
     private const val KEY_NODE_NAMESPACE = "node_namespace|"
     private const val KEY_NODE_IMAGE = "node_image|"
+    private const val KEY_TALOS_DEBUG_IMAGE = "talos_debug_image|"
   }
 }

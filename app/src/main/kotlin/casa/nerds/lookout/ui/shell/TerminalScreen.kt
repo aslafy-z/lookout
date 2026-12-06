@@ -100,7 +100,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
             scope.launch {
               try {
                 if (!state.unlocked) {
-                  requireUnlock(context, title, "${key.namespace}/${key.pod} · ${state.container} · ${state.cluster}")
+                  requireUnlock(context, title, key.talos?.let { "${it.machine} · ${state.cluster}" } ?: "${key.namespace}/${key.pod} · ${state.container} · ${state.cluster}")
                   viewModel.unlock()
                 }
                 viewModel.connect()

@@ -1,0 +1,175 @@
+package casa.nerds.lookout.ui.shell
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.data.TalosDebugShells
+import casa.nerds.lookout.navigation.ShellKey
+import casa.nerds.lookout.navigation.TalosDebugTarget
+import casa.nerds.lookout.talos.DebugProfile
+import casa.nerds.lookout.talos.PullState
+import casa.nerds.lookout.talos.TalosDebug
+import casa.nerds.lookout.talos.TalosDebugRun
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.bytes
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+
+/**
+ * Offers a debug shell on the Talos machine named [machine], reached through [node]: what
+ * `talosctl debug` does. It names the machine, says what the shell can reach, lets the image,
+ * the profile and the arguments be set, and shows the calls as they will be sent; the Talos
+ * API has no dry run. The button asks for the screen lock, has the machine pull the image, and
+ * hands the shell to open to [onOpen]. [onCancel] closes the sheet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, onCancel: () -> Unit) {
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
+  val scope = rememberCoroutineScope()
+  val cluster = remember { app.clusters.selected.value } ?: return
+  val data = remember { app.data(cluster) }
+  var profile by remember { mutableStateOf(DebugProfile.PRIVILEGED) }
+  // Each profile keeps its own image and arguments: what suits one does not run under the other.
+  var images by remember { mutableStateOf(DebugProfile.entries.associateWith { app.shellSettings.talosDebugImage(cluster.key, it.name) ?: it.image }) }
+  var arguments by remember { mutableStateOf(DebugProfile.entries.associateWith { it.args.joinToString(" ") }) }
+  var busy by remember { mutableStateOf(false) }
+  var pull by remember { mutableStateOf<PullState?>(null) }
+  var error by remember { mutableStateOf<String?>(null) }
+  val image = images.getValue(profile)
+  val run = TalosDebugRun(node, image.trim(), profile, TalosDebug.args(arguments.getValue(profile)))
+  val title = stringResource(R.string.talos_debug_title)
+
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val scroll = rememberScrollState()
+  // What happens after the button shows under it: the sheet stays there while the image comes and when it fails.
+  LaunchedEffect(pull != null, error) { if (pull != null || error != null) scroll.animateScrollTo(Int.MAX_VALUE) }
+  ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
+    SelectionContainer {
+      Column(
+        Modifier.verticalScroll(scroll).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+              Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+              Text(
+                listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), node).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            CopyButton(machine) { machine }
+          }
+        }
+        Text(stringResource(R.string.talos_debug_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          DebugProfile.entries.forEach { p -> FilterChip(selected = profile == p, onClick = { profile = p }, enabled = !busy, label = { Text(p.name, fontFamily = Mono) }) }
+        }
+        Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged else R.string.talos_debug_host_ns), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Field(stringResource(R.string.debug_image), image, enabled = !busy, KeyboardType.Uri) { images = images + (profile to it) }
+        Field(stringResource(R.string.talos_debug_args), arguments.getValue(profile), enabled = !busy, KeyboardType.Ascii) { arguments = arguments + (profile to it) }
+        Text(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_args_hint else R.string.talos_debug_args_hint_host), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.talos_debug_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val shown = TalosDebug.shown(run)
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            }
+            CopyButton(stringResource(R.string.write_request)) { shown }
+          }
+        }
+        if (!Terminals.available) Text(stringResource(R.string.talos_debug_no_terminal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (image.isBlank()) Text(stringResource(R.string.talos_debug_image_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        pull?.let { state ->
+          Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (state.total > 0) LinearProgressIndicator(progress = { (state.bytes.toFloat() / state.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        Button(
+          enabled = !busy && image.isNotBlank() && Terminals.available,
+          onClick = {
+            busy = true
+            error = null
+            scope.launch {
+              try {
+                val asked = run
+                requireUnlock(context, title, "$machine · ${cluster.context}")
+                var last = PullState()
+                data.talosDebug.pull(asked).conflate().collect {
+                  last = it
+                  pull = it
+                }
+                val stored = last.name?.takeIf { it.isNotEmpty() } ?: asked.image
+                // Kept once the machine has the image: a mistyped one is not offered again.
+                app.shellSettings.setTalosDebugImage(cluster.key, asked.profile.name, asked.image)
+                // The owner has just confirmed for this machine: its shell opens without a second prompt.
+                app.shell.unlock(ShellPlace(cluster.key, TalosDebugShells.target(machine)))
+                onOpen(ShellKey(namespace = "", pod = machine, container = TalosDebugShells.CONTAINER, shell = asked.args, terminal = true, talos = TalosDebugTarget(machine, asked, stored)))
+              } catch (e: Exception) {
+                error = e.message
+              } finally {
+                busy = false
+                pull = null
+              }
+            }
+          },
+          modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+          Text(stringResource(R.string.talos_debug_unlock_run))
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+      }
+    }
+  }
+}
+
+/** How far the pull of [image] is, on one line. */
+@Composable
+private fun pullLine(state: PullState, image: String): String =
+  when {
+    state.layers.isEmpty() -> stringResource(R.string.talos_debug_pulling, image)
+    state.total > 0 -> stringResource(R.string.talos_debug_pulling_bytes, image, state.ready, state.layers.size, bytes(state.bytes.toDouble()), bytes(state.total.toDouble()))
+    else -> stringResource(R.string.talos_debug_pulling_layers, image, state.ready, state.layers.size)
+  }

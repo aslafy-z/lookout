@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +50,7 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.highlightedYaml
@@ -73,9 +76,11 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
   val (_, pull) = rememberPull(read)
   // What the resource last held stays on the page when it goes away while shown.
   val last = remember(read) { Ref<CosiResource>() }
+  val listState = rememberLazyListState()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.id, "${key.machine} · ${key.type.substringBefore('.')}", onBack) { if (read != null) LiveMarker(loaded(read)) }
+    ScrollEdge(listState)
     Box(Modifier.weight(1f)) {
       if (type == null) {
         // The catalog is still being read, could not be, or does not hold this type.
@@ -84,7 +89,7 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
         LoadContent(read) { found ->
           found.resource?.let { last.value = it }
           val shown = found.resource ?: last.value
-          if (shown == null) Note(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(20.dp)) else ResourcePage(type, shown, gone = found.resource == null)
+          if (shown == null) Note(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(20.dp)) else ResourcePage(type, shown, gone = found.resource == null, listState)
         }
       }
     }
@@ -93,7 +98,7 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean) {
+private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean, listState: LazyListState) {
   val masked = TalosGate.masked(type)
   var shown by rememberSaveable(r.id) { mutableStateOf(!masked) }
   var unfolded by rememberSaveable(r.id) { mutableStateOf(emptySet<String>()) }
@@ -101,7 +106,7 @@ private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean) {
   val yaml = remember(r, shown) { (r.metadataYaml() + if (shown) r.specYaml() else "spec: $MASK").trimEnd() }
   val now = Instant.now()
 
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     if (gone) item(key = "gone") { Text(stringResource(R.string.talos_resource_gone), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn, modifier = Modifier.padding(bottom = 8.dp)) }
     item(key = "meta") {
       Card {

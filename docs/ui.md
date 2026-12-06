@@ -10,9 +10,11 @@ it a list of `PageAction` and never lays out action buttons itself.
 - **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Runbook,
   Refresh, Rescan), then changes (Restart, Scale, Roll back, Cordon, Node
   shell, Run now, Sync, Reconcile, Suspend, Renew, Switch primary, Edit,
-  Silence, Use this cluster, Unpair), then removals (Delete pod, Remove
-  kubeconfig). Node shell is a change, unlike Shell: it creates a pod. The
-  bar sorts by `ActionRole`, so a page cannot get it wrong.
+  Silence, Debug shell, Use this cluster, Unpair), then removals (Delete
+  pod, Remove kubeconfig). Node shell is a change, unlike Shell: it creates
+  a pod. So is Debug shell on a Talos machine: it has the machine pull an
+  image and run a privileged container. The bar sorts by `ActionRole`, so a
+  page cannot get it wrong.
 - **One Edit.** The targeted edits (image, environment variable, requests
   and limits, label, annotation) share one action, Edit, the last change of
   an object's page. Its sheet (`EditSheet`) lists the ones the kind takes;
@@ -36,7 +38,7 @@ it a list of `PageAction` and never lays out action buttons itself.
 What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `EditSheet`,
-  `SilenceSheet`, `ShellConnect`, `NodeShellSheet`) keep
+  `SilenceSheet`, `ShellConnect`, `NodeShellSheet`, `TalosDebugSheet`) keep
   their own 56 dp full-width button at the bottom of the sheet, Cancel
   under it.
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a
@@ -50,7 +52,9 @@ What stays out of the bar:
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin, "in
-  use"), never an action.
+  use"), never an action. On the Machine page and the Talos resource pages a
+  hairline (`ScrollEdge`) shows under it once the list has left its top, so
+  rows cut there read as scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
   input (line mode) or the keys row glued to the keyboard (terminal mode), so
   text size (A-, A+) and Copy all sit in the header.

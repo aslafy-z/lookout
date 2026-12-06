@@ -2,7 +2,7 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.kube.ExecEvent
 import casa.nerds.lookout.kube.ExecStatus
-import casa.nerds.lookout.kube.ExecTty
+import casa.nerds.lookout.kube.Tty
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -29,7 +29,7 @@ class TerminalSession internal constructor(
   private var record: ExecRecord,
   private val gate: WriteGate,
   private val journal: ExecJournal,
-  private val tty: ExecTty,
+  private val tty: Tty,
   private val clock: () -> Long,
 ) {
   private val noting = Mutex()

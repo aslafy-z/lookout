@@ -250,9 +250,14 @@ private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
 private fun describe(r: ExecRecord): String = buildString {
   append(java.time.Instant.ofEpochMilli(r.startedAt).atZone(java.time.ZoneId.systemDefault()).format(SESSION_TIME))
   append("  ")
-  r.node?.let { append("node ").append(it).append(" · ") }
-  append(r.namespace).append('/').append(r.pod).append(" · ").append(r.container)
-  append("\n").append(r.argv.joinToString(" ")).append(" · ").append(r.durationMs / 1000).append(" s")
+  val talos = r.talosDebug
+  if (talos != null) {
+    append("Talos debug · machine ").append(r.node.orEmpty()).append(" · ").append(talos.image).append(" · ").append(talos.profile)
+  } else {
+    r.node?.let { append("node ").append(it).append(" · ") }
+    append(r.namespace).append('/').append(r.pod).append(" · ").append(r.container)
+  }
+  append("\n").append(r.argv.joinToString(" ").ifEmpty { "(the image's own command)" }).append(" · ").append(r.durationMs / 1000).append(" s")
   r.exit?.let { append(" · exit ").append(it) }
   r.drop?.let { append(" · ").append(it) }
   r.commands.forEach { c -> append("\n$ ").append(c.line).append(c.exit?.let { "  (exit $it)" } ?: c.drop?.let { "  ($it)" }.orEmpty()) }

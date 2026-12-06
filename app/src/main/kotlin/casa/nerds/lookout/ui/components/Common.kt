@@ -4,13 +4,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -32,6 +37,16 @@ fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, trailing:
     }
     trailing()
   }
+}
+
+/**
+ * The edge a list scrolls under: a hairline between a page's header and its [list], drawn once
+ * the list has left its top, so rows cut there read as scrolled away. It keeps its room either way.
+ */
+@Composable
+fun ScrollEdge(list: LazyListState) {
+  val scrolled by remember(list) { derivedStateOf { list.canScrollBackward } }
+  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (scrolled) 1f else 0f))
 }
 
 /** A rounded label with a health shape, such as "Synced" or "Degraded". */

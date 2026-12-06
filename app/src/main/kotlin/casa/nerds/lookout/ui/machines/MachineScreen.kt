@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -56,8 +57,10 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.awaitAll
@@ -99,6 +102,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // Node metrics are keyed by the Kubernetes node name, which Talos sets to the hostname.
   val metrics = hasMetrics() && app.clusters.selected.value != null
 
+  val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val readOnly = selected?.key in readOnlyKeys
+  var debugShell by remember { mutableStateOf(false) }
+  val listState = rememberLazyListState()
+
   var pulling by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val pull: () -> Unit = {
@@ -114,8 +123,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack)
+    ScrollEdge(listState)
     PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.weight(1f)) {
-      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
           val controlPlane = kubeNode?.isControlPlane ?: info.value?.runsEtcd
           val role = controlPlane?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
@@ -175,7 +185,20 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       listOf(
         PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) },
         PageAction(stringResource(R.string.machine_files), ActionRole.READ) { navigate(TalosFilesKey(key.node, key.name, "/")) },
-      )
+        PageAction(stringResource(R.string.talos_debug), ActionRole.CHANGE, enabled = !readOnly) { debugShell = true },
+      ),
+      reason = if (readOnly) stringResource(R.string.read_only_reason) else null,
+    )
+  }
+  if (debugShell) {
+    TalosDebugSheet(
+      key.node,
+      key.name,
+      onOpen = {
+        debugShell = false
+        navigate(it)
+      },
+      onCancel = { debugShell = false },
     )
   }
 }

@@ -86,7 +86,10 @@ fun ShellScreen(key: ShellKey, onBack: () -> Unit) {
   if (key.terminal) TerminalScreen(key, leave) else LineShellScreen(key, leave)
 }
 
-/** The header of a shell screen: the pod, or the node of a node shell, then in which [container] of which [cluster] the [shell] runs, and the screen's own actions. */
+/**
+ * The header of a shell screen: the pod, or the node of a node shell, then in which [container] of which [cluster] the [shell] runs, and the screen's own actions.
+ * A Talos debug shell names its machine, then its image and profile.
+ */
 @Composable
 internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shell: List<String>, onBack: () -> Unit, actions: @Composable () -> Unit) {
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -94,7 +97,11 @@ internal fun ShellHeader(key: ShellKey, cluster: String, container: String, shel
     Column(Modifier.weight(1f)) {
       Text(key.node ?: key.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       Text(
-        (if (key.node != null) listOf(stringResource(R.string.node_shell_header), cluster, shell.joinToString(" "), key.namespace, key.pod) else listOf(key.namespace, container, cluster, shell.joinToString(" "))).joinToString(" · "),
+        when {
+          key.talos != null -> listOf(stringResource(R.string.talos_debug_header), key.talos.run.profile.name, key.talos.run.image, cluster)
+          key.node != null -> listOf(stringResource(R.string.node_shell_header), cluster, shell.joinToString(" "), key.namespace, key.pod)
+          else -> listOf(key.namespace, container, cluster, shell.joinToString(" "))
+        }.joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,

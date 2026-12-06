@@ -124,7 +124,13 @@ internal class TermlibTerminal : Terminal {
         softKeyboard?.hide()
       }
     }
-    DisposableEffect(Unit) { onDispose { selection = null } }
+    DisposableEffect(softKeyboard) {
+      onDispose {
+        selection = null
+        // The keyboard leaves with the terminal: the page under it has nothing to type in.
+        softKeyboard?.hide()
+      }
+    }
     TermlibScreen(
       terminalEmulator = emulator,
       modifier = modifier,

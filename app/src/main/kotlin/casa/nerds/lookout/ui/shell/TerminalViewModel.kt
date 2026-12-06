@@ -130,7 +130,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
         var open: TerminalSession? = null
         val end =
           try {
-            val opened = app.data(cluster).terminal(at.target, argv, key.node)
+            val opened = key.talos?.let { app.data(cluster).talosDebug.terminal(it.machine, it.run, it.image) } ?: app.data(cluster).terminal(at.target, argv, key.node)
             open = opened
             session = opened
             size?.let { (columns, rows) -> opened.resize(columns, rows) }
@@ -161,7 +161,8 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
         session = null
         val took = ShellBlocks.duration(SystemClock.elapsedRealtime() - started)
         separate(if (end.exit != null) app.getString(R.string.shell_term_exit, end.exit, took) else app.getString(R.string.shell_term_dropped, end.problem.orEmpty(), took))
-        _state.update { it.copy(live = false, noShell = NoShell.terminal(end.exit, end.problem, typed)) }
+        // A debug container next to it is an answer for a pod only.
+        _state.update { it.copy(live = false, noShell = key.talos == null && NoShell.terminal(end.exit, end.problem, typed)) }
       }
   }
 
