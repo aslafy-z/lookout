@@ -108,6 +108,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var nodeShell by remember { mutableStateOf(false) }
+  var draining by remember { mutableStateOf(false) }
   var editing by remember { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
@@ -205,6 +206,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) } +
               // A change, not a read: it creates a privileged pod on the node.
               listOfNotNull(
+                if (node) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly) { draining = true } else null,
                 if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null,
                 // One action for every targeted edit: its sheet lists the ones this kind takes.
                 d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
@@ -265,6 +267,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               },
               onCancel = { nodeShell = false },
             )
+          }
+          if (draining) {
+            DrainSheet(key.name) { message ->
+              draining = false
+              if (message != null) {
+                notice = message
+                viewModel.refresh()
+              }
+            }
           }
           d.edits?.takeIf { editing }?.let { source ->
             EditSheet(source, onCancel = { editing = false }) { edit ->

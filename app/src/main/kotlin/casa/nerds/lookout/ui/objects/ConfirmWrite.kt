@@ -228,6 +228,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.RenewCertificate -> R.string.write_renew
     is WriteAction.DatabasePromote -> R.string.write_promote
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon else R.string.write_uncordon
+    is WriteAction.Evict -> R.string.write_evict
     is WriteAction.RunCronJob -> R.string.write_run_now
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
@@ -253,6 +254,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
     is WriteAction.DatabasePromote -> R.string.write_promote_title
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_title else R.string.write_uncordon_title
+    is WriteAction.Evict -> R.string.write_evict_title
     is WriteAction.RunCronJob -> R.string.write_run_now_title
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
     is WriteAction.Rollback -> R.string.write_rollback_title
@@ -285,6 +287,7 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect
     is WriteAction.DatabasePromote -> R.string.write_promote_effect
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_effect else R.string.write_uncordon_effect
+    is WriteAction.Evict -> R.string.write_evict_effect
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
     is WriteAction.Rollback -> R.string.write_rollback_effect

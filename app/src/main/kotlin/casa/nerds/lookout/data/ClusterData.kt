@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
@@ -72,6 +73,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -116,6 +118,34 @@ class ClusterData(
 
   /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
   suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }
+
+  /**
+   * A drain of [node]: its plan from the node, the pods bound to it and the cluster's
+   * PodDisruptionBudgets, read ahead of background reads, and its cordon and evictions through
+   * [write]. A cluster that does not let the budgets be listed gets a plan without them: the
+   * dry run of each eviction still tells which one is held.
+   */
+  fun drain(node: String): NodeDrain =
+    NodeDrain(
+      node,
+      readPlan = {
+        call(Priority.USER) { kube ->
+          val unschedulable = ((kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))["spec"] as? JsonObject)?.get("unschedulable") as? JsonPrimitive)?.contentOrNull == "true"
+          val pods = items(kube.raw(podsOn(node)))
+          val budgets =
+            try {
+              items(kube.raw("/apis/policy/v1/poddisruptionbudgets"))
+            } catch (e: KubeApiException) {
+              emptyList()
+            }
+          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets)) }
+        }
+      },
+      podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },
+      write = ::write,
+    )
+
+  private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D$node"
 
   private val journal = ExecJournal({ execRecords.read(key).orEmpty() }, { execRecords.write(key, it) })
   private val sessions = ExecSessions(key.substringAfter('/'), gate, journal, { kube().exec })

@@ -80,6 +80,12 @@ sealed interface WriteAction {
     override val namespace: String get() = ""
   }
 
+  /**
+   * Evicts the pod [uid] of a node being drained, as `kubectl drain` does: a PodDisruptionBudget
+   * may refuse it for now, and it is refused if another pod took the name since.
+   */
+  data class Evict(override val namespace: String, override val name: String, val uid: String) : WriteAction
+
   /** Starts a Job named [job] from the CronJob's template now; the name is set when the person asks, see [WorkloadWrites.jobName]. */
   data class RunCronJob(override val namespace: String, override val name: String, val job: String) : WriteAction
 
@@ -159,6 +165,10 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.RenewCertificate -> send("PATCH", action.path + "/status", IntegrationWrites.renewCertificate(get(action.path), Instant.now()), MERGE, dryRun)
       is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
       is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
+      // The dry run is asked for in the delete options too; the request shown is the one that evicts.
+      is WriteAction.Evict ->
+        send("POST", Drain.evictionPath(action.namespace, action.name), Drain.eviction(action.namespace, action.name, action.uid, dryRun), JSON, dryRun)
+          .copy(body = Drain.eviction(action.namespace, action.name, action.uid))
       is WriteAction.CronSuspend -> send("PATCH", ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name), WorkloadWrites.cronSuspend(action.suspend), MERGE, dryRun)
       is WriteAction.RunCronJob -> {
         require(action.job.isNotEmpty()) { "The Job to create has no name" }

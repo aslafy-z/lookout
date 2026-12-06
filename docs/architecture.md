@@ -23,7 +23,10 @@ package `casa.nerds.lookout`).
   A debug shell on a Talos machine (`ClusterData.talosDebug`, an image pull
   and a container run through the Talos API) passes the same gate and the
   same unlock; the Talos API has no dry run either, so its two calls are
-  shown field by field before the unlock.
+  shown field by field before the unlock. A drain (`ClusterData.drain`,
+  `data/NodeDrain.kt`) is a cordon and one Eviction per pod, every one of
+  them a `WriteAction` through `ClusterData.write`, dry run first, under one
+  unlock for the whole drain.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
@@ -41,8 +44,9 @@ package `casa.nerds.lookout`).
   the tab back stack (Navigation 3).
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
-  client with watches, the few writes, exec over WebSocket, debug containers,
-  node shell pods, and event folding.
+  client with watches, the few writes, the plan of a drain (`Drain.kt`: what
+  is evicted, left or lost, and which PodDisruptionBudgets hold), exec over
+  WebSocket, debug containers, node shell pods, and event folding.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.
   Plain Kotlin: the exec arguments (`KubeloginExec`), the device grant's
   polling rules (`DeviceFlow`), the authorization code request with PKCE and

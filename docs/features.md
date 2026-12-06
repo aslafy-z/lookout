@@ -318,12 +318,35 @@ opens on it, marked with the time it was read, while fresh data loads.
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
-deleting a pod its controller recreates, what kubectl does to a node, a
+deleting a pod its controller recreates, what kubectl does to a node (drain
+included), a
 CronJob and a Deployment, a few targeted edits shown as a diff, and what
 each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
+- Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from
+  the node, the pods bound to it and the cluster's PodDisruptionBudgets: the
+  cordon, then each pod to evict with its controller; DaemonSet pods and
+  static (mirror) pods are left on the node and listed with why; a pod with
+  an `emptyDir` volume is flagged, its data is lost for good; a pod a
+  PodDisruptionBudget allows no disruption for names that budget. Pods
+  without a controller are skipped unless "Also delete pods without a
+  controller" is ticked (off by default): nothing starts them again. A pod
+  that has finished is evicted like the others. The cordon and every
+  eviction (`POST .../pods/<name>/eviction`, the dry run asked for in the
+  query and in the Eviction's `deleteOptions`) pass a server-side dry run,
+  which already tells which evictions a budget holds. After one screen lock
+  the node is cordoned and the pods are evicted one after the other, each
+  with its own line: evicting, stopping, gone once a re-read of the node no
+  longer finds it (every 2 s), held with the API server's words on a 429,
+  or failed. A held or failed pod has Retry; Stop sends no further
+  eviction. Each Eviction carries the pod's UID as a precondition, so a pod
+  that took the name since the plan is never evicted in its place. The node
+  stays cordoned afterwards. Once something was sent the sheet closes with
+  its button only. A drain lives as long as its sheet: closing the app or
+  turning the phone ends it where it is, and Drain again goes on from
+  there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it

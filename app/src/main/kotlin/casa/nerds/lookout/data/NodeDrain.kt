@@ -1,0 +1,201 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.kube.DrainPlan
+import casa.nerds.lookout.kube.DrainPod
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteAction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** How far the eviction of one pod is. */
+enum class DrainStep {
+  /** Not asked yet, or to be asked again. */
+  WAITING,
+
+  /** The eviction is being sent. */
+  EVICTING,
+
+  /** The API server accepted the eviction; the pod is still on the node, stopping. */
+  LEAVING,
+
+  /** A re-read of the node no longer finds the pod. */
+  GONE,
+
+  /** The API server answered 429: a PodDisruptionBudget allows no eviction now. */
+  BLOCKED,
+
+  /** The eviction failed for another reason. */
+  FAILED,
+}
+
+/** Where one pod of a drain is, with the API server's words when it refused. */
+data class PodDrain(val step: DrainStep = DrainStep.WAITING, val said: String? = null)
+
+/** What a dry run said of one eviction: accepted, held by a budget ([blocked]), or refused, with the API server's words. */
+data class DrainCheck(val ok: Boolean, val blocked: Boolean = false, val said: String? = null)
+
+/**
+ * A drain as its sheet shows it. [checks] and [pods] are keyed by pod UID. [cordonRefused] holds
+ * the API server's words when the dry run of the cordon failed; [cordoned] turns true once the
+ * node is unschedulable, by this drain or before it.
+ */
+data class DrainState(
+  val plan: DrainPlan? = null,
+  val cordonRequest: Sent? = null,
+  val cordonRefused: String? = null,
+  val checks: Map<String, DrainCheck> = emptyMap(),
+  val checked: Boolean = false,
+  val cordoned: Boolean = false,
+  val pods: Map<String, PodDrain> = emptyMap(),
+) {
+  fun step(pod: DrainPod): DrainStep = pods[pod.uid]?.step ?: DrainStep.WAITING
+
+  /** Whether every pod the drain was to evict is off the node. */
+  fun complete(withBare: Boolean): Boolean = cordoned && plan?.targets(withBare)?.all { step(it) == DrainStep.GONE } == true
+
+  /** Whether the dry run leaves something to do: the cordon passes, and not every eviction is refused outright. */
+  fun mayRun(withBare: Boolean): Boolean {
+    val targets = plan?.targets(withBare) ?: return false
+    return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked } == true })
+  }
+}
+
+/**
+ * Drains one node as `kubectl drain` does: cordon, then one Eviction per pod, one after the
+ * other, then re-reads of the node until the evicted pods are gone. Every request goes through
+ * [write], so the read-only gate applies to each. [run] can be cancelled at any point and
+ * called again: it goes on with what is left.
+ */
+class NodeDrain(
+  private val node: String,
+  private val readPlan: suspend () -> DrainPlan,
+  /** The UIDs of the pods bound to the node now. */
+  private val podsThere: suspend () -> Set<String>,
+  private val write: suspend (WriteAction, dryRun: Boolean) -> Sent,
+  private val pause: suspend (Long) -> Unit = { delay(it) },
+) {
+  private val _state = MutableStateFlow(DrainState())
+  val state: StateFlow<DrainState> = _state
+
+  /** Reads the node, its pods and the budgets, and works out what a drain does with each pod. */
+  suspend fun plan(): DrainPlan {
+    val plan = readPlan()
+    _state.value = DrainState(plan = plan, cordoned = plan.cordoned)
+    return plan
+  }
+
+  /**
+   * Has the API server check the cordon and each eviction with a dry run, a few at a time. A
+   * pod checked before (the choice [withBare] changed) is not asked about again.
+   */
+  suspend fun check(withBare: Boolean) {
+    val plan = _state.value.plan ?: plan()
+    _state.update { it.copy(checked = false) }
+    if (!plan.cordoned && _state.value.cordonRequest == null) {
+      try {
+        val sent = write(WriteAction.Cordon(node, cordon = true), true)
+        _state.update { it.copy(cordonRequest = sent, cordonRefused = null) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        _state.update { it.copy(cordonRefused = e.message ?: e::class.simpleName) }
+      }
+    }
+    val limit = Semaphore(CHECKS_AT_ONCE)
+    coroutineScope {
+      plan.targets(withBare).filter { it.uid !in _state.value.checks }.map { pod ->
+        async {
+          val check =
+            limit.withPermit {
+              try {
+                write(evict(pod), true)
+                DrainCheck(ok = true)
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: KubeApiException) {
+                DrainCheck(ok = false, blocked = e.code == TOO_MANY_REQUESTS, said = e.message)
+              } catch (e: Exception) {
+                DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
+              }
+            }
+          _state.update { it.copy(checks = it.checks + (pod.uid to check)) }
+        }
+      }.awaitAll()
+    }
+    _state.update { it.copy(checked = true) }
+  }
+
+  /** Has the eviction of the pod [uid] asked again by the next [run]. */
+  fun retry(uid: String) = _state.update { it.copy(pods = it.pods + (uid to PodDrain())) }
+
+  /**
+   * Cordons the node, evicts every pod still waiting, then watches the node until those the API
+   * server let go have left it. Returns with pods blocked or failed left as they are: [retry]
+   * and another call take them up. A read-only cluster or a refused cordon ends it at once.
+   */
+  suspend fun run(withBare: Boolean) {
+    val plan = _state.value.plan ?: plan()
+    if (!_state.value.cordoned) {
+      write(WriteAction.Cordon(node, cordon = true), false)
+      _state.update { it.copy(cordoned = true) }
+    }
+    val targets = plan.targets(withBare)
+    while (true) {
+      // Also the pods asked again while the others were stopping.
+      for (pod in targets) if (_state.value.step(pod) == DrainStep.WAITING) evictNow(pod)
+      if (targets.none { _state.value.step(it) == DrainStep.LEAVING }) return
+      pause(REREAD_MS)
+      val there = podsThere()
+      _state.update { s -> s.copy(pods = s.pods.mapValues { (uid, p) -> if (p.step == DrainStep.LEAVING && uid !in there) PodDrain(DrainStep.GONE) else p }) }
+    }
+  }
+
+  private suspend fun evictNow(pod: DrainPod) {
+    set(pod, PodDrain(DrainStep.EVICTING))
+    val after =
+      try {
+        write(evict(pod), false)
+        PodDrain(DrainStep.LEAVING)
+      } catch (e: CancellationException) {
+        // Whether the request left is unknown: asked again, a pod that went answers 404.
+        set(pod, PodDrain())
+        throw e
+      } catch (e: ReadOnlyException) {
+        set(pod, PodDrain())
+        throw e
+      } catch (e: KubeApiException) {
+        when (e.code) {
+          TOO_MANY_REQUESTS -> PodDrain(DrainStep.BLOCKED, e.message)
+          // The pod is gone, or another one took its name: the one of the plan is off the node either way.
+          NOT_FOUND, CONFLICT -> PodDrain(DrainStep.GONE)
+          else -> PodDrain(DrainStep.FAILED, e.message)
+        }
+      } catch (e: Exception) {
+        PodDrain(DrainStep.FAILED, e.message ?: e::class.simpleName)
+      }
+    set(pod, after)
+  }
+
+  private fun set(pod: DrainPod, to: PodDrain) = _state.update { it.copy(pods = it.pods + (pod.uid to to)) }
+
+  private fun evict(pod: DrainPod) = WriteAction.Evict(pod.namespace, pod.name, pod.uid)
+
+  companion object {
+    /** How often the node is read again while evicted pods stop. */
+    const val REREAD_MS = 2_000L
+
+    private const val CHECKS_AT_ONCE = 4
+    private const val NOT_FOUND = 404
+    private const val CONFLICT = 409
+    private const val TOO_MANY_REQUESTS = 429
+  }
+}
