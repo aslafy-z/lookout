@@ -261,7 +261,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val troubled = light.filter { it.problem != null || it.isUnschedulable }.take(DETAILED)
         if (troubled.isEmpty()) return@collectLatest
         val whole = coroutineScope { troubled.map { t -> async { runCatching { data.call { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
-        pods = light.map { whole[it.metadata.name to it.metadata.namespace] ?: it }
+        pods = Attention.withDetails(light, whole)
         reassess()
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         val container = firstFailing.status.containerStatuses.maxByOrNull { it.restartCount }?.name?.takeIf { it.isNotEmpty() }

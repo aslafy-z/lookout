@@ -329,6 +329,14 @@ object Attention {
     return if (alarms.isEmpty() && !noMargin) emptyList() else listOf(AttentionItem.Etcd(node, alarms.sorted(), voters, controlPlanes))
   }
 
+  /**
+   * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
+   * line. A line that tells a failure stands when the whole pod tells none: a crash loop read
+   * while its container runs for a moment is still a crash loop, as its line worked out.
+   */
+  fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>): List<KubePod> =
+    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null } ?: line }
+
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
     pod.status.containerStatuses.mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt

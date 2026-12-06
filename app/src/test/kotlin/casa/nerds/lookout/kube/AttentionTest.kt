@@ -153,6 +153,21 @@ class AttentionTest {
     assertEquals(listOf(WorkloadRef("Job", "media", "backup-1")), items.map { (it as AttentionItem.FailingWorkload).workload })
   }
 
+  @Test
+  fun aCrashLoopReadWholeWhileItsContainerRunsKeepsItsLine() {
+    val line = pod("a", waiting = "CrashLoopBackOff", restarts = 5)
+    val running = pod("a", restarts = 5).let { it.copy(spec = PodSpec(containers = listOf(ContainerSpec(name = "main")))) }
+    val waiting = line.copy(spec = running.spec)
+    val pending = pod("q", rs = null, hash = null, unschedulable = true)
+    val scheduled = pod("q", rs = null, hash = null)
+    fun key(p: KubePod) = p.metadata.name to p.metadata.namespace
+    assertEquals(listOf(line), Attention.withDetails(listOf(line), mapOf(key(running) to running)))
+    assertEquals(listOf(waiting), Attention.withDetails(listOf(line), mapOf(key(waiting) to waiting)))
+    // What is not a failure follows the whole pod, which was read last.
+    assertEquals(listOf(scheduled), Attention.withDetails(listOf(pending), mapOf(key(scheduled) to scheduled)))
+    assertEquals(listOf(line, pending), Attention.withDetails(listOf(line, pending), emptyMap()))
+  }
+
   private fun node(name: String, ready: Boolean = true, pressures: List<String> = emptyList(), cordonedAt: String? = null, taintAt: String? = null, cordoned: Boolean = cordonedAt != null || taintAt != null) =
     KubeNode(
       NodeMeta(name, unschedulableSince = cordonedAt.orEmpty()),
