@@ -19,6 +19,7 @@ import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Silences
+import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
@@ -31,6 +32,7 @@ import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.NodeMetricsList
 import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.NodeUsageParse
@@ -224,32 +226,51 @@ class ClusterData(
   /** Whether a talosconfig is paired with the cluster. */
   suspend fun hasTalos(): Boolean = talosContext() != null
 
-  val nodes: Resource<List<KubeNode>> = Resource(scope, queue) { kube().listNodes().items }
+  /**
+   * What the credentials in use may list: everything, or some namespaces only, with or without
+   * the nodes. The lists below are narrowed the same way (`KubeClient.access`): one a cluster
+   * refuses as a whole is read in each namespace the credentials may read, and is empty when
+   * there is none, without a failure.
+   */
+  val access: Resource<AccessView> = Resource(scope, queue, poll = SLOW_POLL) { kube().access.view() }
 
-  /** Every pod as a table line: light enough to read whole on a slow link. */
-  val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().podSummaries() }
+  /**
+   * Reads again what depends on the namespaces read under limited access, after the person
+   * changed them.
+   */
+  suspend fun namespacesChanged() {
+    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims) }
+    runCatching { events.refresh() }
+  }
+
+  /** The nodes, or none when the credentials may not list them. */
+  val nodes: Resource<List<KubeNode>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.NODES) { kube.listNodes().items } } }
+
+  /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
+  val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
 
   /** Which CronJob started each Job, so Now shows a CronJob's failed runs as one item. */
-  val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> = Resource(scope, queue) { kube().cronJobsOfJobs() }
+  val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> =
+    Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }.values.fold(emptyMap()) { all, some -> all + some } } }
 
   val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
 
-  val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { Integrations.argoApps(kube()) }
+  val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed("argoproj.io", "applications")) { Integrations.argoApps(kube, it) } } }
 
-  val cephClusters: Resource<List<CephCluster>> = Resource(scope, queue) { Integrations.cephClusters(kube()) }
+  val cephClusters: Resource<List<CephCluster>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed("ceph.rook.io", "cephclusters")) { Integrations.cephClusters(kube, it) } } }
 
   /** The cert-manager Certificates that need a person. Certificates change slowly, so they are read seldom. */
   val certificateTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue, poll = SLOW_POLL) {
-      val list = kube().raw("/apis/${IntegrationPages.CERT_MANAGER}/v1/certificates")
-      withContext(Dispatchers.Default) { Attention.certificates(items(list), Instant.now()) }
+      val list = listed(kube(), IntegrationPages.CERT_MANAGER, "v1", "certificates")
+      withContext(Dispatchers.Default) { Attention.certificates(list, Instant.now()) }
     }
 
   /** The CloudNativePG clusters that need a person. */
   val databaseTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
-      val list = kube().raw("/apis/${IntegrationPages.CNPG}/v1/clusters")
-      withContext(Dispatchers.Default) { Attention.databases(items(list), Instant.now()) }
+      val list = listed(kube(), IntegrationPages.CNPG, "v1", "clusters")
+      withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
     }
 
   /**
@@ -259,11 +280,11 @@ class ClusterData(
   val fluxTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
       val kube = kube()
-      val kustomizations = items(kube.raw("/apis/${IntegrationPages.FLUX_KUSTOMIZE}/v1/kustomizations"))
+      val kustomizations = listed(kube, IntegrationPages.FLUX_KUSTOMIZE, "v1", "kustomizations")
       var releases = emptyList<JsonObject>()
       for (version in listOf("v2", "v2beta2")) {
         try {
-          releases = items(kube.raw("/apis/${IntegrationPages.FLUX_HELM}/$version/helmreleases"))
+          releases = listed(kube, IntegrationPages.FLUX_HELM, version, "helmreleases")
           break
         } catch (e: KubeApiException) {
           if (e.code != 404) throw e
@@ -277,6 +298,10 @@ class ClusterData(
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
+  /** Every object of the namespaced kind [plural] of [group] the credentials may read, as JSON. */
+  private suspend fun listed(kube: KubeClient, group: String, version: String, plural: String): List<JsonObject> =
+    kube.access.list(Listed(group, plural)) { namespace -> items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, namespace))) }
+
   /**
    * The PersistentVolumeClaims that wait for a volume nothing will bring. The StorageClasses,
    * which tell a claim that waits for its first pod from one that is stuck, are read only when
@@ -285,7 +310,7 @@ class ClusterData(
   val pendingClaims: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
       val kube = kube()
-      val claims = kube.get("/api/v1/persistentvolumeclaims?resourceVersion=0", ClaimList.serializer()).items
+      val claims = kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }
       if (claims.none { it.status.phase == "Pending" }) return@Resource emptyList()
       val classes =
         try {
@@ -394,12 +419,16 @@ class ClusterData(
       }
     }
 
-  /** Names and labels of every searchable kind but pods, which come from [pods]. */
+  /**
+   * Names and labels of every searchable kind but pods, which come from [pods]. Under limited
+   * access a kind is read in the namespaces the credentials may read, and one without
+   * namespaces they may not list is left out.
+   */
   val metadata: Resource<MetadataIndex> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
       val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" }
-      val results = coroutineScope { kinds.map { type -> async { runCatching { kube.listMetadata(type) } } }.awaitAll() }
+      val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
       val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
       // Kinds the cluster does not serve (no Gateway API, say) are skipped; all refused is a failure.
       if (refused.size == kinds.size) throw results.first().exceptionOrNull()!!
@@ -420,7 +449,7 @@ class ClusterData(
   }
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */
-  fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().listMetadata(kind.type) }
+  fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().let { kube -> kube.access.list(Listed(kind.type)) { kube.listMetadata(kind.type, it) } } }
 
   /** Every resource type the machines define, asked of the endpoint; it changes with Talos upgrades. */
   val talosCatalog: Resource<TalosCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { readTalosCatalog() }

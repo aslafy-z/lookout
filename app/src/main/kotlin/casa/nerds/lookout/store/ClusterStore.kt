@@ -47,6 +47,22 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   /** Keys of the clusters set read-only: Lookout sends those no change and opens no shell in them. */
   val readOnly: StateFlow<Set<String>> = _readOnly.asStateFlow()
 
+  private val _namespaces =
+    MutableStateFlow(prefs.all.filterKeys { it.startsWith(KEY_NAMESPACES) }.mapKeys { it.key.removePrefix(KEY_NAMESPACES) }.mapValues { (it.value as? String).orEmpty().split(',').filter(String::isNotEmpty) })
+
+  /**
+   * The namespaces the person added to each cluster, by its key: read, after the one of the
+   * kubeconfig context, when the credentials cannot list across the cluster.
+   */
+  val namespaces: StateFlow<Map<String, List<String>>> = _namespaces.asStateFlow()
+
+  /** Keeps [namespaces] for the cluster [clusterKey], in the order given. */
+  fun setNamespaces(clusterKey: String, namespaces: List<String>) {
+    val kept = namespaces.distinct()
+    prefs.edit().apply { if (kept.isEmpty()) remove(KEY_NAMESPACES + clusterKey) else putString(KEY_NAMESPACES + clusterKey, kept.joinToString(",")) }.apply()
+    _namespaces.value = if (kept.isEmpty()) _namespaces.value - clusterKey else _namespaces.value + (clusterKey to kept)
+  }
+
   private val loaded = CompletableDeferred<Unit>()
 
   suspend fun load() =
@@ -100,6 +116,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
       keepReadOnly(_readOnly.value - gone.toSet())
+      gone.forEach { setNamespaces(it, emptyList()) }
       refresh()
       if (wasSelected) _clusters.value.firstOrNull { it.problem == null }?.let(::select)
       gone
@@ -135,5 +152,8 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   private companion object {
     const val KEY_SELECTED = "selected"
     const val KEY_READ_ONLY = "read_only"
+
+    /** Followed by a cluster's key: its added namespaces, joined by commas, which no namespace name holds. */
+    const val KEY_NAMESPACES = "namespaces|"
   }
 }

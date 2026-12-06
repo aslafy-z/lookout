@@ -221,7 +221,7 @@ class LookoutApplication : Application() {
     val context = clusters.resolve(cluster)
     val auth = context.auth
     val session = if (auth is Auth.Oidc) withContext(Dispatchers.IO) { signIns.session(cluster.key, auth.config) } else null
-    return KubeClient(context.server, KubeTls.client(context, baseHttp, session))
+    return KubeClient(context.server, KubeTls.client(context, baseHttp, session)) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
   }
 
   companion object {
