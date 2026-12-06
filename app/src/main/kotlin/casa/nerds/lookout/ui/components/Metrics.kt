@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
@@ -25,50 +26,84 @@ import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+
+/** The metrics of a machine: the root cgroup of its node, whole. */
+@Composable
+fun NodeMetrics(node: String) {
+  MetricsPanel { window ->
+    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, ::cores)
+    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes)
+  }
+}
+
+/** The metrics of [pods] of [namespace] taken together: one pod, or the pods of a workload. */
+@Composable
+fun PodMetrics(namespace: String, pods: List<String>) {
+  val matcher = Prom.podMatcher(pods)
+  MetricsPanel { window ->
+    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, ::cores)
+    UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes)
+  }
+}
 
 /**
- * CPU and memory over a chosen window (1 h by default) for [cpuQuery] and [memoryQuery], from the metrics integration.
- * One status line comes first, from the first frame: reading, or why metrics cannot be reached,
- * so a slow or overloaded backend never shows as a spinner in the middle of a page.
+ * The window to look back over (1 h at first), [charts] for it, then where the numbers come
+ * from. The window is a choice about the charts, so it stays with them.
  */
 @Composable
-fun MetricsPanel(key: String, cpuQuery: String, memoryQuery: String) {
+private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val source = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS)
   var window by rememberSaveable { mutableStateOf(MetricWindow.HOUR) }
-  val metrics =
-    rememberRead("metrics|$key|${window.name}|$cpuQuery|$memoryQuery") {
-      val client = kube()
-      app.integrations.ready(client)
-      val active = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error("No metrics found, or they are turned off")
-      val prom = Prom(client, active)
-      // Both queries at once, each with a panel's patience.
-      coroutineScope {
-        val cpu = async { prom.range(window.stretch(cpuQuery), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
-        val memory = async { prom.range(window.stretch(memoryQuery), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() }
-        cpu.await() to memory.await()
-      }
-    }
-  val loaded = metrics?.state?.collectAsStateWithLifecycle()?.value
-  val name = source?.kind?.title ?: "metrics"
   Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    // The window is a choice about the charts, so it stays with them.
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       MetricWindow.entries.forEach { w -> FilterChip(selected = w == window, onClick = { window = w }, label = { Text(w.label) }) }
     }
-    val value = loaded?.value
-    val error = loaded?.error ?: if (metrics == null) stringResource(R.string.load_no_cluster) else null
+    charts(window)
+    source?.service?.let { Text(it.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  }
+}
+
+/** [query] as one line over [window]; its rate covers the step on long windows. */
+@Composable
+private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String) {
+  MetricRead(
+    "$key|${window.name}|$query",
+    title,
+    fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() },
+    value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
+  ) { points ->
+    LineChart(title, points, window.label, format)
+  }
+}
+
+/**
+ * One chart of a panel, on a read of its own: a chart that fails or lags holds no other back.
+ * Its card is there from the first frame with one status line, reading or why the metrics
+ * cannot be reached, so a slow or overloaded backend never shows as a spinner. [chart] draws
+ * what [fetch] answered; a refresh that fails later leaves it drawn and says it may be old.
+ */
+@Composable
+private fun <T : Any> MetricRead(key: String, title: String, fetch: suspend (Prom) -> T, value: (T) -> String?, chart: @Composable ColumnScope.(T) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val name = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS)?.kind?.title ?: "metrics"
+  val read =
+    rememberRead("metrics|$key") {
+      val client = kube()
+      app.integrations.ready(client)
+      val active = app.integrations.active(IntegrationKind.VICTORIA_METRICS, IntegrationKind.PROMETHEUS) ?: error("No metrics found, or they are turned off")
+      fetch(Prom(client, active))
+    }
+  val loaded = read?.state?.collectAsStateWithLifecycle()?.value
+  val answer = loaded?.value
+  val error = loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null
+  ChartCard(title, answer?.let(value)) {
     when {
-      value == null && error != null -> MetricsStatus(stringResource(R.string.metrics_unreachable, error), problem = true)
-      value == null -> MetricsStatus(stringResource(R.string.metrics_reading, name), problem = false)
+      answer == null && error != null -> MetricsStatus(stringResource(R.string.metrics_unreachable, error), problem = true)
+      answer == null -> MetricsStatus(stringResource(R.string.metrics_reading, name), problem = false)
       else -> {
-        MetricChart("CPU", value.first, window.label, ::cores)
-        MetricChart("Memory", value.second, window.label, ::bytes)
-        // A failed refresh keeps the charts and says why they may be old.
+        chart(answer)
         if (error != null) MetricsStatus(stringResource(R.string.metrics_stale, error), problem = true)
-        source?.service?.let { Text(it.toString(), fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
   }
@@ -82,6 +117,7 @@ private fun MetricsStatus(text: String, problem: Boolean) {
     color = if (problem) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 3,
     overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.padding(top = 6.dp),
   )
 }
 

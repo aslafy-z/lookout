@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,42 +25,48 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Point
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
-/** One metric over time: title, current value, the range and a line. */
+/** The frame of one chart: its title, the latest value at the end of that line, then [content]. */
 @Composable
-fun MetricChart(title: String, points: List<Point>, window: String, format: (Double) -> String) {
-  val values = points.map { it.value }.filter { !it.isNaN() }
-  val color = MaterialTheme.colorScheme.primary
-  val grid = MaterialTheme.colorScheme.outlineVariant
+fun ChartCard(title: String, value: String? = null, content: @Composable ColumnScope.() -> Unit) {
   Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(14.dp)) {
       Row(verticalAlignment = Alignment.Bottom) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        Text(values.lastOrNull()?.let(format) ?: "–", style = MaterialTheme.typography.titleMedium)
+        if (value != null) Text(value, style = MaterialTheme.typography.titleMedium)
       }
-      if (values.size < 2) {
-        Text(stringResource(R.string.metrics_no_data, window), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-        return@Column
-      }
-      val max = values.max()
-      val described = stringResource(R.string.metrics_described, title, window, format(values.first()), format(values.last()), format(max))
-      val min = values.min().coerceAtMost(0.0)
-      Text(stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
-      Canvas(
-        Modifier.fillMaxWidth().height(72.dp).padding(top = 6.dp).semantics {
-          contentDescription = described
-        }
-      ) {
-        val span = (max - min).takeIf { it > 0 } ?: 1.0
-        drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
-        val path = Path()
-        values.forEachIndexed { i, v ->
-          val x = size.width * i / (values.size - 1)
-          val y = size.height - ((v - min) / span * size.height).toFloat()
-          if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
-      }
+      content()
     }
+  }
+}
+
+/** One metric over time inside a [ChartCard]: the range and a line. */
+@Composable
+fun LineChart(title: String, points: List<Point>, window: String, format: (Double) -> String) {
+  val values = points.map { it.value }.filter { !it.isNaN() }
+  val color = MaterialTheme.colorScheme.primary
+  val grid = MaterialTheme.colorScheme.outlineVariant
+  if (values.size < 2) {
+    Text(stringResource(R.string.metrics_no_data, window), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    return
+  }
+  val max = values.max()
+  val described = stringResource(R.string.metrics_described, title, window, format(values.first()), format(values.last()), format(max))
+  val min = values.min().coerceAtMost(0.0)
+  Text(stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+  Canvas(
+    Modifier.fillMaxWidth().height(72.dp).padding(top = 6.dp).semantics {
+      contentDescription = described
+    }
+  ) {
+    val span = (max - min).takeIf { it > 0 } ?: 1.0
+    drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+    val path = Path()
+    values.forEachIndexed { i, v ->
+      val x = size.width * i / (values.size - 1)
+      val y = size.height - ((v - min) / span * size.height).toFloat()
+      if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
   }
 }
 

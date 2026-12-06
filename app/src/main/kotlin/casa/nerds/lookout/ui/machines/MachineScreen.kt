@@ -40,7 +40,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
-import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
@@ -54,7 +53,7 @@ import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.MetricsPanel
+import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.hasMetrics
@@ -130,7 +129,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // Says nothing once the Talos API answered.
         if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading)) }
         item { LiveStats(stats, cpu) }
-        if (metrics) item { MetricsPanel("node-${key.name}", Prom.nodeCpu(key.name), Prom.nodeMemory(key.name)) }
+        if (metrics) item { NodeMetrics(key.name) }
         item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
         // Why the services are missing is on the line under the header.
         if (info.value == null) item { Note(stringResource(if (info.error == null) R.string.machine_reading_services else R.string.machine_not_read)) }

@@ -66,7 +66,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
@@ -85,8 +84,9 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.MetricsPanel
+import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
+import casa.nerds.lookout.ui.components.PodMetrics
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetrics
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
@@ -214,8 +214,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             when (tabs[page]) {
               stringResource(R.string.object_metrics) -> {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                  if (node) MetricsPanel("node-${key.name}", Prom.nodeCpu(key.name), Prom.nodeMemory(key.name))
-                  else Prom.podMatcher(podNames).let { matcher -> MetricsPanel("$key", Prom.cpu(key.namespace!!, matcher), Prom.memory(key.namespace, matcher)) }
+                  if (node) NodeMetrics(key.name) else PodMetrics(key.namespace!!, podNames)
                 }
               }
               stringResource(R.string.object_yaml) -> Yaml(d.yaml)
