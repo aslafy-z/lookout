@@ -7,9 +7,10 @@ short list.
 
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now.
-The cluster pill on Now, or a tap on the Now tab while it shows, opens a sheet
-with the cluster's views (Argo CD apps, Ceph, Alerts, etcd, each with what it
-shows right now), its settings page, and the clusters to switch to. Every
+The cluster pill on Now, or a tap on the Now tab while it shows, opens the
+cluster sheet: the clusters on the phone, each with a radio that puts it in
+use and a row that opens its page, and the card that adds a kubeconfig. It
+tells nothing Now already shows about the cluster in use. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.

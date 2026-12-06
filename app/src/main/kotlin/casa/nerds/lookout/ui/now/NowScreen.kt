@@ -34,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,9 +88,10 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
-import casa.nerds.lookout.ui.integrations.View
-import casa.nerds.lookout.ui.integrations.ViewRow
-import casa.nerds.lookout.ui.integrations.rememberViews
+import casa.nerds.lookout.ui.settings.AddConfigCard
+import casa.nerds.lookout.ui.settings.ClusterRow
+import casa.nerds.lookout.ui.settings.ConfigImports
+import casa.nerds.lookout.ui.settings.ImportNotice
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.oidc.SignInCard
@@ -142,7 +142,17 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
       }
     }
   }
-  if (sheet && state is NowUiState.Ready) ClusterSheet(onDismiss = { onSheet(false) }, navigate = navigate)
+  if (sheet && state is NowUiState.Ready) {
+    ClusterSheet(
+      imports,
+      notice,
+      onDismiss = {
+        onSheet(false)
+        notice = null
+      },
+      navigate = navigate,
+    )
+  }
   snoozing?.let { target ->
     SnoozeSheet(
       target,
@@ -226,46 +236,34 @@ private fun clockTime(epochMillis: Long): String {
 }
 
 /**
- * The cluster in use without leaving Now: its views with what each shows, its settings page, then
- * the clusters to switch to.
+ * The clusters on this phone, without leaving Now: put one in use, open its page, add one. What
+ * Now tells about the cluster in use stays on Now.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
+private fun ClusterSheet(imports: ConfigImports, notice: String?, onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  val views = rememberViews()
-  val open: (NavKey) -> Unit = {
-    onDismiss()
-    navigate(it)
-  }
   ModalBottomSheet(onDismissRequest = onDismiss) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      selected?.let { cluster ->
-        Text(cluster.context, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-        views.forEach { view -> ViewRow(view) { open(view.key) } }
-        ViewRow(View(stringResource(R.string.now_cluster_settings), ClusterKey(cluster.key))) { open(ClusterKey(cluster.key)) }
-      }
-      Text(stringResource(R.string.now_switch), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
-      clusters.filter { it.problem == null }.forEach { c ->
-        Row(
-          Modifier.fillMaxWidth().clickable {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(stringResource(R.string.settings_clusters), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+      clusters.forEach { c ->
+        ClusterRow(
+          c,
+          c == selected,
+          onSelect = {
             app.clusters.select(c)
             onDismiss()
-          }.padding(vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          RadioButton(selected = c == selected, onClick = {
-            app.clusters.select(c)
+          },
+          onOpen = {
             onDismiss()
-          })
-          Column {
-            Text(c.context, style = MaterialTheme.typography.titleMedium)
-            Text(c.server.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-        }
+            navigate(ClusterKey(c.key))
+          },
+        )
       }
+      AddConfigCard(stringResource(R.string.config_add_kube), stringResource(R.string.config_add_kube_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) })
+      notice?.let { ImportNotice(it) }
     }
   }
 }

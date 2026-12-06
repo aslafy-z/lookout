@@ -205,8 +205,8 @@ and how updates work.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
    Settings. It is paired by context name when the names match (`admin@lab`
    and `lab`).
-4. Open Now. The cluster pill at the top switches clusters and opens the
-   cluster's views.
+4. Open Now. The cluster pill at the top switches clusters, opens a
+   cluster's page and adds another kubeconfig.
 
 The phone must be able to reach the API server (and the Talos API) itself,
 for example over a VPN. A kubeconfig that relies on an exec plugin or an
