@@ -97,8 +97,10 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
           // The problem line above already says why nothing is shown; "reading" only while it is.
           if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
-          casa.nerds.lookout.kube.Fleet.sites(machines).forEach { site ->
-            item(key = "site-${site.zone}") { SiteHeader(site, s.talos) }
+          val sites = casa.nerds.lookout.kube.Fleet.sites(machines)
+          sites.forEach { site ->
+            // One group with no zone has nothing to tell apart; with Talos the header still carries the KubeSpan links.
+            if (sites.size > 1 || site.zone != null || s.talos) item(key = "site-${site.zone}") { SiteHeader(site, s.talos) }
             items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
           }
         }
