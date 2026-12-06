@@ -78,8 +78,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
   `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
-  bar above the keyboard. An empty search browses: the cluster's views
-  (Argo CD apps, Ceph, Alerts, etcd), every indexed kind and the busiest
+  bar above the keyboard. An empty search browses: every indexed kind and the busiest
   namespaces with their counts, then pinned and recent objects. Each list
   folds from its title and shows its first entries (6 chips, 5 recent rows)
   with "+N" or "Show N more" for the rest; a kind alone lists its objects by

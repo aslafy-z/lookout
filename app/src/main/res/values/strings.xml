@@ -228,7 +228,6 @@
     <string name="cluster_shell_sessions">Shell sessions and Talos calls · %1$d</string>
     <string name="cluster_shell_sessions_copy">Shell sessions and Talos calls</string>
     <string name="cluster_use">Use this cluster</string>
-    <string name="cluster_views">Views</string>
     <string name="cluster_integration_found">found</string>
     <string name="cluster_integration_open">Open %1$s</string>
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>

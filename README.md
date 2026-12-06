@@ -111,8 +111,8 @@ The full description of every screen is in
 
 - Search by name, or with `ns:`, `on:machine`, `kind:`, `is:failing`,
   `deploy/name`, `app=x`, or a pasted `kubectl` line.
-- An empty search browses: the cluster's views, every indexed kind and the
-  busiest namespaces, with counts.
+- An empty search browses every indexed kind and the busiest namespaces,
+  with counts.
 - Every kind the cluster serves can be opened, CRDs included.
 - Recent and pinned objects per cluster.
 

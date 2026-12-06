@@ -9,8 +9,6 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
-import casa.nerds.lookout.ui.integrations.View
-import casa.nerds.lookout.ui.integrations.viewsOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -97,15 +95,6 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         combine(objects, problem) { o, e -> o to e }
       }
       .flowOn(Dispatchers.Default)
-
-  /** The views of the cluster in use, to browse by title. */
-  val views: StateFlow<List<View>> =
-    flow {
-        app.clusters.awaitLoaded()
-        emitAll(app.clusters.selected)
-      }
-      .flatMapLatest { cluster -> cluster?.let { viewsOf(app, it) } ?: flowOf(emptyList()) }
-      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
   val query = MutableStateFlow("")
   val kindFilter = MutableStateFlow<String?>(null)

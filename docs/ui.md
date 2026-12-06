@@ -86,11 +86,11 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Warnings of the last hour | Events | Now: the three newest, and their count on a tile when no Alertmanager is in use |
 | Clusters on the phone: pick, add, open one | Settings, and the cluster sheet of Now with the same rows | The pill on Now names the one in use |
 | Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
-| Views of the cluster in use, by name | Search (empty search) | Now tiles, Machines chips and integration rows open them too |
+| Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
 
-A list of links (the views in Search, the chips on Machines, the integration
-rows) carries names only, from the one list in `ui/integrations/Views.kt`.
+A list of links (the chips on Machines, the integration rows) carries names
+only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
