@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
@@ -234,7 +233,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val count = withContext(Dispatchers.Default) { EventFold.warningsSince(events, Instant.now().minus(Duration.ofHours(1))).size }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count)) }
         // A pod that does not start says why only in its events: the last warning goes on its card.
-        val last = withContext(Dispatchers.Default) { lastPodWarnings(events) }
+        val last = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) }
         if (last != warnings) {
           warnings = last
           reassess()
@@ -449,10 +448,3 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     const val DETAILED = 20
   }
 }
-
-/** The last warning event of each pod, "Reason: message", by the pod's namespace and name. */
-internal fun lastPodWarnings(events: List<KubeEvent>): Map<Pair<String, String>, String> =
-  events
-    .filter { it.isWarning && it.involvedObject.kind == "Pod" }
-    .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
-    .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }

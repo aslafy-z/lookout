@@ -24,6 +24,13 @@ object EventFold {
   /** The warnings of [events] last seen after [since]. */
   fun warningsSince(events: Collection<KubeEvent>, since: Instant): List<KubeEvent> = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(since) }
 
+  /** The last warning event of each pod, "Reason: message", by the pod's namespace and name. */
+  fun lastPodWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> =
+    events
+      .filter { it.isWarning && it.involvedObject.kind == "Pod" }
+      .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
+      .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }
+
   /**
    * Turns raw events into rows, newest first. With [foldRepeats], events with the same reason
    * and type about the same object become one row whose count adds theirs up.

@@ -22,6 +22,7 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlView
@@ -226,7 +227,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Pod" -> {
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
-        problem = (p.problem ?: p.status.reason)?.let(::raw)
+        problem = PodTrouble.of(p, EventFold.about(eventList.await(), uid))
         val ready = p.status.containerStatuses.count { it.ready }
         headline = txt(R.string.object_containers_ready, ready, p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size))
         val w = p.workload
