@@ -101,7 +101,9 @@ data class ArgoApp(
 @Serializable
 data class ArgoSpec(val project: String = "", val source: ArgoSource? = null, val sources: List<ArgoSource> = emptyList(), val syncPolicy: ArgoSyncPolicy? = null)
 
-@Serializable data class ArgoSource(val repoURL: String = "", val path: String? = null, val targetRevision: String? = null, val chart: String? = null)
+/** Where manifests come from: a [path] of a Git repository or a [chart] of a Helm one; [ref] names a source others read values from. */
+@Serializable
+data class ArgoSource(val repoURL: String = "", val path: String? = null, val targetRevision: String? = null, val chart: String? = null, val ref: String? = null)
 
 @Serializable data class ArgoSyncPolicy(val automated: kotlinx.serialization.json.JsonObject? = null, val syncOptions: List<String> = emptyList())
 
@@ -109,14 +111,19 @@ data class ArgoSpec(val project: String = "", val source: ArgoSource? = null, va
 data class ArgoStatus(
   val sync: ArgoSync = ArgoSync(),
   val health: ArgoHealth = ArgoHealth(),
+  val conditions: List<ArgoCondition> = emptyList(),
   val resources: List<ArgoResource> = emptyList(),
   val history: List<ArgoHistory> = emptyList(),
   val operationState: ArgoOperation? = null,
 )
 
-@Serializable data class ArgoSync(val status: String? = null, val revision: String? = null)
+/** The revision the live state was compared with; an app with several sources has one of [revisions] per source. */
+@Serializable data class ArgoSync(val status: String? = null, val revision: String? = null, val revisions: List<String> = emptyList())
 
 @Serializable data class ArgoHealth(val status: String? = null, val message: String? = null)
+
+/** Something the controller has to say about the app: [type] ends with Error or Warning. */
+@Serializable data class ArgoCondition(val type: String = "", val message: String = "", val lastTransitionTime: String? = null)
 
 @Serializable
 data class ArgoResource(
@@ -128,9 +135,42 @@ data class ArgoResource(
   val health: ArgoHealth? = null,
 )
 
-@Serializable data class ArgoHistory(val revision: String? = null, val deployedAt: String? = null, val id: Long = 0)
+/** One finished sync, as the app keeps it: what was deployed, from where, and who asked. */
+@Serializable
+data class ArgoHistory(
+  val id: Long = 0,
+  val revision: String? = null,
+  val revisions: List<String> = emptyList(),
+  val source: ArgoSource? = null,
+  val sources: List<ArgoSource> = emptyList(),
+  val deployedAt: String? = null,
+  val initiatedBy: ArgoInitiator? = null,
+)
 
-@Serializable data class ArgoOperation(val phase: String? = null, val message: String? = null, val finishedAt: String? = null)
+/** Who started an operation: a [username], or the controller itself when [automated]. */
+@Serializable data class ArgoInitiator(val username: String? = null, val automated: Boolean = false)
+
+@Serializable
+data class ArgoOperation(val phase: String? = null, val message: String? = null, val startedAt: String? = null, val finishedAt: String? = null, val syncResult: ArgoSyncResult? = null)
+
+@Serializable data class ArgoSyncResult(val resources: List<ArgoSyncResource> = emptyList())
+
+/**
+ * What a sync did to one object: [status] is Synced, SyncFailed, Pruned or PruneSkipped. A hook
+ * ([hookType] PreSync, Sync, PostSync, SyncFail...) has [hookPhase], how its run ended.
+ */
+@Serializable
+data class ArgoSyncResource(
+  val group: String = "",
+  val kind: String = "",
+  val namespace: String? = null,
+  val name: String = "",
+  val status: String? = null,
+  val message: String? = null,
+  val hookType: String? = null,
+  val hookPhase: String? = null,
+  val syncPhase: String? = null,
+)
 
 // Rook Ceph (ceph.rook.io/v1).
 

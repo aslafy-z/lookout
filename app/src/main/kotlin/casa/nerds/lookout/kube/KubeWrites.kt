@@ -43,6 +43,20 @@ sealed interface WriteAction {
     val force: Boolean = false,
   ) : WriteAction
 
+  /**
+   * An Argo CD rollback to the entry [id] of the app's history, which deployed [revision] (what
+   * the sheet shows; the request takes the entry as the app holds it when it is sent).
+   * [preview] is Argo CD's dry run.
+   */
+  data class ArgoRollback(
+    override val namespace: String,
+    override val name: String,
+    val id: Long,
+    val revision: String,
+    val prune: Boolean = false,
+    val preview: Boolean = false,
+  ) : WriteAction
+
   /** Stops the operation running on an Argo CD application. */
   data class ArgoTerminate(override val namespace: String, override val name: String) : WriteAction
 
@@ -129,6 +143,10 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.ArgoSync -> {
         val path = IntegrationWrites.argoPath(action.namespace, action.name)
         send("PATCH", path, IntegrationWrites.argoSync(action, get(path)), MERGE, dryRun)
+      }
+      is WriteAction.ArgoRollback -> {
+        val path = IntegrationWrites.argoPath(action.namespace, action.name)
+        send("PATCH", path, IntegrationWrites.argoRollback(action, get(path)), MERGE, dryRun)
       }
       is WriteAction.ArgoTerminate -> {
         val path = IntegrationWrites.argoPath(action.namespace, action.name)

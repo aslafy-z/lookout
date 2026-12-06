@@ -121,6 +121,9 @@ The full description of every screen is in
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, Flux and Talos.
+- Argo CD apps, filtered by state, project or text: why one is not synced
+  or healthy (conditions, the result of the last sync per resource, every
+  source), its resources by kind, each opening its object, and its history.
 - Alerts grouped by name, filtered by severity or silenced; an alert's page
   has its labels and annotations, the runbook link, its silences and the
   objects it names.
@@ -133,7 +136,7 @@ The full description of every screen is in
   (one container's image, one environment variable, one request or limit,
   one label or annotation), delete a pod its controller recreates, cordon
   and uncordon a node, run a CronJob now, suspend and resume it, Argo CD
-  sync and refresh, Flux reconcile, suspend and resume, cert-manager renew,
+  sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, cert-manager renew,
   CloudNativePG restart and switch primary, Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock. Alertmanager has no

@@ -37,6 +37,134 @@ kind: AppProject
 metadata: {name: default, namespace: argo-system}
 spec: {sourceRepos: ["*"], destinations: [{namespace: "*", server: "*"}]}
 ---
+# Argo CD applications in every state their page shows. No controller runs: the status is the fixture.
+apiVersion: v1
+kind: Namespace
+metadata: {name: lookout-argo}
+---
+# Auto-sync off, so it can be rolled back: a failed sync with a result per resource, a sync
+# error, three deployments in its history.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: shop, namespace: lookout-argo}
+spec:
+  project: tenants
+  destination: {server: "https://kubernetes.default.svc", namespace: media}
+  source: {repoURL: "https://github.com/example/shop.git", path: deploy/prod, targetRevision: main}
+  syncPolicy: {syncOptions: [CreateNamespace=true]}
+status:
+  sync: {status: OutOfSync, revision: 9c1d7e4a52b8f03d6e1a9c1d7e4a52b8f03d6e1a}
+  health: {status: Degraded, message: "Deployment \"jellyfin\" exceeded its progress deadline"}
+  conditions:
+  - type: SyncError
+    lastTransitionTime: "@-20m@"
+    message: "Failed sync attempt to 9c1d7e4a52b8f03d6e1a9c1d7e4a52b8f03d6e1a: one or more objects failed to apply, reason: Deployment.apps \"jellyfin\" is invalid: spec.selector: Invalid value: field is immutable (retried 5 times)."
+  resources:
+  - {group: apps, kind: Deployment, namespace: media, name: jellyfin, status: OutOfSync, health: {status: Degraded, message: "Deployment \"jellyfin\" exceeded its progress deadline"}}
+  - {group: "", kind: Pod, namespace: media, name: immich-machine-learning, status: Synced, health: {status: Degraded, message: "back-off 5m0s restarting failed container=ml"}}
+  - {group: "", kind: Service, namespace: media, name: jellyfin, status: OutOfSync, health: {status: Healthy}}
+  - {group: "", kind: Service, namespace: media, name: pg-app-rw, status: Synced, health: {status: Healthy}}
+  - {group: "", kind: Service, namespace: media, name: pg-app-ro, status: Synced, health: {status: Healthy}}
+  - {group: "", kind: Secret, namespace: media, name: tv-tls, status: Synced}
+  - {group: postgresql.cnpg.io, kind: Cluster, namespace: media, name: pg-app, status: Synced, health: {status: Healthy}}
+  history:
+  - id: 12
+    revision: 3fa85f6457174562b3fc2c963f66afa63fa85f64
+    deployedAt: "@-9d@"
+    source: {repoURL: "https://github.com/example/shop.git", path: deploy/prod, targetRevision: main}
+    initiatedBy: {username: admin}
+  - id: 13
+    revision: 71b0c3de94a2f8815d6c71b0c3de94a2f8815d6c
+    deployedAt: "@-4d@"
+    source: {repoURL: "https://github.com/example/shop.git", path: deploy/prod, targetRevision: main}
+    initiatedBy: {username: ci-deployer}
+  - id: 14
+    revision: e2d4486f0b17a9c35de8e2d4486f0b17a9c35de8
+    deployedAt: "@-2d@"
+    source: {repoURL: "https://github.com/example/shop.git", path: deploy/prod, targetRevision: main}
+    initiatedBy: {username: admin}
+  operationState:
+    phase: Failed
+    message: "one or more objects failed to apply, reason: Deployment.apps \"jellyfin\" is invalid: spec.selector: Invalid value: field is immutable"
+    startedAt: "@-21m@"
+    finishedAt: "@-20m@"
+    operation:
+      initiatedBy: {username: admin}
+      sync: {revision: 9c1d7e4a52b8f03d6e1a9c1d7e4a52b8f03d6e1a, syncStrategy: {hook: {}}}
+    syncResult:
+      revision: 9c1d7e4a52b8f03d6e1a9c1d7e4a52b8f03d6e1a
+      source: {repoURL: "https://github.com/example/shop.git", path: deploy/prod, targetRevision: main}
+      resources:
+      - {group: "", version: v1, kind: Secret, namespace: media, name: tv-tls, status: Synced, message: secret/tv-tls unchanged, hookPhase: Running, syncPhase: Sync}
+      - {group: "", version: v1, kind: Service, namespace: media, name: pg-app-rw, status: Synced, message: service/pg-app-rw unchanged, hookPhase: Running, syncPhase: Sync}
+      - {group: "", version: v1, kind: Service, namespace: media, name: jellyfin, status: Synced, message: service/jellyfin configured, hookPhase: Running, syncPhase: Sync}
+      - {group: batch, version: v1, kind: Job, namespace: media, name: shop-migrate, status: Synced, message: Job has reached the specified backoff limit, hookType: PreSync, hookPhase: Failed, syncPhase: PreSync}
+      - {group: apps, version: v1, kind: Deployment, namespace: media, name: jellyfin, status: SyncFailed, message: "Deployment.apps \"jellyfin\" is invalid: spec.selector: Invalid value: field is immutable", hookPhase: Failed, syncPhase: Sync}
+---
+# What it runs cannot be compared with its source: a comparison error and a warning.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: billing, namespace: lookout-argo}
+spec:
+  project: tenants
+  destination: {server: "https://kubernetes.default.svc", namespace: media}
+  source: {repoURL: "https://github.com/example/billing.git", path: deploy, targetRevision: release}
+  syncPolicy: {automated: {prune: true}}
+status:
+  sync: {status: Unknown}
+  health: {status: Healthy}
+  conditions:
+  - type: OrphanedResourceWarning
+    lastTransitionTime: "@-3d@"
+    message: Application has 2 orphaned resources
+  - type: ComparisonError
+    lastTransitionTime: "@-45m@"
+    message: "Failed to load target state: failed to generate manifest for source 1 of 1: rpc error: code = Unknown desc = Manifest generation error (cached): `kustomize build deploy` failed exit status 1: Error: accumulating resources: accumulation err='accumulating resources from 'ingress.yaml': open deploy/ingress.yaml: no such file or directory'"
+  resources:
+  - {group: "", kind: Service, namespace: media, name: pg-app-ro, status: Unknown, health: {status: Healthy}}
+  history:
+  - id: 3
+    revision: 5b2e9a0c7d4f1836a9e05b2e9a0c7d4f1836a9e0
+    deployedAt: "@-6d@"
+    source: {repoURL: "https://github.com/example/billing.git", path: deploy, targetRevision: release}
+    initiatedBy: {automated: true}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), finishedAt: "@-6d@"}
+---
+# Two sources, a chart and the repository its values come from, each with its own revision.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: observability, namespace: lookout-argo}
+spec:
+  project: platform
+  destination: {server: "https://kubernetes.default.svc", namespace: monitoring}
+  sources:
+  - {repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, targetRevision: 0.63.2, helm: {valueFiles: ["$values/observability/values.yaml"]}}
+  - {repoURL: "https://github.com/example/homelab.git", targetRevision: main, ref: values}
+  syncPolicy: {automated: {prune: true, selfHeal: true}}
+status:
+  sync: {status: Synced, revisions: [0.63.2, a41f9d27c06b83e5d1f4a41f9d27c06b83e5d1f4]}
+  health: {status: Progressing}
+  resources:
+  - {group: apps, kind: Deployment, namespace: monitoring, name: vmsingle-lookout, status: Synced, health: {status: Progressing, message: "Waiting for rollout to finish: 0 of 1 updated replicas are available..."}}
+  - {group: apps, kind: Deployment, namespace: monitoring, name: alertmanager, status: Synced, health: {status: Healthy}}
+  - {group: operator.victoriametrics.com, kind: VMAlertmanager, namespace: monitoring, name: main, status: Synced}
+  history:
+  - id: 1
+    revisions: [0.62.0, 0d93b61e7a25c48f9b300d93b61e7a25c48f9b30]
+    deployedAt: "@-12d@"
+    sources:
+    - {repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, targetRevision: 0.62.0, helm: {valueFiles: ["$values/observability/values.yaml"]}}
+    - {repoURL: "https://github.com/example/homelab.git", targetRevision: main, ref: values}
+    initiatedBy: {automated: true}
+  - id: 2
+    revisions: [0.63.2, a41f9d27c06b83e5d1f4a41f9d27c06b83e5d1f4]
+    deployedAt: "@-10m@"
+    sources:
+    - {repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, targetRevision: 0.63.2, helm: {valueFiles: ["$values/observability/values.yaml"]}}
+    - {repoURL: "https://github.com/example/homelab.git", targetRevision: main, ref: values}
+    initiatedBy: {automated: true}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), finishedAt: "@-10m@"}
+---
 # Alertmanager objects of both operators: they open the alerts.
 apiVersion: monitoring.coreos.com/v1
 kind: Alertmanager

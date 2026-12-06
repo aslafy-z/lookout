@@ -161,6 +161,25 @@ opens on it, marked with the time it was read, while fresh data loads.
   log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
+- **Argo CD**: the list of apps, the ones that need a look first, each
+  with its project, its namespace and the first error Argo CD reports on
+  it. A text field narrows it by name, namespace or project, and chips by
+  state (out of sync, degraded or missing, progressing) and by project when
+  the apps span several; each chip carries the count it would show. An
+  app's page says why it is not synced or healthy: its
+  conditions in full (ComparisonError, SyncError, InvalidSpecError,
+  OrphanedResourceWarning...), errors first, the health message, every
+  source with the revision last compared (an app with several sources has
+  one per source), how the last operation ended, and what the last sync did
+  to each object, hooks included: the failed ones first, the others behind
+  a row. The resources it manages are grouped by kind, the kinds holding a
+  degraded or out-of-sync one first, each row with its sync and health
+  state and what its health check said; past 30 resources, the kinds
+  without trouble start folded. Every row opens its object. The history
+  lists the syncs the app kept; a row opens a sheet with what it deployed
+  (each source and its revision), when, who started it, and Roll back.
+  Messages and revisions copy, and so do the sync results and the resources
+  as tab-separated lines.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
@@ -347,8 +366,14 @@ each integration's own tool does:
   of it, and a Secret's values stay hidden.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
-  server writes, with Prune, Dry run, Only out-of-sync and Force as options)
-  and Terminate while an operation runs.
+  server writes, with Prune, Dry run, Only out-of-sync and Force as options),
+  Terminate while an operation runs, and Roll back to an entry of the
+  history: the `operation` that `argocd app rollback` has the server write
+  (that entry's revision and source, or each of them for an app with several
+  sources, applied without hooks, with the app's own sync options; Prune and
+  Dry run as options). It is refused with the reason while auto-sync is on,
+  which would undo it, while an operation runs, and for an entry that kept
+  no source.
 - Flux Kustomizations and HelmReleases: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
   HelmRelease upgrade), Suspend and Resume.

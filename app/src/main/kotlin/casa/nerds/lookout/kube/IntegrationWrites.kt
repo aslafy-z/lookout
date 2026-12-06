@@ -78,6 +78,43 @@ object IntegrationWrites {
     }.toString()
   }
 
+  /**
+   * The operation the Argo CD server writes for `argocd app rollback`, on [current], the
+   * Application as it is now: a sync to the revision and source of the history entry, applied
+   * without hooks, with the app's own sync options. Refused as the server refuses it: while
+   * auto-sync is on (it would undo the rollback), while another operation is on the app, and
+   * for an entry that kept no source.
+   */
+  fun argoRollback(action: WriteAction.ArgoRollback, current: JsonObject): String {
+    check(current.at("spec", "syncPolicy", "automated") !is JsonObject) { "Rollback cannot be initiated when auto-sync is enabled" }
+    check(current["operation"] == null) { "Another operation is already in progress on this application" }
+    val entry = (current.at("status", "history") as? JsonArray).orEmpty().firstOrNull { it.text("id") == action.id.toString() } as? JsonObject
+    checkNotNull(entry) { "This application has no deployment with id ${action.id}" }
+    val source = entry["source"] as? JsonObject
+    val sources = (entry["sources"] as? JsonArray).orEmpty()
+    check(source != null || sources.isNotEmpty()) { "This deployment kept no source: sync to its revision instead" }
+    val options = (current.at("spec", "syncPolicy", "syncOptions") as? JsonArray).orEmpty()
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("operation") {
+        putJsonObject("initiatedBy") { put("username", "lookout") }
+        putJsonObject("sync") {
+          if (sources.isEmpty()) {
+            entry.text("revision")?.let { put("revision", it) }
+            source?.let { put("source", it) }
+          } else {
+            entry["revisions"]?.let { put("revisions", it) }
+            put("sources", JsonArray(sources))
+          }
+          if (action.prune) put("prune", true)
+          if (action.preview) put("dryRun", true)
+          putJsonObject("syncStrategy") { putJsonObject("apply") {} }
+          if (options.isNotEmpty()) put("syncOptions", JsonArray(options))
+        }
+      }
+    }.toString()
+  }
+
   /** What `argocd app terminate-op` makes the server write: the running operation's phase set to Terminating. */
   fun argoTerminate(current: JsonObject): String {
     check(current["operation"] != null && current.at("status", "operationState") != null) { "No operation is in progress on this application" }
