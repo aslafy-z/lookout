@@ -113,8 +113,9 @@ The full description of every screen is in
 - One log view for pods, workloads (pods merged by time) and Talos services,
   with follow, filter and structured JSON or logfmt lines.
 - Integrations are discovered, not configured: VictoriaMetrics or Prometheus
-  (CPU and memory graphs against requests and limits), Alertmanager, Argo CD,
-  Rook Ceph, cert-manager, CloudNativePG, Gateway API, Flux and Talos.
+  (CPU and memory graphs against requests and limits, restarts),
+  Alertmanager, Argo CD, Rook Ceph, cert-manager, CloudNativePG, Gateway API,
+  Flux and Talos.
 - Alerts grouped by name, filtered by severity or silenced; an alert's page
   has its labels and annotations, the runbook link, its silences and the
   objects it names.

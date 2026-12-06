@@ -24,6 +24,13 @@ enum class MetricWindow(val label: String, val duration: Duration) {
   DAY("24 h", Duration.ofDays(1)),
   WEEK("7 d", Duration.ofDays(7));
 
+  /**
+   * How many bars a chart of counts draws: each at least 5 minutes wide, so an increase over one
+   * bar spans several scrapes, and bars that do not overlap add up to the window.
+   */
+  val bars: Int
+    get() = (duration.seconds / 300).coerceAtMost(24).toInt()
+
   /** Seconds between two points of a chart of [points] points, as [Prom.range] asks for them. */
   fun step(points: Int = Prom.POINTS): Long = (duration.seconds / points).coerceAtLeast(15)
 
@@ -98,6 +105,14 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
 
     fun memory(namespace: String, podMatcher: String) =
       "sum(container_memory_working_set_bytes{namespace=\"$namespace\",$podMatcher,container!=\"\",container!=\"POD\"})"
+
+    private const val RESTARTS = "kube_pod_container_status_restarts_total"
+
+    /** Container restarts within each step, from kube-state-metrics. */
+    fun restarts(namespace: String, podMatcher: String) = "sum(increase($RESTARTS{namespace=\"$namespace\",$podMatcher}[5m]))"
+
+    /** Answers a series when kube-state-metrics is scraped at all, whatever the pods asked about. */
+    const val RESTARTS_KNOWN = "count($RESTARTS)"
 
     /** The root cgroup of a node in cAdvisor: the whole machine. */
     fun nodeCpu(node: String) = "sum(rate(container_cpu_usage_seconds_total{id=\"/\",node=\"$node\"}[5m]))"

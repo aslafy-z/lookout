@@ -91,6 +91,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     shown ask for (dashed line) and may use (thin solid line), summed from
     their specs, with the amounts under the chart. "no limit" when a
     container has none, since the others' sum is then no ceiling.
+  - **Restarts**: container restarts as bars over the window, with their
+    total, from kube-state-metrics. Without it, one line says so and gives
+    the count the pods carry since they started.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
   start (Follow floats over the lines), times on the phone's clock, one chip row

@@ -23,13 +23,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.MetricShapes
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Prom
+import casa.nerds.lookout.integrations.RestartHistory
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Duration
 
 /** The metrics of a machine: the root cgroup of its node, whole. */
 @Composable
@@ -52,6 +55,7 @@ fun PodMetrics(namespace: String, pods: List<KubePod>) {
   MetricsPanel { window ->
     UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, ::cores, cpu)
     UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, memory)
+    RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
   }
 }
 
@@ -99,6 +103,41 @@ private fun UsageChart(key: String, title: String, query: String, window: Metric
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
   ) { points ->
     LineChart(title, points, window.label, format, levels)
+  }
+}
+
+/**
+ * Container restarts of the pods of [matcher] as bars over [window], from kube-state-metrics.
+ * Without it there is no history, only [sinceStart], the count the pods carry in their status.
+ */
+@Composable
+private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, window: MetricWindow) {
+  val bars = window.bars
+  val query = window.stretch(Prom.restarts(namespace, matcher), bars)
+  MetricRead(
+    "restarts|${window.name}|$query",
+    stringResource(R.string.metrics_restarts),
+    fetch = { prom ->
+      val points = prom.range(query, window.duration, bars, PANEL_TIMEOUT).firstOrNull()?.points
+      when {
+        points != null -> RestartHistory(MetricShapes.restartBars(points, bars))
+        // No series for these pods: either nothing counts restarts, or it does not know them yet.
+        prom.range(Prom.RESTARTS_KNOWN, Duration.ofMinutes(5), 1, PANEL_TIMEOUT).isEmpty() -> RestartHistory(null)
+        else -> RestartHistory(emptyList())
+      }
+    },
+    value = { history -> history.bars?.takeIf { it.isNotEmpty() }?.let { "${history.total}" } },
+  ) { history ->
+    val counts = history.bars
+    when {
+      counts == null -> MetricsStatus(stringResource(R.string.metrics_restarts_unknown, sinceStart), problem = false)
+      counts.isEmpty() -> MetricsStatus(stringResource(R.string.metrics_no_data, window.label), problem = false)
+      history.total == 0 -> MetricsStatus(stringResource(R.string.metrics_restarts_none, window.label), problem = false)
+      else -> {
+        Text(stringResource(R.string.metrics_restarts_scale, span(window.step(bars)), window.label), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+        BarChart(counts, stringResource(R.string.metrics_restarts_described, history.total, window.label))
+      }
+    }
   }
 }
 

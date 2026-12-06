@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -98,6 +99,27 @@ fun LineChart(title: String, points: List<Point>, window: String, format: (Doubl
   }
 }
 
+/** Counts over time inside a [ChartCard], one bar each, the latest at the end. */
+@Composable
+fun BarChart(bars: List<Double>, described: String) {
+  val color = MaterialTheme.colorScheme.primary
+  val grid = MaterialTheme.colorScheme.outlineVariant
+  Canvas(
+    Modifier.fillMaxWidth().height(46.dp).padding(top = 6.dp).semantics {
+      contentDescription = described
+    }
+  ) {
+    drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
+    val top = bars.max().coerceAtLeast(1.0)
+    val slot = size.width / bars.size
+    val gap = 2.dp.toPx()
+    bars.forEachIndexed { i, v ->
+      val height = (v / top * size.height).toFloat()
+      if (height > 0) drawRect(color, topLeft = Offset(i * slot + gap / 2, size.height - height), size = Size(slot - gap, height))
+    }
+  }
+}
+
 private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
   if (dashed) {
     drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
@@ -105,6 +127,9 @@ private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
     drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
   }
 }
+
+/** A length of time in the largest unit that keeps it readable: "5 min", "7 h". */
+fun span(seconds: Long): String = if (seconds < 3600) "${seconds / 60} min" else "${seconds / 3600} h"
 
 fun cores(v: Double): String = if (v < 1) "${(v * 1000).toInt()} m" else "%.2f cores".format(v)
 

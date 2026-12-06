@@ -41,4 +41,13 @@ class PromTest {
     // Memory is a gauge: nothing to widen.
     assertEquals(Prom.nodeMemory("a"), MetricWindow.WEEK.stretch(Prom.nodeMemory("a")))
   }
+
+  @Test
+  fun barsAreAtLeastFiveMinutesWideAndKeepTheRateOverOneBar() {
+    assertEquals(listOf(12, 24, 24, 24), MetricWindow.entries.map { it.bars })
+    assertEquals(listOf(300L, 900L, 3600L, 25200L), MetricWindow.entries.map { it.step(it.bars) })
+    val q = Prom.restarts("media", Prom.podMatcher(listOf("a")))
+    assertEquals("sum(increase(kube_pod_container_status_restarts_total{namespace=\"media\",pod=~\"a\"}[5m]))", MetricWindow.HOUR.stretch(q, MetricWindow.HOUR.bars))
+    assertEquals(q.replace("[5m]", "[3600s]"), MetricWindow.DAY.stretch(q, MetricWindow.DAY.bars))
+  }
 }
