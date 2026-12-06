@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.WatchEvent
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.text.Words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -136,7 +137,7 @@ class EventsFeed(
             is WatchEvent.Deleted -> events.remove(event.obj.metadata.uid)
             is WatchEvent.Bookmark -> Unit
             is WatchEvent.Skipped -> skipped++
-            is WatchEvent.Error -> throw KubeApiException(event.code, event.message)
+            is WatchEvent.Error -> throw KubeApiException(event.code, Words.say(event.message))
           }
           resourceVersion =
             when (event) {

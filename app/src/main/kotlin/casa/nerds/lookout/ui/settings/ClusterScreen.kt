@@ -24,12 +24,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import casa.nerds.lookout.ui.components.CopyButton
-import casa.nerds.lookout.store.StoredCluster
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,31 +45,33 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
-import casa.nerds.lookout.kube.NodeShellPod
-import casa.nerds.lookout.kube.WriteAction
-import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.NodeShellPod
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
+import casa.nerds.lookout.oidc.OidcConfig
+import casa.nerds.lookout.oidc.OidcStatus
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
+import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.rememberViews
-import casa.nerds.lookout.oidc.OidcConfig
-import casa.nerds.lookout.oidc.OidcStatus
-import casa.nerds.lookout.ui.components.timeLeft
+import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcSession
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
-import androidx.compose.runtime.saveable.rememberSaveable
-import casa.nerds.lookout.ui.components.Selectable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -216,11 +217,11 @@ private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit)
 /** [view] is the screen the integration adds while it is on: the row opens it, behind a chevron. */
 @Composable
 private fun IntegrationRow(integration: Integration, enabled: Boolean, view: View?, onOpen: (NavKey) -> Unit, onToggle: (Boolean) -> Unit) {
-  val open = view?.let { Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(R.string.cluster_integration_open, it.title)) { onOpen(it.key) } } ?: Modifier
+  val open = view?.let { Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(R.string.cluster_integration_open, it.title.text())) { onOpen(it.key) } } ?: Modifier
   Row(Modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Column(Modifier.weight(1f)) {
       Text(integration.kind.title, style = MaterialTheme.typography.titleSmall)
-      Text(integration.service?.toString() ?: integration.detail, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
     // Before the switch, so the switches of every row stay in one column.
     if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

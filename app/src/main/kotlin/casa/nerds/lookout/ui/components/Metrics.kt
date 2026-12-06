@@ -30,9 +30,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
-import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.integrations.MetricShapes
 import casa.nerds.lookout.integrations.MetricWindow
+import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RestartHistory
 import casa.nerds.lookout.integrations.StoreCircuit
@@ -52,7 +52,7 @@ import kotlinx.coroutines.coroutineScope
 fun NodeMetrics(node: String) {
   if (metricsSource() != MetricsSource.STORE) return NodeTop(node)
   MetricsPanel { window ->
-    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, ::cores)
+    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, coresFormat())
     UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes)
   }
 }
@@ -66,11 +66,11 @@ fun NodeMetrics(node: String) {
 fun PodMetrics(namespace: String, pods: List<KubePod>) {
   if (metricsSource() != MetricsSource.STORE) return PodsTop(namespace, pods)
   val matcher = remember(pods) { Prom.podMatcher(pods.map { it.metadata.name }) }
-  val cpu = levels(remember(pods) { PodResources.cpu(pods) }, ::cores)
+  val cpu = levels(remember(pods) { PodResources.cpu(pods) }, coresFormat())
   val memory = levels(remember(pods) { PodResources.memory(pods) }, ::bytes)
   val claims = remember(pods) { pods.flatMap { pod -> pod.spec.volumes.mapNotNull { it.persistentVolumeClaim?.claimName } }.distinct() }
   MetricsPanel { window ->
-    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, ::cores, cpu)
+    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, coresFormat(), cpu)
     UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, memory)
     RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
     NetworkChart(namespace, matcher, window)
@@ -130,7 +130,7 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
       MetricWindow.entries.forEach { w -> FilterChip(selected = w == window, onClick = { window = w }, label = { Text(w.label) }) }
     }
     if (down != null) {
-      StoreDownLine(down.message) {
+      StoreDownLine(down.message.text()) {
         circuit.retry()
         panel.reads.forEach { it.refresh(Priority.USER) }
       }

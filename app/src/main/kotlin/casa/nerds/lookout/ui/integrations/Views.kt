@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
@@ -17,6 +18,9 @@ import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +34,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** A screen to open from a list of views: its name and where it leads. [kind] is the integration that adds it. */
-data class View(val title: String, val key: NavKey, val kind: IntegrationKind)
+data class View(val title: Txt, val key: NavKey, val kind: IntegrationKind)
 
 /** Argo CD applications in a line: how many are synced, and whether one needs a look. */
 data class AppsLine(val synced: Int, val total: Int, val warn: Boolean)
@@ -48,10 +52,10 @@ object Views {
   fun list(found: List<Integration>, disabled: Set<String>, etcd: EtcdKey?): List<View> {
     fun active(kind: IntegrationKind) = found.any { it.kind == kind && it.id !in disabled }
     return buildList {
-      if (active(IntegrationKind.ARGO_CD)) add(View("Argo CD apps", ArgoAppsKey, IntegrationKind.ARGO_CD))
-      if (active(IntegrationKind.ROOK_CEPH)) add(View("Ceph", CephKey, IntegrationKind.ROOK_CEPH))
-      if (active(IntegrationKind.ALERTMANAGER)) add(View("Alerts", AlertsKey, IntegrationKind.ALERTMANAGER))
-      if (etcd != null) add(View("etcd", etcd, IntegrationKind.TALOS))
+      if (active(IntegrationKind.ARGO_CD)) add(View(txt(R.string.view_argo_apps), ArgoAppsKey, IntegrationKind.ARGO_CD))
+      if (active(IntegrationKind.ROOK_CEPH)) add(View(raw("Ceph"), CephKey, IntegrationKind.ROOK_CEPH))
+      if (active(IntegrationKind.ALERTMANAGER)) add(View(txt(R.string.alerts_title), AlertsKey, IntegrationKind.ALERTMANAGER))
+      if (etcd != null) add(View(raw("etcd"), etcd, IntegrationKind.TALOS))
     }
   }
 

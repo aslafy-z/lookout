@@ -54,7 +54,13 @@ package `casa.nerds.lookout`).
   the many places that show an exception's message need no change. The
   same resources word a `Txt` written to disk (the Now snapshot, the
   journal), which is read back as `raw`: resource ids change between
-  builds. Units and number formats (`GiB`, `d`, `min`) stay in code.
+  builds. Units and number formats (`GiB`, `d`, `min`) stay in code, and so
+  do the names of products (`VictoriaMetrics`, `Talos`). Two unit tests hold
+  the rule: `TxtGuardTest` reads the sources for a `Txt` put straight into a
+  string (a template, a `+`, `toString()`, an argument of `stringResource`,
+  `getString` or `format`), which compiles and prints its data, and
+  `StringsTest` checks that every string named exists and every string of
+  `strings.xml` is named.
 
 ## Layout
 

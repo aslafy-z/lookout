@@ -56,10 +56,10 @@ import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.rememberViews
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
-import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * The machines of the cluster, grouped by site (their topology zone): what runs where, what is
@@ -129,7 +129,7 @@ private fun Summary(s: FleetUiState.Ready) {
 @Composable
 private fun Links(views: List<View>, talos: Boolean, navigate: (NavKey) -> Unit) {
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    views.forEach { view -> AssistChip(onClick = { navigate(view.key) }, label = { Text(view.title) }) }
+    views.forEach { view -> AssistChip(onClick = { navigate(view.key) }, label = { Text(view.title.text()) }) }
     // One Talos resource type read on every machine, through the type picker.
     if (talos) AssistChip(onClick = { navigate(TalosFleetTypesKey) }, label = { Text(stringResource(R.string.fleet_talos_resources)) })
   }
@@ -277,7 +277,7 @@ private fun Counts(m: FleetMachine) {
   val colors = LookoutTheme.colors
   Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(
-      m.pods?.let { if (m.maxPods != null) "$it/${m.maxPods} pods" else "$it pods" } ?: "– pods",
+      m.pods?.let { if (m.maxPods != null) stringResource(R.string.fleet_pods_of, it, m.maxPods) else pluralStringResource(R.plurals.fleet_pods, it, it) } ?: stringResource(R.string.fleet_pods_unknown),
       fontFamily = Mono,
       style = MaterialTheme.typography.bodyMedium,
     )

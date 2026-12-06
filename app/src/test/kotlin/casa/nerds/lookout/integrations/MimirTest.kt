@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -66,7 +68,7 @@ class MimirTest {
   fun fallsBackToTheQueryFrontend() {
     val found = Discovery.fromServices(distributed.filterNot { it.name.endsWith("-mimir-gateway") }).single()
     assertEquals(ServiceRef("mimir", "metrics-mimir-query-frontend", 8080), found.service)
-    assertEquals("query-frontend", found.detail)
+    assertEquals("query-frontend", found.detail.en())
   }
 
   @Test
@@ -79,7 +81,7 @@ class MimirTest {
   fun findsTheSingleBinary() {
     val found = Discovery.fromServices(listOf(ServiceInfo("metrics", "mimir", listOf(8080, 9095)))).single()
     assertEquals(ServiceRef("metrics", "mimir", 8080), found.service)
-    assertEquals("single binary", found.detail)
+    assertEquals("single binary", found.detail.en())
   }
 
   @Test
@@ -102,9 +104,9 @@ class MimirTest {
 
   @Test
   fun asksVictoriaMetricsThenMimirThenPrometheus() {
-    val vm = Integration(IntegrationKind.VICTORIA_METRICS, "", ServiceRef("m", "vmsingle-a", 8429))
-    val mimir = Integration(IntegrationKind.MIMIR, "", ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
-    val prometheus = Integration(IntegrationKind.PROMETHEUS, "", ServiceRef("m", "prometheus", 9090))
+    val vm = Integration(IntegrationKind.VICTORIA_METRICS, raw(""), ServiceRef("m", "vmsingle-a", 8429))
+    val mimir = Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
+    val prometheus = Integration(IntegrationKind.PROMETHEUS, raw(""), ServiceRef("m", "prometheus", 9090))
     val found = listOf(prometheus, mimir, vm)
     assertEquals(vm, MetricsStores.pick(found, emptySet()))
     assertEquals(mimir, MetricsStores.pick(found, setOf(vm.id)))
@@ -114,9 +116,9 @@ class MimirTest {
 
   @Test
   fun asksVmalertThenTheRulerOfMimirThenPrometheusForRules() {
-    val vmalert = Integration(IntegrationKind.VMALERT, "", ServiceRef("m", "vmalert-a", 8080))
-    val mimir = Integration(IntegrationKind.MIMIR, "", ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
-    val prometheus = Integration(IntegrationKind.PROMETHEUS, "", ServiceRef("m", "prometheus", 9090))
+    val vmalert = Integration(IntegrationKind.VMALERT, raw(""), ServiceRef("m", "vmalert-a", 8080))
+    val mimir = Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
+    val prometheus = Integration(IntegrationKind.PROMETHEUS, raw(""), ServiceRef("m", "prometheus", 9090))
     val found = listOf(prometheus, mimir, vmalert)
     assertEquals(vmalert, MetricsStores.pick(found, emptySet(), MetricsStores.RULE_ENGINES))
     assertEquals(mimir, MetricsStores.pick(found, setOf(vmalert.id), MetricsStores.RULE_ENGINES))
@@ -125,8 +127,8 @@ class MimirTest {
 
   @Test
   fun prometheusStartsOffNextToMimir() {
-    val mimir = Integration(IntegrationKind.MIMIR, "", ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
-    val prometheus = Integration(IntegrationKind.PROMETHEUS, "", ServiceRef("m", "prometheus", 9090))
+    val mimir = Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
+    val prometheus = Integration(IntegrationKind.PROMETHEUS, raw(""), ServiceRef("m", "prometheus", 9090))
     assertEquals(listOf(prometheus), MetricsStores.offAtFirst(listOf(mimir, prometheus)))
     assertEquals(emptyList<Integration>(), MetricsStores.offAtFirst(listOf(prometheus)))
     assertEquals(emptyList<Integration>(), MetricsStores.offAtFirst(listOf(mimir)))
@@ -136,7 +138,7 @@ class MimirTest {
   @Test
   fun namesTheTenantOnEveryQuery() = runBlocking {
     server.enqueue(MockResponse(body = """{"status":"success","data":{"resultType":"matrix","result":[]}}"""))
-    val mimir = Mimir.withTenant(Integration(IntegrationKind.MIMIR, "gateway", ServiceRef("mimir", "mimir-gateway", 80), Mimir.PATH_PREFIX), "team-a")
+    val mimir = Mimir.withTenant(Integration(IntegrationKind.MIMIR, raw("gateway"), ServiceRef("mimir", "mimir-gateway", 80), Mimir.PATH_PREFIX), "team-a")
     Prom(kube(), mimir).range("up", Duration.ofHours(1))
     val request = server.takeRequest()
     assertEquals("team-a", request.headers["X-Scope-OrgID"])
@@ -146,7 +148,7 @@ class MimirTest {
   @Test
   fun sendsNoTenantToOtherStores() = runBlocking {
     server.enqueue(MockResponse(body = """{"status":"success","data":{"resultType":"matrix","result":[]}}"""))
-    val vm = Mimir.withTenant(Integration(IntegrationKind.VICTORIA_METRICS, "single node", ServiceRef("m", "vmsingle-a", 8429)), "team-a")
+    val vm = Mimir.withTenant(Integration(IntegrationKind.VICTORIA_METRICS, raw("single node"), ServiceRef("m", "vmsingle-a", 8429)), "team-a")
     Prom(kube(), vm).range("up", Duration.ofHours(1))
     assertNull(server.takeRequest().headers["X-Scope-OrgID"])
   }
@@ -154,13 +156,13 @@ class MimirTest {
   @Test
   fun tellsWhatMimirSaysOfARequestWithoutTenant() = runBlocking {
     server.enqueue(MockResponse(code = 401, body = "no org id\n"))
-    val error = runCatching { Prom(kube(), Integration(IntegrationKind.MIMIR, "", ServiceRef("m", "mimir", 8080), Mimir.PATH_PREFIX)).range("up", Duration.ofHours(1)) }.exceptionOrNull()
+    val error = runCatching { Prom(kube(), Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("m", "mimir", 8080), Mimir.PATH_PREFIX)).range("up", Duration.ofHours(1)) }.exceptionOrNull()
     assertEquals("HTTP 401: no org id", error?.message)
   }
 
   @Test
   fun keepsTheTenantOutOfTheIdTheSwitchIsStoredUnder() {
-    val mimir = Integration(IntegrationKind.MIMIR, "", ServiceRef("m", "mimir", 8080), Mimir.PATH_PREFIX)
+    val mimir = Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("m", "mimir", 8080), Mimir.PATH_PREFIX)
     assertEquals(mimir.id, Mimir.withTenant(mimir, "team-a").id)
   }
 

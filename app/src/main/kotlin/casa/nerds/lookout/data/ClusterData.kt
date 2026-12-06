@@ -384,7 +384,7 @@ class ClusterData(
         }
       if (served != null) return@Resource NodeUsages("metrics-server", NodeUsageParse.fromMetricsServer(served))
       integrations.ready(kube)
-      val source = integrations.metricsStore() ?: error("No metrics-server and no metrics integration")
+      val source = integrations.metricsStore() ?: refuse(txt(R.string.metrics_no_source))
       val prom = Prom(kube, source)
       val window = java.time.Duration.ofMinutes(5)
       coroutineScope {

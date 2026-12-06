@@ -1,6 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -94,7 +97,7 @@ class KubePortForward(private val server: String, http: OkHttpClient) {
     override fun onOpen(webSocket: WebSocket, response: Response) {
       val chosen = response.header("Sec-WebSocket-Protocol")
       if (chosen != PortForwardChannel.PROTOCOL) {
-        end("The API server answered with the port-forward protocol ${chosen ?: "none"}, which Lookout does not speak")
+        end(Words.say(txt(R.string.forward_protocol, chosen?.let(::raw) ?: txt(R.string.forward_protocol_none))))
         webSocket.cancel()
       }
     }
@@ -123,7 +126,7 @@ class KubePortForward(private val server: String, http: OkHttpClient) {
     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = end(null)
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-      end(if (response != null && response.code != 101) KubeApiException.from(response).message else listOfNotNull("The connection to the API server dropped", t.message).joinToString(": "))
+      end(if (response != null && response.code != 101) KubeApiException.from(response).message else listOfNotNull(Words.say(txt(R.string.forward_dropped)), t.message).joinToString(": "))
     }
   }
 

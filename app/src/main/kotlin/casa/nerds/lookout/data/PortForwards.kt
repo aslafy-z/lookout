@@ -1,8 +1,11 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubePortForward
 import casa.nerds.lookout.kube.PortTunnel
 import casa.nerds.lookout.kube.TunnelSink
+import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.txt
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -119,7 +122,7 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
         failure = e
       }
     }
-    throw failure ?: IOException("No port to listen on")
+    throw failure ?: TxtIOException(txt(R.string.forward_no_port))
   }
 
   /** The listener of one forward and the connections it relays. */

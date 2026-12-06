@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
@@ -285,13 +289,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient) {
           "BOOKMARK" -> WatchEvent.Bookmark(json.decodeFromJsonElement(Bookmark.serializer(), raw.`object`).metadata.resourceVersion)
           "ERROR" -> {
             val status = json.decodeFromJsonElement(Status.serializer(), raw.`object`)
-            WatchEvent.Error(status.code ?: 0, status.message ?: "watch error")
+            WatchEvent.Error(status.code ?: 0, status.message?.let(::raw) ?: txt(R.string.watch_error))
           }
           else -> WatchEvent.Skipped(resourceVersionOf(raw.`object`))
         }
       } catch (e: IllegalArgumentException) {
         // An unreadable ERROR still ends the watch: what it said is lost, not that it failed.
-        if (raw.type == "ERROR") WatchEvent.Error(0, "watch error") else WatchEvent.Skipped(resourceVersionOf(raw.`object`))
+        if (raw.type == "ERROR") WatchEvent.Error(0, txt(R.string.watch_error)) else WatchEvent.Skipped(resourceVersionOf(raw.`object`))
       }
     }
 
@@ -312,7 +316,7 @@ sealed interface WatchEvent<out T> {
   data class Skipped(val resourceVersion: String?) : WatchEvent<Nothing>
 
   /** Code 410 means the resource version is too old: list again. */
-  data class Error(val code: Int, val message: String) : WatchEvent<Nothing>
+  data class Error(val code: Int, val message: Txt) : WatchEvent<Nothing>
 }
 
 class KubeApiException(val code: Int, message: String) : IOException(message) {

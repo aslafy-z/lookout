@@ -1,5 +1,10 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.io.IOException
 import java.net.URLDecoder
 import java.nio.ByteBuffer
@@ -36,7 +41,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
   /** One request, one answer. With [deadlineMs] the whole call, connecting included, is given up after that long. */
   suspend fun unary(method: String, request: ByteArray, headers: Map<String, String> = emptyMap(), deadlineMs: Long? = null): ByteArray =
-    call(method, request, headers, deadlineMs).firstOrNull() ?: throw GrpcException(-1, "$method returned no message")
+    call(method, request, headers, deadlineMs).firstOrNull() ?: throw GrpcException(-1, txt(R.string.grpc_no_message, method))
 
   /** A server-streaming call read to its end: every message the server sent. */
   suspend fun serverStream(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): List<ByteArray> =
@@ -57,7 +62,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
     launch(Dispatchers.IO) {
       try {
         call.execute().use { response ->
-          if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
+          if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
           val source = response.body.source()
           while (true) send(readFrame(source) ?: break)
           checkStatus(method, response.headers, response)
@@ -83,7 +88,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
       val call = http.newCall(request(method, request, headers))
       if (deadlineMs != null) call.timeout().timeout(deadlineMs, TimeUnit.MILLISECONDS)
       call.execute().use { response ->
-        if (!response.isSuccessful) throw GrpcException(-1, "HTTP ${response.code} from $method")
+        if (!response.isSuccessful) throw GrpcException(-1, txt(R.string.grpc_http, response.code, method))
         val body = response.body.bytes()
         checkStatus(method, response.headers, response)
         unframe(body)
@@ -93,7 +98,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
   private fun checkStatus(method: String, headers: Headers, response: Response) {
     // A failed call may answer with headers only, so look there before the trailers.
     val source = if (headers["grpc-status"] != null) headers else response.trailers()
-    val status = source["grpc-status"]?.toIntOrNull() ?: throw GrpcException(-1, "$method ended without grpc-status")
+    val status = source["grpc-status"]?.toIntOrNull() ?: throw GrpcException(-1, txt(R.string.grpc_no_status, method))
     if (status != 0) {
       val message = source["grpc-message"]?.let { URLDecoder.decode(it, "UTF-8") } ?: "status $status"
       throw GrpcException(status, message)
@@ -109,7 +114,7 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
     /** The next message of [source], read whole, or null at the end of the stream. */
     fun readFrame(source: BufferedSource): ByteArray? {
       if (source.exhausted()) return null
-      if (source.readByte().toInt() != 0) throw GrpcException(-1, "Compressed gRPC messages are not supported")
+      if (source.readByte().toInt() != 0) throw GrpcException(-1, txt(R.string.grpc_compressed))
       return source.readByteArray(source.readInt().toLong())
     }
 
@@ -118,9 +123,9 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
       val messages = mutableListOf<ByteArray>()
       while (buffer.remaining() >= 5) {
         val compressed = buffer.get().toInt() != 0
-        if (compressed) throw GrpcException(-1, "Compressed gRPC messages are not supported")
+        if (compressed) throw GrpcException(-1, txt(R.string.grpc_compressed))
         val length = buffer.int
-        if (length > buffer.remaining()) throw GrpcException(-1, "Truncated gRPC message")
+        if (length > buffer.remaining()) throw GrpcException(-1, txt(R.string.grpc_truncated))
         messages += ByteArray(length).also { buffer.get(it) }
       }
       return messages
@@ -189,4 +194,7 @@ class GrpcDuplex internal constructor(private val open: (RequestBody) -> Flow<By
 }
 
 /** [code] is the gRPC status code, or -1 for a transport or framing problem. */
-class GrpcException(val code: Int, message: String) : IOException(message)
+class GrpcException(val code: Int, txt: Txt) : TxtIOException(txt) {
+  /** What the server said, as it came. */
+  constructor(code: Int, message: String) : this(code, raw(message))
+}

@@ -1,7 +1,11 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.net.URLEncoder
 import java.time.Duration
 import java.time.Instant
@@ -64,12 +68,12 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
         // A metrics backend missing storage nodes holds queries open; giving up frees its queue.
         withTimeout(timeoutMs) { kube.get(path, RangeResponse.serializer(), integration.headers) }
       } catch (e: TimeoutCancellationException) {
-        throw StoreUnreachable("${integration.kind.title} did not answer within ${timeoutMs / 1000} s: its storage nodes may be down or slow.")
+        throw StoreUnreachable(txt(R.string.metrics_store_timeout, integration.kind.title, timeoutMs / 1000))
       } catch (e: KubeApiException) {
         // The API server answers 503 itself when no pod backs the Service; otherwise 429 and 503
         // are the store saying it is overloaded.
-        if (e.code == 503 && "no endpoints" in e.message.orEmpty()) throw StoreUnreachable("${integration.kind.title} has no running pod (its Service has no endpoints).")
-        if (e.code == 429 || e.code == 503) throw StoreUnreachable("${integration.kind.title} is overloaded and refused the query (HTTP ${e.code}).")
+        if (e.code == 503 && "no endpoints" in e.message.orEmpty()) throw StoreUnreachable(txt(R.string.log_store_no_pod, integration.kind.title))
+        if (e.code == 429 || e.code == 503) throw StoreUnreachable(txt(R.string.log_store_overloaded, integration.kind.title, e.code))
         throw e
       }
     return parse(response)
@@ -80,7 +84,7 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     const val POINTS = 60
 
     fun parse(response: RangeResponse): List<Series> {
-      if (response.status != "success") throw IllegalStateException(response.error ?: "query failed")
+      if (response.status != "success") throw TxtException(response.error?.let(::raw) ?: txt(R.string.log_store_query_failed))
       return response.data.result.map { r ->
         Series(
           r.metric,
