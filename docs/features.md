@@ -103,8 +103,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
-  (how many pods of a workload are ready is the page's headline, not a
-  tile):
+  (what the headline says is not a tile too: how many pods of a workload
+  are ready, a Node's "Ready", a claim's "Bound"):
   workloads (rollout, strategy, containers with images and resources), Pods,
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
   kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each

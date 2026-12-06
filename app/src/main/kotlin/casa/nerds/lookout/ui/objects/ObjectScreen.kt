@@ -382,7 +382,9 @@ private fun FactRow(label: String, value: String, selectable: Boolean) {
 private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Boolean, onShell: (container: String) -> Unit) {
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     d.page?.let { page ->
-      if (page.stats.isNotEmpty()) item(key = "stats") { Stats(page.stats) }
+      // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
+      val stats = page.stats.filterNot { it.value == d.headline }
+      if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
       if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows) }
       if (page.entries.isNotEmpty()) {
         page.listTitle?.let { item(key = "list") { Section(it) } }
