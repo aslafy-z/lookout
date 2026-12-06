@@ -41,6 +41,9 @@ object ResourceTypes {
 
   fun forKind(kind: String): ResourceType? = byKind[kind]
 
+  /** The built-in kind [word] names, in any case or by its plural (`Pod`, `pod`, `pods`). */
+  fun forWord(word: String): ResourceType? = word.lowercase().let { w -> builtIn.firstOrNull { it.kind.lowercase() == w || it.plural == w } }
+
   /** The kinds the search index covers. */
   val searchable: List<ResourceType> = builtIn.filter { it.kind != "ReplicaSet" && it.kind != "ServiceAccount" && it.kind != "PersistentVolume" }
 }
