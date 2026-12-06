@@ -199,12 +199,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   if (d.problem != null) Text(d.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
               }
-              // Links on one line that scrolls sideways: the tabs below need the height.
+              // Links on one line that scrolls sideways: the tabs below need the height. An object the
+              // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
               val alerts = rememberFiringAlerts(key)
-              if (d.links.isNotEmpty() || alerts > 0) {
+              val links = remember(d) { d.links.filter { it.target !in d.listed() } }
+              if (links.isNotEmpty() || alerts > 0) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   if (alerts > 0) item { LinkChip(Link("alerts", "$alerts", AlertsKey)) { navigate(AlertsKey) } }
-                  items(d.links) { link -> LinkChip(link) { navigate(link.target) } }
+                  items(links) { link -> LinkChip(link) { navigate(link.target) } }
                 }
               }
             }
@@ -342,6 +344,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     }
   }
 }
+
+/** The objects the Overview of this page lists as rows: its pods, and the entries of its kind that open an object. */
+private fun ObjectDetail.listed(): Set<NavKey> =
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
 /** A shell asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
