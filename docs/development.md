@@ -164,6 +164,9 @@ size.
 
 ## Releases
 
+`.github/workflows/ci.yml` checks every pull request against `main` the
+same way, unit tests then `assembleRelease`, and publishes nothing.
+
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
 publishes it on one of two channels:
 
