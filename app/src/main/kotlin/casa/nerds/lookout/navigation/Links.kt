@@ -1,0 +1,192 @@
+package casa.nerds.lookout.navigation
+
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.store.StoredCluster
+import java.io.ByteArrayOutputStream
+import java.net.URI
+import java.net.URISyntaxException
+
+/** The page a `lookout://` link names. */
+sealed interface LinkTarget {
+  data object Now : LinkTarget
+
+  data object Alerts : LinkTarget
+
+  data class Alert(val fingerprint: String) : LinkTarget
+
+  /** [namespace] is null for a cluster-scoped kind; [group] tells kinds of the same name apart. */
+  data class Object(val kind: String, val namespace: String?, val name: String, val group: String? = null) : LinkTarget
+
+  data class Logs(val namespace: String, val pod: String) : LinkTarget
+
+  data class Machine(val node: String) : LinkTarget
+}
+
+/** A parsed link: its page, and the cluster it asks for (a context name or a server address) when it names one. */
+data class DeepLink(val target: LinkTarget, val cluster: String? = null)
+
+/** The tab a linked page belongs to, and the screens to put over it, the linked page last. */
+data class LinkRoute(val tab: TopLevel, val stack: List<NavKey>)
+
+/** What to do with a link that came in. */
+sealed interface LinkPlan {
+  data class Open(val route: LinkRoute) : LinkPlan
+
+  /** The link names [cluster], which is stored and not the one in use: switching is the owner's call. */
+  data class Ask(val cluster: StoredCluster, val route: LinkRoute) : LinkPlan
+
+  /** Not a link Lookout reads; [link] is cut short for showing. */
+  data class Unknown(val link: String) : LinkPlan
+
+  /** The link names a cluster that is not stored on the phone. */
+  data class NoCluster(val name: String) : LinkPlan
+}
+
+/**
+ * The `lookout://` links: `lookout://<page>/<names…>?cluster=<context or server>`. A link names a
+ * page and nothing else: no link carries an action, so following one only ever navigates.
+ */
+object Links {
+  const val SCHEME = "lookout"
+
+  private const val MAX_LENGTH = 2048
+  private const val SHOWN_LENGTH = 120
+
+  /** The link [text] holds, or null when it is not one Lookout reads. */
+  fun parse(text: String): DeepLink? {
+    val trimmed = text.trim()
+    if (trimmed.length > MAX_LENGTH) return null
+    val uri =
+      try {
+        URI(trimmed)
+      } catch (_: URISyntaxException) {
+        return null
+      }
+    if (!uri.scheme.equals(SCHEME, ignoreCase = true)) return null
+    val page = uri.rawAuthority?.lowercase() ?: return null
+    val path = uri.rawPath.orEmpty().removePrefix("/").removeSuffix("/")
+    val names = if (path.isEmpty()) emptyList() else path.split('/').map { name(it) ?: return null }
+    val query = query(uri.rawQuery)
+    val target =
+      when (page) {
+        "now" -> if (names.isEmpty()) LinkTarget.Now else null
+        "alerts" -> if (names.isEmpty()) LinkTarget.Alerts else null
+        "alert" -> if (names.size == 1) LinkTarget.Alert(names[0]) else null
+        "object" ->
+          when (names.size) {
+            2 -> objectOf(names[0], null, names[1], query["group"])
+            3 -> objectOf(names[0], names[1], names[2], query["group"])
+            else -> null
+          }
+        "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null
+        "machine" -> if (names.size == 1) LinkTarget.Machine(names[0]) else null
+        else -> null
+      } ?: return null
+    return DeepLink(target, query["cluster"]?.takeIf { it.isNotBlank() })
+  }
+
+  /** The link to [target] in the cluster stored as [cluster], as [parse] reads it back. */
+  fun text(target: LinkTarget, cluster: String? = null): String {
+    val path =
+      when (target) {
+        LinkTarget.Now -> "now"
+        LinkTarget.Alerts -> "alerts"
+        is LinkTarget.Alert -> "alert/" + encode(target.fingerprint)
+        is LinkTarget.Object -> listOfNotNull("object", target.kind, target.namespace, target.name).joinToString("/") { encode(it) }
+        is LinkTarget.Logs -> "logs/" + encode(target.namespace) + "/" + encode(target.pod)
+        is LinkTarget.Machine -> "machine/" + encode(target.node)
+      }
+    val group = (target as? LinkTarget.Object)?.group?.takeIf { it.isNotEmpty() }
+    val query = listOfNotNull(group?.let { "group=" + encode(it) }, cluster?.let { "cluster=" + encode(it) })
+    return "$SCHEME://$path" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
+  }
+
+  /** The link to the object [key] names. */
+  fun text(key: ObjectKey, cluster: String?): String = text(LinkTarget.Object(key.kind, key.namespace, key.name, key.group), cluster)
+
+  /**
+   * Where [target] opens. An object of an integration opens on the integration's screen, like
+   * anywhere else in the app. Logs sit over their pod, so Back from them reaches it.
+   */
+  fun route(target: LinkTarget): LinkRoute =
+    when (target) {
+      LinkTarget.Now -> LinkRoute(TopLevel.NOW, emptyList())
+      LinkTarget.Alerts -> LinkRoute(TopLevel.NOW, listOf(AlertsKey))
+      is LinkTarget.Alert -> LinkRoute(TopLevel.NOW, listOf(AlertLinkKey(target.fingerprint)))
+      is LinkTarget.Object -> {
+        val key = ObjectKey(target.kind, target.namespace, target.name, target.group)
+        val screen = integrationScreen(key)
+        when {
+          screen != null -> LinkRoute(TopLevel.NOW, listOf(screen))
+          key.kind == "Node" && key.group == null -> LinkRoute(TopLevel.ORBIT, listOf(key))
+          else -> LinkRoute(TopLevel.SEARCH, listOf(key))
+        }
+      }
+      is LinkTarget.Logs -> LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Pod", target.namespace, target.pod), LogsKey(target.namespace, target.pod)))
+      is LinkTarget.Machine -> LinkRoute(TopLevel.ORBIT, listOf(MachineLinkKey(target.node)))
+    }
+
+  /**
+   * The stored cluster [wanted] names: by its context, else by its server address (with or
+   * without `https://`). When several match, the one in use wins, so no switch is asked for.
+   */
+  fun cluster(wanted: String, clusters: List<StoredCluster>, selected: StoredCluster?): StoredCluster? {
+    val matches = clusters.filter { it.context == wanted }.ifEmpty { clusters.filter { c -> c.server != null && server(c.server) == server(wanted) } }
+    return matches.firstOrNull { it.key == selected?.key } ?: matches.firstOrNull()
+  }
+
+  /** What to do with the link [text], given the stored [clusters] and the one in use. */
+  fun plan(text: String, clusters: List<StoredCluster>, selected: StoredCluster?): LinkPlan {
+    val link = parse(text) ?: return LinkPlan.Unknown(shown(text))
+    val route = route(link.target)
+    val named = link.cluster?.let { cluster(it, clusters, selected) ?: return LinkPlan.NoCluster(shown(it)) }
+    return when {
+      named != null && named.key != selected?.key -> LinkPlan.Ask(named, route)
+      // Without a cluster in use every page is empty: Now says how to add one.
+      selected == null -> LinkPlan.Open(route(LinkTarget.Now))
+      else -> LinkPlan.Open(route)
+    }
+  }
+
+  /** A built-in kind is taken in any case and in the plural (`pod`, `pods`); any other kind as written. */
+  private fun objectOf(kind: String, namespace: String?, name: String, group: String?): LinkTarget.Object {
+    val wanted = group?.takeIf { it.isNotBlank() }
+    val builtIn = ResourceTypes.forWord(kind)?.takeIf { wanted == null || wanted == it.group }
+    return if (builtIn != null) LinkTarget.Object(builtIn.kind, namespace, name) else LinkTarget.Object(kind, namespace, name, wanted)
+  }
+
+  /** The parameters of a query, the first of a name when it comes twice; one that does not decode is left out. */
+  private fun query(raw: String?): Map<String, String> =
+    raw.orEmpty().split('&').filter { it.isNotEmpty() }.reversed().mapNotNull { pair -> decode(pair.substringAfter('=', ""))?.let { pair.substringBefore('=').lowercase() to it } }.toMap()
+
+  /** One name of a link's path, or null when it cannot be a name: empty, or with a slash or a control character in it. */
+  private fun name(raw: String): String? = decode(raw)?.takeIf { it.isNotBlank() && '/' !in it }
+
+  private fun decode(raw: String): String? {
+    val bytes = ByteArrayOutputStream()
+    var i = 0
+    while (i < raw.length) {
+      val c = raw[i]
+      if (c == '%') {
+        val byte = raw.substring(i + 1, minOf(i + 3, raw.length)).takeIf { it.length == 2 }?.toIntOrNull(16) ?: return null
+        bytes.write(byte)
+        i += 3
+      } else {
+        bytes.write(c.toString().toByteArray())
+        i++
+      }
+    }
+    return bytes.toByteArray().decodeToString().takeIf { text -> text.none { it.isISOControl() || it == '�' } }
+  }
+
+  private fun encode(text: String): String =
+    text.toByteArray().joinToString("") { b ->
+      val c = b.toInt().toChar()
+      if (b >= 0 && (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-._~@:")) c.toString() else "%%%02X".format(b.toInt() and 0xFF)
+    }
+
+  private fun server(address: String): String = address.trim().lowercase().removePrefix("https://").trimEnd('/')
+
+  private fun shown(text: String): String = text.trim().filterNot { it.isISOControl() }.let { if (it.length > SHOWN_LENGTH) it.take(SHOWN_LENGTH) + "…" else it }
+}

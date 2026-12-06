@@ -74,6 +74,8 @@ class MainActivity : FragmentActivity() {
 
   private fun open(intent: Intent) {
     if (intent.action == Updater.ACTION_INSTALL) installUpdate()
+    // Any app can send one: it waits, as text, for the unlocked app to read it.
+    if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let { app.pendingLink.value = it }
   }
 
   /**

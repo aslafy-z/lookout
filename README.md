@@ -168,6 +168,13 @@ The full description of every screen is in
   Talos API alone: it works with Kubernetes down. The machine pulls the
   image, the container is removed when the session ends.
 
+**Links**
+
+- `lookout://` links open a page from a notification: an alert by its
+  fingerprint, an object, a pod's logs, a machine, with the cluster named in
+  the link. They only navigate. [docs/links.md](docs/links.md) has the
+  scheme and examples for ntfy and Alertmanager.
+
 **Security and app lock**
 
 - Kubeconfigs and talosconfigs are stored encrypted with an Android Keystore
@@ -264,6 +271,8 @@ local Talos cluster in Docker for the Talos API.
 
 - [docs/development.md](docs/development.md): requirements, the local
   clusters, every task, releases and signing.
+- [docs/links.md](docs/links.md): the `lookout://` links, with examples for
+  ntfy and an Alertmanager receiver.
 - [docs/architecture.md](docs/architecture.md): the code layout and the rules
   the code follows.
 - [AGENTS.md](AGENTS.md): guidance for AI coding agents.

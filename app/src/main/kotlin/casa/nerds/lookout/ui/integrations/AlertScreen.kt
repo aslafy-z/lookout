@@ -46,6 +46,8 @@ import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.navigation.LinkTarget
+import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
@@ -97,7 +99,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
-              AlertContent(alert, alerts, readOnly, navigate, open) { expiring = it }
+              AlertContent(alert, alerts, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint), cluster.context), navigate, open) { expiring = it }
             }
           }
         }
@@ -132,7 +134,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolean, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
+private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolean, link: String, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
   val now = Instant.now()
   val objects = remember(alert) { AlertTargets.objects(alert) }
   val summary = alert.annotations["summary"]
@@ -159,7 +161,8 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
     }
     if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onExpire) }
     if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
-    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open) }
+    // The first label names the alert: its menu also copies the link to this page.
+    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, link) }
     if (alert.annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), alert.annotations.toSortedMap(), open) }
     alert.generatorURL?.takeIf { it.isNotBlank() }?.let { url ->
       item(key = "source") { Pairs(stringResource(R.string.alert_source_title), mapOf(stringResource(R.string.alert_generator) to url), open) }
@@ -238,9 +241,9 @@ fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier
   }
 }
 
-/** [pairs] under [title], each value with its copies; a web address opens in the browser. */
+/** [pairs] under [title], each value with its copies; a web address opens in the browser. The first pair also copies [link], when there is one. */
 @Composable
-private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit) {
+private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, link: String? = null) {
   val openLabel = stringResource(R.string.alert_open_link)
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
@@ -260,7 +263,15 @@ private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> U
                 modifier = if (url != null) Modifier.clickable(onClickLabel = openLabel) { open(url) } else Modifier,
               )
             }
-            CopyMenu(name, listOf(stringResource(R.string.copy_value) to { value }, stringResource(R.string.copy_key) to { name }, stringResource(R.string.copy_pair) to { "$name=$value" }))
+            CopyMenu(
+              name,
+              listOfNotNull(
+                stringResource(R.string.copy_value) to { value },
+                stringResource(R.string.copy_key) to { name },
+                stringResource(R.string.copy_pair) to { "$name=$value" },
+                if (i == 0 && link != null) stringResource(R.string.copy_link) to { link } else null,
+              ),
+            )
           }
         }
       }

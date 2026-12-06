@@ -1,0 +1,201 @@
+package casa.nerds.lookout.navigation
+
+import casa.nerds.lookout.store.StoredCluster
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LinksTest {
+  private val lab = StoredCluster("f1", "lab", "https://10.0.0.1:6443", null)
+  private val prod = StoredCluster("f2", "admin@prod", "https://prod.example.com:6443/", null)
+  private val stored = listOf(lab, prod)
+
+  private fun target(link: String) = Links.parse(link)?.target
+
+  @Test
+  fun pagesWithoutNames() {
+    assertEquals(DeepLink(LinkTarget.Now), Links.parse("lookout://now"))
+    assertEquals(DeepLink(LinkTarget.Alerts), Links.parse("lookout://alerts"))
+    assertEquals(LinkTarget.Now, target("lookout://now/"))
+    assertEquals(LinkTarget.Alerts, target("  LOOKOUT://Alerts\n"))
+  }
+
+  @Test
+  fun alertByFingerprint() {
+    assertEquals(LinkTarget.Alert("3c8f1e0a9b7d2c45"), target("lookout://alert/3c8f1e0a9b7d2c45"))
+  }
+
+  @Test
+  fun namespacedAndClusterScopedObjects() {
+    assertEquals(LinkTarget.Object("Deployment", "media", "jellyfin"), target("lookout://object/Deployment/media/jellyfin"))
+    assertEquals(LinkTarget.Object("Node", null, "worker-1"), target("lookout://object/Node/worker-1"))
+  }
+
+  @Test
+  fun builtInKindsAreTakenInAnyCaseAndInThePlural() {
+    assertEquals(LinkTarget.Object("Pod", "media", "jellyfin-0"), target("lookout://object/pod/media/jellyfin-0"))
+    assertEquals(LinkTarget.Object("StatefulSet", "media", "jellyfin"), target("lookout://object/statefulsets/media/jellyfin"))
+    assertEquals(LinkTarget.Object("Deployment", "media", "jellyfin"), target("lookout://object/deployment/media/jellyfin?group=apps"))
+  }
+
+  @Test
+  fun otherKindsKeepTheirSpellingAndTheirGroup() {
+    assertEquals(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), target("lookout://object/Certificate/media/tls?group=cert-manager.io"))
+    assertEquals(LinkTarget.Object("Certificate", "media", "tls"), target("lookout://object/Certificate/media/tls"))
+    // A kind named like a built-in one, of another group, is not the built-in one.
+    assertEquals(LinkTarget.Object("Ingress", "media", "web", "example.com"), target("lookout://object/Ingress/media/web?group=example.com"))
+  }
+
+  @Test
+  fun logsAndMachines() {
+    assertEquals(LinkTarget.Logs("media", "jellyfin-0"), target("lookout://logs/media/jellyfin-0"))
+    assertEquals(LinkTarget.Machine("talos-cp-1"), target("lookout://machine/talos-cp-1"))
+  }
+
+  @Test
+  fun theClusterIsAQueryOfAnyLink() {
+    assertEquals(DeepLink(LinkTarget.Now, "lab"), Links.parse("lookout://now?cluster=lab"))
+    assertEquals(DeepLink(LinkTarget.Alert("ab"), "admin@prod"), Links.parse("lookout://alert/ab?cluster=admin%40prod"))
+    assertEquals(DeepLink(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), "https://10.0.0.1:6443"), Links.parse("lookout://object/Certificate/media/tls?group=cert-manager.io&cluster=https://10.0.0.1:6443"))
+    assertEquals(DeepLink(LinkTarget.Now), Links.parse("lookout://now?cluster="))
+    // Parameters Lookout does not know are left aside, and the first of a name counts.
+    assertEquals(DeepLink(LinkTarget.Now, "lab"), Links.parse("lookout://now?utm=x&cluster=lab&cluster=prod"))
+  }
+
+  @Test
+  fun escapedNamesAreDecoded() {
+    assertEquals(LinkTarget.Alert("a b"), target("lookout://alert/a%20b"))
+    assertEquals(LinkTarget.Machine("nœud"), target("lookout://machine/n%C5%93ud"))
+  }
+
+  @Test
+  fun whatIsNotALinkIsRefused() {
+    val refused =
+      listOf(
+        "",
+        "lookout",
+        "lookout:now",
+        "lookout:///now",
+        "https://lookout.example.com/alerts",
+        "casa.nerds.lookout:/oidc",
+        "lookout://shell/media/jellyfin-0",
+        "lookout://restart/Deployment/media/jellyfin",
+        "lookout://now/extra",
+        "lookout://alert",
+        "lookout://alert/a/b",
+        "lookout://object/Pod",
+        "lookout://object/Pod//jellyfin-0",
+        "lookout://object/Pod/a/b/c",
+        "lookout://logs/jellyfin-0",
+        "lookout://machine",
+        "lookout://alert/a%2Fb",
+        "lookout://alert/a%0Ab",
+        "lookout://alert/%zz",
+        "lookout://alert/a b",
+        "lookout://alert:80/ab",
+        "lookout://alert/" + "a".repeat(3000),
+      )
+    for (link in refused) assertNull(link, Links.parse(link))
+  }
+
+  @Test
+  fun aLinkWrittenIsReadBack() {
+    val links =
+      listOf(
+        DeepLink(LinkTarget.Now),
+        DeepLink(LinkTarget.Alerts, "lab"),
+        DeepLink(LinkTarget.Alert("3c8f1e0a9b7d2c45"), "admin@prod"),
+        DeepLink(LinkTarget.Object("Pod", "media", "jellyfin-0"), "kind lab & co"),
+        DeepLink(LinkTarget.Object("Node", null, "worker-1")),
+        DeepLink(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), "lab"),
+        DeepLink(LinkTarget.Logs("media", "jellyfin-0"), "lab"),
+        DeepLink(LinkTarget.Machine("talos-cp-1"), "lab"),
+      )
+    for (link in links) assertEquals(link, Links.parse(Links.text(link.target, link.cluster)))
+  }
+
+  @Test
+  fun linksReadAsTheDocsShowThem() {
+    assertEquals("lookout://alert/3c8f1e0a9b7d2c45?cluster=lab", Links.text(LinkTarget.Alert("3c8f1e0a9b7d2c45"), "lab"))
+    assertEquals("lookout://object/Certificate/media/tls?group=cert-manager.io&cluster=admin@prod", Links.text(ObjectKey("Certificate", "media", "tls", "cert-manager.io"), "admin@prod"))
+    assertEquals("lookout://object/Node/worker-1", Links.text(ObjectKey("Node", null, "worker-1"), null))
+    assertEquals("lookout://machine/talos-cp-1?cluster=my%20lab", Links.text(LinkTarget.Machine("talos-cp-1"), "my lab"))
+  }
+
+  @Test
+  fun everyPageOpensOverTheTabItBelongsTo() {
+    assertEquals(LinkRoute(TopLevel.NOW, emptyList()), Links.route(LinkTarget.Now))
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Alerts))
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertLinkKey("ab"))), Links.route(LinkTarget.Alert("ab")))
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Deployment", "media", "jellyfin"))), Links.route(LinkTarget.Object("Deployment", "media", "jellyfin")))
+    assertEquals(LinkRoute(TopLevel.ORBIT, listOf(ObjectKey("Node", null, "worker-1"))), Links.route(LinkTarget.Object("Node", null, "worker-1")))
+    assertEquals(LinkRoute(TopLevel.ORBIT, listOf(MachineLinkKey("talos-cp-1"))), Links.route(LinkTarget.Machine("talos-cp-1")))
+  }
+
+  @Test
+  fun logsOpenOverTheirPod() {
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Pod", "media", "jellyfin-0"), LogsKey("media", "jellyfin-0"))), Links.route(LinkTarget.Logs("media", "jellyfin-0")))
+  }
+
+  @Test
+  fun objectsOfAnIntegrationOpenItsScreen() {
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(ArgoAppKey("argocd", "media"))), Links.route(LinkTarget.Object("Application", "argocd", "media", "argoproj.io")))
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(CephKey)), Links.route(LinkTarget.Object("CephCluster", "rook-ceph", "rook-ceph")))
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Object("Alertmanager", "monitoring", "main", "monitoring.coreos.com")))
+  }
+
+  @Test
+  fun noLinkOpensAShell() {
+    val links = listOf("lookout://now", "lookout://alerts", "lookout://alert/ab", "lookout://object/Pod/media/jellyfin-0", "lookout://object/Node/worker-1", "lookout://logs/media/jellyfin-0", "lookout://machine/talos-cp-1")
+    for (link in links) assertTrue(link, Links.route(Links.parse(link)!!.target).stack.none { it is ShellKey })
+  }
+
+  @Test
+  fun aClusterIsNamedByItsContextOrItsServer() {
+    assertEquals(lab, Links.cluster("lab", stored, prod))
+    assertEquals(prod, Links.cluster("admin@prod", stored, lab))
+    assertEquals(lab, Links.cluster("https://10.0.0.1:6443", stored, prod))
+    assertEquals(lab, Links.cluster("10.0.0.1:6443/", stored, prod))
+    assertEquals(prod, Links.cluster("HTTPS://PROD.example.com:6443", stored, lab))
+    assertNull(Links.cluster("staging", stored, lab))
+    assertNull(Links.cluster("Lab", stored, lab))
+  }
+
+  @Test
+  fun ofTwoClustersOfOneNameTheOneInUseWins() {
+    val other = StoredCluster("f3", "lab", "https://10.0.0.9:6443", null)
+    assertEquals(other, Links.cluster("lab", stored + other, other))
+    assertEquals(lab, Links.cluster("lab", stored + other, prod))
+  }
+
+  @Test
+  fun aLinkOpensInTheClusterInUse() {
+    val route = Links.route(LinkTarget.Alert("ab"))
+    assertEquals(LinkPlan.Open(route), Links.plan("lookout://alert/ab", stored, lab))
+    assertEquals(LinkPlan.Open(route), Links.plan("lookout://alert/ab?cluster=lab", stored, lab))
+  }
+
+  @Test
+  fun anotherStoredClusterIsAskedFor() {
+    assertEquals(LinkPlan.Ask(prod, Links.route(LinkTarget.Alert("ab"))), Links.plan("lookout://alert/ab?cluster=admin@prod", stored, lab))
+    assertEquals(LinkPlan.Ask(lab, Links.route(LinkTarget.Now)), Links.plan("lookout://now?cluster=lab", stored, null))
+  }
+
+  @Test
+  fun aClusterThatIsNotStoredIsSaid() {
+    assertEquals(LinkPlan.NoCluster("staging"), Links.plan("lookout://alert/ab?cluster=staging", stored, lab))
+  }
+
+  @Test
+  fun withoutAClusterInUseALinkOpensNow() {
+    assertEquals(LinkPlan.Open(Links.route(LinkTarget.Now)), Links.plan("lookout://alert/ab", emptyList(), null))
+  }
+
+  @Test
+  fun anUnknownLinkIsSaidCutShort() {
+    assertEquals(LinkPlan.Unknown("lookout://shell/media/jellyfin-0"), Links.plan("lookout://shell/media/jellyfin-0", stored, lab))
+    val long = Links.plan("lookout://nowhere/" + "a".repeat(500), stored, lab) as LinkPlan.Unknown
+    assertEquals(121, long.link.length)
+  }
+}

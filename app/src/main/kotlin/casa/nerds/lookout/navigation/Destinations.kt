@@ -68,6 +68,9 @@ data class ShellKey(
 /** One alert of the Alertmanager in use, named by its fingerprint. */
 @Serializable data class AlertKey(val fingerprint: String) : NavKey
 
+/** The alert a link names: the alert list, which opens that alert once it is read, or says that it is gone. */
+@Serializable data class AlertLinkKey(val fingerprint: String) : NavKey
+
 /** The silences of the Alertmanager in use. */
 @Serializable data object SilencesKey : NavKey
 
@@ -82,6 +85,9 @@ data class ShellKey(
 
 /** A Talos machine; [node] is the Talos `node` header, null for the endpoint itself. */
 @Serializable data class MachineKey(val node: String?, val name: String) : NavKey
+
+/** The machine a link names by its node [name]: its Talos page, or its Node page where Talos is not paired. */
+@Serializable data class MachineLinkKey(val name: String) : NavKey
 
 /** The directory or the file at [path] on the Talos machine reached through [node]. */
 @Serializable data class TalosFilesKey(val node: String?, val machine: String, val path: String) : NavKey

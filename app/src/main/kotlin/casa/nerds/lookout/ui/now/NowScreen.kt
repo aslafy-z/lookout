@@ -104,10 +104,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** [sheet] says whether the cluster sheet is open: the pill opens it, and so does whoever holds it. */
+/**
+ * [sheet] says whether the cluster sheet is open: the pill opens it, and so does whoever holds it.
+ * [note] is one line about a link that could not be followed, shown until dismissed.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Boolean, onSheet: (Boolean) -> Unit) {
+fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Boolean, onSheet: (Boolean) -> Unit, note: String? = null, onDismissNote: () -> Unit = {}) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: NowViewModel = viewModel { NowViewModel(app) }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -117,6 +120,12 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
   var showSnoozed by remember { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+    if (note != null) {
+      Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        TextButton(onClick = onDismissNote) { Text(stringResource(R.string.link_dismiss)) }
+      }
+    }
     Box(Modifier.weight(1f)) {
       when (val s = state) {
         NowUiState.NoCluster ->

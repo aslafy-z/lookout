@@ -42,6 +42,18 @@
                 <data android:scheme="casa.nerds.lookout" />
             </intent-filter>
         </activity>
+        <!-- Links to a page of the app (lookout://alert/…), from a notification or another app. They only navigate. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lookout" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".update.UpdateJob"
             android:exported="false"

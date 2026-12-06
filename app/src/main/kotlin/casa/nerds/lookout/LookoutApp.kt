@@ -16,15 +16,19 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,6 +49,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -52,8 +57,13 @@ import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LicensesKey
+import casa.nerds.lookout.navigation.LinkPlan
+import casa.nerds.lookout.navigation.LinkRoute
+import casa.nerds.lookout.navigation.LinkTarget
+import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.MachineLinkKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
@@ -82,6 +92,7 @@ import casa.nerds.lookout.ui.integrations.SilencesScreen
 import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
+import casa.nerds.lookout.ui.machines.MachineLinkScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
 import casa.nerds.lookout.ui.machines.TalosFilesScreen
 import casa.nerds.lookout.ui.machines.TalosFleetScreen
@@ -124,6 +135,39 @@ fun LookoutApp() {
   var clusterSheet by rememberSaveable { mutableStateOf(false) }
   val locked by app.lock.locked.collectAsStateWithLifecycle()
   val onboarding by app.onboarding.showing.collectAsStateWithLifecycle()
+
+  // A link opens its page over the tab it belongs to, so Back from it stays in the app.
+  val follow: (LinkRoute) -> Unit = { route ->
+    clusterSheet = false
+    while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    backStack.addAll(route.stack)
+    scope.launch { tabs.scrollToPage(route.tab.ordinal) }
+  }
+  val pendingLink by app.pendingLink.collectAsStateWithLifecycle()
+  var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
+  // What Now says about the last link, when it could not be followed.
+  var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
+  // A link waits behind the lock and the first-run steps, and is read once the stored clusters are.
+  LaunchedEffect(pendingLink, locked, onboarding) {
+    val link = pendingLink ?: return@LaunchedEffect
+    if (locked || onboarding != false) return@LaunchedEffect
+    app.clusters.awaitLoaded()
+    linkAsk = null
+    linkNote = null
+    when (val plan = Links.plan(link, app.clusters.clusters.value, app.clusters.selected.value)) {
+      is LinkPlan.Open -> follow(plan.route)
+      is LinkPlan.Ask -> linkAsk = plan
+      is LinkPlan.Unknown -> {
+        follow(Links.route(LinkTarget.Now))
+        linkNote = app.getString(R.string.link_unknown, plan.link)
+      }
+      is LinkPlan.NoCluster -> {
+        follow(Links.route(LinkTarget.Now))
+        linkNote = app.getString(R.string.link_no_cluster, plan.name)
+      }
+    }
+    app.pendingLink.compareAndSet(link, null)
+  }
   Box(Modifier.fillMaxSize()) {
     NavigationSuiteScaffold(
       navigationSuiteItems = {
@@ -153,7 +197,7 @@ fun LookoutApp() {
               entry<Tabs> {
                 HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
                   when (TopLevel.entries[page]) {
-                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it })
+                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
                     TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
                     TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
@@ -177,6 +221,7 @@ fun LookoutApp() {
               entry<ShellKey> { key -> ShellScreen(key, onBack = back) }
               entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
               entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
+              entry<AlertLinkKey> { key -> AlertsScreen(onBack = back, navigate = navigate, wanted = key.fingerprint) }
               entry<AlertKey> { key -> AlertScreen(key, onBack = back, navigate = navigate) }
               entry<SilencesKey> { SilencesScreen(onBack = back, navigate = navigate) }
               entry<SilenceKey> { key -> SilenceScreen(key, onBack = back, navigate = navigate) }
@@ -184,6 +229,7 @@ fun LookoutApp() {
               entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
               entry<CephKey> { CephScreen(onBack = back) }
               entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
+              entry<MachineLinkKey> { key -> MachineLinkScreen(key, onBack = back, navigate = navigate, openTab = open) }
               entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
               entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }
               entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
@@ -212,6 +258,23 @@ fun LookoutApp() {
       false -> Unit
     }
     if (locked) LockScreen()
+  }
+  // Another cluster is the owner's call: nothing is read from it before the answer.
+  linkAsk?.takeIf { !locked }?.let { ask ->
+    val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.context
+    AlertDialog(
+      onDismissRequest = { linkAsk = null },
+      title = { Text(stringResource(R.string.link_switch_title, ask.cluster.context)) },
+      text = { Text(if (inUse != null) stringResource(R.string.link_switch_text, inUse) else stringResource(R.string.link_switch_text_none)) },
+      confirmButton = {
+        TextButton(onClick = {
+          linkAsk = null
+          app.clusters.select(ask.cluster)
+          follow(ask.route)
+        }) { Text(stringResource(R.string.link_switch)) }
+      },
+      dismissButton = { TextButton(onClick = { linkAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
+    )
   }
 }
 

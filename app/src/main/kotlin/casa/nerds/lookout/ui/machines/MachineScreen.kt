@@ -43,6 +43,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.navigation.LinkTarget
+import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
@@ -59,6 +61,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
+import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.hasMetrics
@@ -127,7 +130,16 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack)
+    ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack) {
+      CopyMenu(
+        key.name,
+        listOfNotNull(
+          stringResource(R.string.copy_name) to { key.name },
+          key.node?.let { address -> stringResource(R.string.copy_address) to { address } },
+          stringResource(R.string.copy_link) to { Links.text(LinkTarget.Machine(key.name), selected?.context) },
+        ),
+      )
+    }
     ScrollEdge(listState)
     PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.weight(1f)) {
       LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

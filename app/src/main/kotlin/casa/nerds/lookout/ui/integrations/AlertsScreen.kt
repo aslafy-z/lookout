@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,8 +68,9 @@ import kotlinx.coroutines.launch
 /** How many alerts of a group show before it is opened whole. */
 private const val SHOWN = 3
 
+/** With [wanted], the fingerprint a link names, that alert opens once the list is read again; when it is not listed, a line says so. */
 @Composable
-fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
+fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String? = null) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
@@ -79,10 +81,24 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   var silencing by remember { mutableStateOf<AlertGroup?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
+  var looked by rememberSaveable { mutableStateOf(false) }
+  var gone by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.alerts_title), stringResource(R.string.alerts_subtitle), onBack)
     WhenOn(IntegrationKind.ALERTMANAGER) {
+      // The list kept from before may be older than the alert a notification just told about.
+      LaunchedEffect(wanted) {
+        if (wanted == null || looked) return@LaunchedEffect
+        data.refresh(data.alerts)
+        val read = data.alerts.state.value
+        looked = true
+        when {
+          read.value?.second.orEmpty().any { it.fingerprint == wanted } -> navigate(AlertKey(wanted))
+          // A read that failed tells nothing about the alert: the list shows the failure.
+          read.error == null && read.value != null -> gone = true
+        }
+      }
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
           LoadContent(data.alerts) { (am, alerts) ->
@@ -113,6 +129,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
                 }
               }
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (gone && wanted != null) item(key = "gone") { Text(stringResource(R.string.alerts_link_gone, wanted), style = MaterialTheme.typography.bodyMedium) }
                 notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (groups.isEmpty()) item(key = "none") { Text(stringResource(R.string.alerts_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }

@@ -980,6 +980,15 @@
         <item quantity="other">%1$d of %2$d machines match</item>
     </plurals>
     <string name="copy_name">Copy name</string>
+    <string name="copy_link">Copy link</string>
+    <string name="link_unknown">Lookout does not read this link: %1$s</string>
+    <string name="link_no_cluster">The link names the cluster %1$s, which is not on this phone.</string>
+    <string name="link_dismiss">Dismiss</string>
+    <string name="link_switch_title">Switch to %1$s?</string>
+    <string name="link_switch_text">The link opens a page of that cluster. Lookout uses %1$s now.</string>
+    <string name="link_switch_text_none">The link opens a page of that cluster. Lookout uses no cluster now.</string>
+    <string name="link_switch">Switch</string>
+    <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
     <string name="copy_address">Copy address</string>
     <string name="talos_live">Live</string>
     <string name="talos_polled">Every %1$d s</string>
