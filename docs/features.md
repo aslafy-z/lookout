@@ -111,7 +111,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   workloads (rollout, strategy, containers with images and resources), Pods
   (containers ready in the headline; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
-  scheduler's message or its last warning event, "FailedMount: ..."; each
+  scheduler's message or its last warning event, "FailedMount: ..."; a pod
+  being deleted says for how long first and, once its grace period is over,
+  which finalizers hold it; each
   container's state on its card, the phase under Details only while no
   container has a state),
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,

@@ -1170,6 +1170,11 @@
 
     <!-- Object pages: headline and problem -->
     <string name="object_containers_ready">%1$d of %2$d containers ready</string>
+    <string name="pod_terminating">Terminating for %1$s</string>
+    <plurals name="pod_terminating_held">
+        <item quantity="one">Terminating for %1$s, held by the finalizer %2$s</item>
+        <item quantity="other">Terminating for %1$s, held by the finalizers %2$s</item>
+    </plurals>
     <string name="object_ready_of">%1$d of %2$d ready</string>
     <string name="object_claim_not_bound">Not bound: no volume holds this claim yet.</string>
     <string name="object_no_endpoint">No endpoint</string>
