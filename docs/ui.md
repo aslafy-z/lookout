@@ -7,11 +7,12 @@ page sit in one bar at its bottom**, right above the navigation bar, where the
 thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
-- **Order.** Reads first (Logs, Shell, Open Job, Kernel messages, Runbook,
+- **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel messages, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Edit, Silence, Debug shell, Reboot, Hand off leadership,
   Use this cluster, Unpair), then removals (Delete pod, Remove kubeconfig).
+  Forward port is a read, like Shell: it changes no object.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
@@ -40,8 +41,8 @@ it a list of `PageAction` and never lays out action buttons itself.
 What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `EditSheet`,
-  `SilenceSheet`, `ShellConnect`, `NodeShellSheet`, `TalosDebugSheet`,
-  `DrainSheet`, `TalosOpSheet`) keep their own 56 dp full-width button at
+  `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
+  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
   request or a plan (`ConfirmWrite`, `NodeShellSheet`, `TalosDebugSheet`,
   `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
@@ -58,7 +59,8 @@ What stays out of the bar:
   a failing workload and Snooze on every item of Now, Machine, Node and Its
   pods on a machine card, File and Paste where a config is added, Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
-  node shell pod of a cluster's Safety section). They act on that card or row, not on the page.
+  node shell pod of a cluster's Safety section, Open in browser and Stop on a
+  port-forward of the Port forwards sheet). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
   Retry on a pod a drain could not evict, and every copy button, which sits
@@ -137,6 +139,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The state of an object in a word (a Node's "Ready", a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, what is wrong under it, each container's state on its card | Details leaves the phase out once the cards are there; a card leaves out the reason the page gives under its headline |
+| Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row under Safety on a cluster's page opens it by name; each forward's notification names it and has Stop |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |

@@ -90,6 +90,7 @@ import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
 import casa.nerds.lookout.ui.integrations.CephScreen
 import casa.nerds.lookout.ui.integrations.SilenceScreen
 import casa.nerds.lookout.ui.integrations.SilencesScreen
+import casa.nerds.lookout.ui.forward.PortForwardsHost
 import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
@@ -259,6 +260,7 @@ fun LookoutApp() {
     }
     if (locked) LockScreen()
   }
+  PortForwardsHost()
   // Another cluster is the owner's call: nothing is read from it before the answer.
   linkAsk?.takeIf { !locked }?.let { ask ->
     val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.context

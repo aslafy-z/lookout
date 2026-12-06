@@ -158,6 +158,10 @@ The full description of every screen is in
 - A terminal in a running container (`vi`, `top` and `less` work), or a shell
   line by line, behind the same unlock. An image without a shell gets a debug
   container on request.
+- Port-forward from a pod, a Service or a workload, as `kubectl
+  port-forward` gives: a port on `127.0.0.1` of the phone, behind the same
+  unlock, opened in the browser when it is a web page. It stays open when
+  you leave the app, with a notification that has Stop.
 - A shell on a node, as `kubectl debug node` gives: a privileged pod with the
   node's root at `/host`, shown before it is created, deleted on leaving or
   listed until it is.
@@ -186,7 +190,8 @@ The full description of every screen is in
   encrypted and never shown.
 - Optional app lock: fingerprint or screen lock when Lookout opens and when
   it comes back after a chosen time away.
-- A per-cluster read-only switch that refuses every write and every shell.
+- A per-cluster read-only switch that refuses every write, every shell and
+  every port-forward.
 
 **Updates**
 
@@ -246,7 +251,11 @@ Lookout signs in at its OIDC issuer itself, see
 - Reads are the default. Every write needs the fingerprint or screen lock,
   and a phone without a screen lock cannot write.
 - A cluster can be set read-only (Settings, the cluster's page, **Safety**):
-  every write and every shell is then refused before anything is sent.
+  every write, every shell and every port-forward is then refused before
+  anything is sent.
+- A port-forward listens on `127.0.0.1` only, never on the network, and
+  keeps nothing of what passes. While it runs, any app on the phone can
+  connect to its port; its notification stays until it is stopped.
 - Secret values stay hidden until **Show**, and are copied as sensitive
   content. Nothing of a shell session is stored: not its commands, not
   what was typed, not the output.

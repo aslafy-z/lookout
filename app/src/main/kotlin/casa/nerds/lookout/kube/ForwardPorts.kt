@@ -1,0 +1,88 @@
+package casa.nerds.lookout.kube
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * A port that can be forwarded: [port] of [pod], with the [name] the pod or the Service gives
+ * it. [servicePort] is the port of the Service it was reached through. [scheme] is `http` or
+ * `https` when the port looks like one a browser opens.
+ */
+data class ForwardPort(val pod: String, val port: Int, val name: String? = null, val servicePort: Int? = null, val scheme: String? = null)
+
+/** The ports a pod or a Service offers to a forward, read from their objects. */
+object ForwardPorts {
+
+  /** The TCP ports the containers of [pod] declare, in their order, each once. */
+  fun ofPod(pod: JsonObject): List<ForwardPort> {
+    val name = pod.text("metadata", "name").orEmpty()
+    return containerPorts(pod).map { ForwardPort(name, it.first, it.second, scheme = scheme(it.second, it.first)) }.distinctBy { it.port }
+  }
+
+  /**
+   * The TCP ports of [service], each led to its target port in the first ready pod of [pods],
+   * the pods its selector matches, as `kubectl port-forward svc/…` does. A target port given by
+   * name is looked up in that pod. Empty when no pod is ready or no port resolves.
+   */
+  fun ofService(service: JsonObject, pods: List<JsonObject>): List<ForwardPort> {
+    val pod = firstReady(pods) ?: return emptyList()
+    val podName = pod.text("metadata", "name").orEmpty()
+    val declared = containerPorts(pod)
+    return (service.at("spec", "ports") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { port ->
+      if ((port.text("protocol") ?: "TCP") != "TCP") return@mapNotNull null
+      val servicePort = (port["port"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+      val target = port["targetPort"] as? JsonPrimitive
+      val number = target?.intOrNull ?: target?.contentOrNull?.let { named -> declared.firstOrNull { it.second == named }?.first } ?: if (target == null) servicePort else return@mapNotNull null
+      val name = port.text("name")
+      ForwardPort(podName, number, name, servicePort, scheme(name, servicePort, port.text("appProtocol")) ?: scheme(null, number))
+    }
+  }
+
+  /** The label selector of [service] as a query value, or null when it selects no pods (an ExternalName, endpoints kept by hand). */
+  fun selector(service: JsonObject): String? =
+    (service.at("spec", "selector") as? JsonObject)?.entries?.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { "$key=$it" } }?.takeIf { it.isNotEmpty() }?.joinToString(",")
+
+  /** The pod a forward asked through a Service goes to: of [pods], the first by name that is ready. */
+  fun firstReady(pods: List<JsonObject>): JsonObject? = pods.filter(::ready).minByOrNull { it.text("metadata", "name").orEmpty() }
+
+  /** Whether [pod] runs, is ready and was not asked to go. */
+  fun ready(pod: JsonObject): Boolean =
+    pod.text("status", "phase") == "Running" &&
+      pod.at("metadata", "deletionTimestamp") == null &&
+      (pod.at("status", "conditions") as? JsonArray).orEmpty().any { (it as? JsonObject)?.text("type") == "Ready" && it.text("status") == "True" }
+
+  /**
+   * `http` or `https` when a port named [name], numbered [port] and declared as [appProtocol]
+   * looks like one a browser opens, null otherwise. A guess: the person can set it.
+   */
+  fun scheme(name: String?, port: Int, appProtocol: String? = null): String? {
+    val words = listOfNotNull(name, appProtocol).joinToString(" ").lowercase()
+    return when {
+      "https" in words || port in HTTPS_PORTS -> "https"
+      "http" in words || "web" in words || port in HTTP_PORTS -> "http"
+      else -> null
+    }
+  }
+
+  /** The TCP ports declared by the containers of [pod], sidecars included, with their names. */
+  private fun containerPorts(pod: JsonObject): List<Pair<Int, String?>> =
+    listOf("containers", "initContainers").flatMap { (pod.at("spec", it) as? JsonArray).orEmpty() }.flatMap { ((it as? JsonObject)?.get("ports") as? JsonArray).orEmpty() }.mapNotNull { it as? JsonObject }.mapNotNull { port ->
+      if ((port.text("protocol") ?: "TCP") != "TCP") return@mapNotNull null
+      (port["containerPort"] as? JsonPrimitive)?.intOrNull?.let { it to port.text("name") }
+    }
+
+  private fun JsonObject.at(vararg keys: String): JsonElement? {
+    var current: JsonElement = this
+    for (key in keys) current = (current as? JsonObject)?.get(key) ?: return null
+    return current
+  }
+
+  private fun JsonObject.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.contentOrNull
+
+  private val HTTP_PORTS = setOf(80, 3000, 5000, 8000, 8080, 8081, 8888, 9000, 9090, 9093)
+  private val HTTPS_PORTS = setOf(443, 8443, 9443)
+}

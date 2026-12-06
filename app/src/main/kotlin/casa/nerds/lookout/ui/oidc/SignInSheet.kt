@@ -1,11 +1,6 @@
 package casa.nerds.lookout.ui.oidc
 
 import casa.nerds.lookout.ui.components.text
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +42,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
@@ -150,21 +146,3 @@ private fun Copyable(label: String, value: String, large: Boolean = false) {
     }
   }
 }
-
-/**
- * Opens [url] in a Custom Tab of the phone's browser: the extra asks for one, so the page opens
- * in the app's own task and closing it comes back here. False when no browser takes it.
- */
-private fun openBrowser(context: Context, url: String): Boolean {
-  val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).putExtras(Bundle().apply { putBinder(EXTRA_CUSTOM_TAB_SESSION, null) })
-  return try {
-    // A trip of the app's own: coming back from the browser must not lock the app.
-    (context.applicationContext as LookoutApplication).lock.ownTrip()
-    context.startActivity(intent)
-    true
-  } catch (e: ActivityNotFoundException) {
-    false
-  }
-}
-
-private const val EXTRA_CUSTOM_TAB_SESSION = "android.support.customtabs.extra.SESSION"

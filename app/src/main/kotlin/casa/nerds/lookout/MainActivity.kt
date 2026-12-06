@@ -19,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.forward.PortForwardService
+import casa.nerds.lookout.ui.forward.ForwardsList
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.update.Updater
 
@@ -74,6 +76,7 @@ class MainActivity : FragmentActivity() {
 
   private fun open(intent: Intent) {
     if (intent.action == Updater.ACTION_INSTALL) installUpdate()
+    if (intent.action == PortForwardService.ACTION_LIST) ForwardsList.open.value = true
     // Any app can send one: it waits, as text, for the unlocked app to read it.
     if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let { app.pendingLink.value = it }
   }

@@ -98,6 +98,8 @@ import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
+import casa.nerds.lookout.ui.forward.ForwardSheet
+import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.ShellConnect
@@ -137,6 +139,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var nodeShell by remember { mutableStateOf(false) }
+  var forwarding by remember { mutableStateOf(false) }
   var draining by remember { mutableStateOf(false) }
   var editing by remember { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
@@ -242,6 +245,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) }
                 },
                 logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
+                if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly) { forwarding = true } else null,
                 createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
                 if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
                 if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
@@ -301,6 +305,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 opened?.let(navigate)
               }
             }
+            if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
             if (nodeShell) {
               NodeShellSheet(
                 key.name,

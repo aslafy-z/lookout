@@ -740,9 +740,41 @@ until 10 min pass without a key or output, the app lock engages, or the app
 spends more than 60 s in the background. Output stays on the screen and in
 memory only, and nothing of a session or of a call to a Talos machine is
 stored on the phone. A
-cluster can be set read-only: the data layer then refuses every write and
-every shell before anything is sent, and the buttons are dimmed with the
+cluster can be set read-only: the data layer then refuses every write,
+every shell and every port-forward before anything is sent, and the buttons are dimmed with the
 reason.
+
+A pod, a Service or a workload page forwards a port, from Forward port in
+its bar, as `kubectl port-forward` does: a port of the phone, on `127.0.0.1`
+only, leads to a port of a pod through the API server's portforward
+subresource. A pod offers the TCP ports its containers declare and any other
+port typed in; a Service offers its ports, each led to its target port in
+the first ready pod behind it; a workload offers the ports of its first
+ready pod. The local port is the pod's own number when it is free and above
+1023, else one the system picks. A port that looks like a web page (its
+name, its `appProtocol`, a usual number) is marked `http` or `https`, which
+the sheet lets you change; such a forward opens in a Custom Tab of the
+browser, at `http://127.0.0.1:<port>`.
+
+A forward passes the same gate as a shell: a read-only cluster refuses it,
+and the screen lock is asked each time one starts. It then stays open when
+you leave Lookout, held by a foreground service, until you stop it: the app
+lock and the time away do not end it. Each forward has an ongoing
+notification for as long as it runs (the local address, the pod or Service
+and its port, the namespace and the cluster): a tap opens it in the browser
+when it is a web page, else the list in the app, and Stop ends it. Android
+asks for the right to show notifications the first time; refused, the
+forward still runs and shows in the list. The list of the forwards that
+run, of every cluster, is one sheet, Port forwards: it opens when a forward
+starts, from that notification, and from the Port forwards row under Safety
+on a cluster's page. It gives each forward's address with a copy button,
+the connections open and served, why the last one failed (nothing listens
+on the port, the right to `pods/portforward` is missing), Open in browser
+and Stop. Stopping closes the listener and every connection. Setting the
+cluster read-only or removing its kubeconfig stops its forwards at once;
+the service ends with the last one. Nothing of what passes through a
+forward is kept. While a forward runs, any app on the phone can connect to
+its port.
 
 The actions of a page sit in one bar at its bottom, above the navigation bar,
 on every page that has some (objects, Argo CD apps, an alert, machines, etcd,
