@@ -45,7 +45,9 @@ import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
 import casa.nerds.lookout.talos.EtcdMemberView
+import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.GrpcException
+import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.ResolvedTalosContext
@@ -487,6 +489,17 @@ class ClusterData(
 
   /** What the Talos API tells about the machine at [address]: version, services. */
   fun talosNode(address: String?): Resource<TalosNodeInfo> = read("talos|node|$address", SLOW_POLL) { talosCall { talos().node(address) } }
+
+  /**
+   * What the machine at [node] reports of itself: its stage and what keeps it from being ready,
+   * whether its clock is in sync, an upgrade staged. Three resources, each admitted by
+   * [TalosGate] through the catalog; a type the machines do not define is left out.
+   */
+  fun talosHealth(node: String?): Resource<MachineHealth> =
+    read("talos|health|$node", SLOW_POLL) {
+      val catalog = talosCatalog.state.value.value ?: readTalosCatalog()
+      talosCall { FleetHealth.read { type, id -> catalog.find(type)?.let { talos().get(it.defaultNamespace, it.type, id, node) } } }
+    }
 
   /** etcd's members as the control plane at [node] lists them, through the Talos API. */
   fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }

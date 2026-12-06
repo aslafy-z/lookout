@@ -67,7 +67,17 @@ opens on it, marked with the time it was read, while fresh data loads.
     alarm (NOSPACE, CORRUPT; one call to a control plane) or when its voting
     members leave no margin: two, or one where the cluster has several
     control planes. A cluster built on one control plane is not listed for
-    it.
+    it;
+  - with a talosconfig paired, from the health each machine reports (the
+    reads Machines makes, shared with it, every 5 min while shown and not on
+    a pull): a machine whose clock is not in sync for over 5 min (a machine
+    told not to sync, a container, is left out), a machine out of the
+    `running` stage for over 10 min, dated by when its MachineStatus last
+    changed, and Talos versions that differ while nothing is being upgraded:
+    every machine runs, none has an upgrade staged, and none changed state in
+    the last 30 min. The versions item opens the Version resource of every
+    machine; three machines stuck in the same stage, or with a clock out of
+    sync, show as one entry.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one entry with their count and namespaces,
@@ -253,7 +263,21 @@ opens on it, marked with the time it was read, while fresh data loads.
   above its CPU count, that load: a warning above the count, a failure over
   twice the count, each with its shape. A machine flagged for its load
   sorts with the ones whose pods are in trouble. The load is read with the
-  version, every 5 minutes while the tab shows and on a pull. Chips above the list open
+  version, every 5 minutes while the tab shows and on a pull. Fleet health,
+  one line per finding. Under the summary, for the fleet: Talos versions
+  that differ, each with how many machines run it, a warning unless a
+  machine is being upgraded or has an upgrade staged. On a machine's row: a
+  stage other than `running` and for how long, the conditions that keep it
+  from being ready (the unmet conditions of its MachineStatus), a clock that
+  is not in sync, an upgrade staged for its next reboot with its installer
+  image, and a kubelet whose minor version is not the API server's: a note
+  within the supported skew (three minor versions behind, two for a kubelet
+  before 1.25), a warning beyond it or when the kubelet is the newer one. A
+  machine that is not running, not ready or out of sync sorts with the ones
+  that are down. The Talos part is three resources per machine
+  (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds the
+  image of a staged upgrade), each admitted by `talos/TalosGate.kt` and read
+  with the version; the skew needs no Talos. Chips above the list open
   what runs on the machines as a whole, by name: etcd and the Talos
   resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
   are on Now's tiles and on their own screens. Tap a

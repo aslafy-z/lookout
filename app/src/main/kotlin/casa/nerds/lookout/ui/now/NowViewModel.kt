@@ -14,6 +14,8 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.talos.FleetSubject
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
@@ -92,6 +94,8 @@ sealed interface NowUiState {
     /** Talos machines with a service that is not healthy, and etcd when it raises an alarm or has no margin left. */
     val talos: List<AttentionItem> = emptyList(),
     val etcdTrouble: List<AttentionItem> = emptyList(),
+    /** Talos machines with a clock out of sync or out of the running stage for long, and versions that differ outside an upgrade. */
+    val fleet: List<AttentionItem> = emptyList(),
     /** The critical alerts firing, one item per alert name, before the ones about a listed object are told on its item. */
     val alerts: List<AttentionItem> = emptyList(),
     /** The alerts told on the item of the object they name, by the item's key. */
@@ -102,7 +106,7 @@ sealed interface NowUiState {
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + alerts + alertRules + etcdTrouble + talos + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { (it + alerts + alertRules + etcdTrouble + talos + fleet + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -137,7 +141,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
@@ -151,7 +155,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet))
                 }
             }
             send(current)
@@ -162,6 +166,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             integrations(data, { followed = it }, ::update)
             launch { followEtcd(data, { etcd = it }, ::update) }
             launch { followTalosServices(data, ::update) }
+            launch { followFleetHealth(data, ::update) }
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
               refreshRequests.receive()
@@ -425,6 +430,37 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           .distinctUntilChanged()
           .flowOn(Dispatchers.Default)
           .collect { items -> update { it.copy(talos = items) } }
+      }
+  }
+
+  /**
+   * What the health of the Talos fleet asks of a person, with a talosconfig paired: each
+   * machine's version (the read the Machines tab makes) and what it reports of its stage, its
+   * clock and a staged upgrade (three resources per machine), both shared with that tab and read
+   * again every few minutes while shown. A pull does not make them again.
+   */
+  private suspend fun followFleetHealth(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    if (!data.hasTalos()) return update { it.copy(fleet = emptyList()) }
+    data.nodes.state
+      .mapNotNull { l -> l.value?.filter { it.runsTalos }?.map { Triple(it.metadata.name, it.internalIp, it.status.nodeInfo.kubeletVersion) } }
+      .distinctUntilChanged()
+      .collectLatest { machines ->
+        if (machines.isEmpty()) return@collectLatest update { it.copy(fleet = emptyList()) }
+        combine(
+            machines.map { (name, address, kubelet) ->
+              combine(data.talosNode(address).state, data.talosHealth(address).state) { node, health ->
+                // Null until both reads of the machine answered, or failed.
+                if ((node.value == null && node.error == null) || (health.value == null && health.error == null)) null
+                else FleetSubject(name, address, node.value?.version, kubelet, health.value)
+              }
+            }
+          ) { it.toList() }
+          // What an earlier run showed stays until every machine answered, or failed.
+          .filter { all -> all.none { it == null } }
+          .map { all -> FleetHealth.attention(all.filterNotNull(), Instant.now()) }
+          .distinctUntilChanged()
+          .flowOn(Dispatchers.Default)
+          .collect { items -> update { it.copy(fleet = items) } }
       }
   }
 

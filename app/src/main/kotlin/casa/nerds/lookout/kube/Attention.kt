@@ -129,6 +129,27 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A Talos machine whose clock is not in sync, [since] when it tells; [node] is where the Talos API reaches it. */
+  @Serializable
+  data class TalosTime(val machine: String, val node: String?, val since: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /** A Talos machine out of the running stage [since] longer than a boot or an upgrade takes: [stage] is where it stands. */
+  @Serializable
+  data class TalosStage(val machine: String, val node: String?, val stage: String, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /** Talos machines on different [versions] while nothing is being upgraded; [counts] are how many run each. */
+  @Serializable
+  data class TalosDrift(val versions: List<String>, val counts: List<Int>) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /**
    * etcd raising [alarms], or with so few of its [voters] that one more failure stops writes
    * where [controlPlanes] machines could hold more. [node] is the control plane it was asked of.
@@ -396,6 +417,8 @@ object Attention {
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
         is AttentionItem.TalosServices -> listOf(Subject("Node", "", machine))
+        is AttentionItem.TalosTime -> listOf(Subject("Node", "", machine))
+        is AttentionItem.TalosStage -> listOf(Subject("Node", "", machine))
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         else -> emptyList()
       }
