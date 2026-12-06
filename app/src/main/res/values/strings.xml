@@ -279,6 +279,16 @@
         <item quantity="other">%1$s, %2$d pods</item>
     </plurals>
     <string name="logs_follow">Follow</string>
+    <string name="logs_history">History</string>
+    <string name="logs_history_from">from %1$s</string>
+    <string name="logs_history_empty">%1$s kept no line of it over the last %2$s.</string>
+    <string name="logs_history_start">No older line in the last %1$s.</string>
+    <plurals name="logs_history_cap">
+        <item quantity="one">%1$d line read: Lookout reads a history no further back.</item>
+        <item quantity="other">%1$d lines read: Lookout reads a history no further back.</item>
+    </plurals>
+    <string name="logs_gone_pod">This pod is gone: these are the lines %1$s kept.</string>
+    <string name="logs_gone_workload">No pod of it runs now: these are the lines %1$s kept.</string>
     <string name="logs_pause">Pause</string>
 
     <string name="search_placeholder">Name, kind: or ns:</string>

@@ -107,6 +107,30 @@ opens on it, marked with the time it was read, while fresh data loads.
   Copy. Structured reads JSON and logfmt lines into level and message, the
   fields folded to two lines until tapped. Pods: current or previous run, and a
   workload's pods merged by time, each tagged and filterable.
+  - **History**: with a log store (VictoriaLogs or Loki), the History chip
+    next to the live chips reads what the store kept instead of what the
+    kubelet still has: over the last hour, 6 hours, day (at first) or week,
+    the newest 500 lines first and older ones 500 at a time as the reader
+    scrolls up, to 5000 lines. Same filter, same errors chip, same structured
+    reading; fields a collector already read apart (vlagent does for JSON)
+    show the same way. A line of another day carries its date. A workload's
+    history covers every pod it had in the window, the ones that are gone
+    included, each line tagged with its pod.
+  - **What is asked.** The namespace and the pod name, by the fields the
+    collector sets. Loki: the labels `namespace`, `pod` and `container`
+    (promtail's and Alloy's Kubernetes defaults; labels named otherwise, such
+    as OpenTelemetry's `k8s_pod_name`, are not found). VictoriaLogs: any of
+    `kubernetes.pod_namespace` / `kubernetes.pod_name` (vlagent, Vector),
+    `kubernetes.namespace_name` (Fluent Bit), `k8s.namespace.name` /
+    `k8s.pod.name` (OpenTelemetry) and the plain `namespace` / `pod`. A
+    workload is asked by the pod names its controller makes
+    (`name-<hash>-<5 characters>` for a Deployment, `name-<number>` for a
+    StatefulSet, `name-<5 characters>` for a DaemonSet, a ReplicaSet or a
+    Job), not by its labels, which no two collectors keep alike.
+  - **When the store does not answer**, one line says why: no running pod
+    behind its Service, unreachable from the API server, overloaded, the
+    query refused (with what the store said), a login or a tenant Lookout
+    does not send, no answer in 20 s.
 - **Events**: list then watch, paged, warnings and fold filters.
 - **Machines**: the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it

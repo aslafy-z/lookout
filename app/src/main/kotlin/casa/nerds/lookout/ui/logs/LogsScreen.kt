@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -59,10 +60,16 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
       Column(Modifier.weight(1f)) {
         Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        val what = if (state.pods.size > 1) pluralStringResource(R.plurals.logs_pods, state.pods.size, key.kind, state.pods.size) else null
-        Text(listOfNotNull(what, key.namespace, state.container).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val pods = state.shownPods
+        val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
+        val from = if (state.history) state.store?.let { stringResource(R.string.logs_history_from, it) } else null
+        Text(listOfNotNull(what, key.namespace, state.container, from).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Why there is no live log to go back to.
+        if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
       }
     }
+    val pods = state.shownPods
+    val window = state.window.label
     // Containers get their own line: which one is read matters more than the other filters.
     if (state.containers.size > 1) {
       LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -76,22 +83,45 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       loading = state.loading,
       error = state.error,
       follow = state.follow,
-      onFollow = viewModel::toggleFollow,
+      // A history is read back, never followed.
+      onFollow = if (state.history) null else viewModel::toggleFollow,
       followEnabled = !state.previous,
-      sources = if (state.pods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(state.pods.indexOf(it)) } else null,
+      sources = if (pods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(pods.indexOf(it)) } else null,
       modifier = Modifier.weight(1f).padding(top = 8.dp),
+      empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
+      older =
+        if (!state.history) null
+        else
+          LogOlder(
+            loading = state.older == Older.LOADING,
+            note =
+              when (state.older) {
+                Older.START -> stringResource(R.string.logs_history_start, window)
+                Older.CAP -> pluralStringResource(R.plurals.logs_history_cap, state.lines.size, state.lines.size)
+                else -> null
+              },
+            more = if (state.older == Older.MORE || state.older == Older.LOADING) viewModel::loadOlder else null,
+          ),
       chips = {
-        // Only a container that restarted has a previous run to read.
-        val hasPrevious = state.container in state.restarted
-        item(key = "previous") {
-          FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, enabled = hasPrevious || state.previous, label = { Text(stringResource(R.string.logs_previous)) })
+        // What is gone has no live log to go back to: its history is the screen, not a choice.
+        if (state.store != null && !state.gone) {
+          item(key = "history") { FilterChip(selected = state.history, onClick = { viewModel.setHistory(!state.history) }, label = { Text(stringResource(R.string.logs_history)) }) }
         }
-        if (state.pods.size > 1) {
-          items(state.pods, key = { "pod-$it" }) { pod ->
+        if (state.history) {
+          items(MetricWindow.entries, key = { "window-$it" }) { w -> FilterChip(selected = w == state.window, onClick = { viewModel.setWindow(w) }, label = { Text(w.label) }) }
+        } else {
+          // Only a container that restarted has a previous run to read.
+          val hasPrevious = state.container in state.restarted
+          item(key = "previous") {
+            FilterChip(selected = state.previous, onClick = { viewModel.setPrevious(!state.previous) }, enabled = hasPrevious || state.previous, label = { Text(stringResource(R.string.logs_previous)) })
+          }
+        }
+        if (pods.size > 1) {
+          items(pods, key = { "pod-$it" }) { pod ->
             FilterChip(
               selected = state.onlyPod == pod,
               onClick = { viewModel.onlyPod(if (state.onlyPod == pod) null else pod) },
-              leadingIcon = { Box(Modifier.size(8.dp).background(podColor(state.pods.indexOf(pod)), CircleShape)) },
+              leadingIcon = { Box(Modifier.size(8.dp).background(podColor(pods.indexOf(pod)), CircleShape)) },
               label = { Text(shortPod(pod), fontFamily = Mono) },
             )
           }

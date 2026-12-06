@@ -112,6 +112,9 @@ The full description of every screen is in
   events and YAML. Any other kind gets a generic page.
 - One log view for pods, workloads (pods merged by time) and Talos services,
   with follow, filter and structured JSON or logfmt lines.
+- With VictoriaLogs or Loki in the cluster, the history of a pod's or a
+  workload's logs over an hour to a week, read back as you scroll, and the
+  logs of a pod that is gone.
 - Integrations are discovered, not configured: VictoriaMetrics or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,

@@ -1,0 +1,210 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubeClient
+import java.net.URLEncoder
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * Whose lines a log store is asked for: the pod [name] when [kind] is Pod, otherwise every pod
+ * named after the workload [name], past ones included. [container] narrows it to one container.
+ */
+data class LogSubject(val kind: String, val namespace: String, val name: String, val container: String? = null)
+
+/** A line as a log store kept it; [fields] are what its collector read apart from the message. */
+data class StoredLine(val time: Instant, val text: String, val pod: String? = null, val container: String? = null, val fields: List<Pair<String, String>> = emptyList())
+
+/**
+ * The queries Lookout asks of Loki and VictoriaLogs, and the reading of their answers.
+ *
+ * A pod is found by the fields its collector sets, not by its labels, which differ from one
+ * chart to the next. Loki is asked for the labels `namespace`, `pod` and `container`, the ones
+ * promtail's and Alloy's Kubernetes defaults set. VictoriaLogs can ask for any of several
+ * fields at once, so it is asked for every convention: `kubernetes.pod_namespace` (vlagent,
+ * Vector), `kubernetes.namespace_name` (Fluent Bit), `k8s.namespace.name` (OpenTelemetry) and
+ * the plain `namespace` of a Loki-style collector, with their `pod` and `container` fields.
+ */
+object LogQueries {
+  private val NAMESPACE = listOf("kubernetes.pod_namespace", "kubernetes.namespace_name", "k8s.namespace.name", "namespace")
+  private val POD = listOf("kubernetes.pod_name", "k8s.pod.name", "pod")
+  private val CONTAINER = listOf("kubernetes.container_name", "k8s.container.name", "container")
+
+  /** What a collector adds to a line about where it read it, which is no part of the line. */
+  private val COLLECTOR = setOf("namespace", "pod", "container", "node", "stream", "output_stream", "file", "filename", "source_type", "job", "service_name", "detected_level")
+
+  /** The characters Kubernetes draws the generated end of a name from. */
+  private const val RAND = "[bcdfghjklmnpqrstvwxz2456789]"
+
+  /**
+   * A regular expression (RE2) of the whole name of the pods of the workload [name]: what its
+   * controller appends to it. Tighter than a prefix, which would take the pods of `web-api` for
+   * those of `web`.
+   */
+  fun podPattern(kind: String, name: String): String {
+    val base = name.replace(".", "\\.")
+    return when (kind) {
+      "Deployment" -> "$base-$RAND{1,10}-$RAND{5}"
+      "StatefulSet" -> "$base-[0-9]+"
+      "CronJob" -> "$base-[0-9]+-$RAND{5}"
+      "ReplicaSet", "DaemonSet", "Job" -> "$base-$RAND{5}"
+      else -> "$base-.+"
+    }
+  }
+
+  /** [value] as a double-quoted string of LogQL or LogsQL. */
+  private fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+  /** The LogQL stream selector of [subject]. */
+  fun loki(subject: LogSubject): String {
+    val pod = if (subject.kind == "Pod") "pod=" + quoted(subject.name) else "pod=~" + quoted(podPattern(subject.kind, subject.name))
+    return listOfNotNull("namespace=" + quoted(subject.namespace), pod, subject.container?.let { "container=" + quoted(it) }).joinToString(",", "{", "}")
+  }
+
+  /** The LogsQL filter of [subject]. */
+  fun victoria(subject: LogSubject): String {
+    fun any(fields: List<String>, match: String) = fields.joinToString(" or ", "(", ")") { it + match }
+    val pod = if (subject.kind == "Pod") ":=" + quoted(subject.name) else ":~" + quoted("^" + podPattern(subject.kind, subject.name) + "$")
+    return listOfNotNull(any(NAMESPACE, ":=" + quoted(subject.namespace)), any(POD, pod), subject.container?.let { any(CONTAINER, ":=" + quoted(it)) }).joinToString(" ")
+  }
+
+  private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
+
+  /** Loki's range query for the [limit] newest lines of [subject] written in [start, before). */
+  fun lokiPath(subject: LogSubject, start: Instant, before: Instant, limit: Int): String =
+    "/loki/api/v1/query_range?query=" + enc(loki(subject)) + "&start=" + nanos(start) + "&end=" + nanos(before) + "&limit=$limit&direction=backward"
+
+  /** The same of VictoriaLogs, which answers its newest lines first when given a limit. */
+  fun victoriaPath(subject: LogSubject, start: Instant, before: Instant, limit: Int): String =
+    "/select/logsql/query?query=" + enc(victoria(subject)) + "&start=" + enc(start.toString()) + "&end=" + enc(before.toString()) + "&limit=$limit"
+
+  private fun nanos(t: Instant): String = (t.epochSecond.toBigInteger() * 1_000_000_000.toBigInteger() + t.nano.toBigInteger()).toString()
+
+  private val json = Json { ignoreUnknownKeys = true }
+
+  /** The lines of a Loki answer, newest first. Loki answers one stream per set of labels. */
+  fun parseLoki(text: String): List<StoredLine> {
+    val answer = json.decodeFromString(LokiAnswer.serializer(), text)
+    if (answer.status != "success") throw IllegalStateException(answer.error ?: "query failed")
+    return answer.data.result
+      .flatMap { stream ->
+        stream.values.mapNotNull { v ->
+          val pair = v as? JsonArray ?: return@mapNotNull null
+          val ns = (pair.getOrNull(0) as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
+          val line = (pair.getOrNull(1) as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+          StoredLine(Instant.ofEpochSecond(ns / 1_000_000_000, ns % 1_000_000_000), line, stream.stream["pod"], stream.stream["container"])
+        }
+      }
+      .sortedByDescending { it.time }
+  }
+
+  /**
+   * The lines of a VictoriaLogs answer, one JSON object per line, newest first. A collector that
+   * reads JSON logs apart stores the message and each field on its own: the fields come back
+   * with the line.
+   */
+  fun parseVictoria(text: String): List<StoredLine> =
+    text
+      .lineSequence()
+      .filter { it.isNotBlank() }
+      .mapNotNull { raw ->
+        val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return@mapNotNull null
+        fun text(key: String) = (obj[key] as? JsonPrimitive)?.contentOrNull
+        val time = text("_time")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@mapNotNull null
+        val fields = obj.entries.filter { (k, _) -> !k.startsWith("_") && !k.startsWith("kubernetes.") && !k.startsWith("k8s.") && k !in COLLECTOR }.map { (k, v) -> k to ((v as? JsonPrimitive)?.contentOrNull ?: v.toString()) }
+        StoredLine(time, text("_msg").orEmpty(), POD.firstNotNullOfOrNull(::text), CONTAINER.firstNotNullOfOrNull(::text), fields)
+      }
+      .sortedByDescending { it.time }
+      .toList()
+
+  /** Why a log store did not answer, in plain words. [said] is the failure as the API server or the store told it. */
+  fun explain(store: String, code: Int, said: String): String {
+    val told = said.removePrefix("HTTP $code: ").removePrefix("HTTP $code").trim()
+    val detail = if (told.isEmpty()) "" else ": $told"
+    return when {
+      // The API server answers 503 itself when no pod backs the Service.
+      code == 503 && "no endpoints" in told -> "$store has no running pod (its Service has no endpoints)."
+      // The API server could not reach the pod behind the Service: not the store's own answer.
+      code in 500..504 && UNREACHABLE.any { it in told } -> "$store is unreachable from the API server$detail"
+      code == 429 || code == 503 -> "$store is overloaded and refused the query (HTTP $code)."
+      code == 400 || code == 422 -> "$store refused the query$detail"
+      code == 401 && "org id" in told -> "$store keeps its logs per tenant and Lookout names none (HTTP 401)."
+      code == 403 && "services/proxy" in told -> "These credentials may not reach $store through the API server (no access to services/proxy)."
+      code == 401 || code == 403 -> "$store asks for a login Lookout does not have (HTTP $code)."
+      code == 404 -> "$store does not answer queries at this Service (HTTP 404)."
+      else -> "$store answered HTTP $code$detail"
+    }
+  }
+
+  private val UNREACHABLE = listOf("dial tcp", "error trying to reach service", "connection refused", "no route to host", "i/o timeout")
+}
+
+/**
+ * How a history is read, a page at a time from the newest line back. Both stores answer the
+ * lines written before a time, that time left out.
+ */
+object LogPaging {
+  const val PAGE = 500
+
+  /** [lines] newest first; [before] is the time to ask the next page before, null when nothing older is kept. */
+  data class Step(val lines: List<StoredLine>, val before: Instant?)
+
+  /**
+   * [shown] with the [page] that was asked for with [limit]. A page ends on the time of its
+   * oldest line, and other lines of that same time may not have fit in it: the next page is
+   * asked from just after that time and the lines already shown are left out of it. When a whole
+   * page is nothing new (more than a page of lines at one time), the next one starts before it.
+   */
+  fun add(shown: List<StoredLine>, page: List<StoredLine>, limit: Int = PAGE): Step {
+    val edge = shown.lastOrNull()?.time
+    val known = if (edge == null) emptySet() else shown.takeLastWhile { it.time == edge }.toHashSet()
+    val fresh = page.filter { it !in known }
+    val oldest = page.lastOrNull()?.time
+    val before =
+      when {
+        oldest == null || page.size < limit -> null
+        fresh.isEmpty() -> oldest
+        else -> oldest.plusNanos(1)
+      }
+    return Step(shown + fresh, before)
+  }
+}
+
+/** Reads of the log store [integration], Loki or VictoriaLogs, through the API server proxy. */
+class LogStore(private val kube: KubeClient, private val integration: Integration) {
+
+  /** Up to [limit] lines of [subject] written in [start, before), newest first. */
+  suspend fun page(subject: LogSubject, start: Instant, before: Instant, limit: Int = LogPaging.PAGE, timeoutMs: Long = TIMEOUT_MS): List<StoredLine> {
+    val loki = integration.kind == IntegrationKind.LOKI
+    val query = if (loki) LogQueries.lokiPath(subject, start, before, limit) else LogQueries.victoriaPath(subject, start, before, limit)
+    val title = integration.kind.title
+    val text =
+      try {
+        withTimeout(timeoutMs) { kube.text(integration.service!!.proxyPath(integration.pathPrefix + query)) }
+      } catch (e: TimeoutCancellationException) {
+        throw IllegalStateException("$title did not answer within ${timeoutMs / 1000} s: it may be down, or slow over a window this wide.")
+      } catch (e: KubeApiException) {
+        throw IllegalStateException(LogQueries.explain(title, e.code, e.message.orEmpty()))
+      }
+    return withContext(Dispatchers.Default) { if (loki) LogQueries.parseLoki(text) else LogQueries.parseVictoria(text) }
+  }
+
+  companion object {
+    const val TIMEOUT_MS = 20_000L
+  }
+}
+
+@Serializable private data class LokiAnswer(val status: String = "", val error: String? = null, val data: LokiData = LokiData())
+
+@Serializable private data class LokiData(val result: List<LokiStream> = emptyList())
+
+@Serializable private data class LokiStream(val stream: Map<String, String> = emptyMap(), val values: JsonArray = JsonArray(emptyList()))
