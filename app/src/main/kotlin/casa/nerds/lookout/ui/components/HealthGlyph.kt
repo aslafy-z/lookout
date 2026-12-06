@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -8,24 +9,27 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
-enum class Health(val label: String) {
-  OK("Healthy"),
-  WARN("Warning"),
-  FAIL("Failing"),
-  PENDING("Waiting"),
+enum class Health(@StringRes val label: Int) {
+  OK(R.string.health_ok),
+  WARN(R.string.health_warn),
+  FAIL(R.string.health_fail),
+  PENDING(R.string.health_pending),
 }
 
 /** A state drawn as a shape first, color second, so it reads without color vision. */
 @Composable
 fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp, describe: Boolean = true) {
   val colors = LookoutTheme.colors
-  Canvas(modifier.size(size).then(if (describe) Modifier.semantics { contentDescription = health.label } else Modifier)) {
+  val label = stringResource(health.label)
+  Canvas(modifier.size(size).then(if (describe) Modifier.semantics { contentDescription = label } else Modifier)) {
     val s = this.size.minDimension
     when (health) {
       Health.OK -> drawCircle(colors.healthOk, radius = s * 0.36f)

@@ -129,7 +129,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
           when {
             s.rows.isNotEmpty() -> EventList(s, onClear = clear, navigate = navigate)
-            !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match, s.unfiltered), stringResource(R.string.events_clear_filters), clear)
+            !filters.query.isEmpty -> Message(stringResource(R.string.events_none_match), stringResource(R.string.events_clear_filters), clear)
             else -> Message(stringResource(if (filters.warningsOnly) R.string.events_none_warning else R.string.events_none), null, null)
           }
         }

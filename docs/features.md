@@ -95,7 +95,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
-- **Objects**: a page per kind, with its numbers as tiles and its own list:
+- **Objects**: a page per kind, with its numbers as tiles and its own list
+  (how many pods of a workload are ready is the page's headline, not a
+  tile):
   workloads (rollout, strategy, containers with images and resources), Pods,
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
   kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each
@@ -598,15 +600,18 @@ in its bar, as `talosctl debug` does: a container the Talos API runs
 runs before and without Kubernetes, so it needs no pod and works with
 Kubernetes down. The sheet names the machine, says what the shell can reach
 and shows both calls field by field as they are sent; the Talos API has no
-dry run. Two profiles, as the API names them:
+dry run. What goes beyond one line of consequence (the namespaces a profile
+runs in, where the image is kept, the role it takes) is under a folded
+Details row. Two profiles, as the API names them, each a chip under its
+own words:
 
-- `PRIVILEGED`: a container with every capability and every device, in the
-  machine's network, process and IPC namespaces, with the machine's files
-  under `/host`. The tools are those of the image: `busybox:stable` running
-  `sh` unless changed.
-- `HOST_NS`: a shell on the machine's own root, in its mount namespace, so
-  the machine's programs run at their own paths and a mount made there is
-  the machine's. The tools come from `/nix` of the image only, so it has to
+- `PRIVILEGED` ("Privileged container"): a container with every
+  capability and every device, in the machine's network, process and IPC
+  namespaces, with the machine's files under `/host`. The tools are those
+  of the image: `busybox:stable` running `sh` unless changed.
+- `HOST_NS` ("Host root"): a shell on the machine's own root, in its
+  mount namespace, so the machine's programs run at their own paths and a
+  mount made there is the machine's. The tools come from `/nix` of the image only, so it has to
   be a Nix image (`docker.io/nixos/nix:latest` unless changed, unpacked
   under `/var`); with no argument it runs the bash of the image's Nix
   profile.
@@ -679,9 +684,10 @@ changed there and are remembered per cluster. This is full root on the
 machine: every process and every file of the node, those of the other pods
 included. Where the node has a shell of its own, `chroot /host` gives it;
 Talos has none, so there the shell is the busybox of the pod's image, with
-the node's files under `/host`. The namespace has to admit privileged pods:
-Talos enforces the `baseline` Pod Security Standard everywhere but
-`kube-system`.
+the node's files under `/host` (the sheet keeps this, and what becomes of
+the pod, under a folded Details row). The namespace has to admit
+privileged pods: Talos enforces the `baseline` Pod Security Standard
+everywhere but `kube-system`.
 
 The pod is checked with a server-side dry run, so a refusal by RBAC, Pod
 Security or admission shows in the API server's words and the button stays

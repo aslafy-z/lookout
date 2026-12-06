@@ -46,6 +46,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
@@ -79,76 +80,80 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       .onFailure { check = it.message; checkFailed = true }
   }
 
-  // An edit's diff is what the sheet is opened for: it opens at full height so the diff is not under the fold.
-  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = initial is WriteAction.Edit)) {
-    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-          Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-          Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-      Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
-      when (val a = action) {
-        is WriteAction.Scale ->
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton(onClick = { if (a.to > 0) action = a.copy(to = a.to - 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
-            Text(stringResource(R.string.write_replicas, a.from, a.to), style = MaterialTheme.typography.titleMedium)
-            FilledTonalButton(onClick = { action = a.copy(to = a.to + 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+  // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
+  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    // The buttons stay in view under the part that scrolls: a long request never hides them.
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(16.dp)) {
+            Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+            Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-        is WriteAction.ArgoSync ->
-          Options(
-            Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
-            Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
-            Triple(R.string.write_option_out_of_sync, a.outOfSyncOnly) { action = a.copy(outOfSyncOnly = !a.outOfSyncOnly) },
-            Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) },
-          )
-        is WriteAction.ArgoRollback -> {
-          Text(stringResource(R.string.write_argo_rollback_to, a.id, a.revision), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          Options(
-            Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
-            Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
-          )
         }
-        is WriteAction.FluxReconcile -> if (a.helm) Options(Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
-        is WriteAction.DatabasePromote -> {
-          Text(stringResource(R.string.write_promote_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-          Text(stringResource(R.string.write_promote_pick, a.primary), style = MaterialTheme.typography.labelLarge)
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            a.candidates.forEach { instance ->
-              FilterChip(selected = a.instance == instance, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
+        Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
+        when (val a = action) {
+          is WriteAction.Scale ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              FilledTonalButton(onClick = { if (a.to > 0) action = a.copy(to = a.to - 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
+              Text(stringResource(R.string.write_replicas, a.from, a.to), style = MaterialTheme.typography.titleMedium)
+              FilledTonalButton(onClick = { action = a.copy(to = a.to + 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+            }
+          is WriteAction.ArgoSync ->
+            Options(
+              Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
+              Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
+              Triple(R.string.write_option_out_of_sync, a.outOfSyncOnly) { action = a.copy(outOfSyncOnly = !a.outOfSyncOnly) },
+              Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) },
+            )
+          is WriteAction.ArgoRollback -> {
+            Text(stringResource(R.string.write_argo_rollback_to, a.id, a.revision), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            Options(
+              Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
+              Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
+            )
+          }
+          is WriteAction.FluxReconcile -> if (a.helm) Options(Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
+          is WriteAction.DatabasePromote -> {
+            Text(stringResource(R.string.write_promote_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.write_promote_pick, a.primary), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              a.candidates.forEach { instance ->
+                FilterChip(selected = a.instance == instance, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
+              }
             }
           }
-        }
-        is WriteAction.RunCronJob -> Text(stringResource(R.string.write_run_now_job, a.job), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-        is WriteAction.Rollback -> {
-          Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
-          Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              listOf(stringResource(R.string.write_rollback_now, a.from) to a.fromImages, stringResource(R.string.write_rollback_after, a.revision) to a.images).forEach { (label, images) ->
-                Column {
-                  Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  Selectable { Text(images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          is WriteAction.RunCronJob -> Text(stringResource(R.string.write_run_now_job, a.job), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          is WriteAction.Rollback -> {
+            Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+              Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(stringResource(R.string.write_rollback_now, a.from) to a.fromImages, stringResource(R.string.write_rollback_after, a.revision) to a.images).forEach { (label, images) ->
+                  Column {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Selectable { Text(images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+                  }
                 }
               }
             }
           }
+          else -> Unit
         }
-        else -> Unit
-      }
-      if (gitOpsOwner != null) {
-        Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      request?.diff?.let { DiffBlock(it) }
-      request?.let { sent ->
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+        detailOf(action)?.let { Details(listOf(stringResource(it))) }
+        if (gitOpsOwner != null) {
+          Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        request?.diff?.let { DiffBlock(it) }
+        request?.let { sent ->
+          Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Selectable {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                  sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+                }
               }
             }
           }
@@ -276,6 +281,16 @@ private fun titleOf(a: WriteAction) =
             else -> if (e.value == null) R.string.write_edit_label_remove_title else R.string.write_edit_label_title
           }
       }
+  }
+
+/** What the sheet of [a] keeps folded under its one line, when there is more to say. */
+@StringRes
+private fun detailOf(a: WriteAction): Int? =
+  when (a) {
+    is WriteAction.ArgoSync -> R.string.write_argo_sync_detail
+    is WriteAction.ArgoRollback -> R.string.write_argo_rollback_detail
+    is WriteAction.Rollback -> R.string.write_rollback_detail
+    else -> null
   }
 
 private fun effectOf(a: WriteAction) =

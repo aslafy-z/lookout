@@ -31,7 +31,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   removals last and in the error color.
 - **Dimmed, never hidden.** An action that cannot run now (read-only cluster,
   no running container) keeps its place, disabled, and one line above the
-  buttons says why. What the last action did shows there too.
+  buttons says why. What the last action did shows there too. That line is
+  the one place a page says its cluster is read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
   page has at least Edit: labels and annotations apply to any kind.
@@ -41,10 +42,18 @@ What stays out of the bar:
 - **Confirmation and connect sheets** (`ConfirmWrite`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `NodeShellSheet`, `TalosDebugSheet`,
   `DrainSheet`, `TalosOpSheet`) keep their own 56 dp full-width button at
-  the bottom of the sheet, Cancel under it. On the two sheets that run for
-  a while (a drain, a reboot after a drain) the buttons stay in view under
-  the part that scrolls, so Stop is never under a long plan, and once
-  something was sent the sheet closes with its button, not with a swipe.
+  the bottom of the sheet, Cancel under it. On the sheets that show a
+  request or a plan (`ConfirmWrite`, `NodeShellSheet`, `TalosDebugSheet`,
+  `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
+  that scrolls, so neither the confirmation nor Stop is under a long
+  request or plan. On the two that run for a while (a drain, a reboot
+  after a drain), once something was sent the sheet closes with its
+  button, not with a swipe.
+  A sheet says what its action does in one line, with what a person has
+  to know before confirming (what changes, what it reaches, whether it
+  can be undone). The rest goes under a "Details" row (`Details` in
+  `ui/components/Details.kt`), folded until tapped, so the button is in
+  reach without scrolling.
 - **Cards in lists** keep their shortcuts in the card (Logs and Open on a
   failing workload and Snooze on every card on Now, Machine, Node and Its
   pods on a machine card, File and Paste on an "add a config" card, Silence

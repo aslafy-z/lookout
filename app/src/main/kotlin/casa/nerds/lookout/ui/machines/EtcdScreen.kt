@@ -70,7 +70,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
   var notice by remember { mutableStateOf<String?>(null) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader("etcd", stringResource(R.string.etcd_subtitle), onBack)
+    ScreenHeader("etcd", selected?.context, onBack, subtitleIsData = true)
     Box(Modifier.weight(1f)) { LoadContent(etcd) { r ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {

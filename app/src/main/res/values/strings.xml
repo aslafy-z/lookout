@@ -6,7 +6,7 @@
     <string name="tab_events">Events</string>
 
     <string name="now_welcome">Lookout</string>
-    <string name="now_no_cluster">Add a cluster from a kubeconfig. Lookout then opens on what needs you in it.</string>
+    <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
     <string name="now_saved_at">As of %1$s · refreshing…</string>
     <string name="now_checking">Checking…</string>
     <string name="now_quiet">Nothing needs you</string>
@@ -95,7 +95,6 @@
     <string name="now_group_open">Expanded</string>
     <string name="now_group_closed">Collapsed</string>
     <string name="now_snooze">Snooze</string>
-    <string name="now_snooze_hint">It leaves the list and the count, and waits in the snoozed line at the end of the list.</string>
     <plurals name="now_snooze_hours">
         <item quantity="one">For %1$d hour</item>
         <item quantity="other">For %1$d hours</item>
@@ -122,21 +121,21 @@
     <string name="events_facet_several">%1$s · %2$d</string>
     <string name="events_facet_open">Show the values</string>
     <string name="events_facet_close">Hide the values</string>
-    <string name="events_facet_none">The events listed carry none.</string>
+    <string name="events_facet_none">No values.</string>
     <string name="events_chip">%1$s %2$d</string>
     <string name="events_more">%1$d more</string>
     <string name="events_fewer">Fewer</string>
     <string name="events_shown">%1$d of %2$d shown</string>
     <string name="events_clear_filters">Clear filters</string>
-    <string name="events_none_match">None of the %1$d events listed matches these filters.</string>
+    <string name="events_none_match">No events match these filters.</string>
     <string name="events_message_more">more</string>
     <string name="events_message_less">less</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
     <string name="events_open_fleet">Open Settings</string>
     <string name="cluster_clear_cache">Clear cache</string>
     <string name="cluster_clear_cache_title">Clear what Lookout kept for %1$s?</string>
-    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, everything read in memory, and the integrations found, which are looked for again. Screens read the cluster again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, shell sessions and Talos calls, the sign-in and the talosconfig.</string>
-    <string name="cluster_cache_cleared">Cache cleared; reading the cluster again.</string>
+    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, shell sessions and Talos calls, the sign-in and the talosconfig.</string>
+    <string name="cluster_cache_cleared">Cache cleared.</string>
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
@@ -163,12 +162,11 @@
     <string name="events_none">No events right now.</string>
 
     <string name="lock_title">Lookout is locked</string>
-    <string name="lock_text">Your fingerprint or screen lock opens it.</string>
+    <string name="lock_text">Unlock with your fingerprint or screen lock.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_confirm">Confirm it is you</string>
     <string name="theme_section">Appearance</string>
     <string name="theme_setting">Theme</string>
-    <string name="theme_setting_text">Auto follows the phone</string>
     <string name="theme_auto">Auto</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
@@ -194,7 +192,7 @@
     <string name="onboarding_next">Next</string>
     <string name="onboarding_skip">Skip for now</string>
     <string name="onboarding_progress">Step %1$d of %2$d</string>
-    <string name="onboarding_pick">Every context is kept. Pick the one Lookout opens on.</string>
+    <string name="onboarding_pick">All contexts are kept. Pick the one to open.</string>
     <string name="onboarding_lock_title">Lock Lookout?</string>
     <string name="onboarding_lock_text">Recommended. A kubeconfig opens the cluster to whoever holds this phone.</string>
     <string name="onboarding_updates_title">Stay up to date?</string>
@@ -220,6 +218,9 @@
     <string name="object_endpoints">Endpoints</string>
     <string name="object_no_endpoints">No endpoint: nothing receives this Service\'s traffic.</string>
     <string name="object_details">Details</string>
+    <string name="details">Details</string>
+    <string name="details_fold">Fold the details</string>
+    <string name="details_unfold">Unfold the details</string>
     <string name="object_conditions">Conditions</string>
     <string name="object_labels">Labels</string>
     <string name="object_annotations">Annotations</string>
@@ -254,7 +255,7 @@
     <string name="updates_setting_text">Follows %1$s on GitHub: a check a day, and a newer build is downloaded on Wi-Fi. Android asks you to confirm the first install; after that, updates install while Lookout is closed.</string>
     <string name="updates_follow_edge">the edge release</string>
     <string name="updates_follow_stable">tagged releases</string>
-    <string name="updates_local">This is a local build. It follows no release channel, so it cannot update itself.</string>
+    <string name="updates_local">Local build: no release channel, no self-update.</string>
     <string name="updates_installed">Installed</string>
     <string name="updates_installed_on">%1$s · %2$s channel</string>
     <string name="updates_never">Never checked.</string>
@@ -294,7 +295,6 @@
         <item quantity="other">%1$d libraries</item>
     </plurals>
     <string name="about_license_unknown">license not stated</string>
-    <string name="about_built_on">Built on Kotlin, Jetpack Compose, Material 3, OkHttp, kotlinx.serialization, kaml, and for the Talos API protobuf and Bouncy Castle, with gRPC spoken over OkHttp.</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="settings_replay_onboarding">Show it again</string>
     <string name="tab_search">Search</string>
@@ -303,7 +303,6 @@
     <string name="talos_unpaired">No talosconfig for this cluster yet. Add one to see machines, services, etcd and disks.</string>
     <string name="talos_on_phone">Talosconfigs on this phone</string>
     <string name="talos_pick">Pick the context this cluster uses.</string>
-    <string name="talos_set_up">Set up Talos</string>
     <string name="fleet_talos_paired">Talos API: %1$s</string>
     <string name="fleet_talos_no_endpoint">no endpoint: reached on the paired cluster\'s API server</string>
     <plurals name="fleet_talos_imported">
@@ -311,7 +310,7 @@
         <item quantity="other">Imported %1$d Talos contexts.</item>
     </plurals>
     <string name="fleet_paste">Paste</string>
-    <string name="fleet_paste_unknown">The clipboard holds no kubeconfig or talosconfig.</string>
+    <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
     <string name="fleet_unpair">Unpair</string>
     <string name="fleet_remove">Remove</string>
     <string name="fleet_remove_title">Remove %1$s?</string>
@@ -319,7 +318,6 @@
         <item quantity="one">Deletes this kubeconfig from the phone (%2$s), with its pins, recents and Talos pairing.</item>
         <item quantity="other">Deletes this kubeconfig file from the phone, all %1$d contexts in it (%2$s), with their pins, recents and Talos pairings.</item>
     </plurals>
-    <string name="etcd_subtitle">As each member reports it</string>
     <string name="etcd_tolerates">%1$d members · quorum %2$d · survives %3$d down</string>
     <string name="etcd_tolerates_none">Quorum %2$d of %1$d · survives no failure</string>
     <string name="etcd_leader">Leader: %1$s</string>
@@ -330,7 +328,7 @@
     <string name="etcd_db">Database: %1$s in use of %2$s</string>
     <string name="etcd_raft">term %1$d · index %2$d · %3$d to apply</string>
     <string name="etcd_alarm">Alarm: %1$s</string>
-    <string name="fleet_empty">No cluster yet.</string>
+    <string name="fleet_empty">No clusters yet.</string>
     <string name="fleet_import_failed">Import failed: %1$s</string>
     <plurals name="fleet_imported">
         <item quantity="one">Imported %1$d context.</item>
@@ -338,6 +336,10 @@
     </plurals>
 
     <string name="back">Back</string>
+    <string name="health_ok">Healthy</string>
+    <string name="health_warn">Warning</string>
+    <string name="health_fail">Failing</string>
+    <string name="health_pending">Waiting</string>
     <string name="object_gitops_owner">Owned by %1$s. Live edits get reverted.</string>
     <string name="gitops_argo">Argo CD app %1$s</string>
     <string name="gitops_flux">Flux %1$s %2$s</string>
@@ -346,6 +348,12 @@
     <string name="object_yaml">YAML</string>
     <string name="object_metrics">Metrics</string>
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
+    <string name="container_running">Running</string>
+    <string name="container_waiting">Waiting</string>
+    <plurals name="container_state">
+        <item quantity="one">%1$s · %2$d restart</item>
+        <item quantity="other">%1$s · %2$d restarts</item>
+    </plurals>
 
     <string name="logs_previous">Previous run</string>
     <string name="logs_filter">Filter, regex allowed</string>
@@ -365,16 +373,16 @@
     <string name="logs_follow">Follow</string>
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
-    <string name="logs_history_empty">%1$s kept no line of it over the last %2$s.</string>
-    <string name="logs_history_start">No older line in the last %1$s.</string>
+    <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
+    <string name="logs_history_start">No older lines in the last %1$s.</string>
     <plurals name="logs_history_cap">
-        <item quantity="one">%1$d line read: Lookout reads a history no further back.</item>
-        <item quantity="other">%1$d lines read: Lookout reads a history no further back.</item>
+        <item quantity="one">Limit reached: %1$d line read.</item>
+        <item quantity="other">Limit reached: %1$d lines read.</item>
     </plurals>
     <string name="object_gone">Gone</string>
     <string name="object_gone_what">This %1$s is no longer in the cluster: it was deleted, or replaced by another.</string>
     <string name="object_gone_logs">%1$s may still hold its logs.</string>
-    <string name="object_gone_no_store">No log store (VictoriaLogs, Loki) is found or on in this cluster, so its logs went with it.</string>
+    <string name="object_gone_no_store">No log store (VictoriaLogs, Loki) in use in this cluster: its logs are gone.</string>
     <string name="logs_gone_pod">This pod is gone: these are the lines %1$s kept.</string>
     <string name="logs_gone_workload">No pod of it runs now: these are the lines %1$s kept.</string>
     <string name="logs_pause">Pause</string>
@@ -388,7 +396,7 @@
     <string name="object_unpin">Unpin</string>
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
-    <string name="search_none">No object matches.</string>
+    <string name="search_none">No objects match.</string>
     <string name="search_browse">Browse</string>
     <string name="search_other_kinds">%1$d more kinds, by name</string>
     <string name="search_kind_namespaced">namespaced</string>
@@ -427,11 +435,10 @@
     <string name="integrations_rescan">Rescan integrations</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
-    <string name="integrations_generic">A row with an arrow opens the screen its integration adds. A switch turns off its screens, tiles and panels; the others are only detected. All are reached through the API server proxy, nothing is installed in the cluster.</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
     <string name="alerts_title">Alerts</string>
-    <string name="alerts_subtitle">Alertmanager · Lookout never pages</string>
+    <string name="alerts_subtitle">Alertmanager</string>
     <string name="alerts_firing">Firing %1$d</string>
     <string name="alerts_silenced">Silenced %1$d</string>
     <string name="alerts_inhibited">Inhibited %1$d</string>
@@ -439,7 +446,6 @@
     <string name="alerts_inhibited_by">Inhibited by %1$s</string>
     <string name="alerts_inhibited_by_more">Inhibited by %1$s and %2$d more</string>
     <string name="alerts_none">Nothing here.</string>
-    <string name="alerts_never_pages">Alerts attach to the object they name. Your pager keeps paging.</string>
     <plurals name="alerts_count">
         <item quantity="one">%1$d alert</item>
         <item quantity="other">%1$d alerts</item>
@@ -449,7 +455,6 @@
     <string name="alerts_show_fewer">Show fewer</string>
     <string name="alerts_no_summary">No summary</string>
     <string name="alert_title">Alert</string>
-    <string name="alert_subtitle">Alert</string>
     <string name="alert_gone">This alert no longer fires.</string>
     <string name="alert_state_firing">firing</string>
     <string name="alert_state_silenced">silenced</string>
@@ -477,7 +482,7 @@
     <string name="silence_mode_regex">%1$s matches a regular expression; switch to exact</string>
     <string name="silence_regex_of">Regular expression for %1$s</string>
     <string name="silence_remove">Remove</string>
-    <string name="silence_coverage">Covers %1$d of the %2$d alerts firing now (counted on this phone).</string>
+    <string name="silence_coverage">Covers %1$d of the %2$d alerts firing now.</string>
     <string name="silence_coverage_unknown">Cannot count the alerts covered: a value is not a regular expression.</string>
     <string name="silence_duration">Duration</string>
     <string name="silence_1h">1 h</string>
@@ -492,7 +497,7 @@
     <string name="silence_problem_regex">A value is not a regular expression.</string>
     <string name="silence_problem_empty">These matchers also match alerts without these labels: Alertmanager refuses a silence that matches everything.</string>
     <string name="silence_problem_duration">Give a duration such as 90m, 2h30m or 3d, a year at most.</string>
-    <string name="silence_problem_comment">Say why in the comment: it is what others read on the silence.</string>
+    <string name="silence_problem_comment">Add a comment: others read it on the silence.</string>
     <string name="silence_done">Silenced until %1$s</string>
     <string name="silence_by">by %1$s</string>
     <string name="silence_until_left">until %1$s (%2$s left)</string>
@@ -505,13 +510,13 @@
     <string name="silences_active">Active %1$d</string>
     <string name="silences_pending">Pending %1$d</string>
     <string name="silences_expired">Expired %1$d</string>
-    <string name="silences_none_active">No silence holds an alert back right now.</string>
-    <string name="silences_none_pending">No silence waits to start.</string>
-    <string name="silences_none_expired">No silence ended in the last 24 hours.</string>
-    <string name="silences_none_expired_at_all">Alertmanager keeps no expired silence.</string>
+    <string name="silences_none_active">No active silences.</string>
+    <string name="silences_none_pending">No pending silences.</string>
+    <string name="silences_none_expired">No silences expired in the last 24 hours.</string>
+    <string name="silences_none_expired_at_all">No expired silences.</string>
     <string name="silences_older">Show %1$d older</string>
     <string name="silences_recent_only">Last 24 hours only</string>
-    <string name="silences_retention">Alertmanager forgets an expired silence after its retention (5 days unless set).</string>
+    <string name="silences_retention">Alertmanager drops expired silences after its retention (5 days by default).</string>
     <string name="silence_page_title">Silence</string>
     <string name="silence_state_active">active</string>
     <string name="silence_state_pending">pending</string>
@@ -527,8 +532,8 @@
         <item quantity="other">Covers %1$d alerts now</item>
     </plurals>
     <plurals name="silence_would_cover">
-        <item quantity="one">Would cover %1$d alert active now (counted on this phone)</item>
-        <item quantity="other">Would cover %1$d alerts active now (counted on this phone)</item>
+        <item quantity="one">Would cover %1$d alert active now</item>
+        <item quantity="other">Would cover %1$d alerts active now</item>
     </plurals>
     <string name="silence_comment_title">Comment</string>
     <string name="silence_author">Author</string>
@@ -539,7 +544,7 @@
     <string name="silence_id">Id</string>
     <string name="silence_covered_title">Alerts it covers</string>
     <string name="silence_would_cover_title">Alerts it would cover</string>
-    <string name="silence_covered_none">No active alert.</string>
+    <string name="silence_covered_none">No active alerts.</string>
     <string name="silence_expired_reason">This silence has ended.</string>
     <string name="silence_matcher">matcher</string>
     <string name="argo_title">Argo CD</string>
@@ -548,7 +553,7 @@
     <string name="argo_auto_sync">auto-sync</string>
     <string name="argo_busy">operation running</string>
     <string name="argo_summary_filtered">%1$d of %2$d applications</string>
-    <string name="argo_none_match">No application matches.</string>
+    <string name="argo_none_match">No applications match.</string>
     <string name="argo_filter_placeholder">Name, namespace or project</string>
     <string name="filter_clear">Clear</string>
     <string name="argo_filter_out_of_sync">Out of sync %1$d</string>
@@ -596,7 +601,7 @@
     <string name="write_restart_title">Restart this workload?</string>
     <string name="write_scale_title">Scale this workload?</string>
     <string name="write_delete_pod_title">Delete this pod?</string>
-    <string name="write_restart_effect">Replaces its pods one at a time, as kubectl rollout restart does. The image and settings stay the same.</string>
+    <string name="write_restart_effect">Replaces its pods one at a time, as kubectl rollout restart does.</string>
     <string name="write_scale_effect">Changes how many pods run.</string>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_target">%1$s · cluster %2$s</string>
@@ -609,17 +614,11 @@
     <string name="write_done">Done: %1$s</string>
     <string name="edit">Edit</string>
     <string name="edit_title">Edit one field</string>
-    <string name="edit_intro">One small change, shown as a diff before it is sent. Anything larger belongs in the manifest.</string>
     <string name="edit_image">Image</string>
-    <string name="edit_image_hint">The image one container runs</string>
     <string name="edit_env">Environment variable</string>
-    <string name="edit_env_hint">Set or remove one plain value of one container</string>
     <string name="edit_resources">Requests and limits</string>
-    <string name="edit_resources_hint">CPU or memory of one container</string>
     <string name="edit_label">Label</string>
-    <string name="edit_label_hint">Add, change or remove one label of this object</string>
     <string name="edit_annotation">Annotation</string>
-    <string name="edit_annotation_hint">Add, change or remove one annotation of this object</string>
     <string name="edit_container">Container</string>
     <string name="edit_field_image">Image</string>
     <string name="edit_field_name">Name</string>
@@ -649,14 +648,13 @@
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
     <string name="write_diff">What changes</string>
-    <string name="write_diff_note">The object as the dry run returned it, against the object now. Left out: generation and resourceVersion, which every write moves.</string>
+    <string name="write_diff_note">The dry run result against the object now, without generation and resourceVersion.</string>
     <string name="write_diff_copy">the diff</string>
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
-    <string name="shell_none_running">No container is running: there is nothing to open a shell in.</string>
+    <string name="shell_none_running">No container is running: no shell to open.</string>
     <string name="shell_card_open">Open a shell</string>
     <string name="shell_card_stopped">No shell: not running</string>
-    <string name="shell_card_read_only">No shell: read-only cluster</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
     <string name="shell_custom_hint">Shell and its flags; each line is added as the last argument</string>
@@ -680,11 +678,11 @@
     <string name="shell_stopped">stopped · %1$s · it may still run in the container</string>
     <string name="shell_problem">%1$s · %2$s</string>
     <plurals name="shell_cut"><item quantity="one">%1$d earlier line dropped</item><item quantity="other">%1$d earlier lines dropped</item></plurals>
-    <string name="shell_empty">Nothing run yet. Output stays on this screen and is never stored.</string>
+    <string name="shell_empty">Nothing run yet.</string>
     <string name="shell_copy_all">Copy all</string>
     <string name="shell_session">shell session</string>
     <string name="shell_block">command and output</string>
-    <string name="shell_locked">This shell is locked. It locks after 10 min without a command, with the app lock, or after 60 s in the background.</string>
+    <string name="shell_locked">This shell is locked.</string>
     <string name="shell_unlock">Unlock</string>
     <string name="actions_more">More actions</string>
     <string name="shell_no_shell">No shell in this image</string>
@@ -702,13 +700,14 @@
     <string name="node_shell_title">Open a shell on this node</string>
     <string name="node_shell_title_running">Open the node shell</string>
     <string name="node_shell_target">node · cluster %1$s</string>
-    <string name="node_shell_risk">Full root on the machine: the pod is privileged and sees every process and every file of the node, those of every other pod included.</string>
+    <string name="node_shell_risk">Full root on the machine: a privileged pod that sees every process and file of the node, those of other pods included.</string>
     <string name="node_shell_talos">The node\'s files are under /host. Where the node has a shell of its own, chroot /host gives it. Talos has none: there the shell is the busybox of the pod\'s image.</string>
     <string name="node_shell_namespace">Namespace</string>
-    <string name="node_shell_namespace_hint">It must admit privileged pods. On Talos only kube-system does, unless Pod Security was set otherwise.</string>
+    <string name="node_shell_namespace_hint">Must admit privileged pods. On Talos only kube-system does by default.</string>
     <string name="node_shell_namespace_missing">Name a namespace for the pod.</string>
     <string name="node_shell_image_missing">Name an image for the pod.</string>
-    <string name="node_shell_lasts">Creates this pod. Leaving the shell offers to delete it; kept, it ends by itself after 1 hour and stays listed under Safety on the cluster\'s page.</string>
+    <string name="node_shell_lasts">Creates this pod. It ends by itself after 1 hour.</string>
+    <string name="node_shell_lasts_detail">Leaving the shell offers to delete it. Kept, it stays listed under Safety on the cluster\'s page until it is deleted.</string>
     <string name="node_shell_unlock_create">Unlock and create</string>
     <string name="node_shell_starting">Created as %1$s. Waiting for it to start…</string>
     <string name="node_shell_running">The node shell pod %1$s/%2$s already runs on this node. Its shell opens again; nothing is created.</string>
@@ -721,38 +720,43 @@
     <string name="talos_debug_title">Open a debug shell on this machine</string>
     <string name="talos_restart">Restart</string>
     <string name="talos_restart_title">Restart this service?</string>
-    <string name="talos_restart_effect">As talosctl service restart does: the machine stops the service and starts it again. What depends on it waits meanwhile; a restart of apid cuts this very connection.</string>
+    <string name="talos_restart_effect">The machine stops the service and starts it again; what depends on it waits. Restarting apid cuts this connection.</string>
     <string name="talos_restart_unlock">Unlock and restart</string>
     <string name="talos_reboot">Reboot</string>
     <string name="talos_reboot_title">Reboot this machine?</string>
-    <string name="talos_reboot_effect">As talosctl reboot does, in its default mode: Talos stops the machine\'s services in order and restarts it. Everything on it stops until it is back.</string>
+    <string name="talos_reboot_effect">Reboots the machine as talosctl reboot does: everything on it stops until it is back.</string>
     <string name="talos_reboot_unlock">Unlock and reboot</string>
     <string name="talos_forfeit">Hand off leadership</string>
     <string name="talos_forfeit_title">Hand off etcd leadership?</string>
-    <string name="talos_forfeit_effect">As talosctl etcd forfeit-leadership does: the leader asks etcd to move the leadership to another member. Writes to the Kubernetes API wait for the moment the election takes.</string>
+    <string name="talos_forfeit_effect">Moves the etcd leadership to another member. Writes to the Kubernetes API wait during the election.</string>
     <string name="talos_forfeit_unlock">Unlock and hand off</string>
-    <string name="talos_forfeit_alone">etcd has one voting member: there is none to hand the leadership to.</string>
-    <string name="talos_forfeit_no_leader">No leader is known: there is no leadership to hand off.</string>
-    <string name="talos_op_no_dry_run">The Talos API has no dry run: nothing checks this call before it is sent. What is shown above is what is sent.</string>
+    <string name="talos_forfeit_alone">etcd has one voting member: no other can take the leadership.</string>
+    <string name="talos_forfeit_no_leader">No known leader: nothing to hand off.</string>
+    <string name="talos_op_no_dry_run">The Talos API has no dry run: nothing checks this call before it is sent.</string>
     <string name="talos_op_quorum_reading">Reading etcd, to see what this does to its quorum…</string>
     <string name="talos_op_refused">Refused: %1$s</string>
     <string name="talos_op_all_down">The whole cluster goes down until this machine is back; do it anyway</string>
     <string name="talos_op_quorum_changed">etcd changed since this sheet opened: read the line above again. Nothing was sent to the machine.</string>
     <string name="talos_op_drain_first">Drain the node first</string>
-    <string name="talos_op_drain_note">The reboot is sent once every pod to evict is gone from the node. The drain cordons the node: if it is still cordoned once the machine is back, uncordon it.</string>
+    <string name="talos_op_drain_note">The reboot is sent once the evicted pods are gone. The node stays cordoned: uncordon it once the machine is back.</string>
     <string name="talos_op_no_drain">Without it, what runs on the machine stops when the machine does, whatever the PodDisruptionBudgets say.</string>
     <string name="talos_op_drain_incomplete">The drain is not complete, so the reboot was not sent. Retry the pods that were held or failed, or close and reboot without the drain.</string>
     <string name="talos_op_stop_note">Stop sends no further eviction and no reboot. The node stays cordoned.</string>
     <string name="talos_op_stopped">Stopped: no reboot was sent. The node stays cordoned; what was evicted is not brought back.</string>
     <string name="talos_op_sending">Sending the call to the machine…</string>
     <string name="talos_debug_target">Talos machine · cluster %1$s</string>
-    <string name="talos_debug_risk">Full root on the machine, outside Kubernetes: it reads and changes everything on it, its disks, its secrets and every pod included.</string>
-    <string name="talos_debug_privileged">PRIVILEGED: a container with every capability and every device, in the machine\'s network, process and IPC namespaces. The machine\'s files are under /host; the tools are those of the image.</string>
-    <string name="talos_debug_host_ns">HOST_NS: a shell on the machine\'s own root, in its mount namespace. The machine\'s programs run at their own paths, and what is mounted or unmounted there is on the machine. The tools come from /nix of the image only, so it must be a Nix image, and it is unpacked under /var.</string>
+    <string name="talos_debug_risk">Full root on the machine, outside Kubernetes: its disks, its secrets and every pod.</string>
+    <string name="talos_debug_privileged">A container with every capability, in the machine\'s own namespaces. Its files are under /host.</string>
+    <string name="talos_debug_privileged_detail">Every device, and the machine\'s network, process and IPC namespaces. The tools are those of the image.</string>
+    <string name="talos_debug_host_ns">A shell on the machine\'s own root, from a Nix image: what is mounted or changed there is on the machine.</string>
+    <string name="talos_debug_host_ns_detail">In the machine\'s mount namespace: its programs run at their own paths. The tools come from /nix of the image only, which is unpacked under /var.</string>
+    <string name="talos_debug_profile_privileged">Privileged container</string>
+    <string name="talos_debug_profile_host_ns">Host root</string>
     <string name="talos_debug_args">Arguments</string>
-    <string name="talos_debug_args_hint">The command and its arguments, split on spaces. Empty runs the image\'s own command.</string>
-    <string name="talos_debug_args_hint_host">The command and its arguments, split on spaces. Empty runs bash from the image\'s Nix profile.</string>
-    <string name="talos_debug_lasts">The Talos API has no dry run: this is what is sent after the unlock. The machine pulls the image into its own containerd, in memory, where it stays until a restart; the container is removed when the session ends. It takes a talosconfig with the os:admin role.</string>
+    <string name="talos_debug_args_hint">Split on spaces. Empty runs the image\'s own command.</string>
+    <string name="talos_debug_args_hint_host">Split on spaces. Empty runs bash from the image\'s Nix profile.</string>
+    <string name="talos_debug_lasts">No dry run: after the unlock the machine pulls the image and runs it. The container is removed when the session ends.</string>
+    <string name="talos_debug_lasts_detail">The image is pulled into the machine\'s own containerd, in memory, and stays there until a restart. The talosconfig needs the os:admin role.</string>
     <string name="talos_debug_no_terminal">The terminal does not run on this phone, and a debug shell has no other mode.</string>
     <string name="talos_debug_image_missing">Name an image for the debug container.</string>
     <string name="talos_debug_unlock_run">Unlock, pull and run</string>
@@ -761,7 +765,7 @@
     <string name="talos_debug_pulling_bytes">The machine pulls %1$s: %2$d of %3$d layers ready, %4$s of %5$s</string>
     <string name="talos_debug_header">Talos debug</string>
     <string name="node_shell_delete_title">Delete this node shell pod?</string>
-    <string name="node_shell_delete_effect">Ends every shell open in it. Nothing else on the node changes. Only a pod Lookout created is deleted.</string>
+    <string name="node_shell_delete_effect">Ends every shell open in it. Nothing else on the node changes.</string>
     <string name="cluster_node_shells">Node shell pods · %1$d</string>
     <string name="cluster_node_shells_text">Privileged pods Lookout created for a shell on a node. Each ends by itself 1 hour after its creation and stays listed until it is deleted.</string>
     <string name="cluster_node_shells_failed">Node shell pods could not be listed: %1$s</string>
@@ -786,7 +790,7 @@
     <string name="shell_key_down">Down</string>
     <string name="shell_key_up">Up</string>
     <string name="shell_key_right">Right</string>
-    <string name="read_only_reason">This cluster is read-only in Lookout: no changes and no shell. Its settings turn that off.</string>
+    <string name="read_only_reason">Read-only cluster: no changes, no shell. Turn it off in its settings.</string>
     <string name="write_request">The request</string>
     <string name="write_option_prune">Prune</string>
     <string name="write_option_preview">Dry run</string>
@@ -800,11 +804,13 @@
     <string name="write_argo_refresh_title">Refresh this application?</string>
     <string name="write_argo_hard_refresh_title">Hard refresh this application?</string>
     <string name="write_argo_terminate_title">Terminate the running operation?</string>
-    <string name="write_argo_sync_effect">Argo CD applies what its source holds at the target revision. Prune also deletes what the source no longer holds. Dry run works the sync out without applying it. Force deletes and recreates what cannot be patched.</string>
+    <string name="write_argo_sync_effect">Argo CD applies what its source holds at the target revision.</string>
+    <string name="write_argo_sync_detail">Prune also deletes what the source no longer holds. Dry run works the sync out without applying it. Force deletes and recreates what cannot be patched.</string>
     <string name="write_argo_refresh_effect">Argo CD compares the application with its source again. Nothing is applied.</string>
     <string name="write_argo_hard_refresh_effect">Argo CD drops its cached manifests, renders them again and compares. Nothing is applied.</string>
     <string name="write_argo_rollback_title">Roll this application back?</string>
-    <string name="write_argo_rollback_effect">Argo CD syncs the application back to this deployment, as argocd app rollback does: its revision and source, applied without hooks. Prune also deletes what it did not hold. The app then stays out of sync with its target revision.</string>
+    <string name="write_argo_rollback_effect">Argo CD syncs the application back to this deployment, without hooks. It then stays out of sync with its target revision.</string>
+    <string name="write_argo_rollback_detail">As argocd app rollback does, with the revision and source of that deployment. Prune also deletes what it did not hold.</string>
     <string name="write_argo_rollback_to">Deployment %1$d · %2$s</string>
     <string name="write_argo_terminate_effect">Argo CD stops the sync where it is. What it already applied stays applied.</string>
     <string name="write_flux_reconcile">Reconcile</string>
@@ -831,13 +837,14 @@
     <string name="write_uncordon">Uncordon</string>
     <string name="write_cordon_title">Cordon this node?</string>
     <string name="write_uncordon_title">Uncordon this node?</string>
-    <string name="write_cordon_effect">No new pod is scheduled on it, as kubectl cordon does. The pods already on it keep running; nothing is drained.</string>
+    <string name="write_cordon_effect">No new pods are scheduled on it. The pods already there keep running.</string>
     <string name="write_evict">Evict</string>
     <string name="write_evict_title">Evict this pod?</string>
     <string name="write_evict_effect">The pod is asked to stop and leaves its node, unless a PodDisruptionBudget holds it. Its controller, if it has one, starts another.</string>
     <string name="drain">Drain</string>
     <string name="drain_title">Drain this node?</string>
-    <string name="drain_effect">As kubectl drain does: the node is cordoned, then its pods are evicted one after the other, each stopping within its own grace period. Their controllers start them again on other nodes. The node stays cordoned afterwards; Uncordon lets pods back.</string>
+    <string name="drain_effect">Cordons the node, then evicts its pods one by one. The node stays cordoned afterwards.</string>
+    <string name="drain_effect_detail">As kubectl drain does. Each pod stops within its own grace period, and its controller starts it again on another node. Uncordon lets pods back.</string>
     <string name="drain_reading">Reading the node, its pods and the PodDisruptionBudgets…</string>
     <string name="drain_cordon">First: cordon the node</string>
     <string name="drain_cordoned">Cordoned</string>
@@ -846,7 +853,7 @@
         <item quantity="one">Then: evict %1$d pod</item>
         <item quantity="other">Then: evict %1$d pods</item>
     </plurals>
-    <string name="drain_evict_none">No pod on this node is evicted.</string>
+    <string name="drain_evict_none">No pods to evict on this node.</string>
     <plurals name="drain_bare">
         <item quantity="one">Without a controller · %1$d pod</item>
         <item quantity="other">Without a controller · %1$d pods</item>
@@ -871,8 +878,8 @@
     <string name="drain_checking">Checking with a server-side dry run… %1$d of %2$d evictions</string>
     <string name="drain_check_ok">The API server accepts the cordon and all %1$d evictions (dry run).</string>
     <string name="drain_check_ok_cordoned">The API server accepts all %1$d evictions (dry run).</string>
-    <string name="drain_check_cordon_only">The API server accepts the cordon (dry run). There is no pod to evict.</string>
-    <string name="drain_check_nothing">The node is cordoned and has no pod to evict: there is nothing to do.</string>
+    <string name="drain_check_cordon_only">The API server accepts the cordon (dry run). No pods to evict.</string>
+    <string name="drain_check_nothing">Already cordoned, no pods to evict: nothing to do.</string>
     <string name="drain_check_mixed">Dry run: the API server accepts %1$d of %2$d evictions; %3$d held by a PodDisruptionBudget, %4$d refused.</string>
     <string name="drain_check_cordon_refused">The API server refuses the cordon (dry run): nothing can be drained.</string>
     <string name="drain_requests">The requests</string>
@@ -889,7 +896,7 @@
     <string name="drain_step_gone">Gone from the node</string>
     <string name="drain_step_blocked">Held (429): %1$s</string>
     <string name="drain_step_failed">Failed: %1$s</string>
-    <string name="drain_complete">Drained: every pod to evict is gone from the node. It stays cordoned until you uncordon it.</string>
+    <string name="drain_complete">Drained. The node stays cordoned.</string>
     <string name="drain_stopped">Stopped. The node stays cordoned; what was evicted is not brought back.</string>
     <string name="drain_incomplete">Not everything is gone: retry the pods that were held or failed. The node stays cordoned.</string>
     <string name="drain_done_notice">Drained %1$s; it stays cordoned</string>
@@ -897,7 +904,7 @@
     <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
     <string name="write_run_now">Run now</string>
     <string name="write_run_now_title">Run this CronJob now?</string>
-    <string name="write_run_now_effect">Creates a Job from its template, outside its schedule, as kubectl create job --from does. The Job is owned by the CronJob.</string>
+    <string name="write_run_now_effect">Creates a Job from its template now, outside its schedule. The CronJob owns it.</string>
     <string name="write_run_now_job">Job %1$s</string>
     <string name="write_job_created">Created Job %1$s</string>
     <string name="write_open_job">Open Job</string>
@@ -907,7 +914,8 @@
     <string name="write_cron_resume_effect">It starts Jobs at its schedule again.</string>
     <string name="write_rollback">Roll back</string>
     <string name="write_rollback_title">Roll back this Deployment?</string>
-    <string name="write_rollback_effect">Puts back the pod template of the previous revision and replaces the pods one at a time, as kubectl rollout undo does. Replicas and strategy stay the same.</string>
+    <string name="write_rollback_effect">Puts back the pod template of the previous revision and replaces the pods one at a time.</string>
+    <string name="write_rollback_detail">As kubectl rollout undo does. Replicas and strategy stay the same.</string>
     <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
     <string name="write_rollback_now">Now, revision %1$d</string>
     <string name="write_rollback_after">After, revision %1$d</string>
@@ -922,7 +930,6 @@
     <string name="machine_services">Services</string>
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
-    <string name="machine_smart_note">Talos 1.14 does not report disk health (SMART); it shows here once Talos does.</string>
     <string name="machine_resources">Resources</string>
     <string name="machine_talos_unknown">Talos</string>
     <string name="machine_reading">Reading from the Talos API…</string>
@@ -952,7 +959,7 @@
     <string name="machine_reading_sockets">Reading sockets…</string>
     <string name="machine_sockets_listening">Listening</string>
     <string name="machine_sockets_all">All</string>
-    <string name="machine_no_sockets">No socket.</string>
+    <string name="machine_no_sockets">No sockets.</string>
     <string name="machine_mounts">Mounts</string>
     <string name="machine_reading_mounts">Reading mounts…</string>
     <string name="machine_no_mounts">No mount with a size reported.</string>
@@ -968,7 +975,7 @@
     <string name="files_refused_content">Lookout does not show %1$s: %2$s.</string>
     <string name="files_content_note">Lookout read the file to tell what it holds. Keys, secrets, credentials and the machine configuration stay off the screen, whatever the file is called.</string>
     <string name="files_gate_note">Lookout leaves keys, secrets, credentials and the machine configuration unread, whatever the talosconfig allows.</string>
-    <string name="files_truncated">The first %1$d KiB of the file. It goes on.</string>
+    <string name="files_truncated">First %1$d KiB only. The file is longer.</string>
     <string name="talos_all_types">All types (%1$d)</string>
     <plurals name="talos_sensitive_hidden">
         <item quantity="one">%1$d sensitive type hidden</item>
@@ -976,7 +983,7 @@
     </plurals>
     <string name="talos_types_title">Resource types</string>
     <string name="talos_types_filter">Filter types</string>
-    <string name="talos_types_none">No type matches.</string>
+    <string name="talos_types_none">No types match.</string>
     <string name="talos_resources_none">None on this machine.</string>
     <plurals name="talos_fleet_machines">
         <item quantity="one">%1$d machine · %2$s</item>
@@ -1006,7 +1013,7 @@
     <string name="talos_live">Live</string>
     <string name="talos_polled">Every %1$d s</string>
     <string name="talos_resource_none">This machine has no %1$s under this id.</string>
-    <string name="talos_resource_gone">No longer on the machine. This is what it last held.</string>
+    <string name="talos_resource_gone">No longer on the machine. Showing its last state.</string>
     <string name="talos_meta_type">Type</string>
     <string name="talos_meta_namespace">Namespace</string>
     <string name="talos_meta_id">ID</string>
@@ -1019,7 +1026,7 @@
     <string name="talos_labels">Labels</string>
     <string name="talos_spec">Spec</string>
     <string name="talos_spec_masked">Hidden until shown: it is a credential.</string>
-    <string name="talos_spec_no_rows">Nothing to list as fields. The YAML has it all.</string>
+    <string name="talos_spec_no_rows">No fields to list. See the YAML.</string>
     <plurals name="talos_spec_fields">
         <item quantity="one">%1$d field</item>
         <item quantity="other">%1$d fields</item>
@@ -1064,20 +1071,21 @@
     <string name="oidc_state">State</string>
     <string name="oidc_state_signed_out">Not signed in</string>
     <string name="oidc_state_lapsed">The sign-in of %1$s ended</string>
+    <string name="oidc_state_lapsed_unknown">Sign-in ended</string>
     <string name="oidc_signed_in_as">Signed in as</string>
-    <string name="oidc_who_unknown">someone the ID token does not name</string>
+    <string name="oidc_who_unknown">unknown user</string>
     <string name="oidc_expires">ID token</string>
     <string name="oidc_expires_renews">Expires in %1$s, renewed on its own</string>
     <string name="oidc_expires_ends">Expires in %1$s, then sign in again</string>
-    <string name="oidc_expires_renewing">Expired, renewed with the next read</string>
-    <string name="oidc_expires_unknown">Tells no expiry</string>
+    <string name="oidc_expires_renewing">Expired, renews on the next read</string>
+    <string name="oidc_expires_unknown">No expiry</string>
     <string name="oidc_sign_in">Sign in</string>
     <string name="oidc_sign_in_again">Sign in again</string>
     <string name="oidc_sign_out">Sign out</string>
     <string name="oidc_row_sign_in">Sign-in needed · %1$s</string>
     <string name="oidc_card_signed_out">Sign in to read this cluster</string>
     <string name="oidc_card_lapsed">The sign-in to this cluster ended</string>
-    <string name="oidc_card_text">It signs people in at %1$s.</string>
+    <string name="oidc_card_text">Sign in at %1$s.</string>
     <string name="oidc_sheet_title">Sign in to %1$s</string>
     <string name="oidc_starting">Asking %1$s how to sign in…</string>
     <string name="oidc_device_text">Open this address, on this phone or on another device, and enter the code.</string>
@@ -1086,10 +1094,10 @@
     <string name="oidc_device_waiting">Waiting for the approval. The code expires in %1$s.</string>
     <string name="oidc_open_browser">Open the browser</string>
     <string name="oidc_use_redirect">Sign in with a browser redirect instead</string>
-    <string name="oidc_browser_text">Sign in in the browser. It comes back here once it is done.</string>
+    <string name="oidc_browser_text">Sign in in the browser. You come back here when it is done.</string>
     <string name="oidc_done">Signed in as %1$s.</string>
     <string name="oidc_done_anonymous">Signed in.</string>
     <string name="oidc_close">Done</string>
     <string name="oidc_retry">Try again</string>
-    <string name="oidc_no_browser">No browser on this phone opens the address. Copy it instead.</string>
+    <string name="oidc_no_browser">No browser on this phone. Copy the address instead.</string>
 </resources>
