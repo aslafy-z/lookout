@@ -43,11 +43,26 @@ class LogLineTest {
 
   @Test
   fun readsKernelMessagesWithTheirLevel() {
-    val l = LogLine.parseDmesg("kern:     err: [2026-12-04T10:00:05.123456Z]: ata1: COMRESET failed")
+    val utc = java.time.ZoneOffset.UTC
+    val l = LogLine.parseDmesg("kern:     err: [2026-12-04T10:00:05.123456Z]: ata1: COMRESET failed", utc, java.time.LocalDate.of(2026, 12, 4))
     assertEquals("10:00:05", l.time)
+    assertEquals(java.time.Instant.parse("2026-12-04T10:00:05.123456Z"), l.instant)
     assertEquals("kern.err  ata1: COMRESET failed", l.text)
     assertTrue(l.isError)
     assertEquals(false, LogLine.parseDmesg("kern:    info: [2026-12-04T10:00:05Z]: eth0 up").isError)
+  }
+
+  @Test
+  fun aKernelMessageOfAnotherDayCarriesItsDate() {
+    val zone = java.time.ZoneId.of("Europe/Paris")
+    val today = java.time.LocalDate.of(2026, 12, 6)
+    fun time(stamp: String) = LogLine.parseDmesg("kern:    info: [$stamp]: eth0 up", zone, today).time
+    assertEquals("12-02 11:00:05", time("2026-12-02T10:00:05.1Z"))
+    assertEquals("09:15:00", time("2026-12-06T08:15:00Z"))
+    // The evening before in UTC is already today in Paris.
+    assertEquals("00:30:00", time("2026-12-05T23:30:00Z"))
+    // A stamp that does not read keeps its time of day as written.
+    assertEquals("10:00:05", time("2026-12-04T10:00:05"))
   }
 
   @Test

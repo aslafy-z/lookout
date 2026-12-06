@@ -65,14 +65,19 @@ data class LogLine(
     /** [instant] on the phone's clock: logs carry UTC, the reader lives in their own time zone. */
     fun clock(instant: Instant): String = CLOCK.format(instant.atZone(java.time.ZoneId.systemDefault()))
 
+    /** [instant] on the clock of [zone], with its day when that is not [today]. */
+    private fun dated(instant: Instant, zone: java.time.ZoneId, today: java.time.LocalDate): String {
+      val local = instant.atZone(zone)
+      return if (local.toLocalDate() == today) CLOCK.format(local) else DAY_CLOCK.format(local)
+    }
+
     /**
      * A line a log store kept. Its time carries the day when that is not [today], since a
      * history goes back a week. [tagged] names its pod on it, for a workload's history. Fields
      * its collector read apart are told as [StructuredLog] tells those of a JSON line.
      */
     fun stored(line: StoredLine, tagged: Boolean, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
-      val local = line.time.atZone(zone)
-      val time = if (local.toLocalDate() == today) CLOCK.format(local) else DAY_CLOCK.format(local)
+      val time = dated(line.time, zone, today)
       val source = line.pod.takeIf { tagged }
       if (line.fields.isEmpty()) return LogLine(time, line.text, line.time, source)
       val read = StructuredLog.ofFields(line.text, line.fields)
@@ -110,12 +115,15 @@ data class LogLine(
     private val JSON_TS = Regex(""""ts":"(\d{4}-\d\d-\d\dT[^"]+)"""")
     private val JSON_LEVEL = Regex(""""level":"(error|fatal|panic|dpanic)"""")
 
-    /** A kernel message as Talos sends it: `kern:    err: [2026-12-04T10:00:05.1Z]: text`. */
-    fun parseDmesg(raw: String): LogLine {
+    /**
+     * A kernel message as Talos sends it: `kern:    err: [2026-12-04T10:00:05.1Z]: text`. The
+     * kernel buffer goes back to the boot, so its time carries the day when that is not [today].
+     */
+    fun parseDmesg(raw: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
       val m = DMESG.find(raw) ?: return LogLine(null, raw)
       val (facility, level, stamp, hms, text) = m.destructured
-      val time = runCatching { clock(Instant.parse(stamp)) }.getOrDefault(hms)
-      return LogLine(time, "$facility.$level  $text", severe = level in SEVERE_KERNEL)
+      val instant = runCatching { Instant.parse(stamp) }.getOrNull()
+      return LogLine(instant?.let { dated(it, zone, today) } ?: hms, "$facility.$level  $text", instant, severe = level in SEVERE_KERNEL)
     }
 
     /** A Talos service log line, in whichever format the service writes: RFC 3339, Go log, klog or JSON. */

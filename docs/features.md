@@ -191,7 +191,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   then.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
   machine) and kernel messages: newest line at the bottom, followed from the
-  start (Follow floats over the lines), times on the phone's clock, one chip row
+  start (Follow floats over the lines), times on the phone's clock (a kernel
+  message of another day carries its date, the buffer going back to the
+  boot), one chip row
   (previous run, pods, containers, errors only, Structured) and a filter with
   Copy. Structured reads JSON and logfmt lines into level and message, the
   fields folded to two lines until tapped. Pods: current or previous run, and a
