@@ -379,6 +379,40 @@ opens on it, marked with the time it was read, while fresh data loads.
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
 
+## Links
+
+Lookout sends no notification about a cluster and runs nothing in the
+background. A notification from elsewhere (Alertmanager through ntfy, a
+pager, a chat) can carry a `lookout://` link that opens the right page:
+
+- `lookout://now` and `lookout://alerts`;
+- `lookout://alert/<fingerprint>`: the alert's page, or Alerts with a line
+  saying that Alertmanager no longer lists it;
+- `lookout://object/<kind>/<namespace>/<name>`, and
+  `lookout://object/<kind>/<name>` for a cluster-scoped kind, with
+  `?group=<API group>` for a kind that is not built in. An object of an
+  integration opens on the integration's screen;
+- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page;
+- `lookout://machine/<node>`: the machine's Talos page, or its Node page
+  without Talos.
+
+Any link takes `?cluster=<context or server>`. It opens at once when that is
+the cluster in use; another stored cluster is asked for first ("Switch to
+X?"), and a cluster that is not on the phone is said in one line on Now.
+Without it the cluster in use is used.
+
+A link only navigates: none writes or opens a shell. One Lookout does not
+read opens Now with a line that shows it. The app lock, when on, asks before
+the page opens. Back from a linked page goes to the tab it belongs to. Only
+the custom scheme is taken, no `https://` link: Lookout has no domain to
+verify.
+
+"Copy link" gives the link of a page, with the cluster in use in it: in the
+copy menu next to the name on an object's page and on a machine's page, and
+in the copy menu of the first label of an alert's page.
+[`links.md`](links.md) has the full scheme and examples for ntfy and for an
+Alertmanager receiver.
+
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),

@@ -1,0 +1,156 @@
+# Links
+
+Lookout runs nothing in the background and sends no notification of its own
+about a cluster. What already notifies you (Alertmanager through ntfy, a
+pager, a chat) can carry a link that opens the right page in Lookout.
+
+## The scheme
+
+| Link | Opens |
+|---|---|
+| `lookout://now` | Now |
+| `lookout://alerts` | Alerts |
+| `lookout://alert/<fingerprint>` | The alert with that Alertmanager fingerprint. When Alertmanager does not list it any more, Alerts, with a line saying so |
+| `lookout://object/<kind>/<namespace>/<name>` | The object's page |
+| `lookout://object/<kind>/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
+| `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the pod's page |
+| `lookout://machine/<node>` | The machine's Talos page, or its Node page where no talosconfig is paired or the node does not run Talos |
+
+Two optional parameters:
+
+- `?cluster=<context or server>` on any link names the cluster: a kubeconfig
+  context name, or the server address (`https://10.0.0.1:6443`, with or
+  without `https://`). When it names the cluster in use, the link opens. When
+  it names another stored cluster, Lookout asks "Switch to X?" first and
+  reads nothing from that cluster before the answer. When it names no stored
+  cluster, Now opens with a line saying so. Without it, the link opens in
+  the cluster in use.
+- `?group=<API group>` on an object link tells kinds of the same name apart,
+  for a kind that is not built in:
+  `lookout://object/Certificate/media/tls?group=cert-manager.io`.
+
+Rules of writing:
+
+- `<kind>` is the kind as a manifest writes it (`Certificate`,
+  `HelmRelease`). The kinds Lookout indexes (Pod, Deployment, StatefulSet,
+  DaemonSet, Job, CronJob, Service, Ingress, ConfigMap, Secret, Node,
+  Namespace, PersistentVolumeClaim and the like) are also taken in lower
+  case and in the plural: `pod`, `pods`.
+- An object of an integration opens on the integration's screen, as it does
+  everywhere in the app: an Argo CD Application on its app page, a Rook Ceph
+  object on Ceph, an Alertmanager object on Alerts.
+- A name with a character outside letters, digits, `-`, `.`, `_`, `~`, `@`
+  and `:` is percent-encoded (`my%20lab`). Kubernetes names need none.
+- Every page with a link has it in a copy menu, "Copy link", with the
+  cluster in use already in it: next to the name in the header of an
+  object's page and of a machine's page, and on the first label
+  (`alertname`) of an alert's page. Copy one to see the exact form.
+
+## What a link can and cannot do
+
+- A link only navigates. No link restarts, scales, deletes, silences or
+  opens a shell, and none ever will: `lookout://` names pages, not actions.
+  Any app on the phone, and any web page, can send one, so a link is read as
+  untrusted text.
+- A link Lookout does not read (another page name, a missing or empty name)
+  opens Now with one line that shows it.
+- With the app lock on, the lock asks first. The link waits and opens after
+  the unlock.
+- Back from a linked page goes to the tab the page belongs to (Now for
+  alerts and integration screens, Machines for a machine or a Node, Search
+  for any other object and for logs), then leaves the app like from any tab.
+- Only the `lookout://` scheme: Lookout takes no `https://` links. An
+  `https://` link opens an app without asking only when the app's developer
+  proves they own the domain, and Lookout has no domain to verify.
+
+## Trying a link
+
+From a computer, with the phone or an emulator attached:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d 'lookout://alerts'
+adb shell am start -a android.intent.action.VIEW \
+  -d 'lookout://object/Pod/media/jellyfin-0?cluster=lab'
+```
+
+From ntfy, by hand (`Click` is what a tap on the notification opens, a
+`view` action adds a button):
+
+```bash
+curl \
+  -H "Title: jellyfin-0 is crash looping" \
+  -H "Click: lookout://object/Pod/media/jellyfin-0?cluster=lab" \
+  -H "Actions: view, Logs, lookout://logs/media/jellyfin-0?cluster=lab" \
+  -d "CrashLoopBackOff, 12 restarts" \
+  https://ntfy.example.com/alerts
+```
+
+## From Alertmanager to ntfy
+
+The link has to be built from the alert (its fingerprint, its `namespace`
+and `pod` labels), so whatever builds the ntfy message must template the
+click address. ntfy's own message templates (`?template=alertmanager`,
+inline or from a file) fill the title, the message and the priority only,
+not `click` nor `actions`. The two ways below do.
+
+The fingerprint a notification template gives (`.Fingerprint` of an alert)
+is the one Lookout reads from the Alertmanager API, so
+`lookout://alert/{{ .Fingerprint }}` names the same alert. A notification
+that groups several alerts has several fingerprints: link one alert per
+notification (`group_by: ['...']`), or link `lookout://alerts`.
+
+The examples below follow the documentation of ntfy and Alertmanager. They
+were not run against a live Alertmanager here: send a test alert and tap the
+notification before relying on them.
+
+### Alertmanager alone (0.32 or newer)
+
+Since 0.32 a webhook receiver can template its whole payload. This one
+posts ntfy's JSON message format to the root address of the ntfy server:
+
+```yaml
+route:
+  receiver: ntfy
+  group_by: ['...']   # one alert per notification, so the link names one alert
+
+receivers:
+  - name: ntfy
+    webhook_configs:
+      - url: https://ntfy.example.com/
+        http_config:
+          authorization:
+            credentials_file: /etc/alertmanager/ntfy-token
+        payload:
+          topic: alerts
+          title: '{{ .CommonLabels.alertname }}'
+          message: '{{ .CommonAnnotations.summary | toJson }}'
+          click: 'lookout://alert/{{ (index .Alerts 0).Fingerprint }}?cluster=lab'
+```
+
+Replace `lab` by the context name the cluster has in Lookout. For alerts
+that name a pod, link the pod or its logs instead:
+
+```yaml
+          click: 'lookout://logs/{{ .CommonLabels.namespace }}/{{ .CommonLabels.pod }}?cluster=lab'
+```
+
+An alert without those labels gives a link with an empty name, which
+Lookout refuses and shows on Now.
+
+### Any Alertmanager, with a bridge
+
+[alertmanager-ntfy](https://github.com/alexbakker/alertmanager-ntfy) sends
+one ntfy message per alert and templates any ntfy header from the alert:
+
+```yaml
+ntfy:
+  notification:
+    topic: alerts
+    templates:
+      title: '{{ index .Annotations "summary" }}'
+      headers:
+        X-Click: 'lookout://alert/{{ .Fingerprint }}?cluster=lab'
+        X-Actions: 'view, Logs, lookout://logs/{{ index .Labels "namespace" }}/{{ index .Labels "pod" }}?cluster=lab'
+```
+
+Point a plain `webhook_configs` receiver of Alertmanager at the bridge.

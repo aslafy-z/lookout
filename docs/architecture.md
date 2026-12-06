@@ -40,6 +40,9 @@ package `casa.nerds.lookout`).
 - `app/src/main/kotlin/casa/nerds/lookout/LookoutApp.kt`: navigation suite and
   the tab back stack (Navigation 3).
 - `navigation/Destinations.kt`: tab keys, labels and icons.
+- `navigation/Links.kt`: the `lookout://` links, parsed and routed to the
+  screens of `Destinations.kt`. `LinkActivity` receives them and hands them
+  to `MainActivity`; `LookoutApp` opens them once the app is unlocked.
 - `kube/`: kubeconfig parsing, TLS from embedded certificates, a read-only API
   client with watches, the few writes, exec over WebSocket, debug containers,
   node shell pods, and event folding.
