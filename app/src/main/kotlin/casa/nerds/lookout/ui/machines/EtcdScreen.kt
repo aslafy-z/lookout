@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +57,7 @@ import casa.nerds.lookout.ui.theme.Mono
 @Composable
 fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
   val etcd =
-    rememberRead("etcd|${key.node}") { Etcd.read(talos().etcdViews(key.node)) }
+    rememberRead("etcd|${key.node}") { Etcd.read(talosCall { talos().etcdViews(key.node) }) }
 
   val (_, pull) = rememberPull(etcd)
   val app = LocalContext.current.applicationContext as LookoutApplication
