@@ -369,9 +369,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
   what was kept for the cluster. Clear cache forgets what was read for the
   cluster (the saved Now and Events, every read in memory, the integrations
-  found) and keeps the person's choices and records (pins, snoozes, recent
-  objects, switches, read-only, shell and Talos journal, sign-in,
-  talosconfig). A cluster that is not in use only offers to be used,
+  found) and keeps the person's choices (pins, snoozes, recent
+  objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
   cleared or removed.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
@@ -731,15 +730,8 @@ the pod and its deletion.
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
 spends more than 60 s in the background. Output stays on the screen and in
-memory only; each session leaves an encrypted record per cluster (target,
-the node for a node shell, the machine, image and profile for a Talos debug
-shell, command, duration and exit code, in line mode every line with its
-exit code;
-never what was typed into a terminal, never output), the last 200 kept.
-A restart, a reboot or a leadership hand-off asked of a Talos machine is
-kept in the same list (the machine, the call with its fields, and whether
-the machine accepted it or what it answered), written before the call is
-sent. A
+memory only, and nothing of a session or of a call to a Talos machine is
+stored on the phone. A
 cluster can be set read-only: the data layer then refuses every write and
 every shell before anything is sent, and the buttons are dimmed with the
 reason.

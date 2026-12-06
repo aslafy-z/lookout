@@ -52,7 +52,7 @@ data class NowSnapshot(
 /** The events Events last showed for a cluster, for a cold start. */
 @Serializable data class EventsSnapshot(val events: List<casa.nerds.lookout.kube.KubeEvent>, val savedAt: Long)
 
-/** One encrypted file per cluster in the app's private storage: what a screen last showed, or the cluster's shell session records. */
+/** One encrypted file per cluster in the app's private storage: what a screen last showed. */
 class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) {
   private val dir = File(context.filesDir, name).apply { mkdirs() }
   private val json = Json { ignoreUnknownKeys = true }

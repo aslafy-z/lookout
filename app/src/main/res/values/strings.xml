@@ -145,7 +145,7 @@
     <string name="events_open_fleet">Open Settings</string>
     <string name="cluster_clear_cache">Clear cache</string>
     <string name="cluster_clear_cache_title">Clear what Lookout kept for %1$s?</string>
-    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, shell sessions and Talos calls, the sign-in and the talosconfig.</string>
+    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, the sign-in and the talosconfig.</string>
     <string name="cluster_cache_cleared">Cache cleared.</string>
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
@@ -251,8 +251,6 @@
     <string name="cluster_safety">Safety</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions and the shell.</string>
-    <string name="cluster_shell_sessions">Shell sessions and Talos calls · %1$d</string>
-    <string name="cluster_shell_sessions_copy">Shell sessions and Talos calls</string>
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_integration_found">found</string>
     <string name="cluster_integration_open">Open %1$s</string>

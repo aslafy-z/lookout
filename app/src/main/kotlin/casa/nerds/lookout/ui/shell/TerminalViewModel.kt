@@ -8,7 +8,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.ShellPlace
-import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.data.TerminalEvent
 import casa.nerds.lookout.data.TerminalSession
 import casa.nerds.lookout.navigation.ShellKey
@@ -82,7 +81,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
     viewModelScope.launch {
       app.shell.open.collect { open ->
         val unlocked = place != null && open == place
-        if (!unlocked) stop(ShellWindow.ENDED, app.getString(R.string.shell_term_locked))
+        if (!unlocked) stop(app.getString(R.string.shell_term_locked))
         _state.update { it.copy(unlocked = unlocked) }
       }
     }
@@ -107,7 +106,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
    */
   fun useDebugContainer(name: String) {
     val from = place ?: return
-    stop(null, null)
+    stop(null)
     val next = from.copy(target = from.target.copy(container = name))
     place = next
     shell = DEBUG_SHELL
@@ -130,7 +129,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
         var open: TerminalSession? = null
         val end =
           try {
-            val opened = key.talos?.let { app.data(cluster).talosDebug.terminal(it.machine, it.run, it.image) } ?: app.data(cluster).terminal(at.target, argv, key.node)
+            val opened = key.talos?.let { app.data(cluster).talosDebug.terminal(it.run, it.image) } ?: app.data(cluster).terminal(at.target, argv)
             open = opened
             session = opened
             size?.let { (columns, rows) -> opened.resize(columns, rows) }
@@ -175,16 +174,16 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
         app.shell.active()
       }
     } catch (e: ReadOnlyException) {
-      stop(e.message, e.message)
+      stop(e.message)
     }
   }
 
   /**
-   * Ends the open session, if any: its record gets [drop] as the reason, the scrollback [line]
-   * as its last line, and its shell is hung up before the connection closes. A session that
-   * ended by itself has written both already.
+   * Ends the open session, if any: the scrollback gets [line] as its last line, and its shell
+   * is hung up before the connection closes. A session that ended by itself has written its
+   * own last line already.
    */
-  private fun stop(drop: String?, line: String?) {
+  private fun stop(line: String?) {
     val open = session
     val job = running
     session = null
@@ -195,9 +194,9 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
       return
     }
     line?.let(::separate)
-    // On the app's scope: the record is completed and the shell hung up even though this screen may be going away.
+    // On the app's scope: the shell is hung up even though this screen may be going away.
     app.appScope.launch {
-      open.close(drop)
+      open.close()
       job?.cancel()
     }
   }
@@ -213,7 +212,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
   }
 
   override fun onCleared() {
-    stop(null, null)
+    stop(null)
     terminal.close()
   }
 

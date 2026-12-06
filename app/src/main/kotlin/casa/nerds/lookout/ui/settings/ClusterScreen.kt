@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.store.StoredCluster
-import casa.nerds.lookout.data.ExecRecord
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -127,7 +126,6 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
       item { ReadOnlyRow(app, cluster.key) }
       if (inUse) item { NodeShellPods(app, cluster) }
-      if (inUse) item { ShellSessions(app, cluster) }
     }
     val needsSignIn = signIn?.needsSignIn() == true
     ActionBar(
@@ -337,52 +335,6 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
     }
   }
 }
-
-/** The shell sessions opened on this cluster and the changes asked of its Talos machines, newest first: where, what was run, how it ended. Never output. */
-@Composable
-private fun ShellSessions(app: LookoutApplication, cluster: StoredCluster) {
-  val records by produceState(emptyList<ExecRecord>(), cluster.key) { value = app.data(cluster).execRecords().asReversed() }
-  if (records.isEmpty()) return
-  Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.weight(1f)) { Section(stringResource(R.string.cluster_shell_sessions, records.size)) }
-      CopyButton(stringResource(R.string.cluster_shell_sessions_copy)) { records.joinToString("\n\n") { describe(it) } }
-    }
-    records.take(SHOWN_SESSIONS).forEach { record ->
-      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Selectable(Modifier.padding(12.dp)) { Text(describe(record), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-      }
-    }
-  }
-}
-
-/** One session as plain text, ready to paste. */
-private fun describe(r: ExecRecord): String = buildString {
-  append(java.time.Instant.ofEpochMilli(r.startedAt).atZone(java.time.ZoneId.systemDefault()).format(SESSION_TIME))
-  append("  ")
-  val talos = r.talosDebug
-  if (r.mode == ExecRecord.MODE_TALOS_CALL) {
-    // One call, not a session: the machine, the call with its fields, and how the machine answered.
-    append("Talos call · machine ").append(r.node.orEmpty()).append("\n").append(r.argv.joinToString(" · "))
-    append(" · ").append(r.drop ?: if (r.exit == 0) "accepted" else "no answer kept")
-    return@buildString
-  }
-  if (talos != null) {
-    append("Talos debug · machine ").append(r.node.orEmpty()).append(" · ").append(talos.image).append(" · ").append(talos.profile)
-  } else {
-    r.node?.let { append("node ").append(it).append(" · ") }
-    append(r.namespace).append('/').append(r.pod).append(" · ").append(r.container)
-  }
-  append("\n").append(r.argv.joinToString(" ").ifEmpty { "(the image's own command)" }).append(" · ").append(r.durationMs / 1000).append(" s")
-  r.exit?.let { append(" · exit ").append(it) }
-  r.drop?.let { append(" · ").append(it) }
-  r.commands.forEach { c -> append("\n$ ").append(c.line).append(c.exit?.let { "  (exit $it)" } ?: c.drop?.let { "  ($it)" }.orEmpty()) }
-}
-
-private val SESSION_TIME = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-
-/** The newest sessions shown; Copy takes them all. */
-private const val SHOWN_SESSIONS = 20
 
 @Composable
 private fun TalosRow(app: LookoutApplication, onClick: () -> Unit) {

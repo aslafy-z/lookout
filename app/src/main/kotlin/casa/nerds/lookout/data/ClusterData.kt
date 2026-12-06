@@ -110,7 +110,6 @@ class ClusterData(
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
   readOnly: () -> Boolean,
-  execRecords: Snapshots<List<ExecRecord>>,
 ) : Clients {
   private val connecting = Mutex()
   private var client: KubeClient? = null
@@ -153,18 +152,16 @@ class ClusterData(
 
   private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D$node"
 
-  private val journal = ExecJournal({ execRecords.read(key).orEmpty() }, { execRecords.write(key, it) })
-  private val sessions = ExecSessions(key.substringAfter('/'), gate, journal, { kube().exec })
+  private val sessions = ExecSessions(gate) { kube().exec }
 
   /**
    * Opens a line-mode shell session in [target], each line run as `shell + line`. Its commands
-   * skip the queue: a person waits on each one. [node] names the node when [target] is a node
-   * shell pod, for the session's record. Refused on a read-only cluster.
+   * skip the queue: a person waits on each one. Refused on a read-only cluster.
    */
-  suspend fun exec(target: ExecTarget, shell: List<String>, node: String? = null): ExecSession = sessions.open(target, shell, node)
+  fun exec(target: ExecTarget, shell: List<String>): ExecSession = sessions.open(target, shell)
 
   /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster. */
-  suspend fun terminal(target: ExecTarget, argv: List<String>, node: String? = null): TerminalSession = sessions.terminal(target, argv, node)
+  suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession = sessions.terminal(target, argv)
 
   /** Debug containers, for a shell next to a container whose image has none; adding one passes the same gate as [write]. */
   val debug = DebugContainers(gate) { kube().debug }
@@ -173,10 +170,10 @@ class ClusterData(
   val nodeShells = NodeShells(gate) { kube().nodeShell }
 
   /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling and running pass the same gate as [write]. */
-  val talosDebug = TalosDebugShells(key.substringAfter('/'), gate, journal, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
+  val talosDebug = TalosDebugShells(gate, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
 
-  /** A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes the same gate as [write] and is recorded. */
-  val talosWrites = TalosWrites(key.substringAfter('/'), gate, journal, { talos().send(it) })
+  /** A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes the same gate as [write]. */
+  val talosWrites = TalosWrites(gate) { talos().send(it) }
 
   /**
    * etcd's members with what each reports of itself, asked of the machine at [node] and, when it
@@ -198,9 +195,6 @@ class ClusterData(
 
   /** The node shell pods Lookout created in this cluster and that are still there, running or not. */
   fun nodeShellPods(): Resource<List<NodeShellPod>> = read("nodeShellPods") { kube().nodeShell.list() }
-
-  /** The shell sessions opened in this cluster, oldest first, at most [ExecJournal.CAP]: targets, commands and exit codes, never output. */
-  suspend fun execRecords(): List<ExecRecord> = journal.all()
 
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }

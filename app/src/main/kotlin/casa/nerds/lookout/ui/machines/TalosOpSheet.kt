@@ -127,7 +127,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
           sending = true
           try {
-            result = data.talosWrites.send(machine, op)
+            result = data.talosWrites.send(op)
           } finally {
             confirmed = false
           }
