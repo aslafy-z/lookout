@@ -21,8 +21,12 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
-  one per Job), NotReady nodes, pods the scheduler cannot place, degraded
-  Argo CD apps, Ceph health, cert-manager Certificates that are not Ready,
+  one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
+  apps that are degraded, missing or out of sync, or that Argo CD reports an
+  error on (a ComparisonError, SyncError or InvalidSpecError condition,
+  with its message; such an app may be neither out of sync nor unhealthy,
+  and fails only when it is also degraded or missing), Ceph health,
+  cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
   With an Alertmanager in use it lists the alerts that page: firing with a
@@ -286,7 +290,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   with its project, its namespace and the first error Argo CD reports on
   it, and a pill for its sync or its health only when that is not Synced or
   Healthy. A text field narrows it by name, namespace or project, and chips by
-  state (out of sync, degraded or missing, progressing) and by project when
+  state (out of sync, degraded or missing, with an error condition,
+  progressing) and by project when
   the apps span several; each chip carries the count it would show. An
   app's page says why it is not synced or healthy: its
   conditions in full (ComparisonError, SyncError, InvalidSpecError,

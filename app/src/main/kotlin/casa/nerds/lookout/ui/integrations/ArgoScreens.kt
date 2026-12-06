@@ -161,6 +161,7 @@ private fun FilterChips(counts: ArgoAppCounts, states: Set<ArgoAppState>, projec
         when (state) {
           ArgoAppState.OUT_OF_SYNC -> R.string.argo_filter_out_of_sync
           ArgoAppState.DEGRADED -> R.string.argo_filter_degraded
+          ArgoAppState.ERROR -> R.string.argo_filter_error
           ArgoAppState.PROGRESSING -> R.string.argo_filter_progressing
         }
       Chip(stringResource(label, counts.states[state] ?: 0), state in states) { onState(state) }

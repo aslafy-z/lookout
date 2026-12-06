@@ -1,6 +1,9 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.Argo
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoAppState
 import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
@@ -146,11 +149,19 @@ sealed interface AttentionItem {
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
-  /** An Argo CD application that is degraded, missing or out of sync. */
+  /**
+   * An Argo CD application that is degraded, missing or out of sync, or that Argo CD reports an
+   * error on: [condition] is the type of its first error condition (ComparisonError, SyncError,
+   * InvalidSpecError...) and [message] what that one says.
+   */
   @Serializable
-  data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
+  data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String, val condition: String? = null, val message: String? = null) : AttentionItem {
+    /** It does not run as its source says. */
+    val failing: Boolean
+      get() = health == "Degraded" || health == "Missing"
+
     override val severity: Severity
-      get() = if (health == "Degraded" || health == "Missing") Severity.FAIL else Severity.WARN
+      get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
   /** A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most. */
@@ -430,6 +441,21 @@ object Attention {
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
     pod.status.containerStatuses.mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
+
+  /**
+   * The Argo CD applications that need a person, the degraded and missing first, then by name:
+   * the ones that do not run as their source says, the ones out of sync, and the ones Argo CD
+   * reports an error on, which may be neither (an app it cannot compare keeps its last health).
+   */
+  fun argo(apps: List<ArgoApp>): List<AttentionItem.GitOpsApp> =
+    apps
+      .mapNotNull { app ->
+        val states = Argo.states(app)
+        if (ArgoAppState.DEGRADED !in states && ArgoAppState.OUT_OF_SYNC !in states && ArgoAppState.ERROR !in states) return@mapNotNull null
+        val error = app.status.conditions.firstOrNull(Argo::isError)
+        AttentionItem.GitOpsApp(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null })
+      }
+      .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
 
   /** The cert-manager Certificates of a list answer (its `items`) that need a person, failing first. */
   fun certificates(items: List<JsonObject>, now: Instant): List<AttentionItem> =

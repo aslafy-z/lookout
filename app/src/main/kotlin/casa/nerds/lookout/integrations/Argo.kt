@@ -4,6 +4,7 @@ package casa.nerds.lookout.integrations
 enum class ArgoAppState {
   OUT_OF_SYNC,
   DEGRADED,
+  ERROR,
   PROGRESSING,
 }
 
@@ -62,16 +63,20 @@ object Argo {
   fun rank(app: ArgoApp): Int =
     when {
       ArgoAppState.DEGRADED in states(app) -> 0
-      ArgoAppState.OUT_OF_SYNC in states(app) || app.status.conditions.any(::isError) -> 1
+      ArgoAppState.OUT_OF_SYNC in states(app) || ArgoAppState.ERROR in states(app) -> 1
       ArgoAppState.PROGRESSING in states(app) -> 2
       else -> 3
     }
 
-  /** A missing app counts as degraded: both mean it does not run as its source says. */
+  /**
+   * A missing app counts as degraded: both mean it does not run as its source says. An app with
+   * an error condition is in error whatever its sync and health say.
+   */
   fun states(app: ArgoApp): Set<ArgoAppState> =
     setOfNotNull(
       ArgoAppState.OUT_OF_SYNC.takeIf { app.sync == "OutOfSync" },
       ArgoAppState.DEGRADED.takeIf { app.health == "Degraded" || app.health == "Missing" },
+      ArgoAppState.ERROR.takeIf { app.status.conditions.any(::isError) },
       ArgoAppState.PROGRESSING.takeIf { app.health == "Progressing" },
     )
 

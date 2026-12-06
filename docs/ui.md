@@ -127,7 +127,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Machines ready | Machines (summary line, rows) | Now tile, opens Machines |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
-| Argo CD apps synced | Argo CD apps | Now tile |
+| Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now |
 | Ceph health and fill | Ceph | Now tile; a chip on Machines and in Search, by name |
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
 | Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |

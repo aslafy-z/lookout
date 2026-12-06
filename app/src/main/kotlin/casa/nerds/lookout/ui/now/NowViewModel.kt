@@ -362,11 +362,10 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
       val (items, line) =
         withContext(Dispatchers.Default) {
-          apps
-            .filter { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" }
-            .map { AttentionItem.GitOpsApp(it.metadata.name, it.metadata.namespace, it.sync, it.health) } to Views.apps(apps)
+          Attention.argo(apps) to Views.apps(apps)
         }
-      update { it.copy(gitOps = items, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn)) }
+      // The tile warns for every app that has an item.
+      update { it.copy(gitOps = items, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
     }
   }
 
