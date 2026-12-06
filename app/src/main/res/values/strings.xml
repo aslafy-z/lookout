@@ -125,6 +125,8 @@
     <string name="events_message_less">less</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
     <string name="events_open_fleet">Open Settings</string>
+    <string name="search_more_chips">+%1$d</string>
+    <string name="search_show_more_recent">Show %1$d more</string>
     <string name="drain_nowhere">No other node is Ready and schedulable: the evicted pods stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>

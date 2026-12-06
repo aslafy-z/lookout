@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.search
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,12 +35,14 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -63,9 +67,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
-import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
+import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
@@ -123,6 +127,13 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {
+      // The empty page is a menu: each list folds, and shows its first entries until asked for the rest.
+      var browseOpen by rememberSaveable { mutableStateOf(true) }
+      var namespacesOpen by rememberSaveable { mutableStateOf(true) }
+      var recentOpen by rememberSaveable { mutableStateOf(true) }
+      var allKinds by rememberSaveable { mutableStateOf(false) }
+      var allNamespaces by rememberSaveable { mutableStateOf(false) }
+      var allRecent by rememberSaveable { mutableStateOf(false) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item {
           Text(
@@ -143,30 +154,36 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           }
         }
         if (state.kinds.isNotEmpty()) {
-          item { Text(stringResource(R.string.search_browse), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-          item { BrowseChips(state.kinds) { kind ->
+          item { SectionHeader(stringResource(R.string.search_browse), browseOpen) { browseOpen = !browseOpen } }
+          if (browseOpen) item { BrowseChips(state.kinds, allKinds, { allKinds = true }) { kind ->
             // Browsing reads the list, so the keyboard steps aside.
             focusManager.clearFocus()
             viewModel.query.value = "kind:${Search.short(kind)} "
           } }
           // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
-          if (state.otherKinds > 0) item {
+          if (browseOpen && state.otherKinds > 0) item {
             AssistChip(onClick = { viewModel.query.value = "kind:" }, label = { Text(stringResource(R.string.search_other_kinds, state.otherKinds)) })
           }
           // Talos resources live on the machines, not in the API server: they open the fleet view.
-          if (state.talos) item {
+          if (browseOpen && state.talos) item {
             AssistChip(onClick = { navigate(TalosFleetTypesKey) }, label = { Text(stringResource(R.string.fleet_talos_resources)) })
           }
         }
         if (state.namespaces.isNotEmpty()) {
-          item { Text(stringResource(R.string.search_namespaces), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-          item { BrowseChips(state.namespaces) { ns ->
+          item { SectionHeader(stringResource(R.string.search_namespaces), namespacesOpen) { namespacesOpen = !namespacesOpen } }
+          if (namespacesOpen) item { BrowseChips(state.namespaces, allNamespaces, { allNamespaces = true }) { ns ->
             focusManager.clearFocus()
             viewModel.query.value = "ns:$ns "
           } }
         }
-        if (recents.isNotEmpty()) item { Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-        items(recents.filter { it !in pins }, key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        val recent = recents.filter { it !in pins }
+        if (recent.isNotEmpty()) item { SectionHeader(stringResource(R.string.search_recent), recentOpen) { recentOpen = !recentOpen } }
+        if (recentOpen) {
+          items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+          if (!allRecent && recent.size > RECENT_SHOWN) item {
+            TextButton(onClick = { allRecent = true }) { Text(stringResource(R.string.search_show_more_recent, recent.size - RECENT_SHOWN)) }
+          }
+        }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
@@ -248,11 +265,26 @@ private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
   }
 }
 
-/** One chip per entry with its count; a tap browses it. */
+/** A list's title that folds the list away; the chevron points down while it is open. */
 @Composable
-private fun BrowseChips(entries: List<Pair<String, Int>>, onPick: (String) -> Unit) {
+private fun SectionHeader(title: String, open: Boolean, onToggle: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(onClick = onToggle).padding(top = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+private const val CHIPS_SHOWN = 6
+private const val RECENT_SHOWN = 5
+
+/** One chip per entry with its count, the first [CHIPS_SHOWN] until [all]; a tap browses it. */
+@Composable
+private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onAll: () -> Unit, onPick: (String) -> Unit) {
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    entries.forEach { (name, count) ->
+    (if (all) entries else entries.take(CHIPS_SHOWN)).forEach { (name, count) ->
       AssistChip(
         onClick = { onPick(name) },
         label = {
@@ -266,6 +298,7 @@ private fun BrowseChips(entries: List<Pair<String, Int>>, onPick: (String) -> Un
         },
       )
     }
+    if (!all && entries.size > CHIPS_SHOWN) AssistChip(onClick = onAll, label = { Text(stringResource(R.string.search_more_chips, entries.size - CHIPS_SHOWN)) })
   }
 }
 
