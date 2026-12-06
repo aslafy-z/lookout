@@ -86,6 +86,8 @@ sealed interface NowUiState {
     val etcd: EtcdKey? = null,
     val certificates: List<AttentionItem> = emptyList(),
     val databases: List<AttentionItem> = emptyList(),
+    /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
+    val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
     val claims: List<AttentionItem> = emptyList(),
     val flux: List<AttentionItem> = emptyList(),
@@ -102,7 +104,7 @@ sealed interface NowUiState {
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + alerts + etcdTrouble + talos + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { (it + alerts + alertRules + etcdTrouble + talos + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -167,7 +169,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, *(followed + etcd).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.alertRules, *(followed + etcd).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -246,6 +248,10 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       }
     }
     launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
+    launch {
+      // Before the first answer nothing is known; a failed read keeps the last answer.
+      data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)) } }
+    }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
       data.cronJobsOfJobs.state.mapNotNull { it.value ?: emptyMap<Pair<String, String>, String>().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { c ->

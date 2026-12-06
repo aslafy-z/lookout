@@ -224,3 +224,13 @@ data class CephHealth(
 @Serializable data class ServiceSpec(val ports: List<ServicePort> = emptyList())
 
 @Serializable data class ServicePort(val port: Int = 0)
+
+/** What `/api/v1/rules` of vmalert or Prometheus answers: the rule groups and each rule's own health. */
+@Serializable data class RulesReply(val data: RulesData = RulesData())
+
+@Serializable data class RulesData(val groups: List<RuleGroup> = emptyList())
+
+@Serializable data class RuleGroup(val name: String = "", val rules: List<RuleState> = emptyList())
+
+/** [health] is "ok", "err" or "unknown" (not evaluated yet); [lastError] says why the last evaluation failed. */
+@Serializable data class RuleState(val name: String = "", val type: String = "", val health: String = "", val lastError: String = "")

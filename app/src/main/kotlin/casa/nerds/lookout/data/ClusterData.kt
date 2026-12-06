@@ -13,6 +13,7 @@ import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
+import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
@@ -300,6 +301,25 @@ class ClusterData(
       val kube = kube()
       val am = alertmanager(kube)
       am to Integrations.alerts(kube, am)
+    }
+
+  /**
+   * The rule engine's own report on its alerting rules, vmalert before Prometheus: an item when
+   * rules fail to evaluate or the engine does not answer, null when all evaluate or none is found.
+   */
+  val alertRules: Resource<AttentionItem.AlertRules?> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      integrations.ready(kube)
+      val engine = integrations.active(IntegrationKind.VMALERT, IntegrationKind.PROMETHEUS) ?: return@Resource null
+      val reply =
+        try {
+          kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer())
+        } catch (e: KubeApiException) {
+          // The proxy answers 502 to 504 when nothing behind the service takes the call.
+          if (e.code in 502..504) return@Resource AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) else throw e
+        }
+      withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, reply.data.groups) }
     }
 
   /** Every silence the Alertmanager in use keeps, expired ones included until it forgets them. */

@@ -32,6 +32,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   listed (a pod or its workload, a node, a claim) is not an item of its own:
   it shows as one more line on that object's card, "Alert X firing".
   Warnings and the other severities stay behind the alerts tile.
+  With vmalert (or Prometheus) found, its `/api/v1/rules` says whether the
+  alerting rules evaluate: rules that fail, or a rule engine that does not
+  answer, make one item "Alerts not evaluated" with the first error, so a
+  count of zero alerts is not read as all clear.
   It also lists what is wrong without failing yet, each only past a delay so
   that work under way stays out:
   - nodes under MemoryPressure, DiskPressure or PIDPressure, one item per

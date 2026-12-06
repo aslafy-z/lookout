@@ -27,6 +27,7 @@ object ReasonClass {
   const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
   const val DATABASE = "database"
+  const val ALERT_RULES = "alert-rules"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -42,6 +43,7 @@ object Reason {
   const val SUSPENDED = "suspended"
   const val NO_MARGIN = "no-margin"
   const val FIRING = "firing"
+  const val BLIND = "blind"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -75,6 +77,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
       is AttentionItem.Database -> ItemId("Cluster", namespace, name, ReasonClass.DATABASE)
+      is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
     }
 
 /**
@@ -103,6 +106,8 @@ val AttentionItem.trouble: String
       is AttentionItem.Storage -> health
       is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING
       is AttentionItem.Database -> if (failing) Reason.FAILING else Reason.DEGRADED
+      // Every rule silent is worse than some: going blind is a change a snooze does not cover.
+      is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

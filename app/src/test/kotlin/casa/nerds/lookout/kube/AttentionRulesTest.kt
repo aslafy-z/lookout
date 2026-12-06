@@ -1,0 +1,51 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.integrations.RuleGroup
+import casa.nerds.lookout.integrations.RuleState
+import casa.nerds.lookout.integrations.RulesReply
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AttentionRulesTest {
+
+  private fun rule(name: String, health: String, error: String = "", type: String = "alerting") = RuleState(name, type, health, error)
+
+  @Test
+  fun rulesThatFailToEvaluateMakeOneItemWithTheFirstError() {
+    val groups =
+      listOf(
+        RuleGroup("k8s", listOf(rule("KubePodCrashLooping", "ok"), rule("KubeNodeNotReady", "err", "  failed to execute query: cannot connect to vmselect  "))),
+        RuleGroup("records", listOf(rule("node:cpu", "err", "rec", type = "recording"))),
+        RuleGroup("watch", listOf(rule("Watchdog", "unknown"))),
+      )
+    val item = Attention.alertRules("vmalert", groups)!!
+    assertEquals(AttentionItem.AlertRules("vmalert", 1, 3, "failed to execute query: cannot connect to vmselect"), item)
+    assertEquals(Severity.WARN, item.severity)
+    assertEquals("AlertRules||vmalert|alert-rules", item.id.key)
+  }
+
+  @Test
+  fun everyRuleFailingOrNoAnswerIsBlind() {
+    val all = Attention.alertRules("Prometheus", listOf(RuleGroup("g", listOf(rule("A", "err"), rule("B", "err")))))!!
+    assertTrue(all.blind)
+    assertEquals(Severity.FAIL, all.severity)
+    assertEquals(Reason.BLIND, all.trouble)
+    assertTrue(AttentionItem.AlertRules("vmalert", 0, 0, "503").blind)
+  }
+
+  @Test
+  fun healthyRulesMakeNoItem() {
+    assertNull(Attention.alertRules("vmalert", listOf(RuleGroup("g", listOf(rule("A", "ok"), rule("B", "unknown"))))))
+  }
+
+  @Test
+  fun readsTheRulesApiReply() {
+    val body =
+      """{"status":"success","data":{"groups":[{"name":"g","file":"f","interval":30,"rules":[{"state":"inactive","name":"A","query":"up == 0","health":"err","lastError":"boom","type":"alerting","alerts":[]}]}]}}"""
+    val reply = Json { ignoreUnknownKeys = true }.decodeFromString(RulesReply.serializer(), body)
+    assertEquals(listOf(RuleState("A", "alerting", "err", "boom")), reply.data.groups.single().rules)
+  }
+}

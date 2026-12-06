@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
@@ -92,6 +93,21 @@ sealed interface AttentionItem {
   data class Alert(val name: String, val instances: List<AlertInstance>) : AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
+  }
+
+  /**
+   * Alerting rules the rule [engine] (vmalert or Prometheus) cannot evaluate: [failing] of [total]
+   * with the first [error]. With [total] 0 the engine itself did not answer, and [error] says how.
+   * Either way an alert count of zero does not mean nothing is wrong.
+   */
+  @Serializable
+  data class AlertRules(val engine: String, val failing: Int, val total: Int, val error: String?) : AttentionItem {
+    /** No rule is evaluated: every alert is silent. */
+    val blind: Boolean
+      get() = total == 0 || failing == total
+
+    override val severity: Severity
+      get() = if (blind) Severity.FAIL else Severity.WARN
   }
 
   /** A Talos machine with [services] that are not healthy; [node] is where the Talos API reaches it. */
@@ -293,6 +309,14 @@ object Attention {
    * The alerts of [alerts] worth an interruption, one item per alert name, by name: firing with
    * a severity of [PAGING], neither silenced nor inhibited. Its instances are the oldest first.
    */
+  /** The alerting rules of [groups] that failed their last evaluation, as one item; null when none did. */
+  fun alertRules(engine: String, groups: List<RuleGroup>): AttentionItem.AlertRules? {
+    val rules = groups.flatMap { it.rules }.filter { it.type == "alerting" }
+    val failing = rules.filter { it.health == "err" }
+    if (failing.isEmpty()) return null
+    return AttentionItem.AlertRules(engine, failing.size, rules.size, failing.firstNotNullOfOrNull { it.lastError.trim().ifEmpty { null } })
+  }
+
   fun alerts(alerts: List<AmAlert>): List<AttentionItem.Alert> =
     alerts
       .filter { it.severity?.lowercase() in PAGING && !it.silenced && it.status.inhibitedBy.isEmpty() && it.status.state != "suppressed" }

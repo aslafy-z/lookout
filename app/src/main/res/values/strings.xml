@@ -47,6 +47,12 @@
         <item quantity="one">%5$s for %2$s · %3$s in %4$s</item>
         <item quantity="other">%1$d pods %5$s, the first for %2$s · %3$s in %4$s</item>
     </plurals>
+    <string name="now_rules_title">Alerts not evaluated</string>
+    <string name="now_rules_down">%1$s does not answer: no alert can fire</string>
+    <plurals name="now_rules_failing">
+        <item quantity="one">%1$d of %2$d alert rule fails in %3$s</item>
+        <item quantity="other">%1$d of %2$d alert rules fail in %3$s</item>
+    </plurals>
     <string name="now_claim_detail">Claim · %1$s · Pending for %2$s · %3$s</string>
     <string name="now_claim_no_class">no StorageClass, waits for a volume</string>
     <string name="now_claim_class_missing">StorageClass %1$s not found</string>

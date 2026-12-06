@@ -512,6 +512,12 @@ private fun ItemCard(item: AttentionItem, log: String?, alerts: List<String>, no
       SimpleCard(health, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
       }
+    is AttentionItem.AlertRules -> {
+      val detail =
+        if (item.total == 0) stringResource(R.string.now_rules_down, item.engine)
+        else pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
+      SimpleCard(health, stringResource(R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { navigate(AlertsKey) }
+    }
     is AttentionItem.Unschedulable ->
       SimpleCard(health, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}", note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
