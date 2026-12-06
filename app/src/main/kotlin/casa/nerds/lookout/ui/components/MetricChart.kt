@@ -173,6 +173,7 @@ fun bytesPerSecond(v: Double): String =
 /** Memory in binary units, as pod specs write it (Mi, Gi), so a chart and its spec read alike. */
 fun bytes(v: Double): String =
   when {
+    v >= TIB -> "%.1f TiB".format(Locale.ROOT, v / TIB)
     v >= GIB -> "%.1f GiB".format(Locale.ROOT, v / GIB)
     v >= MIB -> "%.0f MiB".format(Locale.ROOT, v / MIB)
     else -> "%.0f KiB".format(Locale.ROOT, v / 1024)
@@ -180,3 +181,4 @@ fun bytes(v: Double): String =
 
 private const val MIB = 1024.0 * 1024
 private const val GIB = MIB * 1024
+private const val TIB = GIB * 1024
