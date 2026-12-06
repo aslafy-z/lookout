@@ -141,6 +141,9 @@ The full description of every screen is in
 - A shell on a node, as `kubectl debug node` gives: a privileged pod with the
   node's root at `/host`, shown before it is created, deleted on leaving or
   listed until it is.
+- A debug shell on a Talos machine, as `talosctl debug` gives, through the
+  Talos API alone: it works with Kubernetes down. The machine pulls the
+  image, the container is removed when the session ends.
 
 **Security and app lock**
 

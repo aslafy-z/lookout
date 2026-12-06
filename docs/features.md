@@ -356,6 +356,40 @@ instead of adding another, and the connect sheet offers it next to the pod's
 containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
 container's processes but not all of their files.
 
+A Talos machine's page opens a debug shell on the machine, from Debug shell
+in its bar, as `talosctl debug` does: a container the Talos API runs
+(`machine.DebugService/ContainerRun`) in Talos's own containerd, the one that
+runs before and without Kubernetes, so it needs no pod and works with
+Kubernetes down. The sheet names the machine, says what the shell can reach
+and shows both calls field by field as they are sent; the Talos API has no
+dry run. Two profiles, as the API names them:
+
+- `PRIVILEGED`: a container with every capability and every device, in the
+  machine's network, process and IPC namespaces, with the machine's files
+  under `/host`. The tools are those of the image: `busybox:stable` running
+  `sh` unless changed.
+- `HOST_NS`: a shell on the machine's own root, in its mount namespace, so
+  the machine's programs run at their own paths and a mount made there is
+  the machine's. The tools come from `/nix` of the image only, so it has to
+  be a Nix image (`docker.io/nixos/nix:latest` unless changed, unpacked
+  under `/var`); with no argument it runs the bash of the image's Nix
+  profile.
+
+The image and the arguments can be changed on the sheet; the image is
+remembered per cluster and profile once a machine has pulled it. After the
+screen lock the machine pulls the image (`machine.ImageService/Pull`), with
+the layers and bytes shown as they come, and the shell opens as a terminal
+(there is no line mode, and one output stream: stderr comes with the rest).
+The terminal's size follows the screen, and the session ends with the
+container's exit code. Leaving the screen ends the call, on which the
+machine closes the container's stdin, kills what still runs and removes the
+container; nothing is left to delete. The image stays in the machine's
+memory, where that containerd keeps its images, until a restart. All of it
+takes a talosconfig with the `os:admin` role: a refusal says so. A machine
+that cannot pull the image, or cannot run the container, answers in its own
+words, which the sheet or the terminal shows. A read-only cluster refuses
+the pull and the run, and the action is dimmed with the reason.
+
 A Node page opens a shell on the node itself, from Node shell in its bar,
 as `kubectl debug node/<name>` does: a pod named
 `lookout-node-<node>-<5 random characters>` (at most 63 characters) pinned to
@@ -392,8 +426,9 @@ The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
 spends more than 60 s in the background. Output stays on the screen and in
 memory only; each session leaves an encrypted record per cluster (target,
-the node for a node shell, command, duration and exit code, in line mode
-every line with its exit code;
+the node for a node shell, the machine, image and profile for a Talos debug
+shell, command, duration and exit code, in line mode every line with its
+exit code;
 never what was typed into a terminal, never output), the last 200 kept. A
 cluster can be set read-only: the data layer then refuses every write and
 every shell before anything is sent, and the buttons are dimmed with the

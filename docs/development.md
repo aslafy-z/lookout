@@ -38,6 +38,31 @@ up; the Talos API still answers, and a `kind` cluster
 `adb reverse tcp:<port> tcp:<port>`, push both files to
 `/sdcard/Download/` with `adb push`, and add them from Settings.
 
+The debug shell of a machine (`machine.DebugService/ContainerRun`) runs on
+Docker Talos, both profiles. Its image pull needs a registry the node can
+reach: run one on the cluster's Docker network, push the image to it from the
+host, and point `docker.io` at it on the node.
+
+```bash
+docker run -d --name lookout-dev-registry --network lookout-dev \
+  --ip 10.5.0.10 -p 127.0.0.1:5005:5000 registry:2
+docker tag busybox:stable 127.0.0.1:5005/library/busybox:stable
+docker push 127.0.0.1:5005/library/busybox:stable
+cat > mirror.yaml <<'EOF'
+apiVersion: v1alpha1
+kind: RegistryMirrorConfig
+name: docker.io
+endpoints:
+  - url: http://10.5.0.10:5000
+skipFallback: true
+EOF
+talosctl --talosconfig $D/talosconfig -n 10.5.0.2 patch mc --patch @mirror.yaml
+```
+
+`ghcr.io/siderolabs/nixybox`, pushed there under `siderolabs/nixybox`, is a
+small image with the Nix layout the `HOST_NS` profile needs; it holds `sh`
+only, so give `sh` as the argument.
+
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
