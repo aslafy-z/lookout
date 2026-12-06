@@ -36,6 +36,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.StatusPill
+import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -45,10 +46,11 @@ private data class CephView(val cluster: CephCluster, val pools: List<CephPool>,
 
 @Composable
 fun CephScreen(onBack: () -> Unit) {
+  val noCluster = stringResource(R.string.ceph_no_cluster)
   val ceph =
     rememberRead("ceph") {
       val client = kube()
-      val cluster = Integrations.cephClusters(client).firstOrNull() ?: error("No CephCluster in this cluster")
+      val cluster = Integrations.cephClusters(client).firstOrNull() ?: error(noCluster)
       val pools = runCatching { Integrations.cephPools(client) }.getOrDefault(emptyList())
       val filesystems = runCatching { Integrations.cephPools(client, "cephfilesystems") }.getOrDefault(emptyList())
       val objectStores = runCatching { Integrations.cephPools(client, "cephobjectstores") }.getOrDefault(emptyList())
@@ -56,7 +58,7 @@ fun CephScreen(onBack: () -> Unit) {
       CephView(cluster, pools, filesystems, objectStores, osds)
     }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader("Ceph", stringResource(R.string.ceph_subtitle), onBack)
+    ScreenHeader(stringResource(R.string.ceph_title), stringResource(R.string.ceph_subtitle), onBack)
     WhenOn(IntegrationKind.ROOK_CEPH) { LoadContent(ceph) { v ->
       val status = v.cluster.status
       val cap = status.ceph.capacity
@@ -83,7 +85,7 @@ fun CephScreen(onBack: () -> Unit) {
           item {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
               Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.ceph_capacity, tb(cap.bytesUsed), tb(cap.bytesTotal)), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.ceph_capacity, bytes(cap.bytesUsed.toDouble()), bytes(cap.bytesTotal.toDouble())), style = MaterialTheme.typography.titleSmall)
                 LinearProgressIndicator(progress = { cap.bytesUsed.toFloat() / cap.bytesTotal }, modifier = Modifier.fillMaxWidth())
               }
             }
@@ -121,4 +123,3 @@ fun CephScreen(onBack: () -> Unit) {
   }
 }
 
-private fun tb(bytes: Long) = "%.1f TB".format(bytes / 1e12)
