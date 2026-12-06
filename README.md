@@ -161,7 +161,8 @@ The full description of every screen is in
 - Port-forward from a pod, a Service or a workload, as `kubectl
   port-forward` gives: a port on `127.0.0.1` of the phone, behind the same
   unlock, opened in the browser when it is a web page. It stays open when
-  you leave the app, with a notification that has Stop.
+  you leave the app, with a notification that has Open in browser, Copy
+  and Stop, and a row on Now.
 - A shell on a node, as `kubectl debug node` gives: a privileged pod with the
   node's root at `/host`, shown before it is created, deleted on leaving or
   listed until it is.
