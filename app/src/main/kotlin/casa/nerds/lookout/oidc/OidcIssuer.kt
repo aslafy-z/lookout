@@ -1,0 +1,182 @@
+package casa.nerds.lookout.oidc
+
+import java.io.IOException
+import java.util.Base64
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/** The issuer answered an OAuth error, or something that is not what the protocol says. */
+class OidcException(val error: String?, message: String) : IOException(message)
+
+/** The part of the discovery document Lookout uses. */
+@Serializable
+data class Discovery(
+  val issuer: String,
+  @SerialName("authorization_endpoint") val authorizationEndpoint: String,
+  @SerialName("token_endpoint") val tokenEndpoint: String,
+  @SerialName("device_authorization_endpoint") val deviceAuthorizationEndpoint: String? = null,
+  @SerialName("token_endpoint_auth_methods_supported") val tokenAuthMethods: List<String> = emptyList(),
+)
+
+/** Renews an ID token; what a session needs of the issuer. */
+fun interface TokenRefresher {
+  fun refresh(refreshToken: String): RefreshReply
+}
+
+/**
+ * The calls Lookout makes to an OpenID Connect issuer, each blocking. Nothing an answer holds
+ * goes into a message but its `error` and `error_description`.
+ */
+class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient) : TokenRefresher {
+
+  @Volatile private var found: Discovery? = null
+
+  /** The discovery document, read once. */
+  fun discovery(): Discovery {
+    found?.let { return it }
+    val request = Request.Builder().url(config.issuer + "/.well-known/openid-configuration").header("Accept", "application/json").get().build()
+    val document =
+      http.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) throw OidcException(null, "The issuer ${config.issuer} answered HTTP ${response.code} to discovery")
+        decode(Discovery.serializer(), response.body.string()) ?: throw OidcException(null, "The issuer ${config.issuer} has no readable discovery document")
+      }
+    // The document of another issuer would send the client's secret and codes to that one.
+    if (document.issuer.trimEnd('/') != config.issuer) throw OidcException(null, "The discovery document of ${config.issuer} names another issuer, ${document.issuer}")
+    return document.also { found = it }
+  }
+
+  /** Asks for a device code (RFC 8628, 3.1). */
+  fun deviceAuthorize(): DeviceGrant {
+    val endpoint = discovery().deviceAuthorizationEndpoint ?: throw OidcException(null, "The issuer has no device authorization endpoint")
+    val form = FormBody.Builder().add("client_id", config.clientId).add("scope", config.scopes.joinToString(" "))
+    config.clientSecret?.let { form.add("client_secret", it) }
+    val (status, body) = post(endpoint, form, authenticate = false)
+    val answer = decode(DeviceAnswer.serializer(), body)
+    val uri = answer?.verificationUri ?: answer?.verificationUrl
+    if (answer?.deviceCode == null || answer.userCode == null || uri == null) throw failure(body, status, "device authorization")
+    return DeviceGrant(answer.deviceCode, answer.userCode, uri, answer.verificationUriComplete, answer.expiresIn ?: DEFAULT_DEVICE_LIFETIME, answer.interval ?: DeviceFlow.DEFAULT_INTERVAL)
+  }
+
+  /** One poll of the token endpoint with a device code (RFC 8628, 3.4). */
+  fun pollDevice(deviceCode: String): DevicePoll {
+    val form = FormBody.Builder().add("grant_type", "urn:ietf:params:oauth:grant-type:device_code").add("device_code", deviceCode).add("client_id", config.clientId)
+    val (status, body) =
+      try {
+        post(discovery().tokenEndpoint, form)
+      } catch (e: OidcException) {
+        throw e
+      } catch (e: IOException) {
+        return DevicePoll.Unreachable
+      }
+    tokens(body)?.let { return DevicePoll.Granted(it) }
+    return when (decode(TokenAnswer.serializer(), body)?.error) {
+      "authorization_pending" -> DevicePoll.Pending
+      "slow_down" -> DevicePoll.SlowDown
+      "expired_token" -> DevicePoll.Expired
+      "access_denied" -> DevicePoll.Denied
+      else -> DevicePoll.Failed(failure(body, status, "the device sign-in").message.orEmpty())
+    }
+  }
+
+  /** Trades the code of the redirect for tokens, with the PKCE verifier of [request]. */
+  fun exchange(code: String, request: AuthRequest): TokenReply {
+    val form =
+      FormBody.Builder()
+        .add("grant_type", "authorization_code")
+        .add("code", code)
+        .add("redirect_uri", request.redirectUri)
+        .add("code_verifier", request.verifier)
+        .add("client_id", config.clientId)
+    val (status, body) = post(discovery().tokenEndpoint, form)
+    return tokens(body) ?: throw failure(body, status, "the sign-in")
+  }
+
+  override fun refresh(refreshToken: String): RefreshReply {
+    val form = FormBody.Builder().add("grant_type", "refresh_token").add("refresh_token", refreshToken).add("client_id", config.clientId)
+    val (status, body) =
+      try {
+        post(discovery().tokenEndpoint, form)
+      } catch (e: OidcException) {
+        return RefreshReply.Refused(e.message.orEmpty())
+      } catch (e: IOException) {
+        return RefreshReply.Unreachable(e.message ?: e::class.simpleName.orEmpty())
+      }
+    tokens(body)?.let { return RefreshReply.Refreshed(it) }
+    // A server error is not a verdict on the refresh token.
+    if (status >= 500) return RefreshReply.Unreachable("HTTP $status")
+    return RefreshReply.Refused(failure(body, status, "the renewal").message.orEmpty())
+  }
+
+  /** The status and body of a form POST. The client secret goes the way the issuer says it takes it, HTTP Basic unless it only lists the form. */
+  private fun post(url: String, form: FormBody.Builder, authenticate: Boolean = true): Pair<Int, String> {
+    val request = Request.Builder().url(url).header("Accept", "application/json")
+    val secret = config.clientSecret
+    if (authenticate && secret != null) {
+      val methods = discovery().tokenAuthMethods
+      if ("client_secret_basic" in methods || "client_secret_post" !in methods) {
+        val pair = AuthCode.enc(config.clientId) + ":" + AuthCode.enc(secret)
+        request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(pair.toByteArray()))
+      } else {
+        form.add("client_secret", secret)
+      }
+    }
+    return http.newCall(request.post(form.build()).build()).execute().use { it.code to it.body.string() }
+  }
+
+  private fun tokens(body: String): TokenReply? {
+    val answer = decode(TokenAnswer.serializer(), body) ?: return null
+    if (answer.error != null) return null
+    return answer.idToken?.takeIf { it.isNotEmpty() }?.let { TokenReply(it, answer.refreshToken?.takeIf { r -> r.isNotEmpty() }) }
+  }
+
+  private fun failure(body: String, status: Int, what: String): OidcException {
+    val answer = decode(TokenAnswer.serializer(), body)
+    val said = listOfNotNull(answer?.error, answer?.errorDescription).joinToString(": ")
+    return when {
+      said.isNotEmpty() -> OidcException(answer?.error, "The issuer refused $what: $said")
+      status in 200..299 -> OidcException(null, "The issuer sent no ID token for $what")
+      else -> OidcException(null, "The issuer answered HTTP $status to $what")
+    }
+  }
+
+  private fun <T> decode(serializer: kotlinx.serialization.KSerializer<T>, body: String): T? =
+    try {
+      json.decodeFromString(serializer, body)
+    } catch (e: SerializationException) {
+      null
+    } catch (e: IllegalArgumentException) {
+      null
+    }
+
+  @Serializable
+  private data class DeviceAnswer(
+    @SerialName("device_code") val deviceCode: String? = null,
+    @SerialName("user_code") val userCode: String? = null,
+    @SerialName("verification_uri") val verificationUri: String? = null,
+    /** What some issuers still call it. */
+    @SerialName("verification_url") val verificationUrl: String? = null,
+    @SerialName("verification_uri_complete") val verificationUriComplete: String? = null,
+    @SerialName("expires_in") val expiresIn: Long? = null,
+    val interval: Long? = null,
+  )
+
+  @Serializable
+  private data class TokenAnswer(
+    @SerialName("id_token") val idToken: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+    val error: String? = null,
+    @SerialName("error_description") val errorDescription: String? = null,
+  )
+
+  private companion object {
+    val json = Json { ignoreUnknownKeys = true }
+
+    /** For an issuer that tells no lifetime of its device code. */
+    const val DEFAULT_DEVICE_LIFETIME = 300L
+  }
+}
