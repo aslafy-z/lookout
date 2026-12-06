@@ -44,6 +44,19 @@ class FleetTest {
   }
 
   @Test
+  fun podsAreSortedByMachineOnce() {
+    val pods = listOf(pod("a", "jupiter", "Running"), pod("b", "polaris", "Init:CrashLoopBackOff"), pod("c", "jupiter", "Pending"), pod("d", "jupiter", "Completed"), pod("e", null, "Pending"), pod("f", "jupiter", "Error"), pod("g", "gone", "Running"))
+    val byMachine = Fleet.podsByMachine(pods)
+    assertEquals(mapOf("jupiter" to listOf("a", "c", "f"), "polaris" to listOf("b"), "gone" to listOf("g")), byMachine.mapValues { (_, on) -> on.map { it.name } })
+    // Every machine at once reads as each machine against the whole list, the empty one included.
+    val machines = listOf("jupiter", "polaris", "empty").map { Fleet.machine(node(it, "space"), now) }
+    assertEquals(machines.map { Fleet.withPods(it, pods) }, Fleet.withPods(machines, pods))
+    assertEquals(Fleet.withPods(machines, pods), Fleet.withPods(machines, byMachine))
+    assertEquals(listOf(3, 1, 0), Fleet.withPods(machines, pods).map { it.pods })
+    assertEquals(listOf("f", "c"), Fleet.withPods(machines, pods)[0].troubled.map { it.name })
+  }
+
+  @Test
   fun troubledSitesAndMachinesComeFirst() {
     val ms = listOf(Fleet.machine(node("polaris", "amsterdam", cp = true), now), Fleet.machine(node("jupiter", "space"), now), Fleet.machine(node("wasabi", "space", ready = false), now), Fleet.machine(node("loose", null), now))
     val sites = Fleet.sites(ms)

@@ -47,21 +47,20 @@ data class PodSummary(
    * Between two crashes a crash-looping container runs for a moment and the line reads Running:
    * restarts that keep coming count as the loop they are, so the pod does not drop off and back.
    */
-  val crashLooping: Boolean
-    get() = status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
+  val crashLooping: Boolean = status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
 
-  val state: PodState
-    get() {
-      val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
-      return when {
-        status == "Completed" || status == "Evicted" -> PodState.DONE
-        reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
-        status.startsWith("Init:") || status in PENDING -> PodState.PENDING
-        status == "Running" && ready < containers -> PodState.WARN
-        status == "Running" -> PodState.OK
-        else -> PodState.WARN
-      }
+  /** Worked out once, where the line is made: every list of a cluster's pods asks each of them. */
+  val state: PodState = run {
+    val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
+    when {
+      status == "Completed" || status == "Evicted" -> PodState.DONE
+      reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
+      status.startsWith("Init:") || status in PENDING -> PodState.PENDING
+      status == "Running" && ready < containers -> PodState.WARN
+      status == "Running" -> PodState.OK
+      else -> PodState.WARN
     }
+  }
 
   /** Pending with no machine: the scheduler could not place it yet. */
   val unscheduled: Boolean

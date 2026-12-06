@@ -106,8 +106,18 @@ object Fleet {
     )
   }
 
+  /** The pods that run on each machine, by its name (finished pods left out), in the order of [pods]. */
+  fun podsByMachine(pods: List<PodSummary>): Map<String, List<PodSummary>> {
+    val byMachine = HashMap<String, MutableList<PodSummary>>()
+    for (pod in pods) if (pod.node != null && pod.state != PodState.DONE) byMachine.getOrPut(pod.node) { ArrayList() }.add(pod)
+    return byMachine
+  }
+
   /** Each of [machines] with the counts of [pods] that run on it. */
-  fun withPods(machines: List<FleetMachine>, pods: List<PodSummary>): List<FleetMachine> = machines.map { withPods(it, pods) }
+  fun withPods(machines: List<FleetMachine>, pods: List<PodSummary>): List<FleetMachine> = withPods(machines, podsByMachine(pods))
+
+  /** Each of [machines] with the counts of its pods in [byMachine], as [podsByMachine] sorts them. */
+  fun withPods(machines: List<FleetMachine>, byMachine: Map<String, List<PodSummary>>): List<FleetMachine> = machines.map { withPods(it, byMachine[it.name].orEmpty()) }
 
   /** Machines grouped by zone: a machine down first, then pods in trouble, then by name; the zoneless last. */
   fun sites(machines: List<FleetMachine>): List<FleetSite> =

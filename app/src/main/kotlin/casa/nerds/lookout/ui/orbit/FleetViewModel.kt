@@ -51,6 +51,8 @@ sealed interface FleetUiState {
     /** Null until the node list answered once. */
     val machines: List<FleetMachine>? = null,
     val pods: List<PodSummary>? = null,
+    /** [pods] by the machine they run on, for rows painted after the pod list arrived. */
+    val podsByMachine: Map<String, List<PodSummary>>? = null,
     val problem: String? = null,
     /** Whether a talosconfig is paired: Talos rows, the etcd card and links show. */
     val talos: Boolean = false,
@@ -136,13 +138,15 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
         update { s ->
           val before = s.machines.orEmpty().associateBy { it.name }
           val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError) } ?: m }.map { m -> m.copy(usage = s.usageByNode[m.name]) }
-          s.copy(machines = s.pods?.let { pods -> Fleet.withPods(rows, pods) } ?: rows)
+          s.copy(machines = s.podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
         }
       }
     }
     launch {
       data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { pods ->
-        update { s -> s.copy(pods = pods, machines = s.machines?.let { Fleet.withPods(it, pods) }) }
+        // Sorting a cluster's pods by machine is the long part: off the main thread.
+        val byMachine = withContext(Dispatchers.Default) { Fleet.podsByMachine(pods) }
+        update { s -> s.copy(pods = pods, podsByMachine = byMachine, machines = s.machines?.let { Fleet.withPods(it, byMachine) }) }
       }
     }
   }
