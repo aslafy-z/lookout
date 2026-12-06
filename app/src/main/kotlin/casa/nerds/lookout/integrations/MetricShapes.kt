@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import java.time.Instant
 import kotlin.math.roundToInt
 
 /** Restarts per bar of a window; [bars] is null when kube-state-metrics, which counts them, is not scraped. */
@@ -45,8 +46,19 @@ object MetricShapes {
   }
 
   /**
-   * The last [bars] counts of a restart series. A range answers one point more than it has
-   * steps, and the first one counts the step before the window.
+   * A restart series as [bars] counts, the last one ending at [end], each [step] seconds wide.
+   * A point goes to the bar of its time, so a series that starts late or has gaps keeps its
+   * place and the bars without a point stay empty. A range answers one point more than it has
+   * steps: the first one counts the step before the window and is left out.
    */
-  fun restartBars(points: List<Point>, bars: Int): List<Double> = points.map { it.value }.filter { !it.isNaN() }.takeLast(bars).map { it.coerceAtLeast(0.0) }
+  fun restartBars(points: List<Point>, bars: Int, step: Long, end: Instant): List<Double> {
+    val counts = DoubleArray(bars)
+    for (point in points) {
+      if (point.value.isNaN()) continue
+      val fromEnd = ((end.epochSecond - point.time.epochSecond).toDouble() / step).roundToInt()
+      val bar = bars - 1 - fromEnd
+      if (bar in 0 until bars) counts[bar] = point.value.coerceAtLeast(0.0)
+    }
+    return counts.toList()
+  }
 }

@@ -12,14 +12,17 @@ class MetricShapesTest {
   fun restartBarsDropThePointBeforeTheWindow() {
     // 12 steps answer 13 points; the first counts the 5 minutes before the hour.
     val series = points(4.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0)
-    val bars = MetricShapes.restartBars(series, 12)
-    assertEquals(12, bars.size)
+    val bars = MetricShapes.restartBars(series, 12, 300, series.last().time)
+    assertEquals(listOf(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0), bars)
     assertEquals(3, RestartHistory(bars).total)
   }
 
   @Test
-  fun restartBarsSkipGapsAndNeverGoUnderZero() {
-    assertEquals(listOf(1.0, 0.0), MetricShapes.restartBars(points(1.0, Double.NaN, -0.2), 12))
+  fun restartBarsKeepTheirPlaceInTimeAndNeverGoUnderZero() {
+    // A series that began 10 minutes ago, read a few seconds after its last point.
+    val late = points(2.0, Double.NaN, -0.2, 3.0)
+    val bars = MetricShapes.restartBars(late, 12, 300, late.last().time.plusSeconds(20))
+    assertEquals(List(8) { 0.0 } + listOf(2.0, 0.0, 0.0, 3.0), bars)
   }
 
   @Test

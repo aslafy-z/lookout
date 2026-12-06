@@ -34,6 +34,7 @@ import casa.nerds.lookout.kube.ResourceLevels
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -167,7 +168,7 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
     fetch = { prom ->
       val points = prom.range(query, window.duration, bars, PANEL_TIMEOUT).firstOrNull()?.points
       when {
-        points != null -> RestartHistory(MetricShapes.restartBars(points, bars))
+        points != null -> RestartHistory(MetricShapes.restartBars(points, bars, window.step(bars), Instant.now()))
         // No series for these pods: either nothing counts restarts, or it does not know them yet.
         prom.range(Prom.RESTARTS_KNOWN, Duration.ofMinutes(5), 1, PANEL_TIMEOUT).isEmpty() -> RestartHistory(null)
         else -> RestartHistory(emptyList())
