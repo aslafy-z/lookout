@@ -928,7 +928,7 @@
     <string name="fleet_cordoned">cordoned</string>
     <string name="fleet_control_plane">control plane</string>
     <string name="fleet_worker">worker</string>
-    <string name="fleet_link">link %1$s %2$s</string>
+    <string name="fleet_link">link %1$s, handshake %2$s</string>
     <string name="fleet_failing">%1$d failing</string>
     <string name="fleet_pending">%1$d pending</string>
     <string name="fleet_degraded">%1$d degraded</string>
