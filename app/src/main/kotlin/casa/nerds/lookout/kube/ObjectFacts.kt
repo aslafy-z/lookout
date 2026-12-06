@@ -34,10 +34,14 @@ data class Endpoint(val address: String, val ready: Boolean, val pod: String?)
  */
 object ObjectFacts {
 
-  /** Rows shown for every kind: age and owners, plus `status.phase` when the kind has one. */
-  fun general(obj: JsonObject, now: Instant = Instant.now()): List<Pair<Txt, Txt>> = buildList {
+  /**
+   * Rows shown for every kind: age and owners, plus `status.phase` when the kind has one and
+   * the page does not tell it elsewhere: as its [headline], or with [containerCards], a pod's
+   * cards that tell the state of each container.
+   */
+  fun general(obj: JsonObject, now: Instant = Instant.now(), headline: Txt? = null, containerCards: Boolean = false): List<Pair<Txt, Txt>> = buildList {
     obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { add(row(R.string.label_created, ago(it, now) + " · $it")) }
-    obj.at("status", "phase")?.text()?.let { add(row(R.string.label_phase, it)) }
+    obj.at("status", "phase")?.text()?.takeUnless { containerCards || raw(it) == headline }?.let { add(row(R.string.label_phase, it)) }
     (obj.at("metadata", "ownerReferences") as? JsonArray).orEmpty().forEach { o ->
       val ref = o as? JsonObject ?: return@forEach
       add(row(R.string.label_owner, "${ref.at("kind")?.text()}/${ref.at("name")?.text()}"))

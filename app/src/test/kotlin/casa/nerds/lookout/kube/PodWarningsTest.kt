@@ -1,8 +1,5 @@
-package casa.nerds.lookout.ui.now
+package casa.nerds.lookout.kube
 
-import casa.nerds.lookout.kube.KubeEvent
-import casa.nerds.lookout.kube.ObjectMeta
-import casa.nerds.lookout.kube.ObjectReference
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -23,7 +20,7 @@ class PodWarningsTest {
       )
     assertEquals(
       mapOf(("media" to "db-0") to "FailedAttachVolume: volume is attached to another node", ("media" to "db-1") to "BackOff"),
-      lastPodWarnings(events),
+      EventFold.lastPodWarnings(events),
     )
   }
 }

@@ -83,6 +83,10 @@ data class PodMeta(
   val creationTimestamp: String? = null,
   /** Set once the pod is asked to go: the time its grace period ends. */
   val deletionTimestamp: String? = null,
+  /** The seconds the pod was given to stop when it was asked to go. */
+  val deletionGracePeriodSeconds: Long? = null,
+  /** What must be done before the API server lets a deleted pod go, each named by who does it. */
+  val finalizers: List<String> = emptyList(),
 )
 
 @Serializable

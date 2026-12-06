@@ -109,8 +109,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   (what the headline says is not a tile too: how many pods of a workload
   are ready, a Node's "Ready", a claim's "Bound"):
   workloads (rollout, strategy, containers with images and resources), Pods
-  (containers ready in the headline, each container's state on its card, the
-  phase under Details only while no container has a state),
+  (containers ready in the headline; under it what is wrong: the reason a
+  container fails, or for a pod that does not start or is not ready the
+  scheduler's message or its last warning event, "FailedMount: ..."; a pod
+  being deleted says for how long first and, once its grace period is over,
+  which finalizers hold it; each
+  container's state on its card, the phase under Details only while no
+  container has a state),
   Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
   kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each
   copyable), Secrets (keys and sizes; a value shows on Show and copies as

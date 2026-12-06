@@ -221,7 +221,9 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
   }
 }
 
-private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) "Ceph ${item.health}" else item.id.name
+/** What an item goes by on its row and in the snooze sheet: its object's name, or for Ceph its health. */
+@Composable
+private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) stringResource(R.string.now_ceph_title, item.health) else item.id.name
 
 /** etcd goes by its name on its row, as on its screen. */
 private const val ETCD = "etcd"
@@ -313,15 +315,15 @@ private fun NowContent(
     item {
       Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val m = s.summary
-        Tile(fraction(m.nodesReady, m.nodes), stringResource(R.string.now_tile_machines), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
-        Tile(fraction(m.podsRunning, m.pods), stringResource(R.string.now_tile_pods), Modifier.weight(1f)) {
+        Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
+        Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f)) {
           navigate(SearchKey(if ((m.podsRunning ?: 0) < (m.pods ?: 0)) "is:failing " else "pod/"))
         }
         val alerts = s.summary.firingAlerts
         if (alerts != null) {
-          Tile("$alerts", stringResource(R.string.now_tile_alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
+          Tile("$alerts", pluralStringResource(R.plurals.now_tile_alerts, alerts), Modifier.weight(1f), warn = alerts > 0) { navigate(AlertsKey) }
         } else {
-          Tile(s.summary.warningsLastHour?.toString() ?: PENDING, stringResource(R.string.now_tile_warnings), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0) {
+          Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0) {
             openTab(TopLevel.EVENTS)
           }
         }
@@ -333,7 +335,7 @@ private fun NowContent(
       item {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           val m = s.summary
-          if (s.argo) Tile(fraction(m.appsSynced, m.apps), stringResource(R.string.now_tile_apps), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) }
+          if (s.argo) Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) }
           if (s.ceph) {
             val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
             Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") {
@@ -368,8 +370,9 @@ private fun NowContent(
       when (entry) {
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
+            val name = itemName(entry.item)
             ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), now, nested = false, divider = below, navigate) {
-              onSnooze(SnoozeTarget(itemName(entry.item), listOf(entry.item)))
+              onSnooze(SnoozeTarget(name, listOf(entry.item)))
             }
           }
         is AttentionEntry.Group -> {
@@ -381,8 +384,9 @@ private fun NowContent(
           // The items of an open group follow it as flat rows, set in from its edge.
           if (open) {
             itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item ->
+              val name = itemName(item)
               ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), now, nested = true, divider = i > 0 || entry.flat, navigate) {
-                onSnooze(SnoozeTarget(itemName(item), listOf(item)))
+                onSnooze(SnoozeTarget(name, listOf(item)))
               }
             }
           }
@@ -518,7 +522,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
       }
     is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
-    is AttentionItem.Storage -> SimpleRow(health, nested, "Ceph ${item.health}", item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
+    is AttentionItem.Storage -> SimpleRow(health, nested, itemName(item), item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
       SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER))
@@ -534,7 +538,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, stringResource(R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { navigate(AlertsKey) }
     }
     is AttentionItem.Unschedulable ->
-      SimpleRow(health, nested, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: "Unschedulable"}", note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: stringResource(R.string.now_unschedulable)}", note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
   }

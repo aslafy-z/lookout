@@ -358,15 +358,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 private fun ObjectDetail.listed(): Set<NavKey> =
   (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
-/**
- * The rows of Details without the state the page tells elsewhere: a phase that is the headline,
- * and a pod's phase once its container cards tell the state of each container.
- */
-private fun ObjectDetail.detailRows(): List<Pair<Txt, Txt>> {
-  val podPhase = pod?.takeIf { it.status.containerStatuses.isNotEmpty() }?.status?.phase?.let(::raw)
-  return facts.filterNot { (_, value) -> value == headline || value == podPhase }
-}
-
 /** A shell asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
@@ -412,7 +403,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
     d.pod?.let { pod ->
       items(pod.status.containerStatuses, key = { "c-" + it.name }) { c ->
         val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: stringResource(if (c.state.running != null) R.string.container_running else R.string.container_waiting)
-        // A running container opens its shell on a tap; the last line says so, or that it does not run. A read-only cluster is the action bar's to tell.
+        // A running container opens its shell on a tap, and its last line says so. Why no shell opens (no container runs, a read-only cluster) is the action bar's to tell.
         val running = c.state.running != null
         Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -427,8 +418,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
             c.lastState.terminated?.let { t ->
               Text(stringResource(R.string.object_last_exit, t.reason ?: "Error", t.exitCode), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            if (!running) Text(stringResource(R.string.shell_card_stopped), style = MaterialTheme.typography.labelMedium, color = LookoutTheme.colors.textTertiary)
-            else if (!readOnly) Text(stringResource(R.string.shell_card_open), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (running && !readOnly) Text(stringResource(R.string.shell_card_open), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           }
         }
       }
@@ -459,10 +449,9 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         }
       }
     }
-    val details = d.detailRows()
-    if (details.isNotEmpty()) {
+    if (d.facts.isNotEmpty()) {
       item { Section(stringResource(R.string.object_details)) }
-      item { Facts(details) }
+      item { Facts(d.facts) }
     }
     if (d.conditions.isNotEmpty()) {
       item { Section(stringResource(R.string.object_conditions)) }
