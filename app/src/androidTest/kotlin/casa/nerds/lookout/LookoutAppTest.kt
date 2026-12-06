@@ -36,7 +36,7 @@ class LookoutAppTest {
   @Test
   fun searchIsATab() {
     rule.onNodeWithText("Search").performClick()
-    rule.onNodeWithText("Narrow as you type").assertExists()
+    rule.onNodeWithText(rule.activity.getString(R.string.search_placeholder)).assertExists()
   }
 
   @Test
