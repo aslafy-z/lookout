@@ -62,7 +62,7 @@ data class FleetSite(val zone: String?, val machines: List<FleetMachine>) {
     get() = machines.any { it.trouble }
 }
 
-data class FleetSummary(val ready: Int, val machines: Int, val sites: Int, val pods: Int?, val notClean: Int?, val unscheduled: Int?)
+data class FleetSummary(val ready: Int, val machines: Int, val sites: Int)
 
 object Fleet {
 
@@ -126,15 +126,5 @@ object Fleet {
       .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(compareByDescending<FleetMachine> { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name })) }
       .sortedWith(compareBy<FleetSite> { it.zone == null }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.zone })
 
-  fun summary(machines: List<FleetMachine>, pods: List<PodSummary>?): FleetSummary {
-    val live = pods?.filter { it.state != PodState.DONE }
-    return FleetSummary(
-      ready = machines.count { it.ready },
-      machines = machines.size,
-      sites = machines.mapNotNull { it.zone }.distinct().size,
-      pods = live?.size,
-      notClean = live?.count { it.state != PodState.OK },
-      unscheduled = live?.count { it.unscheduled },
-    )
-  }
+  fun summary(machines: List<FleetMachine>) = FleetSummary(ready = machines.count { it.ready }, machines = machines.size, sites = machines.mapNotNull { it.zone }.distinct().size)
 }

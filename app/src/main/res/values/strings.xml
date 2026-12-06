@@ -298,7 +298,6 @@
     <string name="etcd_db">Database: %1$s in use of %2$s</string>
     <string name="etcd_raft">term %1$d · index %2$d · %3$d to apply</string>
     <string name="etcd_alarm">Alarm: %1$s</string>
-    <string name="machines_etcd_checking">etcd · checking members…</string>
     <string name="fleet_empty">No cluster yet.</string>
     <string name="fleet_import_failed">Import failed: %1$s</string>
     <plurals name="fleet_imported">
@@ -857,12 +856,6 @@
     <string name="fleet_loading">Reading the machines…</string>
     <string name="fleet_ready">%1$d/%2$d ready</string>
     <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
-    <plurals name="fleet_pods"><item quantity="one">%1$d pod</item><item quantity="other">%1$d pods</item></plurals>
-    <plurals name="fleet_not_clean"><item quantity="one">%1$d pod not running cleanly</item><item quantity="other">%1$d pods not running cleanly</item></plurals>
-    <plurals name="fleet_unscheduled"><item quantity="one">%1$d unscheduled</item><item quantity="other">%1$d unscheduled</item></plurals>
-    <string name="fleet_etcd_single">etcd · 1 member: if it stops, the Kubernetes API stops with it</string>
-    <string name="fleet_etcd_quorum">etcd · %1$d members · survives %2$d down</string>
-    <string name="fleet_etcd_silent">etcd does not answer (%1$s)</string>
     <string name="fleet_links_up">links up</string>
     <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>
     <string name="fleet_not_ready_for">NotReady %1$s</string>
@@ -882,10 +875,6 @@
     <string name="fleet_usage_cpu">CPU %1$d%% of %2$s</string>
     <string name="fleet_usage_memory">memory %1$d%% of %2$s</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>
-    <string name="fleet_ceph_checking">Ceph · checking health…</string>
-    <string name="fleet_ceph">Ceph · %1$s</string>
-    <string name="fleet_ceph_full">Ceph · %1$s · %2$d%% full</string>
-    <string name="fleet_ceph_silent">Ceph not read (%1$s)</string>
     <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>
     <string name="machines_refresh">Refresh</string>
     <string name="orbit_node">Node</string>

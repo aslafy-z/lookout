@@ -177,8 +177,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics or Prometheus, warned
   from 85 %), and with Talos its
-  version, unhealthy services, KubeSpan link and the etcd card. With Rook
-  Ceph, a card with its health and how full it is opens the Ceph view. Tap a
+  version, unhealthy services and KubeSpan link. Chips above the list open
+  what runs on the machines as a whole, by name: etcd and the Talos
+  resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
+  are on Now's tiles and on their own screens. Tap a
   machine for its troubled pods, its Node and its pods.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics or Prometheus,
