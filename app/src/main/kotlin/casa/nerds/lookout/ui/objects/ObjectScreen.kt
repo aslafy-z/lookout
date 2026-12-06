@@ -83,6 +83,7 @@ import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.ClaimMetrics
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NodeMetrics
@@ -336,6 +337,15 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   }
 }
 
+/** A label and its value on one line of an entry. */
+@Composable
+private fun FactRow(label: String, value: String, selectable: Boolean) {
+  Row(Modifier.padding(top = 2.dp, end = 12.dp)) {
+    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+    Selectable(Modifier.weight(1f), enabled = selectable) { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+  }
+}
+
 @Composable
 private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Boolean, onShell: (container: String) -> Unit) {
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -369,6 +379,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         }
       }
     }
+    if (d.pods.isNotEmpty()) item(key = "pods") { Section(stringResource(R.string.object_pods, d.pods.size)) }
     items(d.pods, key = { "p-" + it.metadata.name }) { p ->
       Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -491,12 +502,8 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
       }
       // A value on the key's line says enough; size and line count are for the longer ones.
       if (!oneLine) e.detail?.let { Selectable(enabled = target == null) { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-      e.facts.forEach { (label, fact) ->
-        Row(Modifier.padding(top = 2.dp, end = 12.dp)) {
-          Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
-          Selectable(Modifier.weight(1f), enabled = target == null) { Text(fact, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-        }
-      }
+      e.facts.forEach { (label, fact) -> FactRow(label, fact, target == null) }
+      if (e.more.isNotEmpty()) Details(Modifier.padding(end = 12.dp)) { e.more.forEach { (label, fact) -> FactRow(label, fact, target == null) } }
       if (value != null && !oneLine) {
         val lines = value.lines()
         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {

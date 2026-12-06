@@ -115,7 +115,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   (listeners with their state, attached routes), GatewayClasses and what each
   gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source). Every kind also shows age, owner, conditions,
+  (Ready, revision, source). A workload lists its containers (the image, with
+  requests, limits and ports behind Details) and then its pods under their
+  own title. Every kind also shows age, owner, conditions,
   labels and annotations; tabs for metrics, events and YAML, swiped between.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title

@@ -221,6 +221,7 @@
     <string name="object_hide">Hide</string>
     <string name="object_show_all">Show all %1$d lines</string>
     <string name="object_show_less">Show less</string>
+    <string name="object_pods">Pods (%1$d)</string>
     <string name="object_endpoints">Endpoints</string>
     <string name="object_no_endpoints">No endpoint: nothing receives this Service\'s traffic.</string>
     <string name="object_details">Details</string>

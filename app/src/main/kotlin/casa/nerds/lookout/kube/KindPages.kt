@@ -19,7 +19,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * One line of a kind's own list: a container, a key, a rule, a job. [value] is shown under it
  * (a ConfigMap value), or kept hidden until asked for when [hidden] (a Secret value).
  */
-/** [facts] are label and value rows under the title, for an entry with several things to tell. */
+/** [facts] are label and value rows under the title; [more] are rows folded until asked for. */
 data class Entry(
   val title: String,
   val detail: String? = null,
@@ -28,6 +28,7 @@ data class Entry(
   val value: String? = null,
   val hidden: Boolean = false,
   val facts: List<Pair<String, String>> = emptyList(),
+  val more: List<Pair<String, String>> = emptyList(),
 )
 
 /**
@@ -268,9 +269,9 @@ object KindPages {
         }
       Entry(
         c.at("name")?.text().orEmpty(),
-        facts =
+        facts = listOfNotNull(c.at("image")?.text()?.let { "Image" to it }),
+        more =
           listOfNotNull(
-            c.at("image")?.text()?.let { "Image" to it },
             res("cpu") { it }?.let { "CPU" to it },
             res("memory", ::bytes)?.let { "Memory" to it },
             ports.takeIf { it.isNotEmpty() }?.let { "Ports" to it.joinToString(" · ") },
