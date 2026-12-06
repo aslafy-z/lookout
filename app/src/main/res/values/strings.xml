@@ -445,7 +445,7 @@
     <string name="write_edit_annotation_title">Set this annotation?</string>
     <string name="write_edit_annotation_remove_title">Remove this annotation?</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
-    <string name="write_edit_label_effect">Changes a label of the object itself, not of its pods. A selector that names this label starts or stops matching the object.</string>
+    <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
     <string name="write_diff">What changes</string>
     <string name="write_diff_note">The object as the dry run returned it, against the object now. Left out: generation and resourceVersion, which every write moves.</string>
