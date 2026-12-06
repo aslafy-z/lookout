@@ -145,7 +145,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   10 s: processes by resident memory or CPU time, the first 30 then "Show
   all", with PID, state, threads and command line; sockets of the host
   network with their process, the listening ones or all of them. Each list
-  has a copy button that copies its rows as tab-separated lines.
+  has a copy button that copies its rows as tab-separated lines. A call the
+  talosconfig's role may not make says so ("the role of this talosconfig may
+  not read this"), and so does a call an older Talos lacks; when the machine
+  gives its own reason for not implementing a call (etcd asked of a worker),
+  that reason is shown instead.
 - **Talos files**: "Files" on a machine's page lists a directory and reads a
   file through the Talos API (`talosctl ls` and `read`; on Talos 1.14 an
   `os:reader` talosconfig may list, and reading a file takes `os:admin`). Each
