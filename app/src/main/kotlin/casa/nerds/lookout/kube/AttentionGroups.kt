@@ -18,6 +18,7 @@ object ReasonClass {
   const val CORDONED = "cordoned"
   const val STUCK_DELETION = "stuck-deletion"
   const val CLAIM = "claim"
+  const val FLUX = "flux"
   const val GITOPS = "gitops"
   const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
@@ -34,6 +35,7 @@ object Reason {
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
   const val NO_CLASS = "no-class"
+  const val SUSPENDED = "suspended"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -58,6 +60,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NodeCordoned -> ItemId("Node", "", node, ReasonClass.CORDONED)
       is AttentionItem.StuckDeletion -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_DELETION)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
@@ -80,6 +83,7 @@ val AttentionItem.trouble: String
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
+      is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
       is AttentionItem.GitOpsApp -> if (health == "Degraded" || health == "Missing") health else sync
       is AttentionItem.Storage -> health
       is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING

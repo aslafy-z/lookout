@@ -33,6 +33,9 @@ object IntegrationPages {
   /** An object this young is still being set up: no certificate issued yet, no primary elected yet. */
   val SETUP_GRACE: Duration = Duration.ofMinutes(5)
 
+  /** A Flux object suspended for less than this is a change under way. */
+  val SUSPEND_GRACE: Duration = Duration.ofHours(24)
+
   /** The page of [kind] in [group], or null when Lookout has none for it. */
   fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now()): KindPage? =
     when (group) {
@@ -695,6 +698,22 @@ object IntegrationPages {
         failures.takeIf { it.isNotEmpty() }?.let { "Failures" to it.joinToString() },
       )
     return KindPage(stats, rows, headline = headline, problem = problem, links = listOfNotNull(source?.let { "source" to it }))
+  }
+
+  /**
+   * Why a Flux Kustomization or HelmRelease needs a person: its last reconciliation failed, or
+   * it has been suspended for over [SUSPEND_GRACE]. Since when it is suspended is read from the
+   * managed fields; a suspension they do not date is not reported. Reconciling, or not Ready
+   * within [SETUP_GRACE] of its creation, is work under way.
+   */
+  fun fluxTrouble(obj: JsonObject, now: Instant): Trouble? {
+    if (obj.at("spec", "suspend")?.text() == "true") {
+      val since = ManagedFields.since(obj.at("metadata", "managedFields"), "spec", "suspend")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+      return if (Duration.between(since, now) > SUSPEND_GRACE) Trouble("Suspended for ${ObjectFacts.age(Duration.between(since, now))}", failing = false) else null
+    }
+    val ready = obj.condition("Ready")
+    if (ready?.at("status")?.text() != "False" || settingUp(obj, now)) return null
+    return Trouble(why(ready) ?: "Not ready", failing = true)
   }
 
   /** What a Flux object is doing in a word, and what is wrong when it is not Ready. */

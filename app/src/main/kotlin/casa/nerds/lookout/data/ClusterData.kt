@@ -189,6 +189,29 @@ class ClusterData(
       withContext(Dispatchers.Default) { Attention.databases(items(list), Instant.now()) }
     }
 
+  /**
+   * The Flux Kustomizations and HelmReleases that need a person. A cluster may run Flux without
+   * its helm-controller, or serve HelmReleases at their earlier version.
+   */
+  val fluxTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue) {
+      val kube = kube()
+      val kustomizations = items(kube.raw("/apis/${IntegrationPages.FLUX_KUSTOMIZE}/v1/kustomizations"))
+      var releases = emptyList<JsonObject>()
+      for (version in listOf("v2", "v2beta2")) {
+        try {
+          releases = items(kube.raw("/apis/${IntegrationPages.FLUX_HELM}/$version/helmreleases"))
+          break
+        } catch (e: KubeApiException) {
+          if (e.code != 404) throw e
+        }
+      }
+      withContext(Dispatchers.Default) {
+        val now = Instant.now()
+        (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
+      }
+    }
+
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
   /**

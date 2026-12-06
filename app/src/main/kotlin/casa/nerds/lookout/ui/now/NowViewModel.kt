@@ -85,13 +85,14 @@ sealed interface NowUiState {
     val databases: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
     val claims: List<AttentionItem> = emptyList(),
+    val flux: List<AttentionItem> = emptyList(),
     /** The stored cluster's key: what is kept per cluster on the device goes by it. */
     val key: String = "",
     /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + storage + databases + gitOps + certificates + claims).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { (it + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -126,7 +127,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
@@ -140,7 +141,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux))
                 }
             }
             send(current)
@@ -261,7 +262,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager and CloudNativePG while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG and Flux while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -278,6 +279,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           val ceph = IntegrationKind.ROOK_CEPH in inUse
           val certificates = IntegrationKind.CERT_MANAGER in inUse
           val databases = IntegrationKind.CLOUDNATIVE_PG in inUse
+          val flux = IntegrationKind.FLUX in inUse
           followed(
             listOfNotNull(
               data.alerts.takeIf { alerts },
@@ -285,6 +287,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               data.cephClusters.takeIf { ceph },
               data.certificateTrouble.takeIf { certificates },
               data.databaseTrouble.takeIf { databases },
+              data.fluxTrouble.takeIf { flux },
             )
           )
           update {
@@ -303,6 +306,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               storage = if (ceph) it.storage else emptyList(),
               certificates = if (certificates) it.certificates else emptyList(),
               databases = if (databases) it.databases else emptyList(),
+              flux = if (flux) it.flux else emptyList(),
               argo = argo,
               ceph = ceph,
             )
@@ -313,6 +317,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (ceph) launch { followCeph(data, update) }
             if (certificates) launch { data.certificateTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(certificates = items) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
+            if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items) } } }
           }
         }
     }

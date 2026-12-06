@@ -458,6 +458,10 @@ private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: 
         navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
       }
     }
+    is AttentionItem.Flux ->
+      SimpleCard(health, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message), onSnooze = onSnooze) {
+        navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
+      }
     is AttentionItem.GitOpsApp -> SimpleCard(health, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
     is AttentionItem.Storage -> SimpleCard(health, "Ceph ${item.health}", item.message ?: "", onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
@@ -496,6 +500,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
+    ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
     ReasonClass.GITOPS -> stringResource(R.string.now_group_apps, n, group.trouble)
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
     ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)

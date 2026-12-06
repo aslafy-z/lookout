@@ -36,7 +36,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
     they ask for and whether the cluster has it. A claim of a class that
     binds at the first consumer is listed only once a pod that mounts it
-    has a node: until then it waits as planned.
+    has a node: until then it waits as planned;
+  - with Flux found: Kustomizations and HelmReleases whose reconciliation
+    failed (Ready is False, not while reconciling nor in their first
+    5 min), and the ones suspended for over 24 h, dated by when
+    `spec.suspend` was written (managed fields; not listed when they do not
+    tell).
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one card with their count and namespaces,

@@ -71,6 +71,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A Flux Kustomization or HelmRelease ([kind]) whose reconciliation failed, or that has stayed suspended. */
+  @Serializable
+  data class Flux(val kind: String, val namespace: String, val name: String, val message: String, val failing: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
   /** An Argo CD application that is degraded, missing or out of sync. */
   @Serializable
   data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
@@ -213,6 +220,10 @@ object Attention {
   /** The CloudNativePG Clusters of a list answer (its `items`) that need a person, failing first. */
   fun databases(items: List<JsonObject>, now: Instant): List<AttentionItem> =
     troubled(items) { IntegrationPages.databaseTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Database(namespace, name, t.message, t.failing) }
+
+  /** The Flux objects of [kind] (Kustomization, HelmRelease) of a list answer (its `items`) that need a person, failing first. */
+  fun flux(kind: String, items: List<JsonObject>, now: Instant): List<AttentionItem> =
+    troubled(items) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
 
   private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
     items

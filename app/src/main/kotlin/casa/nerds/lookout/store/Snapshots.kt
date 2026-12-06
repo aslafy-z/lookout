@@ -43,6 +43,7 @@ data class NowSnapshot(
   val certificates: List<AttentionItem> = emptyList(),
   val databases: List<AttentionItem> = emptyList(),
   val claims: List<AttentionItem> = emptyList(),
+  val flux: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */
