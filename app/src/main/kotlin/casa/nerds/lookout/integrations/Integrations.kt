@@ -31,6 +31,15 @@ class Integrations(context: Context) {
   val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
   @Volatile private var cluster: String? = null
 
+  /** Drops what discovery found for [cluster], keeping its switches; the next discovery looks again. */
+  fun forgetFound(cluster: String) {
+    seenPrefs.edit().remove(cluster).apply()
+    if (this.cluster == cluster) {
+      seen = Seen()
+      _found.value = null
+    }
+  }
+
   /** Drops the choices kept for clusters that are gone. */
   fun forget(clusters: Collection<String>) {
     prefs.edit().apply { clusters.forEach(::remove) }.apply()

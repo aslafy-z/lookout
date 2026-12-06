@@ -207,6 +207,13 @@ class ClusterData(
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }
 
+  /** Forgets everything read for this cluster, in memory: every read, the events, the connection. Screens read again. */
+  suspend fun clearCache() {
+    reconnect()
+    events.clear()
+    scope.coroutineContext[ResourceRegistry]?.clearAll()
+  }
+
   override suspend fun talos(): TalosClient {
     val context = talosContext() ?: throw IllegalStateException("Add a talosconfig for this cluster in Settings, Talos")
     return connecting.withLock { talosClient?.takeIf { it.first == context }?.second ?: TalosClient(context).also { talosClient = context to it } }

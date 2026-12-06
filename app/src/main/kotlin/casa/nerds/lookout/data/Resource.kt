@@ -1,5 +1,9 @@
 package casa.nerds.lookout.data
 
+import java.util.Collections
+import java.util.WeakHashMap
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -15,6 +19,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+/**
+ * The reads made in a scope, held weakly: a scope that carries one (a cluster's) can have all of
+ * its reads forget their values, without keeping alive the reads nobody holds any more.
+ */
+class ResourceRegistry : AbstractCoroutineContextElement(ResourceRegistry) {
+  companion object Key : CoroutineContext.Key<ResourceRegistry>
+
+  private val resources = Collections.newSetFromMap(WeakHashMap<Resource<*>, Boolean>())
+
+  fun add(resource: Resource<*>) = synchronized(resources) { resources += resource }
+
+  /** Every read still held, each forgetting its value. */
+  fun clearAll() = synchronized(resources) { resources.toList() }.forEach { it.clear() }
+}
 
 /** The last value read, when it was read, and how the latest read went. */
 data class Loaded<T>(
@@ -65,6 +84,26 @@ class Resource<T>(
   @Volatile private var triedAt = 0L
 
   @Volatile private var streaming = false
+
+  init {
+    scope.coroutineContext[ResourceRegistry]?.add(this)
+  }
+
+  /**
+   * Forgets the last value and error, as if never read. A screen collecting [state] gets a new
+   * read at once; otherwise the next screen to collect it reads it.
+   */
+  fun clear() {
+    val read =
+      synchronized(this) {
+        inFlight?.cancel()
+        inFlight = null
+        triedAt = 0L
+        _state.value = Loaded()
+        watchers > 0
+      }
+    if (read) refresh(Priority.USER)
+  }
 
   /**
    * Reads again unless a read is already on its way, in which case that one is raised to

@@ -330,8 +330,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   with an Android Keystore key. Importing a file with the same contexts
   replaces it. Each cluster has its own page: its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
-  Ceph or Alerts, opens it), Talos, and Remove, which drops what was kept
-  for the cluster. A cluster that is not in use only offers to be used or removed.
+  Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
+  what was kept for the cluster. Clear cache forgets what was read for the
+  cluster (the saved Now and Events, every read in memory, the integrations
+  found) and keeps the person's choices and records (pins, snoozes, recent
+  objects, switches, read-only, shell and Talos journal, sign-in,
+  talosconfig). A cluster that is not in use only offers to be used,
+  cleared or removed.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it

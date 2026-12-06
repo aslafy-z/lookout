@@ -89,6 +89,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cluster = clusters.firstOrNull { it.key == key.clusterKey }
   val inUse = cluster != null && cluster == selected
   var removing by remember { mutableStateOf(false) }
+  var clearing by remember { mutableStateOf(false) }
+  var cleared by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val session = rememberOidcSession(cluster)
   val signIn = session?.status?.collectAsStateWithLifecycle()?.value
@@ -125,11 +127,35 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // What the page is opened for while the cluster in use waits for a sign-in.
         signIn?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { signingIn = true } },
         signIn?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, enabled = it != OidcStatus.SignedOut) { scope.launch { withContext(Dispatchers.IO) { session?.signOut() } } } },
+        PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
         PageAction(stringResource(R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
-      )
+      ),
+      notice = if (cleared) stringResource(R.string.cluster_cache_cleared) else null,
     )
   }
   if (signingIn && cluster != null) SignInSheet(cluster) { signingIn = false }
+
+  if (clearing && cluster != null) {
+    AlertDialog(
+      onDismissRequest = { clearing = false },
+      title = { Text(stringResource(R.string.cluster_clear_cache_title, cluster.context)) },
+      text = { Text(stringResource(R.string.cluster_clear_cache_text)) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            clearing = false
+            scope.launch {
+              app.clearCache(cluster)
+              cleared = true
+            }
+          }
+        ) {
+          Text(stringResource(R.string.cluster_clear_cache))
+        }
+      },
+      dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.write_cancel)) } },
+    )
+  }
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }

@@ -4,9 +4,10 @@ import android.app.Application
 import android.os.SystemClock
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ExecRecord
-import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ResourceRegistry
+import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
@@ -17,13 +18,13 @@ import casa.nerds.lookout.oidc.SignInWay
 import casa.nerds.lookout.oidc.SignIns
 import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.store.ClusterStore
-import casa.nerds.lookout.store.OidcTokenStore
-import casa.nerds.lookout.store.Onboarding
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.NowSnapshot
-import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.store.OidcTokenStore
+import casa.nerds.lookout.store.Onboarding
 import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.ShellSettings
+import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.SnoozeStore
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
@@ -32,15 +33,15 @@ import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.update.UpdateClient
 import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.Updater
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
-import java.util.concurrent.ConcurrentHashMap
 import okhttp3.OkHttpClient
 
 class LookoutApplication : Application() {
@@ -67,7 +68,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job])), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, execRecords)
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, execRecords)
     }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
@@ -176,6 +177,22 @@ class LookoutApplication : Application() {
 
   /** Stores a kubeconfig and returns its contexts. A file imported again brings new credentials, so every cluster connects anew. */
   suspend fun importKubeconfig(text: String): List<String> = clusters.import(text).also { clusterData.values.forEach { it.reconnect() } }
+
+  /**
+   * Forgets what was read and kept for [cluster]: the snapshots on disk, every read in memory and
+   * the integrations found, which are looked for again. The person's choices and records stay:
+   * pins, snoozes, recent objects, integration switches, the read-only switch, the shell journal,
+   * the sign-in and the talosconfig pairing.
+   */
+  suspend fun clearCache(cluster: StoredCluster) {
+    val one = listOf(cluster.key)
+    nowSnapshots.forget(one)
+    eventSnapshots.forget(one)
+    integrations.forgetFound(cluster.key)
+    val data = data(cluster)
+    data.clearCache()
+    if (clusters.selected.value?.key == cluster.key) runCatching { data.call(Priority.USER) { integrations.discover(it) } }
+  }
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {

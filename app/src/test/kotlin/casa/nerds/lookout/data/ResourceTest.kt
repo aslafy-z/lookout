@@ -211,4 +211,34 @@ class ResourceTest {
   private companion object {
     const val START = 1_000_000L
   }
+
+  @Test
+  fun aRegistryClearsEveryReadOfItsScope() = runTest {
+    val registry = ResourceRegistry()
+    val scope = kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + registry)
+    var reads = 0
+    val first = Resource(scope, FetchQueue()) { reads++; "nodes" }
+    val second = Resource(scope, FetchQueue()) { reads++; "pods" }
+    first.refresh(Priority.USER).await()
+    second.refresh(Priority.USER).await()
+    registry.clearAll()
+    assertNull(first.state.value.value)
+    assertNull(second.state.value.value)
+    // Nobody collects them, so nothing is read again until a screen does.
+    runCurrent()
+    assertEquals(2, reads)
+  }
+
+  @Test
+  fun aClearedReadThatIsShownIsReadAgain() = runTest {
+    var reads = 0
+    val resource = Resource(backgroundScope, FetchQueue()) { reads++; "v$reads" }
+    val shown = backgroundScope.launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals("v1", resource.state.value.value)
+    resource.clear()
+    runCurrent()
+    assertEquals("v2", resource.state.value.value)
+    shown.cancel()
+  }
 }

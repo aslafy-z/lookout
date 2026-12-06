@@ -128,6 +128,10 @@
     <string name="events_message_less">less</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
     <string name="events_open_fleet">Open Settings</string>
+    <string name="cluster_clear_cache">Clear cache</string>
+    <string name="cluster_clear_cache_title">Clear what Lookout kept for %1$s?</string>
+    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, everything read in memory, and the integrations found, which are looked for again. Screens read the cluster again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, shell sessions and Talos calls, the sign-in and the talosconfig.</string>
+    <string name="cluster_cache_cleared">Cache cleared; reading the cluster again.</string>
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
     <string name="drain_nowhere">No other node is Ready and schedulable: the evicted pods stay Pending until this node is uncordoned or another node joins.</string>

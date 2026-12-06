@@ -60,6 +60,15 @@ class EventsFeed(
 
   @Volatile private var nextPriority = Priority.VISIBLE
 
+  /** Set by [clear]; the next follow starts from nothing instead of what it kept. */
+  @Volatile private var cleared = false
+
+  /** Forgets the events kept in memory; the feed lists again when a screen follows it. */
+  fun clear() {
+    cleared = true
+    synchronized(restarts) { restarts.value = restarts.value + 1 }
+  }
+
   val state: SharedFlow<EventsFeedState> =
     restarts
       .flatMapLatest { generation -> follow(generation) }
@@ -75,6 +84,12 @@ class EventsFeed(
   }
 
   private fun follow(generation: Int) = channelFlow {
+    if (cleared) {
+      cleared = false
+      events.clear()
+      listedAt = null
+      skipped = 0
+    }
     if (events.isEmpty()) {
       snapshots.read(clusterKey)?.let { saved ->
         saved.events.forEach { events[it.metadata.uid] = it }
