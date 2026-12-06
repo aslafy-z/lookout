@@ -135,6 +135,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     when (val s = state) {
       ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed -> Text(s.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+      is ObjectUiState.Gone -> {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
+          Text(stringResource(R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
+          val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
+          logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        s.logs?.let { logs -> ActionBar(listOf(PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) })) }
+      }
       is ObjectUiState.Ready -> {
         val d = s.detail
         val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()

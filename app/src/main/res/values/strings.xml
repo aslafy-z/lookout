@@ -287,6 +287,10 @@
         <item quantity="one">%1$d line read: Lookout reads a history no further back.</item>
         <item quantity="other">%1$d lines read: Lookout reads a history no further back.</item>
     </plurals>
+    <string name="object_gone">Gone</string>
+    <string name="object_gone_what">This %1$s is no longer in the cluster: it was deleted, or replaced by another.</string>
+    <string name="object_gone_logs">%1$s may still hold its logs.</string>
+    <string name="object_gone_no_store">No log store (VictoriaLogs, Loki) is found or on in this cluster, so its logs went with it.</string>
     <string name="logs_gone_pod">This pod is gone: these are the lines %1$s kept.</string>
     <string name="logs_gone_workload">No pod of it runs now: these are the lines %1$s kept.</string>
     <string name="logs_pause">Pause</string>

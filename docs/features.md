@@ -127,6 +127,11 @@ opens on it, marked with the time it was read, while fresh data loads.
     (`name-<hash>-<5 characters>` for a Deployment, `name-<number>` for a
     StatefulSet, `name-<5 characters>` for a DaemonSet, a ReplicaSet or a
     Job), not by its labels, which no two collectors keep alike.
+  - **Gone pods.** A pod or a workload that is no longer in the cluster,
+    opened from an event, an alert, a recent or a pin, gets a page that says
+    so and a Logs action that opens its history; without a log store the page
+    says its logs went with it. Logs asked for a workload with no running
+    pod open on its history too.
   - **When the store does not answer**, one line says why: no running pod
     behind its Service, unreachable from the API server, overloaded, the
     query refused (with what the store said), a login or a tenant Lookout
