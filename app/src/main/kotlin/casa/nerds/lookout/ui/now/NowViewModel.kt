@@ -362,7 +362,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
       val (items, line) =
         withContext(Dispatchers.Default) {
-          Attention.argo(apps) to Views.apps(apps)
+          Attention.argo(apps, Instant.now()) to Views.apps(apps)
         }
       // The tile warns for every app that has an item.
       update { it.copy(gitOps = items, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }

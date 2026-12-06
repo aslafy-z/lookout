@@ -105,7 +105,7 @@ data class ArgoApp(
     get() = spec.syncPolicy?.automated != null
 }
 
-@Serializable data class ArgoMeta(val name: String = "", val namespace: String = "")
+@Serializable data class ArgoMeta(val name: String = "", val namespace: String = "", val creationTimestamp: String? = null)
 
 @Serializable
 data class ArgoSpec(val project: String = "", val source: ArgoSource? = null, val sources: List<ArgoSource> = emptyList(), val syncPolicy: ArgoSyncPolicy? = null)
@@ -129,7 +129,8 @@ data class ArgoStatus(
 /** The revision the live state was compared with; an app with several sources has one of [revisions] per source. */
 @Serializable data class ArgoSync(val status: String? = null, val revision: String? = null, val revisions: List<String> = emptyList())
 
-@Serializable data class ArgoHealth(val status: String? = null, val message: String? = null)
+/** [lastTransitionTime] is when an app took its [status]; Argo CD writes it since 2.14, on the app only. */
+@Serializable data class ArgoHealth(val status: String? = null, val message: String? = null, val lastTransitionTime: String? = null)
 
 /** Something the controller has to say about the app: [type] ends with Error or Warning. */
 @Serializable data class ArgoCondition(val type: String = "", val message: String = "", val lastTransitionTime: String? = null)

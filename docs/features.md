@@ -25,7 +25,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   apps that are degraded, missing or out of sync, or that Argo CD reports an
   error on (a ComparisonError, SyncError or InvalidSpecError condition,
   with its message; such an app may be neither out of sync nor unhealthy,
-  and fails only when it is also degraded or missing), Ceph health,
+  and fails only when it is also degraded or missing), Argo CD apps whose
+  health is Unknown (not in the first 2 min of an app that dates its
+  creation), Ceph health,
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
@@ -60,6 +62,11 @@ opens on it, marked with the time it was read, while fresh data loads.
     they ask for and whether the cluster has it. A claim of a class that
     binds at the first consumer is listed only once a pod that mounts it
     has a node: until then it waits as planned;
+  - Argo CD apps Progressing for over 30 min, since when their health
+    changed (`status.health.lastTransitionTime`, Argo CD 2.14 and later).
+    Without it only a sync that still runs dates the app, by its start
+    (`status.operationState.startedAt`): a sync that ended says nothing of
+    an app that turned Progressing later, so such an app is not listed;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
     failed (Ready is False, not while reconciling nor in their first
     5 min), and the ones suspended for over 24 h, dated by when
@@ -285,13 +292,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
 - **Argo CD**: the list of apps, the ones that need a look first
-  (degraded or missing, then out of sync or with an error condition, such
-  as an app Argo CD cannot compare with its source, then progressing), each
+  (degraded or missing, then out of sync, with an error condition, such
+  as an app Argo CD cannot compare with its source, or with a health it
+  cannot tell, then progressing), each
   with its project, its namespace and the first error Argo CD reports on
   it, and a pill for its sync or its health only when that is not Synced or
   Healthy. A text field narrows it by name, namespace or project, and chips by
-  state (out of sync, degraded or missing, with an error condition,
-  progressing) and by project when
+  state (out of sync, degraded or missing, with an error condition, health
+  unknown, progressing) and by project when
   the apps span several; each chip carries the count it would show. An
   app's page says why it is not synced or healthy: its
   conditions in full (ComparisonError, SyncError, InvalidSpecError,

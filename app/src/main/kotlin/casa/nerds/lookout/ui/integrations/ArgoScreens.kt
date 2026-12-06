@@ -152,6 +152,27 @@ private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
 private const val SYNCED = "Synced"
 private const val HEALTHY = "Healthy"
 
+/** The state Argo CD gives to a sync or a health it cannot tell: the word alone does not say which. */
+private const val UNKNOWN = "Unknown"
+
+/** The [sync] state of an app in words when it is not the good one: Argo CD's own, and "Sync Unknown" for Unknown. */
+@Composable
+fun argoSyncLabel(sync: String): String? =
+  when (sync) {
+    SYNCED -> null
+    UNKNOWN -> stringResource(R.string.argo_sync_unknown)
+    else -> sync
+  }
+
+/** The [health] of an app in words when it is not the good one: Argo CD's own, and "Health Unknown" for Unknown. */
+@Composable
+fun argoHealthLabel(health: String): String? =
+  when (health) {
+    HEALTHY -> null
+    UNKNOWN -> stringResource(R.string.argo_health_unknown)
+    else -> health
+  }
+
 /** A chip per state, then one per project when the apps span several, each with the count it would show. */
 @Composable
 private fun FilterChips(counts: ArgoAppCounts, states: Set<ArgoAppState>, project: String?, onState: (ArgoAppState) -> Unit, onProject: (String) -> Unit) {
@@ -162,6 +183,7 @@ private fun FilterChips(counts: ArgoAppCounts, states: Set<ArgoAppState>, projec
           ArgoAppState.OUT_OF_SYNC -> R.string.argo_filter_out_of_sync
           ArgoAppState.DEGRADED -> R.string.argo_filter_degraded
           ArgoAppState.ERROR -> R.string.argo_filter_error
+          ArgoAppState.UNKNOWN -> R.string.argo_filter_unknown
           ArgoAppState.PROGRESSING -> R.string.argo_filter_progressing
         }
       Chip(stringResource(label, counts.states[state] ?: 0), state in states) { onState(state) }

@@ -74,6 +74,8 @@ import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.ui.integrations.argoHealthLabel
+import casa.nerds.lookout.ui.integrations.argoSyncLabel
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ClusterKey
@@ -513,7 +515,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
       }
-    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
+    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
     is AttentionItem.Storage -> SimpleRow(health, nested, "Ceph ${item.health}", item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
       SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
@@ -537,12 +539,13 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
 }
 
 /**
- * What is wrong with an Argo CD app: each of its health and sync that is not the good one, and
- * under them the error Argo CD reports, with its message.
+ * What is wrong with an Argo CD app: each of its health and sync that is not the good one (for
+ * how long when it stays Progressing), and under them the error Argo CD reports, with its message.
  */
 @Composable
-private fun argoDetail(item: AttentionItem.GitOpsApp): String {
-  val states = listOfNotNull(stringResource(R.string.now_argo_app), item.health.takeIf { it != "Healthy" }, item.sync.takeIf { it != "Synced" }).joinToString(" · ")
+private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
+  val health = instant(item.progressingSince)?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
+  val states = listOfNotNull(stringResource(R.string.now_argo_app), health, argoSyncLabel(item.sync)).joinToString(" · ")
   val error = item.condition?.let { type -> listOfNotNull(type, item.message).joinToString(": ") }
   return listOfNotNull(states, error).joinToString("\n")
 }
