@@ -101,27 +101,47 @@ object About {
   fun readLibraries(context: Context): List<Library> = libraries(context.resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() })
 }
 
+/** The versions of the app: its build, channel and commit. */
+@Composable
+private fun appVersions(): List<Pair<String, String>> {
+  val build = (LocalContext.current.applicationContext as LookoutApplication).updates.installed
+  return listOf(
+    stringResource(R.string.about_version) to "${build.versionName} (${build.versionCode})",
+    stringResource(R.string.about_channel) to (build.channel?.id ?: stringResource(R.string.about_channel_local)),
+    stringResource(R.string.about_commit) to BuildConfig.COMMIT,
+  )
+}
+
 /**
- * The versions of the app and, for the cluster in use, of Kubernetes and of Talos on a control
- * plane: nothing that names the cluster.
+ * The versions of the cluster in use: Kubernetes, and Talos on a control plane when a
+ * talosconfig reaches one. Nothing that names the cluster.
  */
 @Composable
-private fun versions(): List<Pair<String, String>> {
+internal fun clusterVersions(): List<Pair<String, String>> {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val build = app.updates.installed
   val cluster by app.clusters.selected.collectAsStateWithLifecycle()
   val data = cluster?.let(app::data)
   val kubernetes = data?.version?.state?.collectAsStateWithLifecycle()?.value?.value
   // Where etcd opens is a control plane reached with the paired talosconfig.
   val controlPlane = rememberViews().firstNotNullOfOrNull { it.key as? EtcdKey }
   val talos = if (data != null && controlPlane != null) data.talosNode(controlPlane.node).state.collectAsStateWithLifecycle().value.value?.version else null
-  return listOfNotNull(
-    stringResource(R.string.about_version) to "${build.versionName} (${build.versionCode})",
-    stringResource(R.string.about_channel) to (build.channel?.id ?: stringResource(R.string.about_channel_local)),
-    stringResource(R.string.about_commit) to BuildConfig.COMMIT,
-    kubernetes?.let { "Kubernetes" to it },
-    talos?.let { "Talos" to it },
-  )
+  return listOfNotNull(kubernetes?.let { "Kubernetes" to it }, talos?.let { "Talos" to it })
+}
+
+/** Label and value rows, each value with its copy button. */
+@Composable
+internal fun VersionRows(versions: List<Pair<String, String>>) {
+  Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp)) {
+      versions.forEach { (label, value) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+          Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+          CopyButton(label, Modifier.size(40.dp)) { value }
+        }
+      }
+    }
+  }
 }
 
 /** The end of Settings: the introduction, versions to copy, where to report a problem, credits. */
@@ -134,25 +154,16 @@ internal fun LazyListScope.about(navigate: (NavKey) -> Unit) {
   item {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
-    val versions = versions()
-    val block = About.block(versions)
+    val versions = appVersions()
+    // A report also carries the versions of the cluster in use, shown on its own page.
+    val report = About.block(versions + clusterVersions())
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.Bottom) {
         Box(Modifier.weight(1f)) { Section(stringResource(R.string.about_versions)) }
-        TextButton(onClick = { copyToClipboard(context, context.getString(R.string.about_versions), block) }) { Text(stringResource(R.string.about_copy_all)) }
+        TextButton(onClick = { copyToClipboard(context, context.getString(R.string.about_versions), About.block(versions)) }) { Text(stringResource(R.string.about_copy_all)) }
       }
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp)) {
-          versions.forEach { (label, value) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-              Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-              CopyButton(label, Modifier.size(40.dp)) { value }
-            }
-          }
-        }
-      }
-      NavRow(stringResource(R.string.about_report), stringResource(R.string.about_report_text)) { uri.openUri(About.issueUrl(block)) }
+      VersionRows(versions)
+      NavRow(stringResource(R.string.about_report), stringResource(R.string.about_report_text)) { uri.openUri(About.issueUrl(report)) }
     }
   }
   item { Section(stringResource(R.string.about_credits)) }

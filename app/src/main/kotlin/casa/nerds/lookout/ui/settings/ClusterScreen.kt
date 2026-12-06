@@ -109,6 +109,15 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       cluster.problem?.let { item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } } }
       if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
       if (inUse) {
+        item {
+          val versions = clusterVersions()
+          if (versions.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Section(stringResource(R.string.about_versions))
+              VersionRows(versions)
+            }
+          }
+        }
         item { Section(stringResource(R.string.fleet_integrations)) }
         item { IntegrationList(app, navigate) }
         item { Box(Modifier.padding(top = 16.dp)) { TalosRow(app) { navigate(TalosKey) } } }

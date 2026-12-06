@@ -341,7 +341,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   token), with a count such as "2 of 6 machines match".
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
   with an Android Keystore key. Importing a file with the same contexts
-  replaces it. Each cluster has its own page: its integrations with their
+  replaces it. Each cluster has its own page: its versions (Kubernetes, and
+  Talos when a talosconfig reaches a control plane), its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
   what was kept for the cluster. Clear cache forgets what was read for the
@@ -357,10 +358,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   Theme: Auto (the default) follows the phone, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.
-  About, at the bottom: the versions (Lookout, channel, commit, and for the
-  cluster in use Kubernetes and Talos), each copyable and all at once; Report
-  a problem, which opens a GitHub issue with those versions filled in and
-  nothing that names a cluster; credits and the open-source licenses of
+  About, at the bottom: the versions of Lookout (build, channel, commit),
+  each copyable and all at once; Report a problem, which opens a GitHub issue
+  with those versions and the Kubernetes and Talos versions of the cluster in
+  use filled in, and nothing that names a cluster; credits and the open-source licenses of
   every dependency, listed at build time by the AboutLibraries plugin.
 - **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
   (`kubectl oidc-login get-token`, `kubelogin get-token` or
