@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -87,6 +88,9 @@ class LookoutApplication : Application() {
 
   /** Which container's shell is unlocked now. */
   val shell = ShellWindow(SystemClock::elapsedRealtime)
+
+  /** The `lookout://` link that came in and waits to be opened, once the app is unlocked. */
+  val pendingLink = MutableStateFlow<String?>(null)
 
   lateinit var lock: AppLock
     private set
