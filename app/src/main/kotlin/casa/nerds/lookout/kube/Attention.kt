@@ -60,6 +60,17 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /**
+   * A PersistentVolumeClaim Pending [since] longer than [Attention.CLAIM_GRACE] with nothing left
+   * to wait for. [storageClass] is the class it asks for, null for none; [classMissing] says the
+   * cluster has no such class.
+   */
+  @Serializable
+  data class PendingClaim(val namespace: String, val name: String, val since: String, val storageClass: String?, val classMissing: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /** An Argo CD application that is degraded, missing or out of sync. */
   @Serializable
   data class GitOpsApp(val name: String, val namespace: String, val sync: String, val health: String) : AttentionItem {
@@ -104,6 +115,14 @@ object Attention {
 
   /** A pod gone within this of the end of its grace period is a slow stop, not a stuck one. */
   val DELETION_GRACE: Duration = Duration.ofMinutes(10)
+
+  /** A claim is provisioned within this, or something is wrong. */
+  val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
+
+  private const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
+
+  /** Set by the scheduler on a claim once a pod that mounts it has a node. */
+  private const val SELECTED_NODE = "volume.kubernetes.io/selected-node"
 
   /**
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
@@ -151,6 +170,36 @@ object Attention {
       .groupBy { it.first.workload }
       .map { (workload, stuck) -> AttentionItem.StuckDeletion(workload, stuck.sortedBy { it.second }.map { it.first.metadata.name }, stuck.minOf { it.second }.toString()) }
       .sortedBy { it.since }
+  }
+
+  /**
+   * The claims of [claims] Pending for over [CLAIM_GRACE] that nothing will bind as things are,
+   * the oldest first. A claim of a class that binds at the first consumer is waiting as planned
+   * until a pod that mounts it is scheduled (the scheduler then names the node on the claim).
+   * With [classes] null (they could not be read) only such a claim with its node named is listed.
+   */
+  fun claims(claims: List<Claim>, classes: List<StorageClass>?, now: Instant): List<AttentionItem> {
+    val limit = now.minus(CLAIM_GRACE)
+    val byName = classes?.associateBy { it.metadata.name }
+    return claims
+      .mapNotNull { c ->
+        if (c.status.phase != "Pending") return@mapNotNull null
+        val created = c.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit } ?: return@mapNotNull null
+        val name = c.spec.storageClassName?.takeIf { it.isNotEmpty() }
+        val nodeChosen = SELECTED_NODE in c.metadata.annotations
+        val storageClass = name?.let { byName?.get(it) }
+        val listed =
+          when {
+            nodeChosen || name == null -> true
+            byName == null -> false
+            storageClass == null -> true
+            else -> storageClass.volumeBindingMode != WAIT_FOR_CONSUMER
+          }
+        if (!listed) return@mapNotNull null
+        created to AttentionItem.PendingClaim(c.metadata.namespace, c.metadata.name, created.toString(), name, classMissing = name != null && byName != null && storageClass == null)
+      }
+      .sortedBy { it.first }
+      .map { it.second }
   }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */

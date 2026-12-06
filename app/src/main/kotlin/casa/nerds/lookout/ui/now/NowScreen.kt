@@ -447,6 +447,17 @@ private fun ItemCard(item: AttentionItem, log: String?, now: Instant, navigate: 
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
       SimpleCard(health, if (n == 1) item.pods.first() else item.workload.name, detail, onSnooze = onSnooze) { navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first())) }
     }
+    is AttentionItem.PendingClaim -> {
+      val why =
+        when {
+          item.storageClass == null -> stringResource(R.string.now_claim_no_class)
+          item.classMissing -> stringResource(R.string.now_claim_class_missing, item.storageClass)
+          else -> stringResource(R.string.now_claim_class, item.storageClass)
+        }
+      SimpleCard(health, item.name, stringResource(R.string.now_claim_detail, item.namespace, ago(instant(item.since), now), why), onSnooze = onSnooze) {
+        navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
+      }
+    }
     is AttentionItem.GitOpsApp -> SimpleCard(health, item.name, stringResource(R.string.now_argo_detail, item.health, item.sync), onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
     is AttentionItem.Storage -> SimpleCard(health, "Ceph ${item.health}", item.message ?: "", onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
@@ -484,6 +495,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.PRESSURE -> stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
+    ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
     ReasonClass.GITOPS -> stringResource(R.string.now_group_apps, n, group.trouble)
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
     ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)

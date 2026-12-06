@@ -83,13 +83,15 @@ sealed interface NowUiState {
     val etcd: EtcdKey? = null,
     val certificates: List<AttentionItem> = emptyList(),
     val databases: List<AttentionItem> = emptyList(),
+    /** Claims that wait for a volume nothing will bring. */
+    val claims: List<AttentionItem> = emptyList(),
     /** The stored cluster's key: what is kept per cluster on the device goes by it. */
     val key: String = "",
     /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { (it + storage + databases + gitOps + certificates).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { (it + storage + databases + gitOps + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -124,7 +126,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
@@ -138,7 +140,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims))
                 }
             }
             send(current)
@@ -153,7 +155,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, *(followed + listOfNotNull(etcd)).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, *(followed + listOfNotNull(etcd)).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -223,6 +225,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         update { it.copy(summary = it.summary.copy(warningsLastHour = count), recent = recent) }
       }
     }
+    launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
       data.cronJobsOfJobs.state.mapNotNull { it.value ?: emptyMap<Pair<String, String>, String>().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { c ->

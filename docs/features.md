@@ -32,7 +32,11 @@ opens on it, marked with the time it was read, while fresh data loads.
     A cordon the cluster does not date is not listed, nor is a node already
     listed as NotReady or under pressure;
   - pods still there 10 min after the end of their grace period (stuck
-    Terminating, a finalizer or a dead node), one item per workload.
+    Terminating, a finalizer or a dead node), one item per workload;
+  - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
+    they ask for and whether the cluster has it. A claim of a class that
+    binds at the first consumer is listed only once a pod that mounts it
+    has a node: until then it waits as planned.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one card with their count and namespaces,

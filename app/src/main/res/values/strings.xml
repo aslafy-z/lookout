@@ -40,6 +40,12 @@
         <item quantity="one">Terminating for %2$s · %3$s in %4$s</item>
         <item quantity="other">%1$d pods terminating, the first for %2$s · %3$s in %4$s</item>
     </plurals>
+    <string name="now_claim_detail">Claim · %1$s · Pending for %2$s · %3$s</string>
+    <string name="now_claim_no_class">no StorageClass, waits for a volume</string>
+    <string name="now_claim_class_missing">StorageClass %1$s not found</string>
+    <string name="now_claim_class">StorageClass %1$s does not provision it</string>
+    <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
+    <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>

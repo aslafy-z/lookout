@@ -68,7 +68,7 @@ The full description of every screen is in
   without a primary.
 - Slower trouble, each past a delay: nodes under memory, disk or PID
   pressure, nodes cordoned for over 1 h, pods stuck Terminating for over
-  10 min.
+  10 min, claims Pending for over 5 min.
 - Three or more items in the same trouble collapse into one card, opened in
   place.
 - Snooze a card or a group for 1 h, 8 h, 24 h or until it changes: it

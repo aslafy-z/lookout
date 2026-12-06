@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
@@ -31,6 +32,7 @@ import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.StorageClassList
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.Snapshots
@@ -188,6 +190,25 @@ class ClusterData(
     }
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+
+  /**
+   * The PersistentVolumeClaims that wait for a volume nothing will bring. The StorageClasses,
+   * which tell a claim that waits for its first pod from one that is stuck, are read only when
+   * a claim is Pending.
+   */
+  val pendingClaims: Resource<List<AttentionItem>> =
+    Resource(scope, queue) {
+      val kube = kube()
+      val claims = kube.get("/api/v1/persistentvolumeclaims?resourceVersion=0", ClaimList.serializer()).items
+      if (claims.none { it.status.phase == "Pending" }) return@Resource emptyList()
+      val classes =
+        try {
+          kube.get("/apis/storage.k8s.io/v1/storageclasses?resourceVersion=0", StorageClassList.serializer()).items
+        } catch (_: KubeApiException) {
+          null
+        }
+      withContext(Dispatchers.Default) { Attention.claims(claims, classes, Instant.now()) }
+    }
 
   /** Active alerts, silenced ones included, of the Alertmanager in use. */
   val alerts: Resource<Pair<Integration, List<AmAlert>>> =
