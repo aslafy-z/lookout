@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +50,7 @@ import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * Offers a debug shell on the Talos machine named [machine], reached through [node]: what
@@ -84,7 +84,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
               Selectable { Text(machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -108,7 +108,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
         Text(stringResource(R.string.talos_debug_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Details(listOf(stringResource(if (profile == DebugProfile.PRIVILEGED) R.string.talos_debug_privileged_detail else R.string.talos_debug_host_ns_detail), stringResource(R.string.talos_debug_lasts_detail)))
         val shown = TalosDebug.shown(run)
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

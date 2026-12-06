@@ -54,11 +54,11 @@ What stays out of the bar:
   can be undone). The rest goes under a "Details" row (`Details` in
   `ui/components/Details.kt`), folded until tapped, so the button is in
   reach without scrolling.
-- **Cards in lists** keep their shortcuts in the card (Logs and Open on a
-  failing workload and Snooze on every card on Now, Machine, Node and Its
-  pods on a machine card, File and Paste on an "add a config" card, Silence
+- **Cards and rows in lists** keep their shortcuts in them (Logs and Open on
+  a failing workload and Snooze on every item of Now, Machine, Node and Its
+  pods on a machine card, File and Paste where a config is added, Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
-  node shell pod of a cluster's Safety section). They act on that card, not on the page.
+  node shell pod of a cluster's Safety section). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
   Retry on a pod a drain could not evict, and every copy button, which sits
@@ -91,7 +91,7 @@ turns selection on; there is no app-wide selection.
   title, section titles, field labels (the "Image" over an image name),
   status pills, hints and explanations, empty states, the chrome of dialogs
   and sheets, the action bar and its notice.
-- **Rows and cards that open something** (Now cards, Search rows, list rows,
+- **Rows and cards that open something** (Now items, Search rows, list rows,
   event cards on Events, alert rows, a pod of a workload) are tap targets
   and select nothing: their data is selectable on the page they open.
 - **A labelled value** wraps the value alone, so a long press on the label
@@ -117,7 +117,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 
 | Fact | Owner | Elsewhere |
 |---|---|---|
-| What needs a person, and how many | Now (headline and cards) | Nowhere |
+| What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows) | Now tile, opens Machines |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
@@ -140,6 +140,28 @@ opens the screen that owns the detail. No third surface repeats a tile.
 A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
+
+## Lists are flat, containers are few
+
+A list of rows is one surface: each row lies on the page, a hairline
+(`Hairline`, `FlatRows` in `ui/components/Rows.kt`) between two of them, and
+no card around a row. That holds for the sections of Settings, a cluster's
+page (versions, sign-in, integrations, Talos, safety), the Argo CD apps and
+the items of Now.
+
+A container is for what must stand apart from its page:
+
+- On Now, the stat tiles and the failing card: a failing workload, or the
+  group of them. Every other item, every other group and the items of an
+  open group are flat rows; a failing workload inside its group keeps Logs
+  on its row.
+- Elsewhere, a block that is one thing with its own content (a container of
+  a pod, an alert's labels, a request about to be sent, a machine).
+
+Corners come from `Corners` in `ui/theme/Shape.kt`, one radius per role:
+`card` (20 dp), `tile` (16 dp), `inset` for a block inside a card or a row
+and for the pressed shape of a row (12 dp), `pill`. A screen names the role
+and never a radius.
 
 ## A healthy screen says nothing
 

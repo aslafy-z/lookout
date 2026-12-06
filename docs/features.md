@@ -70,12 +70,14 @@ opens on it, marked with the time it was read, while fresh data loads.
     it.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
-  apps out of sync, ...) show as one card with their count and namespaces,
+  apps out of sync, ...) show as one entry with their count and namespaces,
   as bad as the worst of them; a tap opens it in place on each item. The
-  snooze button on the right edge of a card sets it aside for 1 h, 8 h,
+  snooze button on the right edge of an item sets it aside for 1 h, 8 h,
   24 h, or until its trouble or its severity changes (a crash loop that
   becomes a pull failure, an app that goes from out of sync to degraded);
-  on a group it snoozes every item of the group. A snoozed item leaves the
+  on a group it snoozes every item of the group. A failing workload, or
+  the group of them, is a red card; every other item is a flat row, with
+  hairlines between rows, and so are the items of an open group. A snoozed item leaves the
   list and the count, and the "N snoozed" line at the end of the list opens
   them, each with Unsnooze. Snoozes are kept on the device per cluster, by
   kind, namespace, name and kind of trouble, and dropped once they end; an

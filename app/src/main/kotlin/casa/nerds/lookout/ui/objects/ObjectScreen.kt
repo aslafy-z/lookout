@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
@@ -110,6 +109,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import casa.nerds.lookout.ui.theme.Corners
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,7 +189,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
             Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               if (owner != null) {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                   Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
                 }
               }
@@ -366,7 +366,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   val colors = LookoutTheme.colors
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(12.dp),
+    shape = Corners.inset,
     border = BorderStroke(1.dp, if (link.machine) colors.machineContainer else MaterialTheme.colorScheme.outlineVariant),
     color = MaterialTheme.colorScheme.surface,
     modifier = Modifier.heightIn(min = 40.dp),
@@ -405,7 +405,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: stringResource(if (c.state.running != null) R.string.container_running else R.string.container_waiting)
         // A running container opens its shell on a tap; the last line says so, or that it does not run. A read-only cluster is the action bar's to tell.
         val running = c.state.running != null
-        Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
@@ -426,7 +426,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
     }
     if (d.pods.isNotEmpty()) item(key = "pods") { Section(stringResource(R.string.object_pods, d.pods.size)) }
     items(d.pods, key = { "p-" + it.metadata.name }) { p ->
-      Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready }) Health.OK else Health.PENDING)
           Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
@@ -439,7 +439,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
       if (eps.isEmpty()) item { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       items(eps, key = { "e-" + it.address }) { e ->
         val target = e.pod?.let { ObjectKey("Pod", d.key.namespace, it) }
-        Surface(onClick = { target?.let(navigate) }, enabled = target != null, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(onClick = { target?.let(navigate) }, enabled = target != null, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HealthGlyph(if (e.ready) Health.OK else Health.WARN)
             Selectable(Modifier.weight(1f), enabled = target == null) {
@@ -485,7 +485,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
 private fun Stats(stats: List<Stat>) {
   FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = 4) {
     stats.forEach { s ->
-      Surface(shape = RoundedCornerShape(16.dp), color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
+      Surface(shape = Corners.tile, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
           val value = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGrotesk, color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
@@ -513,7 +513,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
   Surface(
     onClick = { target?.let(navigate) },
     enabled = target != null,
-    shape = RoundedCornerShape(16.dp),
+    shape = Corners.card,
     color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
@@ -552,7 +552,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
       if (e.more.isNotEmpty()) Details(Modifier.padding(end = 12.dp)) { e.more.forEach { (label, fact) -> FactRow(label, fact, target == null) } }
       if (value != null && !oneLine) {
         val lines = value.lines()
-        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
           Selectable(Modifier.padding(10.dp), enabled = target == null) {
             Text(
               when {
@@ -589,7 +589,7 @@ private fun Section(title: String) {
  */
 @Composable
 private fun Facts(rows: List<Pair<String, String>>, keysAreData: Boolean = false) {
-  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Selectable(Modifier.padding(12.dp), enabled = keysAreData) {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { (k, v) ->

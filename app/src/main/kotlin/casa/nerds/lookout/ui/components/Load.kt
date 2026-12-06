@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +31,7 @@ import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 sealed interface Load<out T> {
   data object Loading : Load<Nothing>
@@ -120,7 +120,7 @@ private fun <T> LoadBody(state: Load<T>, pulling: Boolean, onRefresh: () -> Unit
 /** A note that the data on screen is older because the last refresh failed. */
 @Composable
 fun RefreshProblem(message: String, modifier: Modifier = Modifier) {
-  Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = modifier.fillMaxWidth().padding(12.dp)) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, modifier = modifier.fillMaxWidth().padding(12.dp)) {
     Text(stringResource(R.string.load_stale, message), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
   }
 }

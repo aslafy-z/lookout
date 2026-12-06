@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +42,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
@@ -57,6 +58,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import casa.nerds.lookout.ui.theme.Corners
 
 /** A dependency and the licenses it comes under, as the build listed them. */
 data class Library(val name: String, val coordinates: String, val licenses: List<String>, val website: String?)
@@ -128,18 +130,14 @@ internal fun clusterVersions(): List<Pair<String, String>> {
   return listOfNotNull(kubernetes?.let { "Kubernetes" to it }, talos?.let { "Talos" to it })
 }
 
-/** Label and value rows, each value with its copy button. */
+/** Label and value rows, each value with its copy button, flat with a hairline between two. */
 @Composable
 internal fun VersionRows(versions: List<Pair<String, String>>) {
-  Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp)) {
-      versions.forEach { (label, value) ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-          Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-          CopyButton(label, Modifier.size(40.dp)) { value }
-        }
-      }
+  FlatRows(versions) { (label, value) ->
+    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+      Selectable { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+      CopyButton(label, Modifier.size(40.dp)) { value }
     }
   }
 }
@@ -157,24 +155,26 @@ internal fun LazyListScope.about(navigate: (NavKey) -> Unit) {
     val versions = appVersions()
     // A report also carries the versions of the cluster in use, shown on its own page.
     val report = About.block(versions + clusterVersions())
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
       Row(verticalAlignment = Alignment.Bottom) {
         Box(Modifier.weight(1f)) { Section(stringResource(R.string.about_versions)) }
         TextButton(onClick = { copyToClipboard(context, context.getString(R.string.about_versions), About.block(versions)) }) { Text(stringResource(R.string.about_copy_all)) }
       }
       VersionRows(versions)
+      Hairline()
       NavRow(stringResource(R.string.about_report), stringResource(R.string.about_report_text)) { uri.openUri(About.issueUrl(report)) }
     }
   }
   item { Section(stringResource(R.string.about_credits)) }
   item {
-    val uri = LocalUriHandler.current
-    NavRow(stringResource(R.string.about_made_by), About.REPOSITORY.removePrefix("https://")) { uri.openUri(About.REPOSITORY) }
-  }
-  item {
     val context = LocalContext.current
+    val uri = LocalUriHandler.current
     val count by produceState<Int?>(null) { value = withContext(Dispatchers.IO) { runCatching { About.readLibraries(context).size }.getOrNull() } }
-    NavRow(stringResource(R.string.about_licenses), count?.let { pluralStringResource(R.plurals.about_libraries, it, it) } ?: "") { navigate(LicensesKey) }
+    Column {
+      NavRow(stringResource(R.string.about_made_by), About.REPOSITORY.removePrefix("https://")) { uri.openUri(About.REPOSITORY) }
+      Hairline()
+      NavRow(stringResource(R.string.about_licenses), count?.let { pluralStringResource(R.plurals.about_libraries, it, it) } ?: "") { navigate(LicensesKey) }
+    }
   }
   item { Text(stringResource(R.string.settings_about_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
 }
@@ -191,7 +191,7 @@ fun LicensesScreen(onBack: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       items(list, key = { it.coordinates }) { lib ->
         val site = lib.website
-        Surface(onClick = { site?.let(uri::openUri) }, enabled = site != null, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(onClick = { site?.let(uri::openUri) }, enabled = site != null, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               Text(lib.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

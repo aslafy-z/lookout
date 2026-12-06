@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +64,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
 typealias AlertSend = suspend (AlertWrite, send: Boolean) -> Sent
@@ -166,13 +166,13 @@ fun ExpireSilenceSheet(silence: AmSilence, alertmanager: String, cluster: String
 
 @Composable
 private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit, onRemove: () -> Unit) {
-  Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
       Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (m.isRegex) {
           // Only a regular expression is worth typing: an exact value comes from the alert.
-          Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
+          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
             val label = stringResource(R.string.silence_regex_of, m.name)
             BasicTextField(
               value = m.value,
@@ -231,7 +231,7 @@ private fun AlertWriteSheet(
   ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
           Selectable { Text(alertmanager, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
           Text(stringResource(R.string.write_target, "Alertmanager", cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -239,7 +239,7 @@ private fun AlertWriteSheet(
       }
       content()
       shown?.let { sent ->
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Selectable {

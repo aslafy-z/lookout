@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,6 +39,7 @@ import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
 import casa.nerds.lookout.ui.settings.updatesSummary
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * The button that moves on from a step. [skips] is set while the step still offers something
@@ -143,7 +143,7 @@ private val Updates =
     val enabled by app.updates.enabled.collectAsStateWithLifecycle()
     val toggle = rememberUpdatesToggle()
     StepPage(stringResource(R.string.onboarding_updates_title), stringResource(R.string.onboarding_updates_text)) {
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.updates_setting), style = MaterialTheme.typography.titleMedium)
@@ -166,7 +166,7 @@ private val Done =
     val paired = talosConfigs.firstOrNull { it.key == pairs[selected?.key] }
 
     StepPage(stringResource(R.string.onboarding_done_title), stringResource(R.string.onboarding_done_text)) {
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Fact(stringResource(R.string.onboarding_done_cluster), selected?.context ?: stringResource(R.string.onboarding_none), mono = selected != null)
           Fact(stringResource(R.string.onboarding_done_talos), paired?.context ?: stringResource(R.string.onboarding_none), mono = paired != null)

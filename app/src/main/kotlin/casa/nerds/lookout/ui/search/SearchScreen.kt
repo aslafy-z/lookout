@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -75,6 +74,7 @@ import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -102,7 +102,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   LaunchedEffect(active) { if (active) focus.requestFocus() else focusManager.clearFocus() }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
         else Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
@@ -245,7 +245,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
 /** A kind to pick: its name, and the API group and scope that tell same-named kinds apart. */
 @Composable
 private fun KindRow(k: KindChoice, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+  Surface(onClick = onClick, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
     Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
       Text(k.kind, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
       Text(
@@ -375,7 +375,7 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+  Surface(onClick = onClick, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       if (showKind) Text(Search.short(kind), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp))
       Column(Modifier.weight(1f)) {

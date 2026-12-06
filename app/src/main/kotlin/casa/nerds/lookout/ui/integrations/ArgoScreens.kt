@@ -18,11 +18,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +54,7 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.FilterField
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
@@ -65,7 +65,10 @@ import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.objects.roleOf
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,16 +98,23 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           val v = view ?: return@LoadContent
           Column(Modifier.fillMaxSize()) {
             FilterChips(v.counts, states, project, onState = { states = if (it in states) states - it else states + it }, onProject = { project = if (project == it) null else it })
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)) {
               item {
                 Text(
                   if (filter.isEmpty) stringResource(R.string.argo_summary, v.total, v.needLook) else stringResource(R.string.argo_summary_filtered, v.shown.size, v.total),
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                 )
               }
               if (v.shown.isEmpty()) item { Text(stringResource(R.string.argo_none_match), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
-              items(v.shown, key = { it.metadata.namespace + "/" + it.metadata.name }) { a -> AppRow(a) { navigate(ArgoAppKey(a.metadata.namespace, a.metadata.name)) } }
+              // One flat list: a hairline between two apps, no card around any.
+              itemsIndexed(v.shown, key = { _, a -> a.metadata.namespace + "/" + a.metadata.name }) { i, a ->
+                Column {
+                  if (i > 0) Hairline()
+                  AppRow(a) { navigate(ArgoAppKey(a.metadata.namespace, a.metadata.name)) }
+                }
+              }
             }
           }
         }
@@ -117,22 +127,24 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 @Composable
 private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
-  Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-        Text(
-          listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
-          style = MaterialTheme.typography.bodySmall,
-          color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      if (a.sync != SYNCED) StatusPill(a.sync, healthOf(a.sync))
-      if (a.health != HEALTHY) StatusPill(a.health, healthOf(a.health))
+  Row(
+    Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+      Text(
+        listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
+    if (a.sync != SYNCED) StatusPill(a.sync, healthOf(a.sync))
+    if (a.health != HEALTHY) StatusPill(a.health, healthOf(a.health))
   }
 }
 

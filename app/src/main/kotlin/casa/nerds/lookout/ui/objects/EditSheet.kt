@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -41,6 +40,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * The targeted edits of an object: first the ones its kind takes, then the few fields of the
@@ -85,7 +85,7 @@ fun EditSheet(source: ObjectEdits.Source, onCancel: () -> Unit, onReview: (Objec
               start(k, picked)
               kind = k
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = Corners.card,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {

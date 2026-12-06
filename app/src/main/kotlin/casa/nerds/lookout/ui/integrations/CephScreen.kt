@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 private data class CephView(val cluster: CephCluster, val pools: List<CephPool>, val filesystems: List<CephPool>, val objectStores: List<CephPool>, val osds: List<KubePod>) {
   val checks = Ceph.checks(cluster.status.ceph.details)
@@ -74,7 +74,7 @@ fun CephScreen(onBack: () -> Unit) {
           }
         }
         items(v.checks, key = { it.first }) { (code, check) ->
-          Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               HealthGlyph(if (check.severity == "HEALTH_ERR") Health.FAIL else Health.WARN, Modifier.padding(top = 4.dp))
               Selectable {
@@ -88,7 +88,7 @@ fun CephScreen(onBack: () -> Unit) {
         }
         if (cap.bytesTotal > 0) {
           item {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
               Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Selectable { Text(stringResource(R.string.ceph_capacity, bytes(cap.bytesUsed.toDouble()), bytes(cap.bytesTotal.toDouble())), style = MaterialTheme.typography.titleSmall) }
                 ProgressBar({ cap.bytesUsed.toFloat() / cap.bytesTotal })
@@ -102,7 +102,7 @@ fun CephScreen(onBack: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               v.osds.groupBy { it.spec.nodeName ?: "unscheduled" }.toSortedMap().forEach { (node, pods) ->
                 val up = pods.count { it.status.phase == "Running" }
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Surface(shape = Corners.tile, color = MaterialTheme.colorScheme.surfaceContainer) {
                   Column(Modifier.padding(12.dp)) {
                     Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.labelLarge, color = LookoutTheme.colors.onMachineContainer) }
                     Text(stringResource(R.string.ceph_osd_count, up, pods.size), style = MaterialTheme.typography.bodySmall, color = if (up < pods.size) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant)

@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -53,6 +52,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.theme.Corners
 
 /** How a source (a pod of a workload) is tagged on its lines. */
 class LogSources(val label: (String) -> String, val color: @Composable (String) -> Color)
@@ -135,7 +135,7 @@ fun LogPane(
       if (structured) item(key = "structured") { FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) }) }
     }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
           if (filter.isEmpty()) Text(stringResource(R.string.logs_filter), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           BasicTextField(

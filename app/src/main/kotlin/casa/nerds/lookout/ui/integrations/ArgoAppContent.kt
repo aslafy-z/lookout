@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,6 +70,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.theme.Corners
 
 /** Kinds stay folded while nothing in them needs a look once an app manages more resources than this. */
 private const val UNFOLDED_RESOURCES = 30
@@ -168,7 +168,7 @@ private fun SectionTitle(title: String, copyLabel: String? = null, copy: (() -> 
 @Composable
 private fun ConditionCard(c: ArgoCondition, now: Instant) {
   val error = Argo.isError(c)
-  Surface(shape = RoundedCornerShape(16.dp), color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+  Surface(shape = Corners.card, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
     val content = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -188,7 +188,7 @@ private fun ConditionCard(c: ArgoCondition, now: Instant) {
 @Composable
 private fun SourceCard(line: ArgoSourceLine) {
   val s = line.source
-  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f).padding(vertical = 10.dp)) {
         Column {
@@ -208,7 +208,7 @@ private fun SourceCard(line: ArgoSourceLine) {
 /** How the last operation ended, when, and what Argo CD said of it. */
 @Composable
 private fun OperationCard(op: ArgoOperation, now: Instant) {
-  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,7 +250,7 @@ private fun GroupRow(g: ArgoResourceGroup, unfolded: Boolean, onClick: () -> Uni
 @Composable
 private fun FoldRow(label: String, unfolded: Boolean, onClick: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(if (unfolded) R.string.argo_fold else R.string.argo_unfold), onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
+    Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClickLabel = stringResource(if (unfolded) R.string.argo_fold else R.string.argo_unfold), onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -280,7 +280,7 @@ private fun ResourceRow(r: ArgoResource, onClick: () -> Unit) {
 /** A tappable row for an object: its state, its [kind] when the section mixes kinds, its name, and a line of [detail]. */
 @Composable
 private fun ObjectRow(health: Health, kind: String?, name: String, detail: String, detailLines: Int, bad: Boolean, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       HealthGlyph(health)
       Column(Modifier.weight(1f)) {
@@ -298,7 +298,7 @@ private fun ObjectRow(health: Health, kind: String?, name: String, detail: Strin
 /** One sync of the history: its id, what it deployed and when; a tap opens its sheet. */
 @Composable
 private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.argo_history_id, h.id), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(Argo.sources(h).mapNotNull { it.revision }.ifEmpty { listOfNotNull(h.revision) }.joinToString(" ") { Argo.short(it) }, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
@@ -345,7 +345,7 @@ private fun Fact(label: String, value: String) {
 /** A deployed revision in full with the source it is of, and a button that copies the revision. */
 @Composable
 private fun RevisionCard(line: ArgoSourceLine?, revision: String?) {
-  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f).padding(vertical = 10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

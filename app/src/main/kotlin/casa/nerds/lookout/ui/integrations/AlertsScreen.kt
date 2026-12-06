@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +63,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.theme.Corners
 
 /** How many alerts of a group show before it is opened whole. */
 private const val SHOWN = 3
@@ -186,7 +186,7 @@ fun severityHealth(severity: String?): Health =
 
 @Composable
 private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: () -> Unit, onSilence: (() -> Unit)?, canSilence: Boolean, note: @Composable (AmAlert) -> String?, onOpen: (AmAlert) -> Unit) {
-  Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(vertical = 12.dp)) {
       Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HealthGlyph(severityHealth(group.worst), size = 14.dp)

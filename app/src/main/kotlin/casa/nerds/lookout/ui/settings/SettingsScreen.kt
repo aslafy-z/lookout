@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,13 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,10 +40,13 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcStatus
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -62,8 +63,14 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       item { Section(stringResource(R.string.settings_clusters)) }
       if (clusters.isEmpty()) item { Text(stringResource(R.string.fleet_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
-      items(clusters, key = { it.key }) { c -> ClusterRow(c) { navigate(ClusterKey(c.key)) } }
-      item { AddConfigCard(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }) }
+      item {
+        // The rows of a section share the page: a hairline between two, no card around any.
+        Column {
+          FlatRows(clusters) { c -> ClusterRow(c) { navigate(ClusterKey(c.key)) } }
+          if (clusters.isNotEmpty()) Hairline()
+          AddConfigCard(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) })
+        }
+      }
       notice?.let { item { ImportNotice(it) } }
 
       item { Section(stringResource(R.string.theme_section)) }
@@ -95,20 +102,18 @@ internal fun Section(title: String) {
 private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
   val usable = cluster.problem == null
   val signedOut = rememberOidcStatus(cluster)?.needsSignIn() == true
-  Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
-        Text(cluster.context, style = MaterialTheme.typography.titleMedium)
-        Text(
-          cluster.problem ?: if (signedOut) stringResource(R.string.oidc_row_sign_in, cluster.server.orEmpty()) else cluster.server.orEmpty(),
-          style = MaterialTheme.typography.bodySmall,
-          fontFamily = if (usable) Mono else null,
-          color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-          maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
-      }
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+  Row(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(cluster.context, style = MaterialTheme.typography.titleMedium)
+      Text(
+        cluster.problem ?: if (signedOut) stringResource(R.string.oidc_row_sign_in, cluster.server.orEmpty()) else cluster.server.orEmpty(),
+        style = MaterialTheme.typography.bodySmall,
+        fontFamily = if (usable) Mono else null,
+        color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+      )
     }
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -117,7 +122,7 @@ private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
 internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, onSelect: () -> Unit) {
   val usable = cluster.problem == null
   Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(selected = isSelected, enabled = usable, role = Role.RadioButton, onClick = onSelect).heightIn(min = 56.dp).padding(end = 8.dp),
+    Modifier.fillMaxWidth().clip(Corners.inset).selectable(selected = isSelected, enabled = usable, role = Role.RadioButton, onClick = onSelect).heightIn(min = 56.dp).padding(end = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     RadioButton(selected = isSelected, onClick = null, enabled = usable, modifier = Modifier.padding(horizontal = 12.dp))
@@ -134,21 +139,18 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, onSelec
   }
 }
 
-/** A row that opens something: the chevron tells it from the cards that only show or hold a switch. */
+/** A row that opens something, behind a chevron: flat on its page, with a [Hairline] between two of them. */
 @Composable
 internal fun NavRow(title: String, subtitle: String, machine: Boolean = false, onClick: () -> Unit) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(20.dp),
-    color = if (machine) LookoutTheme.colors.machineContainer else MaterialTheme.colorScheme.surfaceContainer,
-    modifier = Modifier.fillMaxWidth(),
+  Row(
+    Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      }
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
+      if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }

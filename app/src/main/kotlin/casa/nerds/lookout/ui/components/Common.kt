@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * Back arrow, title and one line under it: the header of every pushed screen. A title that names
@@ -66,7 +66,7 @@ fun StatusPill(text: String, health: Health) {
       Health.FAIL -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
       Health.PENDING -> MaterialTheme.colorScheme.surfaceContainerHigh to colors.textTertiary
     }
-  Surface(shape = RoundedCornerShape(50), color = bg) {
+  Surface(shape = Corners.pill, color = bg) {
     Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       HealthGlyph(health, Modifier.padding(end = 6.dp), size = 10.dp, describe = false)
       Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
