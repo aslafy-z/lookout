@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +31,7 @@ import casa.nerds.lookout.integrations.CephPool
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
@@ -91,7 +91,7 @@ fun CephScreen(onBack: () -> Unit) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
               Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Selectable { Text(stringResource(R.string.ceph_capacity, bytes(cap.bytesUsed.toDouble()), bytes(cap.bytesTotal.toDouble())), style = MaterialTheme.typography.titleSmall) }
-                LinearProgressIndicator(progress = { cap.bytesUsed.toFloat() / cap.bytesTotal }, modifier = Modifier.fillMaxWidth())
+                ProgressBar({ cap.bytesUsed.toFloat() / cap.bytesTotal })
               }
             }
           }

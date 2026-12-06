@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -33,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -118,7 +118,7 @@ fun UpdatesSettings() {
         }
       status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
       error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-      (state as? UpdateState.Downloading)?.let { LinearProgressIndicator(progress = { it.progress }, modifier = Modifier.fillMaxWidth()) }
+      (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
 
       when (state) {
         UpdateState.Idle, UpdateState.Checking ->
@@ -183,7 +183,7 @@ fun UpdatePrompt(modifier: Modifier = Modifier) {
         }
       Text(text, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
       error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-      (state as? UpdateState.Downloading)?.let { LinearProgressIndicator(progress = { it.progress }, modifier = Modifier.fillMaxWidth()) }
+      (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
       if (waiting) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(onClick = { if (state is UpdateState.Ready) activity?.installUpdate() else downloadAndInstall(app, activity) }) { Text(stringResource(R.string.updates_prompt_update)) }

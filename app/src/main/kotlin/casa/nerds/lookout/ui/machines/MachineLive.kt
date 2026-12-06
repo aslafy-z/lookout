@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import casa.nerds.lookout.talos.TalosMachine
 import casa.nerds.lookout.talos.TalosMount
 import casa.nerds.lookout.talos.TalosProcess
 import casa.nerds.lookout.talos.TalosSocket
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -104,7 +104,7 @@ private fun StatRow(label: String, value: String, note: String, fraction: Double
         }
       }
     }
-    if (fraction != null) LinearProgressIndicator(progress = { fraction.toFloat() }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
+    if (fraction != null) ProgressBar({ fraction.toFloat() })
   }
 }
 

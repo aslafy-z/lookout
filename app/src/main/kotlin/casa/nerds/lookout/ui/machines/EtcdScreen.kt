@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.EtcdMemberView
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.Health
@@ -162,7 +162,7 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean) {
             return@Column
           }
           Text(stringResource(R.string.etcd_db, bytes(s.dbSizeInUse.toDouble()), bytes(s.dbSize.toDouble())), style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
-          if (s.dbSize > 0) LinearProgressIndicator(progress = { (s.dbSizeInUse.toFloat() / s.dbSize).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+          if (s.dbSize > 0) ProgressBar({ s.dbSizeInUse.toFloat() / s.dbSize })
           Text(stringResource(R.string.etcd_raft, s.raftTerm, s.raftIndex, s.raftIndex - s.raftAppliedIndex), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           v.alarms.forEach { Text(stringResource(R.string.etcd_alarm, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }

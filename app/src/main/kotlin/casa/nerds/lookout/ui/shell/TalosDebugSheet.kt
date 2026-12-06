@@ -43,6 +43,7 @@ import casa.nerds.lookout.talos.DebugProfile
 import casa.nerds.lookout.talos.PullState
 import casa.nerds.lookout.talos.TalosDebug
 import casa.nerds.lookout.talos.TalosDebugRun
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -124,7 +125,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
       if (image.isBlank()) Text(stringResource(R.string.talos_debug_image_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       pull?.let { state ->
         Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (state.total > 0) LinearProgressIndicator(progress = { (state.bytes.toFloat() / state.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.total > 0) ProgressBar({ state.bytes.toFloat() / state.total }) else LinearProgressIndicator(Modifier.fillMaxWidth())
       }
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       Button(
