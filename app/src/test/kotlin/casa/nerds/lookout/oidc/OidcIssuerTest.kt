@@ -1,6 +1,7 @@
 package casa.nerds.lookout.oidc
 
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -15,6 +16,9 @@ import org.junit.Test
 
 class OidcIssuerTest {
   private val server = MockWebServer()
+
+  /** The next request the server got; a call that sent none fails the test instead of hanging it. */
+  private fun take() = server.takeRequest(10, TimeUnit.SECONDS) ?: throw AssertionError("no request reached the server")
 
   @Before fun start() = server.start()
 
@@ -44,7 +48,7 @@ class OidcIssuerTest {
     assertEquals("$base/device/code", issuer.discovery().deviceAuthorizationEndpoint)
     assertEquals("$base/token", issuer.discovery().tokenEndpoint)
     assertEquals(1, server.requestCount)
-    assertEquals("/.well-known/openid-configuration", server.takeRequest().target)
+    assertEquals("/.well-known/openid-configuration", take().target)
   }
 
   @Test
@@ -66,8 +70,8 @@ class OidcIssuerTest {
     )
     val grant = issuer().deviceAuthorize()
     assertEquals(DeviceGrant("dc-1", "ABCD-EFGH", "$base/device", "$base/device?user_code=ABCD-EFGH", 300, 5), grant)
-    server.takeRequest()
-    val request = server.takeRequest()
+    take()
+    val request = take()
     assertEquals("/device/code", request.target)
     assertEquals("client_id=cli&scope=openid+email", request.body?.utf8())
     assertFalse("dc-1" in grant.toString())
@@ -99,8 +103,8 @@ class OidcIssuerTest {
     // An answer without an ID token is of no use to the API server.
     assertTrue(poll(200, """{"access_token":"at","token_type":"bearer"}""") is DevicePoll.Failed)
     assertEquals(DevicePoll.Granted(TokenReply(idToken, "r1")), poll(200, """{"access_token":"at","id_token":"$idToken","refresh_token":"r1"}"""))
-    server.takeRequest()
-    assertEquals("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=dev&client_id=cli", server.takeRequest().body?.utf8())
+    take()
+    assertEquals("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=dev&client_id=cli", take().body?.utf8())
   }
 
   @Test
@@ -118,8 +122,8 @@ class OidcIssuerTest {
     server.enqueue(MockResponse(body = """{"id_token":"$idToken"}"""))
     val request = AuthRequest("st", "no", "ver", "http://localhost:8000")
     assertEquals(TokenReply(idToken, null), issuer().exchange("c1", request))
-    server.takeRequest()
-    val sent = server.takeRequest()
+    take()
+    val sent = take()
     assertEquals("grant_type=authorization_code&code=c1&redirect_uri=http%3A%2F%2Flocalhost%3A8000&code_verifier=ver&client_id=cli", sent.body?.utf8())
     assertNull(sent.headers["Authorization"])
   }
@@ -137,16 +141,16 @@ class OidcIssuerTest {
     server.enqueue(discovery())
     server.enqueue(MockResponse(body = """{"id_token":"$idToken"}"""))
     issuer("s e/cret").refresh("r1")
-    server.takeRequest()
-    val basic = server.takeRequest()
+    take()
+    val basic = take()
     assertEquals("Basic " + Base64.getEncoder().encodeToString("cli:s+e%2Fcret".toByteArray()), basic.headers["Authorization"])
     assertEquals("grant_type=refresh_token&refresh_token=r1&client_id=cli", basic.body?.utf8())
 
     server.enqueue(discovery(methods = """"client_secret_post""""))
     server.enqueue(MockResponse(body = """{"id_token":"$idToken"}"""))
     issuer("s3cret").refresh("r1")
-    server.takeRequest()
-    val form = server.takeRequest()
+    take()
+    val form = take()
     assertNull(form.headers["Authorization"])
     assertEquals("grant_type=refresh_token&refresh_token=r1&client_id=cli&client_secret=s3cret", form.body?.utf8())
   }
