@@ -17,6 +17,9 @@ data class LookoutColors(
   val healthWarn: Color,
   val healthFail: Color,
   val healthPending: Color,
+  /** The warn and fail shapes of [casa.nerds.lookout.ui.components.HealthGlyph]. */
+  val glyphWarn: Color,
+  val glyphFail: Color,
   val healthOkContainer: Color,
   val onHealthOkContainer: Color,
   val healthWarnContainer: Color,
@@ -34,6 +37,8 @@ private fun lookoutColors(p: Palette) =
     healthWarn = p.healthWarn,
     healthFail = p.healthFail,
     healthPending = p.textSecondary,
+    glyphWarn = p.glyphWarn,
+    glyphFail = p.glyphFail,
     healthOkContainer = p.healthOkContainer,
     onHealthOkContainer = p.onHealthOkContainer,
     healthWarnContainer = p.healthWarnContainer,

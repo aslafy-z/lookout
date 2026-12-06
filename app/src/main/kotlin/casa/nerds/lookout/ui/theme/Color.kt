@@ -28,6 +28,9 @@ internal class Palette(
   val healthWarn: Color,
   val healthFail: Color,
   val onHealthFail: Color,
+  // The warn and fail shapes: a glyph needs 3:1, not the 4.5:1 of text, so it can be brighter than the text color.
+  val glyphWarn: Color,
+  val glyphFail: Color,
   // Fill and label of a status pill.
   val healthOkContainer: Color,
   val onHealthOkContainer: Color,
@@ -62,6 +65,8 @@ internal val DarkPalette =
     healthWarn = Color(0xFFF2B544),
     healthFail = Color(0xFFFF7A45),
     onHealthFail = Color(0xFF2A1206),
+    glyphWarn = Color(0xFFF2B544),
+    glyphFail = Color(0xFFFF7A45),
     healthOkContainer = Color(0xFF13303A),
     onHealthOkContainer = Color(0xFFA8E3F0),
     healthWarnContainer = Color(0xFF3A2E14),
@@ -94,6 +99,8 @@ internal val LightPalette =
     healthWarn = Color(0xFF7A4D00),
     healthFail = Color(0xFFB3360A),
     onHealthFail = Color(0xFFFFFFFF),
+    glyphWarn = Color(0xFFB36F00),
+    glyphFail = Color(0xFFD92D20),
     healthOkContainer = Color(0xFFCFEDF4),
     onHealthOkContainer = Color(0xFF07434F),
     healthWarnContainer = Color(0xFFFAE4B4),

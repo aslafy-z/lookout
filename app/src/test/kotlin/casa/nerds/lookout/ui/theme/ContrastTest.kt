@@ -55,8 +55,21 @@ class ContrastTest {
     check(theme, "onError on error", s.onError, s.error, TEXT)
 
     check(theme, "OK glyph on its pill", c.healthOk, c.healthOkContainer, GLYPH)
-    check(theme, "WARN glyph on its pill", c.healthWarn, c.healthWarnContainer, GLYPH)
-    check(theme, "FAIL glyph on its pill", c.healthFail, s.errorContainer, GLYPH)
+    check(theme, "WARN glyph on its pill", c.glyphWarn, c.healthWarnContainer, GLYPH)
+    check(theme, "FAIL glyph on its pill", c.glyphFail, s.errorContainer, GLYPH)
+    // Glyphs sit on the page and on every container level a card or row uses.
+    val under =
+      mapOf(
+        "background" to s.background,
+        "surfaceContainerLow" to s.surfaceContainerLow,
+        "surfaceContainer" to s.surfaceContainer,
+        "surfaceContainerHigh" to s.surfaceContainerHigh,
+        "surfaceContainerHighest" to s.surfaceContainerHighest,
+      )
+    for ((surface, bg) in under) {
+      check(theme, "WARN glyph on $surface", c.glyphWarn, bg, GLYPH)
+      check(theme, "FAIL glyph on $surface", c.glyphFail, bg, GLYPH)
+    }
     check(theme, "PENDING glyph on its pill", c.healthPending, s.surfaceContainerHigh, GLYPH)
   }
 

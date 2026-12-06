@@ -38,11 +38,11 @@ fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp,
             lineTo(s * 0.07f, s * 0.9f)
             close()
           },
-          colors.healthWarn,
+          colors.glyphWarn,
         )
       Health.FAIL ->
         rotate(45f, pivot = Offset(s / 2, s / 2)) {
-          drawRect(colors.healthFail, topLeft = Offset(s * 0.18f, s * 0.18f), size = androidx.compose.ui.geometry.Size(s * 0.64f, s * 0.64f))
+          drawRect(colors.glyphFail, topLeft = Offset(s * 0.18f, s * 0.18f), size = androidx.compose.ui.geometry.Size(s * 0.64f, s * 0.64f))
         }
     }
   }
