@@ -246,6 +246,15 @@
     <string name="config_add_talos_text">Optional, for a Talos cluster: machines, services, disks and etcd.</string>
     <string name="config_add_talos_needs_cluster">Optional, for a Talos cluster. Add its kubeconfig first.</string>
     <string name="cluster_in_use">In use · %1$s</string>
+    <string name="access_section">Access</string>
+    <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads these namespaces only: %1$s.</string>
+    <string name="access_limited_no_namespace">Limited access: these credentials cannot list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
+    <string name="access_limited_no_nodes">Limited access: these credentials cannot list nodes, so Machines shows none.</string>
+    <string name="access_no_nodes">They cannot list nodes either, so Machines shows none.</string>
+    <string name="access_namespace_field">Another namespace</string>
+    <string name="access_namespace_add">Add</string>
+    <string name="access_namespace_remove">Remove</string>
+    <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
     <string name="cluster_safety">Safety</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions and the shell.</string>

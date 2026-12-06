@@ -105,6 +105,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       cluster.problem?.let { item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } } }
       if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
       if (inUse) {
+        item { AccessSection(app, cluster) }
         item {
           val versions = clusterVersions()
           if (versions.isNotEmpty()) {

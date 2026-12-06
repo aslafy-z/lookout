@@ -50,6 +50,8 @@ sealed interface FleetUiState {
     val usageSource: String? = null,
     /** The last usage read, by node name, for rows painted after it arrived. */
     val usageByNode: Map<String, NodeUsage> = emptyMap(),
+    /** The credentials may not list nodes: the screen says so in place of the machines. */
+    val noNodeAccess: Boolean = false,
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
@@ -115,6 +117,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
     launch {
       combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
     }
+    launch { data.access.state.mapNotNull { it.value }.distinctUntilChanged().collect { access -> update { it.copy(noNodeAccess = !access.nodes) } } }
     launch {
       data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
         val fresh = withContext(Dispatchers.Default) { Instant.now().let { now -> nodes.map { Fleet.machine(it, now) } } }
