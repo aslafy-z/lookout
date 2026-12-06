@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -123,7 +122,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
       if (image.isBlank()) Text(stringResource(R.string.talos_debug_image_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       pull?.let { state ->
         Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (state.total > 0) ProgressBar({ state.bytes.toFloat() / state.total }) else LinearProgressIndicator(Modifier.fillMaxWidth())
+        ProgressBar(if (state.total > 0) ({ state.bytes.toFloat() / state.total }) else null)
       }
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       Button(

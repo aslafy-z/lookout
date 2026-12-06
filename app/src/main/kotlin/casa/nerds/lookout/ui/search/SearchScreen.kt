@@ -31,7 +31,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,6 +73,7 @@ import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -136,7 +136,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         )
       }
     }
-    if (state.indexing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+    if (state.indexing) ProgressBar(null, Modifier.padding(horizontal = 16.dp))
     state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {

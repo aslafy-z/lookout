@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
@@ -154,8 +154,8 @@ fun LogPane(
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when {
         error != null && shown.isEmpty() -> Selectable(Modifier.padding(16.dp)) { Text(error, color = MaterialTheme.colorScheme.error) }
-        (loading || pending) && shown.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        older?.loading == true && shown.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        (loading || pending) && shown.isEmpty() -> ProgressBar(null)
+        older?.loading == true && shown.isEmpty() -> ProgressBar(null)
         shown.isEmpty() -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         else ->
           // One selection for the log: it runs across lines.
@@ -166,7 +166,7 @@ fun LogPane(
               if (older != null) {
                 item(key = "older") {
                   Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    if (older.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (older.loading) ProgressBar(null)
                     older.note?.let { NotSelectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                   }
                 }
