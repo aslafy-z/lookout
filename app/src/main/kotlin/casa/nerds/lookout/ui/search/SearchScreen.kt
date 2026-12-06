@@ -1,14 +1,13 @@
 package casa.nerds.lookout.ui.search
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowOverflow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -304,20 +303,9 @@ private fun LinkChip(label: String, onClick: () -> Unit) {
  * One chip per entry with its count, on two lines at most until [all]. [onHidden] gets how many
  * the two lines leave out. A tap on a chip browses it.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onHidden: (Int) -> Unit, onPick: (String) -> Unit) {
-  FlowRow(
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    maxLines = if (all) Int.MAX_VALUE else CHIP_LINES,
-    // The indicator takes no room: it only reports what the two lines leave out to the section header.
-    // The shown count exists once the row is laid out, so it is read when the indicator is placed.
-    overflow =
-      FlowRowOverflow.expandIndicator {
-        val scope = this
-        Box(Modifier.layout { _, _ -> layout(0, 0) { onHidden(scope.totalItemCount - scope.shownItemCount) } })
-      },
-  ) {
+  ChipLines(if (all) Int.MAX_VALUE else CHIP_LINES, onHidden) {
     entries.forEach { (name, count) ->
       AssistChip(
         onClick = { onPick(name) },
@@ -331,6 +319,42 @@ private fun BrowseChips(entries: List<Pair<String, Int>>, all: Boolean, onHidden
           )
         },
       )
+    }
+  }
+}
+
+/**
+ * [content] laid out left to right in lines, at most [maxLines] of them; [onHidden] is told how
+ * many items those lines leave out, once they are measured.
+ */
+@Composable
+private fun ChipLines(maxLines: Int, onHidden: (Int) -> Unit, content: @Composable () -> Unit) {
+  Layout(content) { measurables, constraints ->
+    val gap = 8.dp.roundToPx()
+    val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+    val lines = mutableListOf<MutableList<Placeable>>()
+    var width = 0
+    for (p in placeables) {
+      if (lines.isEmpty() || (width > 0 && width + gap + p.width > constraints.maxWidth)) {
+        lines += mutableListOf<Placeable>()
+        width = 0
+      }
+      width += (if (width > 0) gap else 0) + p.width
+      lines.last() += p
+    }
+    val shown = lines.take(maxLines)
+    onHidden(placeables.size - shown.sumOf { it.size })
+    val height = shown.sumOf { line -> line.maxOf { it.height } }
+    layout(constraints.maxWidth, height) {
+      var y = 0
+      for (line in shown) {
+        var x = 0
+        for (p in line) {
+          p.placeRelative(x, y)
+          x += p.width + gap
+        }
+        y += line.maxOf { it.height }
+      }
     }
   }
 }
