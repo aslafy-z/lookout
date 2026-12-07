@@ -18,12 +18,11 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.text
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.time.Instant
 
 /**
- * What the fleet's health rules found, one line per finding: a warning with its glyph and its
- * color, a note (a skew within support, an upgrade staged or under way) in the quiet color.
+ * What the fleet's health rules found, one line per finding: a warning with its glyph, in the
+ * first text color, a note (a skew within support, an upgrade staged or under way) in the second.
  * [selectable] is for lines that stand on the page; on a row that a tap opens they are not, and
  * the machine's own page has what they say to copy.
  */
@@ -40,7 +39,7 @@ fun FindingLines(findings: List<FleetFinding>, modifier: Modifier = Modifier, se
           Text(
             finding.line(now).text(),
             style = MaterialTheme.typography.bodySmall,
-            color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (warn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
           )

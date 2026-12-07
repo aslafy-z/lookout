@@ -53,7 +53,6 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.rememberRead
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.Corners
 
@@ -91,7 +90,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
         }
         if (r.findings.isEmpty()) {
-          item { Text(stringResource(R.string.etcd_healthy), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk, modifier = Modifier.padding(horizontal = 4.dp)) }
+          item { Text(stringResource(R.string.etcd_healthy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
         items(r.findings) { f ->
           Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -139,9 +138,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
 @Composable
 private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Unit) {
-  val colors = LookoutTheme.colors
   val s = v.status
-  Surface(shape = Corners.card, color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HealthGlyph(
@@ -151,7 +149,7 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Un
             else -> Health.OK
           }
         )
-        Selectable(Modifier.weight(1f)) { Text(v.member.hostname, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer) }
+        Selectable(Modifier.weight(1f)) { Text(v.member.hostname, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
         val role = listOfNotNull(stringResource(R.string.etcd_role_leader).takeIf { isLeader }, stringResource(R.string.etcd_role_learner).takeIf { v.member.isLearner }).joinToString(" · ")
         if (role.isNotEmpty()) Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
@@ -164,13 +162,13 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Un
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           if (s == null) {
-            Text(v.error?.text().orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(v.error?.text().orEmpty(), style = MaterialTheme.typography.bodySmall)
             return@Column
           }
-          Text(stringResource(R.string.etcd_db, bytes(s.dbSizeInUse.toDouble()), bytes(s.dbSize.toDouble())), style = MaterialTheme.typography.bodyMedium, color = colors.onMachineContainer)
+          Text(stringResource(R.string.etcd_db, bytes(s.dbSizeInUse.toDouble()), bytes(s.dbSize.toDouble())), style = MaterialTheme.typography.bodyMedium)
           if (s.dbSize > 0) ProgressBar({ s.dbSizeInUse.toFloat() / s.dbSize })
           Text(stringResource(R.string.etcd_raft, s.raftTerm, s.raftIndex, s.raftIndex - s.raftAppliedIndex), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          v.alarms.forEach { Text(stringResource(R.string.etcd_alarm, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+          v.alarms.forEach { Text(stringResource(R.string.etcd_alarm, it), style = MaterialTheme.typography.bodySmall) }
         }
       }
       // A shortcut of the card: the member's machine, by the address its `node` header reaches.

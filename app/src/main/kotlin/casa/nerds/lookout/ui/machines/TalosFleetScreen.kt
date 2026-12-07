@@ -181,7 +181,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
 @Composable
 private fun MachineHeader(m: FleetMachine, onOpen: () -> Unit) {
   Row(Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     Text(m.address.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     CopyMenu(m.name, listOf(stringResource(R.string.copy_name) to { m.name }, stringResource(R.string.copy_address) to { m.address.orEmpty() }))
   }
