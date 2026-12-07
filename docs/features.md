@@ -710,10 +710,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   its arguments and does the flow itself. The plugins of the clouds are
   next (Cloud sign-in). Any other exec plugin, and a
   kubelogin without an issuer or a client ID, cannot be used, and its
-  cluster says why. For a plugin not named kubelogin it says too that a
-  token or a client certificate embedded in the kubeconfig works, and the
-  cluster's page and the introduction link to the recipe for an identity of
-  the phone's own, opened in the browser
+  cluster says why: its row reads "Sign-in needed: Lookout cannot run
+  <program>", and the whole sentence (a token or a client certificate
+  embedded in the kubeconfig works) waits under Details. The cluster's page
+  and the introduction link to the recipe for an identity of the phone's
+  own, opened in the browser
   ([An identity for the phone](reaching-a-cluster.md#an-identity-for-the-phone)).
   - **Device grant** when the issuer's discovery document has a
     `device_authorization_endpoint`: the sheet shows the code and the
@@ -760,8 +761,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   (Rancher's default) needs nothing of this.
   - **When it asks**: importing a kubeconfig opens the sheet of each of its
     clusters that signs in at a cloud and has no credentials yet, one after
-    the other. Cancel leaves it for later: Now and the cluster's page offer
-    **Sign in** until then.
+    the other. Cancel leaves it for later: the cluster's row says "AWS
+    sign-in needed" (Google, Azure, DigitalOcean, Rancher) with a **Sign in**
+    button, in the introduction and in the cluster switcher of Now, and Now
+    and the cluster's page show a card "Sign in to AWS to reach this
+    cluster" with the cluster and its region. How Lookout does it, the
+    program the kubeconfig runs and where the credentials are kept, is under
+    Details in that card and in the sheet.
   - **What is checked**: nothing is kept before the cloud took it. STS
     answers GetCallerIdentity for the very URL of an EKS token, Google and
     Entra ID give their tokens, DigitalOcean gives the cluster's credentials,
@@ -786,7 +792,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   kubeconfig and an optional talosconfig, then the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices
-  has its own place in Settings.
+  has its own place in Settings. Once a kubeconfig holds more than one
+  cluster that opens, its list asks for the "Cluster to open first", with
+  a radio button each; with one, the list only tells.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.

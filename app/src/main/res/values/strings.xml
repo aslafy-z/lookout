@@ -221,7 +221,7 @@
     <string name="onboarding_next">Next</string>
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_progress">%1$d of %2$d</string>
-    <string name="onboarding_pick">Open first</string>
+    <string name="onboarding_pick">Cluster to open first</string>
     <string name="onboarding_phone_title">Lock and updates</string>
     <string name="onboarding_updates_stable">Tagged releases from GitHub, on Wi-Fi.</string>
     <string name="onboarding_updates_edge">The edge release from GitHub, on Wi-Fi.</string>
@@ -1376,7 +1376,6 @@
     <string name="oidc_sign_in">Sign in</string>
     <string name="oidc_sign_in_again">Sign in again</string>
     <string name="oidc_sign_out">Sign out</string>
-    <string name="oidc_row_sign_in">Sign-in needed · %1$s</string>
     <string name="oidc_card_signed_out">Sign in to read this cluster</string>
     <string name="oidc_card_lapsed">The sign-in to this cluster ended</string>
     <string name="oidc_card_text">Sign in at %1$s.</string>
@@ -2170,14 +2169,13 @@
     <string name="cloud_field_digitalocean_token">API token</string>
     <string name="cloud_rancher_text">A Rancher API key of %1$s (your avatar, Account &amp; API Keys). Its bearer token, token-xxxxx:…, goes to the cluster through Rancher.</string>
     <string name="cloud_field_rancher_key">API key (bearer token)</string>
-    <string name="cloud_provider">Cloud</string>
     <string name="cloud_cluster">Cluster</string>
-    <string name="cloud_credentials">Credentials</string>
-    <string name="cloud_token">Token</string>
     <string name="cloud_token_no_expiry">The key is the token, its expiry is not known</string>
     <string name="cloud_token_next_read">Token made on the next read</string>
-    <string name="cloud_state_none">No credentials</string>
-    <string name="cloud_state_refused">The credentials were refused</string>
+    <string name="onboarding_pick_text">Lookout opens this one when it starts. Now switches to another at any time.</string>
+    <string name="context_cloud_sign_in">%1$s sign-in needed</string>
+    <string name="context_sign_in">Sign-in needed</string>
+    <string name="context_unknown_plugin">Sign-in needed: Lookout cannot run %1$s</string>
     <string name="cloud_short_eks">AWS</string>
     <string name="cloud_short_gke">Google</string>
     <string name="cloud_short_aks">Azure</string>
@@ -2192,4 +2190,9 @@
     <string name="cloud_signed_in">Signed in to %1$s</string>
     <string name="cloud_renews_at">Token renews at %1$s</string>
     <string name="cloud_identity">Identity</string>
+    <string name="cloud_provider">Cloud</string>
+    <string name="cloud_credentials">Credentials</string>
+    <string name="cloud_token">Token</string>
+    <string name="cloud_state_none">No credentials</string>
+    <string name="cloud_state_refused">The credentials were refused</string>
 </resources>

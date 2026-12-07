@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,8 +48,13 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.lock.LockSettings
-import casa.nerds.lookout.ui.oidc.needsSignIn
+import casa.nerds.lookout.ui.cloud.CloudSignInSheet
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
+import casa.nerds.lookout.ui.cloud.short
+import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.FilledTonalButton
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -104,44 +110,67 @@ internal fun Section(title: String) {
  */
 @Composable
 private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
-  val usable = cluster.problem == null
-  val signedOut = rememberSignInStatus(cluster)?.needsSignIn() == true
+  val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
   Row(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(cluster.context, style = MaterialTheme.typography.titleMedium)
-      Text(
-        cluster.problem ?: if (signedOut) stringResource(R.string.oidc_row_sign_in, cluster.server.orEmpty()) else cluster.server.orEmpty(),
-        style = MaterialTheme.typography.bodySmall,
-        fontFamily = if (usable) Mono else null,
-        color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        // A problem says what to do about it after why: it gets room for both.
-        maxLines = if (usable) 1 else 3, softWrap = !usable, overflow = TextOverflow.Ellipsis,
-      )
+      ContextLine(cluster, status)
     }
     Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
-/** A cluster to put in use: its name and server, the one in use marked. One that cannot be read says why and cannot be picked. */
+/**
+ * A cluster to put in use: its name and what stands in the way, the one in use marked. One that
+ * waits for a sign-in has its Sign in button; one that cannot be read says why and cannot be
+ * picked. Without [radio] the row only tells, for a list where nothing is to choose.
+ */
 @Composable
-internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, onSelect: () -> Unit) {
+internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: Boolean = true, onSelect: () -> Unit) {
   val usable = cluster.problem == null
-  Row(
-    Modifier.fillMaxWidth().clip(Corners.inset).selectable(selected = isSelected, enabled = usable, role = Role.RadioButton, onClick = onSelect).heightIn(min = 56.dp).padding(end = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    RadioButton(selected = isSelected, onClick = null, enabled = usable, modifier = Modifier.padding(horizontal = 12.dp))
-    Column(Modifier.weight(1f)) {
+  val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
+  var signingIn by rememberSaveable(cluster.key) { mutableStateOf(false) }
+  val pick = if (radio) Modifier.selectable(selected = isSelected, enabled = usable, role = Role.RadioButton, onClick = onSelect) else Modifier
+  Row(Modifier.fillMaxWidth().clip(Corners.inset).then(pick).heightIn(min = 56.dp).padding(start = if (radio) 0.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (radio) RadioButton(selected = isSelected, onClick = null, enabled = usable, modifier = Modifier.padding(horizontal = 12.dp))
+    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
       Text(cluster.context, style = MaterialTheme.typography.titleMedium)
-      Text(
-        cluster.problem ?: cluster.server.orEmpty(),
-        style = MaterialTheme.typography.bodySmall,
-        fontFamily = if (usable) Mono else null,
-        color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        // A problem says what to do about it after why: it gets room for both.
-        maxLines = if (usable) 1 else 3, softWrap = !usable, overflow = TextOverflow.Ellipsis,
-      )
+      ContextLine(cluster, status)
+      (status as? ContextStatus.UnknownPlugin)?.let { Details(listOf(it.detail)) }
     }
+    if (status is ContextStatus.CloudSignIn || status is ContextStatus.OidcSignIn) {
+      FilledTonalButton(onClick = { signingIn = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.oidc_sign_in)) }
+    }
+  }
+  if (signingIn) {
+    if (cluster.cloud != null) CloudSignInSheet(cluster) { signingIn = false } else SignInSheet(cluster) { signingIn = false }
+  }
+}
+
+/** The second line of a context: its server when it opens, else what stands in the way, in a few plain words. */
+@Composable
+private fun ContextLine(cluster: StoredCluster, status: ContextStatus) {
+  val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+  when (status) {
+    ContextStatus.Ready -> Text(cluster.server.orEmpty(), style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    is ContextStatus.CloudSignIn -> Text(stringResource(R.string.context_cloud_sign_in, status.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
+    ContextStatus.OidcSignIn -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
+    is ContextStatus.UnknownPlugin -> Text(stringResource(R.string.context_unknown_plugin, status.program), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    // A problem says what to do about it after why: it gets room for both.
+    is ContextStatus.Broken -> Text(status.problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+/**
+ * What a cluster page says of an exec plugin Lookout does not know: the program in a few words,
+ * the whole sentence under Details, and the way round it, an identity of the phone's own.
+ */
+@Composable
+internal fun UnknownPluginNote(status: ContextStatus.UnknownPlugin) {
+  Column(Modifier.padding(horizontal = 4.dp)) {
+    Text(stringResource(R.string.context_unknown_plugin, status.program), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    Details { Selectable { Text(status.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+    PhoneIdentityLink()
   }
 }
 
