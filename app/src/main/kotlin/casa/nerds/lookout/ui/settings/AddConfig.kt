@@ -2,41 +2,45 @@ package casa.nerds.lookout.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /**
- * The one way a config gets in, wherever it is offered: what it is for, then a file or the
- * clipboard, flat on its page. A kubeconfig is the main action of its screen (filled button). A
- * talosconfig is [machine]: optional, its title in the Talos color, with a quieter button.
+ * The one way a config gets in, wherever it is offered: a flat row with what it is, then a file
+ * or the clipboard. File is the filled button while the row is the [primary] action of its
+ * screen. A talosconfig is [machine]: its title in the Talos color.
  */
 @Composable
-fun AddConfigCard(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, machine: Boolean = false, enabled: Boolean = true) {
-  Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      val file = stringResource(R.string.config_choose_file)
-      if (machine) FilledTonalButton(onClick = onFile, enabled = enabled) { Text(file) } else Button(onClick = onFile, enabled = enabled) { Text(file) }
-      OutlinedButton(onClick = onPaste, enabled = enabled) { Text(stringResource(R.string.fleet_paste)) }
+fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, primary: Boolean = false, machine: Boolean = false, enabled: Boolean = true) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
+      if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    val padding = PaddingValues(horizontal = 16.dp)
+    val file = stringResource(R.string.config_file)
+    if (primary) Button(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(file) }
+    else FilledTonalButton(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(file) }
+    FilledTonalButton(onClick = onPaste, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_paste)) }
   }
 }
 
-/** What the last import did or why it failed, shown next to the card that started it. */
+/** What the last import did or why it failed, shown next to the row that started it. */
 @Composable
 fun ImportNotice(text: String) {
-  Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+  Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
 }

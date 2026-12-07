@@ -19,7 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,7 +92,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         }
       }
       item {
-        AddConfigCard(
+        AddConfigRow(
           stringResource(R.string.config_add_talos),
           stringResource(if (paired == null) R.string.talos_unpaired else R.string.config_add_talos_text),
           onFile = { imports.pickTalosconfig(key) },

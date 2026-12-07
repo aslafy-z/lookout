@@ -225,7 +225,7 @@ and how updates work.
 
 1. Get a kubeconfig onto the phone, as a file or on the clipboard.
 2. On first start, the introduction offers to add it. Later, use Settings
-   (the gear on Now), **Add a kubeconfig**, then **Choose a file** or
+   (the gear on Now), **Add a kubeconfig**, then **File** or
    **Paste**. Every context of the file becomes a cluster.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
    Settings. It is paired by context name when the names match (`admin@lab`

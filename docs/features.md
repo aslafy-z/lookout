@@ -620,10 +620,11 @@ opens on it, marked with the time it was read, while fresh data loads.
     server checks it on every request.
   - Tokens are stored encrypted like kubeconfigs, one file per cluster, and
     are never logged or shown: not in YAML, not in a copy menu.
-- **Introduction**: a first start with no cluster opens on a short sequence
-  (what Lookout is, add a kubeconfig and an optional talosconfig, the app
-  lock), every step skippable, ending on Now. It is not shown again: each of
-  its choices has its own place in Settings.
+- **Introduction**: a first start with no cluster opens on two steps: add a
+  kubeconfig and an optional talosconfig, then the app lock and, on a build
+  that follows a release channel, automatic updates. Both can be skipped,
+  and the second ends on Now. It is not shown again: each of its choices
+  has its own place in Settings.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,7 +69,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         Column {
           FlatRows(clusters) { c -> ClusterRow(c) { navigate(ClusterKey(c.key)) } }
           if (clusters.isNotEmpty()) Hairline()
-          AddConfigCard(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) })
+          AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, primary = clusters.isEmpty())
         }
       }
       notice?.let { item { ImportNotice(it) } }
@@ -89,9 +90,10 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   }
 }
 
+/** A section title of the Settings pages, on the 4 dp their rows keep for a pressed shape. */
 @Composable
 internal fun Section(title: String) {
-  Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp))
+  SectionTitle(title, Modifier.padding(horizontal = 4.dp))
 }
 
 /**

@@ -1,106 +1,164 @@
 package casa.nerds.lookout.ui.onboarding
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import casa.nerds.lookout.LookoutApplication
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.FilledTonalButton
+import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Mark
+import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.lock.LockSettings
+import casa.nerds.lookout.ui.oidc.SignInCard
+import casa.nerds.lookout.ui.settings.AddConfigRow
+import casa.nerds.lookout.ui.settings.ClusterPickRow
+import casa.nerds.lookout.ui.settings.ImportNotice
+import casa.nerds.lookout.ui.settings.rememberConfigImports
+import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
+import casa.nerds.lookout.update.Channel
+
+private const val STEPS = 2
 
 /**
- * The introduction, one page per entry of [steps], covering the app. Everything that moves
- * between pages sits in one row at the bottom, under the thumb: Back, the progress dots and
- * the button that moves on. A swipe turns the page too.
- *
- * [onDone] runs after the last step. Back on the first page leaves the app.
+ * The introduction: what stands between an install and a cluster, in two steps. The first adds
+ * a kubeconfig and, for a Talos cluster, its talosconfig; the second holds the two choices that
+ * are a person's to make before the first use, the app lock and automatic updates. Both can be
+ * left as they are, and everything here is in Settings afterwards. [onDone] runs after the
+ * second step.
  */
 @Composable
-fun OnboardingScreen(onDone: () -> Unit, steps: List<OnboardingStep> = onboardingSteps((LocalContext.current.applicationContext as LookoutApplication).updates.available)) {
-  val pager = rememberPagerState { steps.size }
-  val scope = rememberCoroutineScope()
-  val page = pager.currentPage
-  val canGoBack = page > 0
-  val goBack: () -> Unit = { if (page > 0) scope.launch { pager.animateScrollToPage(page - 1) } }
+fun OnboardingScreen(onDone: () -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  var step by rememberSaveable { mutableIntStateOf(0) }
+  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
 
-  BackHandler(enabled = canGoBack, onBack = goBack)
+  BackHandler(enabled = step > 0) { step-- }
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-      HorizontalPager(pager, Modifier.weight(1f), verticalAlignment = Alignment.Top) { steps[it].content() }
-      Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = goBack, enabled = canGoBack) { Text(stringResource(R.string.back)) }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { StepDots(page, steps.size) }
-        val forward = steps[page].forward()
-        val goOn: () -> Unit = { if (page < steps.lastIndex) scope.launch { pager.animateScrollToPage(page + 1) } else onDone() }
-        if (forward.skips) FilledTonalButton(onClick = goOn) { Text(stringResource(forward.label)) } else Button(onClick = goOn) { Text(stringResource(forward.label)) }
+      // The rows keep 4 dp of their own, as in Settings, so their text sits on the 16 dp gutter.
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 24.dp, bottom = 16.dp)) {
+        if (step == 0) ClusterStep() else PhoneStep()
+      }
+      Hairline()
+      Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (step == 0) Text(stringResource(R.string.onboarding_progress, step + 1, STEPS), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else TextButton(onClick = { step-- }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.back)) }
+        Spacer(Modifier.weight(1f))
+        when {
+          step > 0 -> Button(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_open)) }
+          // Without a cluster the step still offers one: the button that moves on steps back, so File stays the main action.
+          clusters.isEmpty() -> FilledTonalButton(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_skip)) }
+          else -> Button(onClick = { step++ }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_next)) }
+        }
       }
     }
   }
 }
 
-/** One dot per step, the current one drawn as a longer pill. */
 @Composable
-private fun StepDots(current: Int, count: Int) {
-  val position = stringResource(R.string.onboarding_progress, current + 1, count)
-  Row(Modifier.clearAndSetSemantics { contentDescription = position }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-    repeat(count) { i ->
-      val width by animateDpAsState(if (i == current) 24.dp else 8.dp, label = "dot")
-      Box(Modifier.size(width, 8.dp).background(if (i == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape))
-    }
+private fun StepTitle(title: String, text: String? = null) {
+  Column(Modifier.padding(horizontal = 4.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(title, style = MaterialTheme.typography.headlineMedium)
+    if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
-/**
- * The layout every step shares: what the step is about at the top, what there is to tap at the
- * bottom, next to the buttons. Scrolls when the two do not fit.
- */
+/** A kubeconfig, the cluster to open first once there is a choice, then the talosconfig of that cluster. */
 @Composable
-internal fun StepPage(title: String, text: String, lead: @Composable () -> Unit = {}, body: @Composable ColumnScope.() -> Unit) {
-  BoxWithConstraints(Modifier.fillMaxSize()) {
-    Column(
-      Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 20.dp).padding(top = 24.dp, bottom = 8.dp),
-      verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        lead()
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ColumnScope.ClusterStep() {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
+  val talosConfigs by app.talos.configs.collectAsStateWithLifecycle()
+  var notice by remember { mutableStateOf<String?>(null) }
+  val imports = rememberConfigImports { notice = it }
+  val paired = talosConfigs.firstOrNull { it.key == pairs[selected?.key] }
+
+  Mark(32.dp, Modifier.padding(start = 4.dp, bottom = 16.dp))
+  StepTitle(stringResource(R.string.settings_add_cluster), stringResource(R.string.settings_add_text))
+  if (clusters.isNotEmpty()) {
+    SectionTitle(stringResource(R.string.onboarding_pick), Modifier.padding(horizontal = 4.dp))
+    FlatRows(clusters) { c -> ClusterPickRow(c, c == selected) { app.clusters.select(c) } }
+    Hairline()
+    selected?.let { SignInCard(it, Modifier.padding(vertical = 12.dp)) }
+  }
+  notice?.let { ImportNotice(it) }
+  AddConfigRow(
+    stringResource(R.string.config_kube),
+    "",
+    onFile = imports.pickKubeconfig,
+    onPaste = { imports.paste(null) },
+    primary = clusters.isEmpty(),
+  )
+  Hairline()
+  // A talosconfig is paired with the cluster in use, so there has to be one.
+  AddConfigRow(
+    stringResource(R.string.config_talos),
+    when {
+      paired != null -> stringResource(R.string.fleet_talos_paired, paired.context)
+      selected == null -> stringResource(R.string.config_optional_after)
+      else -> stringResource(R.string.config_optional)
+    },
+    onFile = { imports.pickTalosconfig(null) },
+    onPaste = { imports.paste(null) },
+    machine = true,
+    enabled = selected != null,
+  )
+  Hairline()
+}
+
+/** The app lock, and automatic updates on a build installed outside an app store, which has a release channel to follow. */
+@Composable
+private fun ColumnScope.PhoneStep() {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val channel = app.updates.installed.channel.takeIf { app.updates.available }
+  StepTitle(stringResource(if (channel != null) R.string.onboarding_phone_title else R.string.lock_section))
+  LockSettings()
+  Hairline()
+  if (channel != null) {
+    val enabled by app.updates.enabled.collectAsStateWithLifecycle()
+    val toggle = rememberUpdatesToggle()
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(Modifier.weight(1f)) {
+        Text(stringResource(R.string.updates_setting), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (channel == Channel.EDGE) R.string.onboarding_updates_edge else R.string.onboarding_updates_stable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
+      Switch(checked = enabled, onCheckedChange = toggle)
     }
+    Hairline()
   }
 }
