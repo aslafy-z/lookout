@@ -287,8 +287,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   the phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them, and how
   full the volume is: a bar of what is used of its filesystem, amber from
-  85 %, with the bytes, the inodes where the filesystem counts them, a red
-  "Nearly full" from 95 %, and the node and the pod it was measured through,
+  85 %, with the bytes, the inodes where the filesystem counts them, the
+  bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
   from the kubelets' `stats/summary`, the read Now makes, every 5 min while
   shown and again on a pull. A volume on the node's own disk says the fill
   is the disk's. Without access to `nodes/proxy` one gray line says so; a

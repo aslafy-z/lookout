@@ -80,12 +80,14 @@ private fun Fill(fill: ClaimFill) {
       Text(stringResource(R.string.machine_used_of, bytes(fill.usedBytes.toDouble()), bytes(fill.capacityBytes.toDouble())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
-  ProgressBar({ (fill.percent / 100).toFloat() }, warnFrom = USAGE_WARN)
   val inodes = fill.inodePercent
+  // The bar says what the glyph under it says: red where Now lists the claim as red.
+  val full = !fill.shared && (fill.percent >= Attention.VOLUME_FULL || (inodes ?: 0.0) >= Attention.VOLUME_FULL)
+  ProgressBar({ (fill.percent / 100).toFloat() }, warnFrom = USAGE_WARN, failing = full)
   if (inodes != null) {
     Selectable { Text(stringResource(R.string.claim_use_inodes, whole(inodes), count(fill.inodesUsed!!), count(fill.inodes!!)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
-  if (!fill.shared && (fill.percent >= Attention.VOLUME_FULL || (inodes ?: 0.0) >= Attention.VOLUME_FULL)) {
+  if (full) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       HealthGlyph(Health.FAIL, size = 10.dp)
       Text(stringResource(R.string.claim_use_full), style = MaterialTheme.typography.bodySmall)
