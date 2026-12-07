@@ -1,10 +1,14 @@
 package casa.nerds.lookout.demo
 
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Base64
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -60,14 +64,42 @@ class DemoData(private val root: JsonObject) {
 
     /**
      * [element] with every time in it moved [by] later (whole seconds), its precision kept, so what was a minute
-     * old at the capture is a minute old now.
+     * old at the capture is a minute old now. Helm's times move too: the seconds since the epoch
+     * in the labels of its storage objects, and the times in the release a Secret of Helm holds.
      */
     fun shifted(element: JsonElement, by: Duration): JsonElement =
       when (element) {
-        is JsonObject -> JsonObject(element.mapValues { shifted(it.value, by) })
+        is JsonObject ->
+          when {
+            by.isZero -> element
+            string(element["owner"]) == HELM_OWNER -> JsonObject(element.mapValues { (key, value) -> if (key in HELM_EPOCHS) epochShifted(value, by) else value })
+            string(element["type"]) == HELM_RELEASE -> JsonObject(element.mapValues { (key, value) -> if (key == "data") releaseShifted(value, by) else shifted(value, by) })
+            else -> JsonObject(element.mapValues { shifted(it.value, by) })
+          }
         is JsonArray -> JsonArray(element.map { shifted(it, by) })
         is JsonPrimitive -> if (element.isString && TIME.matches(element.content)) JsonPrimitive(shift(element.content, by)) else element
       }
+
+    private const val HELM_OWNER = "helm"
+    private const val HELM_RELEASE = "helm.sh/release.v1"
+    private val HELM_EPOCHS = setOf("createdAt", "modifiedAt")
+
+    private fun epochShifted(value: JsonElement, by: Duration): JsonElement = string(value)?.toLongOrNull()?.let { JsonPrimitive((it + by.seconds).toString()) } ?: value
+
+    /** The `data` of a Secret of Helm with the times of its release moved: gzip under base64 twice, as Helm and the API server encode it. */
+    private fun releaseShifted(data: JsonElement, by: Duration): JsonElement {
+      val fields = data as? JsonObject ?: return data
+      val stored = string(fields["release"]) ?: return data
+      val release =
+        runCatching {
+            val zipped = Base64.getDecoder().decode(Base64.getDecoder().decode(stored))
+            GZIPInputStream(zipped.inputStream()).use { it.readBytes() }.decodeToString()
+          }
+          .getOrNull() ?: return data
+      val moved = shifted(json.parseToJsonElement(release), by).toString().encodeToByteArray()
+      val zipped = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(moved) } }.toByteArray()
+      return JsonObject(fields + ("release" to JsonPrimitive(Base64.getEncoder().encodeToString(Base64.getEncoder().encode(zipped)))))
+    }
 
     /** Log lines whose first word is a time, as `timestamps=true` writes them, each moved [by] later. */
     fun shiftedLines(text: String, by: Duration): String =
