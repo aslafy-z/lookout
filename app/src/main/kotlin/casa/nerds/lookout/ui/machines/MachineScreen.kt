@@ -68,7 +68,8 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.hasMetrics
+import casa.nerds.lookout.ui.components.MetricsSource
+import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -113,7 +114,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val catalog = loaded(catalogRead)
   val kubeNode = loaded(data?.nodes).value?.firstOrNull { it.metadata.name == key.name }
   // Node metrics are keyed by the Kubernetes node name, which Talos sets to the hostname.
-  val metrics = hasMetrics() && app.clusters.selected.value != null
+  // Talos tells this machine's load, CPU and memory now; metrics add something only as charts over
+  // time, from a metrics store, never metrics-server's reading of the same moment.
+  val metrics = metricsSource() == MetricsSource.STORE && app.clusters.selected.value != null
 
   val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
