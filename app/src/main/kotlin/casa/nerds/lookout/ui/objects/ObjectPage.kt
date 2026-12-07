@@ -220,7 +220,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
               when {
                 masked != null && !revealed -> Text(masked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 section.values.isEmpty() -> section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                else -> ValueRows(section.values, sensitive = masked != null)
+                else -> ValueRows(section.values, section.title.text(), sensitive = masked != null)
               }
             }
           }
@@ -229,10 +229,13 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
   }
 }
 
-/** Keys and their values as one flat list; a [sensitive] list copies as sensitive content. */
+/**
+ * Keys and their values as one flat list, under the section named [section]; a [sensitive] list
+ * copies as sensitive content.
+ */
 @Composable
-fun ValueRows(values: List<KeyValue>, modifier: Modifier = Modifier, sensitive: Boolean = false) {
-  FlatRows(values, modifier) { ValueRow(it, sensitive) }
+fun ValueRows(values: List<KeyValue>, section: String, modifier: Modifier = Modifier, sensitive: Boolean = false) {
+  FlatRows(values, modifier) { ValueRow(it, section, sensitive) }
 }
 
 /**
@@ -241,9 +244,11 @@ fun ValueRows(values: List<KeyValue>, modifier: Modifier = Modifier, sensitive: 
  * copy menu copies the value, the key, or both as `key=value`.
  */
 @Composable
-fun ValueRow(v: KeyValue, sensitive: Boolean = false) {
-  var shown by rememberSaveable(v.key) { mutableStateOf(!v.hidden) }
-  var open by rememberSaveable(v.key + "|open") { mutableStateOf(false) }
+fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false) {
+  // Kept by section, key and whether it hides: a label and a Secret key of the same name are two rows.
+  val id = "$section|${v.key}|${v.hidden}"
+  var shown by rememberSaveable(id) { mutableStateOf(!v.hidden) }
+  var open by rememberSaveable("$id|open") { mutableStateOf(false) }
   val value = v.value
   val folds = value != null && shown && v.folds
   Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
