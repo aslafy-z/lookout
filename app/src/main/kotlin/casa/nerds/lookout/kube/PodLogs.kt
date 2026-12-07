@@ -48,8 +48,8 @@ object PodLogs {
    */
   fun pick(pods: List<KubePod>): String? {
     val init = pods.flatMap { p -> p.status.initContainerStatuses }.filter { it.name.isNotEmpty() }
-    init.firstOrNull { it.failing }?.let { return it.name }
-    pods.flatMap(::statuses).firstOrNull { it.failing }?.let { return it.name }
+    pods.firstNotNullOfOrNull { p -> p.status.initContainerStatuses.firstOrNull { it.name.isNotEmpty() && failing(p, it) } }?.let { return it.name }
+    pods.firstNotNullOfOrNull { p -> statuses(p).firstOrNull { failing(p, it) } }?.let { return it.name }
     val sidecars = pods.flatMapTo(HashSet()) { it.spec.sidecars }
     init.firstOrNull { it.name !in sidecars && it.state.running != null }?.let { return it.name }
     pods.flatMap(::statuses).filter { it.restartCount > 0 }.maxByOrNull { it.restartCount }?.let { return it.name }
@@ -81,7 +81,7 @@ object PodLogs {
 
   private fun rank(pod: KubePod): Int =
     when {
-      pod.problem != null || statuses(pod).any { it.failing } -> 0
+      pod.problem != null || statuses(pod).any { failing(pod, it) } -> 0
       statuses(pod).any { it.restartCount > 0 } || pod.status.phase == "Pending" || pod.status.containerStatuses.any { !it.ready } -> 1
       else -> 2
     }
@@ -93,6 +93,9 @@ object PodLogs {
     val status = statuses(pod).firstOrNull { it.name == container } ?: return false
     return ranBefore(status) && (preferPrevious || status.state.waiting != null)
   }
+
+  /** Cannot start, or ended in failure; a container its pod's deletion stopped did not fail ([PodDeletion.stoppedBy]). */
+  fun failing(pod: KubePod, status: ContainerStatus): Boolean = status.failing && !PodDeletion.stoppedBy(pod, status)
 
   private fun ranBefore(status: ContainerStatus): Boolean = status.restartCount > 0 || status.lastState.terminated != null
 

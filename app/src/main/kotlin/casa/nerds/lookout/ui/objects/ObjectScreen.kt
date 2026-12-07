@@ -191,7 +191,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val actions =
           listOfNotNull(
             logPod?.let { pod ->
-              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> s.failing } }
+              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
               val logs =
                 when {
                   d.pod != null -> podLogs(pod, preferPrevious = false)

@@ -151,6 +151,18 @@ class PodLogsTest {
   }
 
   @Test
+  fun aContainerStoppedByItsPodsDeletionIsNoFailure() {
+    val going =
+      pod(containers = listOf("app", "metrics"), statuses = listOf(ContainerStatus("app", state = crashed), ContainerStatus("metrics", restartCount = 2, state = running, lastState = crashed)))
+        .let { it.copy(metadata = it.metadata.copy(deletionTimestamp = "2026-12-07T10:00:30Z", deletionGracePeriodSeconds = 30)) }
+    assertEquals("metrics", PodLogs.target(going, preferPrevious = false).container)
+    val healthy = (1..3).map { i -> pod(name = "web-$i", created = "2026-12-07T10:0$i:00Z", statuses = listOf(ContainerStatus("app", ready = true, state = running))) }
+    // Asked to go, its container ended in error: it waits its turn with the restarted ones, not ahead of them.
+    val restarted = pod(name = "web-restarted", created = "2026-12-01T00:00:00Z", statuses = listOf(ContainerStatus("app", restartCount = 1, ready = true, state = running)))
+    assertEquals(listOf("web-restarted", "web-going"), PodLogs.followed(healthy + restarted + going.copy(metadata = going.metadata.copy(name = "web-going", creationTimestamp = "2026-11-30T00:00:00Z")), max = 2).map { it.metadata.name })
+  }
+
+  @Test
   fun aContainerHasALogOnceItRan() {
     assertFalse(PodLogs.hasLog(null))
     assertFalse(PodLogs.hasLog(ContainerStatus("app", state = initializing)))
