@@ -4,6 +4,8 @@ import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.data.ClusterData
@@ -91,9 +93,13 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         val problem = combine(data.pods.state, data.metadata.state) { p, m -> m.error ?: p.error }.distinctUntilChanged()
         // Node addresses come with the shared node list, so an IP finds its machine.
         val nodeAddresses = data.nodes.state.map { l -> l.value?.associate { n -> n.metadata.name to n.status.addresses.map { it.address } }.orEmpty() }.distinctUntilChanged()
+        // Helm releases are no API kind: they join the index from their own list while Helm is found and on.
+        val helmOn = combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found.orEmpty().any { it.kind == IntegrationKind.HELM && it.id !in disabled && !it.unread } }.distinctUntilChanged()
+        val releases =
+          helmOn.flatMapLatest { on -> if (!on) flowOf(emptyList()) else data.helmReleases.state.map { it.value }.distinctUntilChanged { a, b -> a === b }.map { Helm.indexed(it?.releases.orEmpty()) } }
         val objects =
-          combine(pods, others, nodeAddresses) { p, o, addr ->
-            if (p == null || o == null) null else Search.index(p, o, addr)
+          combine(pods, others, nodeAddresses, releases) { p, o, addr, helm ->
+            if (p == null || o == null) null else Search.index(p, o + helm, addr)
           }
         combine(objects, problem) { o, e -> o to e }
       }
@@ -175,7 +181,11 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
   val asked = if (own != null) parsed.copy(kind = own.kind.kind) else parsed
   // A typed word that names a custom kind lists that kind's objects first, then the name matches.
   val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
-  val all = named + if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)
+  // So does a word that names the Helm releases, which are in the index.
+  val releases = if (parsed.kind == null && kindWord(parsed)?.let(Search::kindFor) == Helm.KIND) Search.search(idx.orEmpty(), parsed.copy(text = "", kind = Helm.KIND)) else emptyList()
+  val first = named + releases
+  val listed = first.mapTo(HashSet()) { it.obj }
+  val all = first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)).filter { it.obj !in listed }
   // The kind chips count the query without its kind, so the others stay there to switch to.
   val broad = parsed.copy(kind = null)
   val counted = if (own != null || parsed.kind == null) all else if (idx == null || broad.isEmpty) emptyList() else Search.search(idx, broad)

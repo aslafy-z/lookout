@@ -45,4 +45,23 @@ class SearchUiStateTest {
     assertEquals(null, s.kindFilter)
     assertEquals(null, searchUiState("c", idx, null, "cephcluster", 50, cat, CustomList(kind, null, "forbidden"), talos = false).problem)
   }
+
+  private val withReleases =
+    index + IndexedObject("Release", "helm-demo", "shop", group = "helm.sh") + IndexedObject("Release", "media", "jellyfin", group = "helm.sh") + IndexedObject("ConfigMap", "kube-system", "helm-values")
+
+  @Test
+  fun theWordHelmListsTheReleasesBeforeTheNameMatches() {
+    val s = searchUiState("c", withReleases, null, "helm", 50, null, null, talos = false)
+    assertEquals(listOf("shop", "jellyfin", "helm-values"), s.hits.map { it.obj.name })
+    assertEquals(listOf("jellyfin", "shop"), searchUiState("c", withReleases, null, "releases", 50, null, null, talos = false).hits.map { it.obj.name }.sorted())
+  }
+
+  @Test
+  fun aReleaseIsFoundByItsNameAndByItsKind() {
+    assertEquals(listOf("Release" to "shop"), searchUiState("c", withReleases, null, "shop", 50, null, null, talos = false).hits.map { it.obj.kind to it.obj.name })
+    val named = searchUiState("c", withReleases, null, "helm jelly", 50, null, null, talos = false)
+    assertEquals("Release", named.kindFilter)
+    assertEquals(listOf("jellyfin"), named.hits.map { it.obj.name })
+    assertEquals(listOf("shop", "jellyfin"), searchUiState("c", withReleases, null, "kind:release ", 50, null, null, talos = false).hits.map { it.obj.name })
+  }
 }

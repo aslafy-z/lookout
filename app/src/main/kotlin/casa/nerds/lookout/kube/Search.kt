@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.Helm
+
 /**
  * One searchable object: just enough to name it and open it. Pods also carry their machine, and
  * pods and workloads carry why they are failing, when they are.
@@ -52,6 +54,7 @@ object Search {
       "route" to "HTTPRoute", "httproute" to "HTTPRoute",
       "no" to "Node", "node" to "Node",
       "ns" to "Namespace", "namespace" to "Namespace",
+      "helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND,
     )
 
   fun kindFor(alias: String): String? = aliases[alias.lowercase()]
