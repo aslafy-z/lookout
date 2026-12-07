@@ -24,8 +24,8 @@ data class StoredCluster(
   val context: String,
   val server: String?,
   val problem: String?,
-  /** True when [problem] is a user signing in with an exec plugin a phone cannot run: an identity of its own is the way in. */
-  val execPlugin: Boolean = false,
+  /** The program of an exec plugin a phone cannot run, nor Lookout do in its place, when that is the [problem]: an identity of its own is the way in. */
+  val execProgram: String? = null,
   /** The OpenID Connect issuer this context signs in at, when it does. */
   val oidcIssuer: String? = null,
   /** The cloud this context signs in at in place of its exec plugin, when it does. */
@@ -37,6 +37,10 @@ data class StoredCluster(
   /** The `proxy-url` of the cluster, its password masked. */
   val proxy: String? = null,
 ) {
+  /** True when [problem] is an exec plugin Lookout does not know. */
+  val execPlugin: Boolean
+    get() = execProgram != null
+
   /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
   val key: String
     get() = "$fileId/$context"
@@ -152,7 +156,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             context = named.name,
             server = resolved.getOrNull()?.server,
             problem = resolved.exceptionOrNull()?.message,
-            execPlugin = resolved.exceptionOrNull() is ExecPluginException,
+            execProgram = (resolved.exceptionOrNull() as? ExecPluginException)?.program,
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
             cloud = (resolved.getOrNull()?.auth as? Auth.Cloud)?.plugin?.provider,
             tlsServerName = resolved.getOrNull()?.tlsServerName,

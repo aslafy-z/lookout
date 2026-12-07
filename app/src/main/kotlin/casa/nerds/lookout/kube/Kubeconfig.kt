@@ -42,7 +42,7 @@ data class Kubeconfig(
             ?: when (val exec = KubeloginExec.parse(user.exec.command, user.exec.args.orEmpty())) {
               is ExecUser.Oidc -> Auth.Oidc(exec.config)
               is ExecUser.Unusable -> throw KubeconfigException(txt(R.string.kubeconfig_user_unusable, context.user, exec.reason))
-              ExecUser.Other -> throw ExecPluginException(txt(R.string.kubeconfig_user_exec, context.user, user.exec.command))
+              ExecUser.Other -> throw ExecPluginException(txt(R.string.kubeconfig_user_exec, context.user, user.exec.command), user.exec.command)
             }
         user.authProvider != null ->
           CloudExec.authProvider(user.authProvider.name, context.user)?.let(Auth::Cloud)
@@ -166,4 +166,7 @@ sealed interface Auth {
 open class KubeconfigException(txt: Txt, cause: Throwable? = null) : TxtException(txt, cause)
 
 /** A user that signs in with an exec plugin a phone cannot run, nor Lookout do in its place. */
-class ExecPluginException(txt: Txt) : KubeconfigException(txt)
+class ExecPluginException(txt: Txt, command: String) : KubeconfigException(txt) {
+  /** The program the kubeconfig runs, without its directory. */
+  val program: String = command.substringAfterLast('/').substringAfterLast('\\').removeSuffix(".exe")
+}
