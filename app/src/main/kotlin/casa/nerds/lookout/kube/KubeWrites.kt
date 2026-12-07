@@ -118,6 +118,9 @@ sealed interface WriteAction {
     val history: List<RollbackTarget> = emptyList(),
   ) : WriteAction
 
+  /** Holds the rollout of a Deployment where it is, or lets it go on (`spec.paused`). */
+  data class RolloutPause(override val namespace: String, override val name: String, val pause: Boolean) : WriteAction
+
   /**
    * One targeted [edit] of the object at [path], which the page read at [resourceVersion]: it
    * is refused if the object changed since.
@@ -204,6 +207,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
           send("PATCH", path, WorkloadWrites.revert(get(path), revision, action.revision), STRATEGIC_MERGE, dryRun)
         }
       }
+      is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
       is WriteAction.Edit -> {
         val before = get(action.path)
         val patch = ObjectEdits.patch(before, action.edit, action.resourceVersion)

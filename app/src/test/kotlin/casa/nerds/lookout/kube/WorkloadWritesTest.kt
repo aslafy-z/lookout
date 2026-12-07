@@ -105,7 +105,10 @@ class WorkloadWritesTest {
 
   @Test
   fun aDeploymentWithoutAnEarlierRevisionOffersNoRollback() {
-    assertEquals(emptyList<WriteAction>(), WorkloadWrites.actions("apps", "Deployment", deployment(1, "nginx:1.27"), listOf(replicaSet("site-1", 1, "nginx:1.27"))))
+    assertEquals(
+      listOf(WriteAction.RolloutPause("web", "site", pause = true)),
+      WorkloadWrites.actions("apps", "Deployment", deployment(1, "nginx:1.27"), listOf(replicaSet("site-1", 1, "nginx:1.27"))),
+    )
   }
 
   @Test
@@ -113,9 +116,19 @@ class WorkloadWritesTest {
     val sets = listOf(replicaSet("site-1", 1, "nginx:1.25"), replicaSet("site-3", 3, "nginx:1.27"), replicaSet("site-2", 2, "nginx:1.26"))
     val history = listOf(RollbackTarget("site-2", 2, listOf("nginx:1.26")), RollbackTarget("site-1", 1, listOf("nginx:1.25")))
     assertEquals(
-      listOf(WriteAction.Rollback("web", "site", "site-2", from = 3, fromImages = listOf("nginx:1.27"), revision = 2, images = listOf("nginx:1.26"), history = history)),
+      listOf(
+        WriteAction.Rollback("web", "site", "site-2", from = 3, fromImages = listOf("nginx:1.27"), revision = 2, images = listOf("nginx:1.26"), history = history),
+        WriteAction.RolloutPause("web", "site", pause = true),
+      ),
       WorkloadWrites.actions("apps", "Deployment", deployment(3, "nginx:1.27"), sets),
     )
+  }
+
+  @Test
+  fun aPausedDeploymentOffersToResume() {
+    assertEquals(listOf(WriteAction.RolloutPause("web", "site", pause = false)), WorkloadWrites.actions("apps", "Deployment", deployment(1, "nginx:1.27", paused = true)))
+    assertEquals("""{"spec":{"paused":true}}""", WorkloadWrites.pause(true))
+    assertEquals("""{"spec":{"paused":null}}""", WorkloadWrites.pause(false))
   }
 
   private fun controllerRevision(name: String, revision: Long, image: String, owner: String = "s-1", created: String = "2026-12-0${revision}T10:00:00Z") =
@@ -244,5 +257,15 @@ class WorkloadWritesTest {
     assertEquals("/apis/apps/v1/namespaces/db/statefulsets/pg?fieldManager=lookout&dryRun=All", r.target)
     assertEquals("application/strategic-merge-patch+json; charset=utf-8", r.headers["Content-Type"])
     assertEquals(sent.body, r.body!!.utf8())
+  }
+
+  @Test
+  fun pausePatchesTheDeployment() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.RolloutPause("web", "site", pause = true), dryRun = false)
+    val r = server.takeRequest()
+    assertEquals("/apis/apps/v1/namespaces/web/deployments/site?fieldManager=lookout", r.target)
+    assertEquals("application/merge-patch+json; charset=utf-8", r.headers["Content-Type"])
+    assertEquals("""{"spec":{"paused":true}}""", r.body!!.utf8())
   }
 }

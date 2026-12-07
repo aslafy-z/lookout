@@ -1929,4 +1929,10 @@
     <string name="write_rollback_revision">Revision %1$d</string>
     <string name="write_rollback_revision_age">Revision %1$d · %2$s</string>
     <string name="write_revert_not_owned">This revision does not belong to the workload</string>
+    <string name="write_rollout_pause">Pause rollout</string>
+    <string name="write_rollout_resume">Resume rollout</string>
+    <string name="write_rollout_pause_title">Pause this rollout?</string>
+    <string name="write_rollout_resume_title">Resume this rollout?</string>
+    <string name="write_rollout_pause_effect">Holds the rollout where it is. Running pods stay, and a change to the pod template waits until it is resumed.</string>
+    <string name="write_rollout_resume_effect">Lets the rollout go on, with the pod template as it is now.</string>
 </resources>

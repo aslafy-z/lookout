@@ -251,15 +251,15 @@ it a list of `PageAction` and never lays out action buttons itself.
 
 - **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel log, Files, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
-  Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
+  Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
   Use this cluster, Unpair), then removals (Delete pod, Remove kubeconfig).
   Forward port is a read, like Shell: it changes no object. It is seldom
   needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
   On an object's page Edit is the first change, so it keeps a button where
-  the row is short and the other changes go to the menu. Roll back is
-  seldom needed and stays in the menu (`PageAction.menu`); Restart keeps
-  its button.
+  the row is short and the other changes go to the menu. Roll back and
+  Pause or Resume rollout are seldom needed and stay in the menu
+  (`PageAction.menu`); Restart keeps its button.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The

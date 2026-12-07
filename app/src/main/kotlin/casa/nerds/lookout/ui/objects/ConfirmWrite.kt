@@ -248,11 +248,12 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.RunCronJob -> R.string.write_run_now
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
+    is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause else R.string.write_rollout_resume
     is WriteAction.Edit, is WriteAction.Replace -> R.string.edit
   }
 
 /** Whether [a] is seldom needed on its page: it stays in the menu of the action bar. */
-fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback
+fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause
 
 /** Where the button that starts [a] sits among a page's actions. */
 fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.DeletePod || a is WriteAction.DeleteNodeShell) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
@@ -277,6 +278,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.RunCronJob -> R.string.write_run_now_title
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
     is WriteAction.Rollback -> R.string.write_rollback_title
+    is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_title else R.string.write_rollout_resume_title
     is WriteAction.Replace -> R.string.write_replace_title
     is WriteAction.Edit ->
       when (val e = a.edit) {
@@ -321,6 +323,7 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
     is WriteAction.Rollback -> R.string.write_rollback_effect
+    is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
     is WriteAction.Replace -> R.string.write_replace_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {

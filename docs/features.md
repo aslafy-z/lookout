@@ -763,6 +763,10 @@ object as YAML), and what each integration's own tool does:
   holds (`.data`), which replaces the pod template. Either is refused when the
   revision moved since the page read it. A workload without an earlier
   revision has no such action. It stays in the menu of the action bar.
+- Deployments: Pause rollout or Resume rollout, whichever applies
+  (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
+  A paused Deployment keeps its running pods and holds a change to its pod
+  template until it is resumed; its page says Paused in the rollout block.
 - Any object: Edit, the first change in the bar. It opens the list of the
   edits its kind takes, one line each, with Edit YAML last. A quick edit is a
   short form prefilled from the object, with a back arrow to the list: a

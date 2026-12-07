@@ -25,8 +25,8 @@ data class RollbackTarget(val holder: String, val revision: Long, val images: Li
 
 /**
  * The changes Lookout makes to nodes, CronJobs and workloads, each as kubectl sends it: cordon
- * and uncordon, `create job --from=cronjob/x`, `rollout undo`. Bodies are built here, apart from
- * the sending, so they can be read and tested.
+ * and uncordon, `create job --from=cronjob/x`, `rollout undo`, `rollout pause` and `resume`.
+ * Bodies are built here, apart from the sending, so they can be read and tested.
  */
 object WorkloadWrites {
 
@@ -51,6 +51,7 @@ object WorkloadWrites {
           history(kind, obj, revisions)?.let { (current, earlier) ->
             earlier.firstOrNull()?.let { WriteAction.Rollback(namespace, name, it.holder, current, images(obj.at("spec", "template")), it.revision, it.images, kind, earlier) }
           },
+          WriteAction.RolloutPause(namespace, name, pause = obj.text("spec", "paused") != "true").takeIf { kind == "Deployment" },
         )
       else -> emptyList()
     }
@@ -101,6 +102,9 @@ object WorkloadWrites {
       put("spec", template["spec"] ?: refuse(txt(R.string.write_cronjob_no_template)))
     }.toString()
   }
+
+  /** What `kubectl rollout pause` and `kubectl rollout resume` change: resume removes the field. */
+  fun pause(pause: Boolean): String = buildJsonObject { putJsonObject("spec") { put("paused", if (pause) JsonPrimitive(true) else JsonNull) } }.toString()
 
   /** The revision [obj], a Deployment or one of its ReplicaSets, is at. */
   fun revision(obj: JsonObject): Long? = obj.text("metadata", "annotations", REVISION)?.toLongOrNull()
