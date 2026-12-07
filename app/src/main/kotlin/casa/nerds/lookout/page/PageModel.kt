@@ -21,9 +21,9 @@ data class KeyValue(
   /** The value is YAML, colored when shown. */
   val yaml: Boolean = false,
 ) {
-  /** The value as the row draws it: the newline that ends most files is no line of its own. */
+  /** The value as the row draws it: the line end that ends most files, `\n` or `\r\n`, is no line of its own. */
   val text: String?
-    get() = value?.removeSuffix("\n")
+    get() = value?.removeSuffix("\n")?.removeSuffix("\r")
 
   /** Too long to stand under its key: the row shows [detail] until it is tapped. */
   val folds: Boolean
