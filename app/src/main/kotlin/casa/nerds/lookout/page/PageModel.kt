@@ -40,9 +40,10 @@ sealed interface PageSection {
 
   /**
    * Labels of Lookout's over values read: what an object is, when it was made, who owns it. A
-   * value that is a published host has in [urls] the address a browser opens.
+   * value that is a published host has in [urls] the address a browser opens; a row whose label
+   * is in [copies] has a copy button that takes that text (a time as written, not as shown).
    */
-  data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap()) : PageSection
+  data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap(), val copies: Map<Txt, String> = emptyMap()) : PageSection
 
   /** Keys and their values, all data; [empty] is said when there is none. */
   data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null) : PageSection

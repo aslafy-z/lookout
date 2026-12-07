@@ -202,7 +202,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
         is PageSection.Facts ->
           if (section.rows.isNotEmpty()) {
             item(key = "s$i") { SectionTitle(section.title.text()) }
-            item(key = "s$i-facts") { Facts(section.rows, section.urls, browse) }
+            item(key = "s$i-facts") { Facts(section.rows, section.urls, browse, section.copies) }
           }
         is PageSection.Conditions ->
           if (section.conditions.isNotEmpty()) {

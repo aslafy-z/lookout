@@ -43,6 +43,7 @@ class TalosPageTest {
     assertEquals(listOf("Copy id" to "eth0", "Copy type" to "EthernetStatuses.net.talos.dev"), page.copies.map { it.label.en() to it.text })
     assertEquals(
       listOf(
+        "Type" to "EthernetStatuses.net.talos.dev",
         "Namespace" to "network",
         "Version" to "1",
         "Phase" to "running",
@@ -52,6 +53,11 @@ class TalosPageTest {
       ),
       page.sections.facts().en(),
     )
+    // Every fact copies; a time copies as the machine wrote it.
+    val copies = page.sections.facts().copies.mapKeys { it.key.en() }
+    assertEquals(listOf("Type", "Namespace", "Version", "Phase", "Owner", "Created", "Updated"), copies.keys.toList())
+    assertEquals("2026-12-07T04:48:50Z", copies["Created"])
+    assertEquals("network.EthernetStatusController", copies["Owner"])
     val spec = page.sections.values("Spec")
     assertEquals(listOf("linkState", "port", "duplex", "features", "ourModes"), spec.values.map { it.key })
     assertEquals(KeyValue("linkState", "true"), spec.values[0])
