@@ -97,7 +97,28 @@ opens on it, marked with the time it was read, while fresh data loads.
     every machine runs, none has an upgrade staged, and none changed state in
     the last 30 min. The versions item opens the Version resource of every
     machine; three machines stuck in the same stage, or with a clock out of
-    sync, show as one entry.
+    sync, show as one entry;
+  - the client certificate of the kubeconfig in its last 14 days (amber),
+    or once it has ended (red: the API server answers 401 to it), read from
+    the stored kubeconfig and not from the cluster, so it shows whatever the
+    reads answer. It opens the cluster page.
+  When the nodes or the pods cannot be read, one red line under the
+  headline says why in one plain sentence with the next step, the same
+  words wherever a read fails (Machines, Events, Search, an object's page,
+  logs, a machine's page, the widget): the phone is offline, the server's
+  name does not resolve (a VPN that is off), nothing answers at its
+  address, no answer in time, the server's certificate is not trusted, is
+  for another name or has expired, the server refused the client
+  certificate, the kubeconfig's client certificate has ended, the cluster
+  refused the sign-in (OpenID Connect, a cloud) or the credentials of the
+  kubeconfig, Talos refused the talosconfig, the credentials may connect
+  but not read this (403), or the API server answers 5xx. A failure of no
+  such kind keeps its own words. A tap on the line opens the cluster page,
+  the one place with the failure in its own words. Talos calls are put in
+  the same kinds (UNAUTHENTICATED, PERMISSION_DENIED, UNAVAILABLE,
+  DEADLINE_EXCEEDED, and the network failures under them); a machine row
+  on Machines says "Talos API not answering" when it is silent, and the
+  sentence of its kind when it answered and refused.
   Three or more items in the same trouble (workloads that keep crashing,
   that cannot pull their image, CronJobs with failed runs, NotReady nodes,
   apps out of sync, ...) show as one entry with their count and namespaces,
@@ -138,10 +159,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   the app opens on it. The widget is also drawn again whenever Now saves,
   a snooze changes, a cluster is put in use or removed, or the app lock
   turns. Removing the last widget stops the reads.
-  A cluster that does not answer keeps its last state with its age and
-  "unreachable"; it is asked less often after each failure (up to every
-  4 h). One whose sign-in lapsed says "sign in needed" and is not asked
-  until the person signs in, in the app.
+  A cluster that does not answer keeps its last state with its age and why,
+  in the kinds of Now's line, shortened: "unreachable", "offline",
+  "certificate problem" or "not allowed"; it is asked less often after
+  each failure (up to every 4 h). One whose sign-in lapsed says "sign in
+  needed", and one whose credentials were refused "credentials refused":
+  they are asked at the longest wait, as only the person can end them, in
+  the app.
   Several clusters (all of them, or a chosen few, in the setup) make one
   report: the headline counts every item, a line gives each cluster's
   count (or why it was not read), and the items are mixed worst first,
@@ -896,8 +920,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   `proxy-url` (`http://`, `https://`, `socks5://`, with a user and a
   password) carries every connection to that API server: lists, watches,
   logs, shells and port-forwards. Each cluster has its own page: under
-  Connection, that server name and that proxy when the kubeconfig sets them,
-  the proxy's password masked; its versions (Kubernetes, and
+  Connection, why the cluster in use cannot be read, when Now's nodes or
+  pods failed for a reason of the way or the credentials (the sentence of
+  Now, and the failure in its own words folded under Details), that server
+  name and that proxy when the kubeconfig sets them, the proxy's password
+  masked, and until when the kubeconfig's client certificate is valid,
+  read from the file and never asked of the server, flagged as a warning in
+  its last 14 days and as a failure once it is over (the line of the
+  talosconfig certificate on the Talos page); its versions (Kubernetes, and
   Talos when a talosconfig reaches a control plane), its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops

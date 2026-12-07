@@ -68,6 +68,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.CreateFlow
 import casa.nerds.lookout.ui.objects.CreateRow
 import casa.nerds.lookout.ui.objects.CreateStart
@@ -148,7 +149,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       }
     }
     if (state.indexing) ProgressBar(null, Modifier.padding(horizontal = 16.dp))
-    state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+    state.problem?.let { Text(it.text(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
 
     if (state.query.isBlank()) {
       // The empty page is a menu: each list shows two lines (five recent rows); its header offers the rest.

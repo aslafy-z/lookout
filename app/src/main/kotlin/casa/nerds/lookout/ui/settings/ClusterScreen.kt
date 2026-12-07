@@ -20,6 +20,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.CertificateLine
+import casa.nerds.lookout.ui.components.ReadProblem
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +65,7 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.SwitchRow
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.cloud.CloudSignInSheet
@@ -125,7 +128,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         is ContextStatus.Broken -> item { BrokenNote(status) }
         else -> Unit
       }
-      if (cluster.tlsServerName != null || cluster.proxy != null) item { ConnectionFacts(cluster) }
+      item { ConnectionFacts(app, cluster, inUse, now) }
       for (part in parts) {
         when (part) {
           ClusterPart.SIGN_IN_CARD -> item { CloudSignInCard(cluster) }
@@ -272,18 +275,34 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
   }
 }
 
-/** What the kubeconfig sets about the way to the API server: the name asked of it, and the proxy. A proxy password is masked. */
+/**
+ * The way to the API server: why the cluster in use cannot be read, the one place that tells the
+ * failure in its own words (under Details), then what the kubeconfig sets about the way: the
+ * name asked of the server, the proxy (its password masked), and until when its client
+ * certificate is valid. Nothing when there is nothing to tell.
+ */
 @Composable
-private fun ConnectionFacts(cluster: StoredCluster) {
+private fun ConnectionFacts(app: LookoutApplication, cluster: StoredCluster, inUse: Boolean, now: Long) {
+  // Read without asking for a read: the page tells how the reads of Now and Search went.
+  val data = remember(cluster.key, inUse) { if (inUse) app.data(cluster) else null }
+  val nodes = data?.nodes?.last?.collectAsStateWithLifecycle()?.value
+  val pods = data?.pods?.last?.collectAsStateWithLifecycle()?.value
+  val failure = (nodes?.error ?: pods?.error)?.takeIf { it.kind.connection }
+  val facts =
+    listOfNotNull(
+      cluster.tlsServerName?.let { FactRow(stringResource(if (cluster.skipsTlsVerify) R.string.cluster_tls_server_name_unchecked else R.string.cluster_tls_server_name), it, mono = true) },
+      cluster.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
+    )
+  if (failure == null && facts.isEmpty() && cluster.certificate == null) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
-    FlatRows(
-      listOfNotNull(
-        cluster.tlsServerName?.let { FactRow(stringResource(if (cluster.skipsTlsVerify) R.string.cluster_tls_server_name_unchecked else R.string.cluster_tls_server_name), it, mono = true) },
-        cluster.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
-      )
-    ) {
-      Fact(it)
+    failure?.let { ReadProblem(it, Modifier.padding(horizontal = 4.dp)) }
+    FlatRows(facts) { Fact(it) }
+    cluster.certificate?.let { end ->
+      Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
+        Text(stringResource(R.string.cluster_certificate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CertificateLine(end, now)
+      }
     }
   }
 }
@@ -357,11 +376,12 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   val scope = rememberCoroutineScope()
   val list = pods.value.orEmpty()
   // A cluster that refuses the list is told only when nothing was read before: most clusters have no such pod.
-  val failed = pods.error?.takeIf { pods.value == null && it.isNotEmpty() }
+  // A failure of the way or the credentials is told once, under Connection.
+  val failed = pods.error?.takeIf { pods.value == null && !it.kind.connection }
   if (list.isEmpty() && failed == null) return
   Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_node_shells, list.size))
-    failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+    failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it.line()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
     if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
     FlatRows(list) { pod ->
       Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

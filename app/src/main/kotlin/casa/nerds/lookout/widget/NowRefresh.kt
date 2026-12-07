@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -73,7 +74,8 @@ object NowRefresh {
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      if (session?.status?.value?.needsSignIn() == true) ReadTrouble.SIGN_IN else ReadTrouble.UNREACHABLE
+      // The kind Now gives the same failure.
+      if (session?.status?.value?.needsSignIn() == true) ReadTrouble.SIGN_IN else ReadTrouble.of(app.data(cluster).failure(e).kind)
     }
   }
 
@@ -133,7 +135,7 @@ object NowRefresh {
   /** The value read at [start] or after, or the failure of that read. */
   private fun <T> Resource<T>.fresh(start: Long): T {
     val loaded = state.value
-    return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw IllegalStateException(loaded.error)
+    return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw loaded.error?.let(::ReadFailedException) ?: IllegalStateException("not read")
   }
 }
 

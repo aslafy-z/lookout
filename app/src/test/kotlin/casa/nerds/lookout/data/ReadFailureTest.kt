@@ -1,0 +1,246 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.kube.Auth
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.kube.RancherRoute
+import casa.nerds.lookout.kube.ResolvedContext
+import casa.nerds.lookout.talos.GrpcException
+import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+/**
+ * Failed reads put in their kinds. Where it can, a test makes the failure the way the app meets
+ * it: OkHttp's own exception from a real call through [KubeTls.client] to a local server. The
+ * shapes only Android's TLS stack (BoringSSL) gives are written as it words them.
+ */
+class ReadFailureTest {
+  private val server = MockWebServer()
+
+  @After fun stop() = server.close()
+
+  private val ca = HeldCertificate.Builder().certificateAuthority(0).commonName("cluster-ca").build()
+
+  private fun serve(certificate: HeldCertificate, clientCa: HeldCertificate? = null) {
+    val handshake = HandshakeCertificates.Builder().heldCertificate(certificate).apply { clientCa?.let { addTrustedCertificate(it.certificate) } }.build()
+    server.useHttps(handshake.sslSocketFactory())
+    if (clientCa != null) server.requireClientAuth()
+    server.start()
+  }
+
+  private fun context(auth: Auth = Auth.Token("t")) = ResolvedContext("lab", "https://127.0.0.1:${server.port}", caPem = ca.certificatePem(), insecureSkipTlsVerify = false, namespace = null, auth = auth, rancher = null)
+
+  /** What a read through the app's client to [server] throws. */
+  private fun failureOf(context: ResolvedContext): Throwable = runCatching { KubeTls.client(context).newCall(Request.Builder().url(context.server + "/api/v1/nodes").build()).execute().close() }.exceptionOrNull()!!
+
+  private fun kind(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false) = ReadFailure.of(e, online, signIn, certificateEnded).kind
+
+  @Test
+  fun aNameThatDoesNotResolveIsTheVpnOrTheDns() {
+    val http = OkHttpClient.Builder().dns(Dns { host -> throw UnknownHostException("Unable to resolve host \"$host\": No address associated with hostname") }).build()
+    val e = runCatching { http.newCall(Request.Builder().url("https://k8s.lab.internal:6443/version").build()).execute() }.exceptionOrNull()!!
+    assertEquals(FailureKind.NO_NAME, kind(e))
+    assertEquals("The server's name does not resolve: check the VPN, or the DNS of this network.", ReadFailure.of(e).sentence.en())
+    assertEquals("Unable to resolve host \"k8s.lab.internal\": No address associated with hostname", ReadFailure.of(e).said.en())
+  }
+
+  @Test
+  fun withoutANetworkEveryFailureOfTheWayIsThePhoneOffline() {
+    assertEquals(FailureKind.OFFLINE, kind(UnknownHostException("k8s.lab.internal"), online = false))
+    assertEquals(FailureKind.OFFLINE, kind(ConnectException("Failed to connect to /10.0.0.1:6443"), online = false))
+    assertEquals(FailureKind.OFFLINE, kind(SocketTimeoutException("timeout"), online = false))
+    // A refusal is the server's, network or not.
+    assertEquals(FailureKind.CREDENTIALS, kind(KubeApiException(401, "Unauthorized"), online = false))
+  }
+
+  @Test
+  fun anUnusedPortRefuses() {
+    val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+    val e = runCatching { OkHttpClient().newCall(Request.Builder().url("http://127.0.0.1:$port/version").build()).execute() }.exceptionOrNull()!!
+    assertEquals(ConnectException::class.java, e::class.java)
+    assertEquals(FailureKind.REFUSED, kind(e))
+  }
+
+  @Test
+  fun androidsWordsForADialThatFailed() {
+    // OkHttp wraps what the socket said.
+    fun wrapped(cause: Throwable) = ConnectException("Failed to connect to /10.0.0.1:6443").apply { initCause(cause) }
+    assertEquals(FailureKind.REFUSED, kind(wrapped(ConnectException("failed to connect to /10.0.0.1 (port 6443) from /10.0.2.16 (port 41234) after 10000ms: isConnected failed: ECONNREFUSED (Connection refused)"))))
+    assertEquals(FailureKind.NO_ANSWER, kind(wrapped(ConnectException("failed to connect to /10.0.0.1 (port 6443): connect failed: ENETUNREACH (Network is unreachable)"))))
+    assertEquals(FailureKind.NO_ANSWER, kind(wrapped(SocketTimeoutException("failed to connect to /10.0.0.1 (port 6443) from /10.0.2.16 (port 41234) after 10000ms"))))
+    assertEquals(FailureKind.NO_ANSWER, kind(java.net.NoRouteToHostException("No route to host")))
+  }
+
+  @Test
+  fun aServerThatDoesNotAnswerInTimeIsNoAnswer() {
+    server.start()
+    server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.Stall).build())
+    val http = OkHttpClient.Builder().readTimeout(200, TimeUnit.MILLISECONDS).build()
+    val e = runCatching { http.newCall(Request.Builder().url(server.url("/version")).build()).execute() }.exceptionOrNull()!!
+    assertEquals(SocketTimeoutException::class.java, e::class.java)
+    assertEquals(FailureKind.NO_ANSWER, kind(e))
+    assertEquals(FailureKind.NO_ANSWER, kind(InterruptedIOException("timeout")))
+  }
+
+  @Test
+  fun aCancelledCallIsNotATimeout() {
+    assertEquals(FailureKind.OTHER, kind(IOException("Canceled")))
+    assertEquals(FailureKind.OTHER, kind(InterruptedIOException("Canceled")))
+  }
+
+  @Test
+  fun aDeadlineOfTheReadIsNoAnswer() = runTest {
+    val e = runCatching { withTimeout(10) { awaitCancellation() } }.exceptionOrNull()!!
+    assertEquals(FailureKind.NO_ANSWER, kind(e))
+  }
+
+  @Test
+  fun aCertificateOfAnotherAuthorityIsNotTrusted() {
+    val other = HeldCertificate.Builder().certificateAuthority(0).commonName("load-balancer-ca").build()
+    serve(HeldCertificate.Builder().signedBy(other).addSubjectAlternativeName("127.0.0.1").build())
+    val e = failureOf(context())
+    assertEquals(SSLHandshakeException::class.java, e::class.java)
+    assertEquals(FailureKind.UNTRUSTED, kind(e))
+  }
+
+  @Test
+  fun aCertificateForAnotherNameSaysSo() {
+    serve(HeldCertificate.Builder().signedBy(ca).addSubjectAlternativeName("k8s.lab.internal").build())
+    val e = failureOf(context())
+    assertEquals("javax.net.ssl.SSLPeerUnverifiedException", e::class.java.name)
+    assertEquals(FailureKind.WRONG_NAME, kind(e))
+    assertEquals("The server's certificate is for another name: use that name, or set tls-server-name in the kubeconfig.", ReadFailure.of(e).sentence.en())
+  }
+
+  @Test
+  fun anExpiredServerCertificateIsTheServers() {
+    val start = Instant.now().minus(Duration.ofDays(400))
+    serve(HeldCertificate.Builder().signedBy(ca).addSubjectAlternativeName("127.0.0.1").validityInterval(start.toEpochMilli(), start.plus(Duration.ofDays(365)).toEpochMilli()).build())
+    val e = failureOf(context())
+    assertEquals(SSLHandshakeException::class.java, e::class.java)
+    assertEquals(FailureKind.SERVER_EXPIRED, kind(e))
+  }
+
+  @Test
+  fun androidsAlertsOnTheClientCertificateAreARefusal() {
+    // BoringSSL's words for the alerts a Go server (kube-apiserver, apid) sends.
+    val expired = SSLException("Read error: ssl=0x7b2c: Failure in SSL library, usually a protocol error\nerror:10000415:SSL routines:OPENSSL_internal:SSLV3_ALERT_CERTIFICATE_EXPIRED (external/boringssl/src/ssl/tls_record.cc:592 alert 45)")
+    assertEquals(FailureKind.CLIENT_REFUSED, kind(expired))
+    assertEquals(FailureKind.CERTIFICATE_ENDED, kind(expired, certificateEnded = true))
+    assertEquals(FailureKind.CLIENT_REFUSED, kind(SSLHandshakeException("error:10000412:SSL routines:OPENSSL_internal:SSLV3_ALERT_BAD_CERTIFICATE")))
+    assertEquals(FailureKind.TLS, kind(SSLHandshakeException("Connection closed by peer")))
+  }
+
+  @Test
+  fun anUnknownClientCertificateIsRefusedByTheServer() {
+    val stranger = HeldCertificate.Builder().certificateAuthority(0).commonName("stranger-ca").build()
+    val client = HeldCertificate.Builder().signedBy(stranger).commonName("admin").build()
+    serve(HeldCertificate.Builder().signedBy(ca).addSubjectAlternativeName("127.0.0.1").build(), clientCa = ca)
+    server.enqueue(MockResponse(body = "{}"))
+    val e = failureOf(context(Auth.ClientCertificate(client.certificatePem(), client.privateKeyPkcs8Pem())))
+    // The JDK names the alert in its message; TLS 1.3 may also tell it as the socket closing.
+    val k = kind(e)
+    assert(k == FailureKind.CLIENT_REFUSED || k == FailureKind.TLS || k == FailureKind.OTHER) { "$k: $e" }
+  }
+
+  @Test
+  fun aRancherEndpointKeepsItsOwnAdvice() {
+    val other = HeldCertificate.Builder().certificateAuthority(0).commonName("load-balancer-ca").build()
+    serve(HeldCertificate.Builder().signedBy(other).addSubjectAlternativeName("127.0.0.1").build())
+    val e = failureOf(context().copy(rancher = RancherRoute.Direct("rancher.example.com", "c-m-abcd1234")))
+    val failure = ReadFailure.of(e)
+    assertEquals(FailureKind.UNTRUSTED, failure.kind)
+    assert(failure.sentence.en().endsWith("Use the context through Rancher, or download the kubeconfig again once the endpoint's CA is set in Rancher.")) { failure.sentence.en() }
+  }
+
+  @Test
+  fun httpCodesOfTheApiServer() {
+    assertEquals(FailureKind.CREDENTIALS, kind(KubeApiException(401, "Unauthorized")))
+    assertEquals("The cluster refused the credentials of the kubeconfig: import a new kubeconfig.", ReadFailure.of(KubeApiException(401, "Unauthorized")).sentence.en())
+    assertEquals(FailureKind.SIGN_IN, kind(KubeApiException(401, "Unauthorized"), signIn = true))
+    assertEquals(FailureKind.CERTIFICATE_ENDED, kind(KubeApiException(401, "Unauthorized"), certificateEnded = true))
+    assertEquals(FailureKind.FORBIDDEN, kind(KubeApiException(403, "nodes is forbidden: User \"jo\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
+    assertEquals(FailureKind.CREDENTIALS, kind(KubeApiException(403, "nodes is forbidden: User \"system:anonymous\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
+    assertEquals(FailureKind.SERVER, kind(KubeApiException(503, "HTTP 503: upstream connect error")))
+    assertEquals(FailureKind.SERVER, kind(KubeApiException(500, "etcdserver: request timed out")))
+    val gone = ReadFailure.of(KubeApiException(404, "pods \"web-1\" not found"))
+    assertEquals(FailureKind.OTHER, gone.kind)
+    assertEquals("pods \"web-1\" not found", gone.sentence.en())
+  }
+
+  @Test
+  fun aServiceBehindTheProxyAnswersForItself() {
+    server.start()
+    server.enqueue(MockResponse.Builder().code(503).body("no endpoints available for service \"vmselect\"").build())
+    val e = OkHttpClient().newCall(Request.Builder().url(server.url("/api/v1/namespaces/monitoring/services/vmselect:8481/proxy/api/v1/query")).build()).execute().use { KubeApiException.from(it) }
+    assertEquals(true, e.proxied)
+    assertEquals(FailureKind.OTHER, kind(e))
+  }
+
+  @Test
+  fun talosCallsTakeTheSameKinds() = runTest {
+    assertEquals(FailureKind.TALOS_CREDENTIALS, kind(GrpcException(16, "authentication handshake failed")))
+    val role = ReadFailure.of(GrpcException(7, "not authorized"))
+    assertEquals(FailureKind.FORBIDDEN, role.kind)
+    assertEquals("The Talos API refused: the role of this talosconfig may not read this", role.sentence.en())
+    assertEquals(FailureKind.REFUSED, kind(GrpcException(14, "connection error: desc = \"transport: Error while dialing: dial tcp 10.5.0.3:50000: connect: connection refused\"")))
+    assertEquals(FailureKind.NO_ANSWER, kind(GrpcException(14, "connection error: desc = \"transport: Error while dialing: dial tcp 10.5.0.3:50000: i/o timeout\"")))
+    assertEquals(FailureKind.NO_ANSWER, kind(GrpcException(4, "context deadline exceeded")))
+    assertEquals(FailureKind.OTHER, kind(GrpcException(2, "lstat /nope: no such file or directory")))
+    // talosCall words a failure in a few words and keeps what it was underneath.
+    val worded = runCatching { talosCall<Unit> { throw GrpcException(16, "authentication handshake failed") } }.exceptionOrNull()!!
+    assertEquals(FailureKind.TALOS_CREDENTIALS, kind(worded))
+    val dial = runCatching { talosCall<Unit> { throw ConnectException("Failed to connect to /10.5.0.3:50000") } }.exceptionOrNull()!!
+    assertEquals(FailureKind.REFUSED, kind(dial))
+    assertEquals("Talos API unreachable (no connection to 10.5.0.3:50000)", ReadFailure.of(dial).said.en())
+  }
+
+  @Test
+  fun lookoutsOwnWordsStayWhenNoKindFits() {
+    val failure = ReadFailure.of(TxtException(raw("no metrics store")))
+    assertEquals(FailureKind.OTHER, failure.kind)
+    assertEquals("no metrics store", failure.sentence.en())
+  }
+
+  @Test
+  fun aFailureAlreadyPutInItsKindComesBackAsItIs() {
+    val first = ReadFailure.of(KubeApiException(401, "Unauthorized"), signIn = true)
+    assertSame(first, ReadFailure.of(IllegalStateException("wrapped", ReadFailedException(first))))
+  }
+
+  @Test
+  fun onlyTheWayAndTheCredentialsAreAboutTheConnection() {
+    assertEquals(false, FailureKind.FORBIDDEN.connection)
+    assertEquals(false, FailureKind.OTHER.connection)
+    assertEquals(true, FailureKind.CERTIFICATE_ENDED.connection)
+  }
+}

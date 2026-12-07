@@ -99,7 +99,8 @@ object NowWidgetModels {
     val named = linkName(cluster, stored)
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(cluster.context, link, null, 0, 0, emptyList(), null, trouble)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, etcd, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims) }
+    val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, etcd, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, certificate) }
     val shown =
       Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
         when (it) {
@@ -165,6 +166,8 @@ object NowWidgetModels {
       is AttentionItem.Certificate -> obj("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER)
       is AttentionItem.Database -> obj("Cluster", item.namespace, item.name, IntegrationPages.CNPG)
       // Ceph, etcd and the Talos versions open on screens no link names.
+      // The cluster page, where the certificate shows, has no link.
+      is AttentionItem.KubeconfigCertificate,
       is AttentionItem.Storage,
       is AttentionItem.Etcd,
       is AttentionItem.TalosDrift -> LinkTarget.Now
@@ -178,6 +181,7 @@ object NowWidgetModels {
       is AttentionItem.Storage -> txt(R.string.now_ceph_title, item.health)
       is AttentionItem.TalosDrift -> txt(R.string.now_talos_drift_title)
       is AttentionItem.AlertRules -> txt(R.string.now_rules_title)
+      is AttentionItem.KubeconfigCertificate -> txt(R.string.now_kubeconfig_certificate_title)
       else -> raw(item.id.name)
     }
 

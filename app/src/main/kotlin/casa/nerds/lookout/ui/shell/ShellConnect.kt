@@ -51,6 +51,7 @@ import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -173,7 +174,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           !running -> stringResource(R.string.shell_check_stopped, name, status?.state?.waiting?.reason ?: status?.state?.terminated?.reason ?: "Waiting") to true
           loaded.value?.allowed == true -> stringResource(R.string.shell_check_ok, namespace, name) to false
           denied -> (loaded.value?.reason?.let { stringResource(R.string.shell_check_denied_reason, namespace, it) } ?: stringResource(R.string.shell_check_denied, namespace)) to true
-          loaded.error != null -> stringResource(R.string.shell_check_unknown, loaded.error, name) to false
+          loaded.error != null -> stringResource(R.string.shell_check_unknown, loaded.error.line(), name) to false
           else -> stringResource(R.string.shell_checking) to false
         }
       Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

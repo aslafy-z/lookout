@@ -37,10 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -50,23 +46,16 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.store.StoredTalos
-import casa.nerds.lookout.talos.TalosCertificate
+import casa.nerds.lookout.ui.components.CertificateLine
 import casa.nerds.lookout.ui.components.Hairline
-import casa.nerds.lookout.ui.components.Health
-import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.net.URI
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 
 /** The guide's part on the path a phone needs to the Talos API and on a talosconfig made for it. */
@@ -220,39 +209,7 @@ private fun ContextRow(t: StoredTalos, selected: Boolean, enabled: Boolean, apiH
       val reached = t.endpoints.joinToString().ifEmpty { apiHost.orEmpty() }
       if (reached.isNotEmpty()) Text(reached, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (t.endpoints.isEmpty()) Text(stringResource(R.string.talos_reached_api_server), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      t.certificate?.let { certificate ->
-        val left = certificate.left(now)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-          if (left != TalosCertificate.Left.Fine) HealthGlyph(if (left == TalosCertificate.Left.Over) Health.FAIL else Health.WARN)
-          Text(allowed(certificate, left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
+      t.certificate?.let { CertificateLine(it.end, now, lead = it.roles.joinToString()) }
     }
-  }
-}
-
-/** The roles of [certificate] as Talos writes them, then until when it is valid: flagged in its last days and once it is over. */
-@Composable
-private fun allowed(certificate: TalosCertificate, left: TalosCertificate.Left): AnnotatedString {
-  val day = remember(certificate.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(certificate.expires).atZone(ZoneId.systemDefault())) }
-  val until =
-    when (left) {
-      TalosCertificate.Left.Fine -> stringResource(R.string.talos_certificate_until, day)
-      is TalosCertificate.Left.Soon -> if (left.days == 0) stringResource(R.string.talos_certificate_today) else pluralStringResource(R.plurals.talos_certificate_soon, left.days, left.days)
-      TalosCertificate.Left.Over -> stringResource(R.string.talos_certificate_over, day)
-    }
-  val flag =
-    when (left) {
-      TalosCertificate.Left.Fine -> null
-      is TalosCertificate.Left.Soon -> LookoutTheme.colors.healthWarn
-      TalosCertificate.Left.Over -> MaterialTheme.colorScheme.error
-    }
-  val roles = certificate.roles.joinToString()
-  return buildAnnotatedString {
-    if (roles.isNotEmpty()) {
-      withStyle(SpanStyle(fontFamily = Mono)) { append(roles) }
-      append(" · ")
-    }
-    if (flag != null) withStyle(SpanStyle(color = flag)) { append(until) } else append(until)
   }
 }

@@ -1,6 +1,8 @@
 package casa.nerds.lookout
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import casa.nerds.lookout.cloud.CloudClients
 import casa.nerds.lookout.cloud.CloudInput
@@ -12,7 +14,10 @@ import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadDiagnosis
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.ResourceRegistry
+import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.demo.DemoData
@@ -87,8 +92,32 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, demo = cluster.demo, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) })
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, demo = cluster.demo, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) })
     }
+
+  /**
+   * How the reads of the cluster [key] put a failure in its kind: with the phone's network at
+   * that moment and the credentials the cluster's kubeconfig holds now (a new one may have been
+   * imported under the same key).
+   */
+  private fun diagnosis(key: String) = ReadDiagnosis { e ->
+    val cluster = clusters.clusters.value.firstOrNull { it.key == key }
+    ReadFailure.of(
+      e,
+      online = online(),
+      signIn = cluster?.oidcIssuer != null || cluster?.cloud != null,
+      certificateEnded = cluster?.certificate?.let { it.left(System.currentTimeMillis() / 1000) == CertificateEnd.Left.Over } == true,
+    )
+  }
+
+  /** [e], the failure of a read of the cluster in use made outside a shared read (a log, a stream), put in its kind. */
+  fun failure(e: Throwable): ReadFailure = clusters.selected.value?.let { data(it).failure(e) } ?: ReadFailure.of(e, online = online())
+
+  /** Whether the phone has a network that reaches the internet, as the system says now. */
+  fun online(): Boolean {
+    val manager = getSystemService(ConnectivityManager::class.java) ?: return true
+    return manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+  }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
   suspend fun currentData(): ClusterData? {

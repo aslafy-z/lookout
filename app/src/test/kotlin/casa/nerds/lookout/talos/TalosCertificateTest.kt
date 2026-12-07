@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.kube.CertificateEnd
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -60,11 +61,11 @@ class TalosCertificateTest {
   @Test
   fun aCertificateIsFlaggedInItsLastThirtyDaysAndOnceOver() {
     val certificate = TalosCertificate.read(admin)!!
-    assertEquals(TalosCertificate.Left.Fine, certificate.left(end - 31 * day))
-    assertEquals(TalosCertificate.Left.Soon(30), certificate.left(end - 30 * day))
-    assertEquals(TalosCertificate.Left.Soon(1), certificate.left(end - day))
-    assertEquals(TalosCertificate.Left.Soon(0), certificate.left(end - 3600))
-    assertEquals(TalosCertificate.Left.Over, certificate.left(end))
-    assertEquals(TalosCertificate.Left.Over, certificate.left(end + day))
+    assertEquals(CertificateEnd.Left.Fine, certificate.left(end - 31 * day))
+    assertEquals(CertificateEnd.Left.Soon(30), certificate.left(end - 30 * day))
+    assertEquals(CertificateEnd.Left.Soon(1), certificate.left(end - day))
+    assertEquals(CertificateEnd.Left.Soon(0), certificate.left(end - 3600))
+    assertEquals(CertificateEnd.Left.Over, certificate.left(end))
+    assertEquals(CertificateEnd.Left.Over, certificate.left(end + day))
   }
 }

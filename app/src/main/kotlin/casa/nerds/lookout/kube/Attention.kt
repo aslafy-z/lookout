@@ -219,6 +219,16 @@ sealed interface AttentionItem {
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
+  /**
+   * The client certificate of the kubeconfig Lookout reads the cluster with, in its last days
+   * or [ended]: once over, the API server refuses it.
+   */
+  @Serializable
+  data class KubeconfigCertificate(val expires: Long, val ended: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = if (ended) Severity.FAIL else Severity.WARN
+  }
+
   /** A CloudNativePG cluster without a primary, or with instances that are not ready. */
   @Serializable
   data class Database(val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
@@ -542,6 +552,15 @@ object Attention {
         AttentionItem.GitOpsApp(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString())
       }
       .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
+
+  /** The kubeconfig's client certificate [end] as an item at [now] (seconds) when it is in its last days or over; none otherwise. */
+  fun kubeconfigCertificate(end: CertificateEnd?, now: Long): List<AttentionItem> =
+    when (end?.left(now)) {
+      null,
+      CertificateEnd.Left.Fine -> emptyList()
+      CertificateEnd.Left.Over -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = true))
+      is CertificateEnd.Left.Soon -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = false))
+    }
 
   /** The cert-manager Certificates of a list answer (its `items`) that need a person, failing first. */
   fun certificates(items: List<JsonObject>, now: Instant): List<AttentionItem> =

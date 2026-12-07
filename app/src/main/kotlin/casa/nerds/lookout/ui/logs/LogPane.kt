@@ -44,10 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +82,7 @@ fun LogPane(
   filter: String,
   onFilter: (String) -> Unit,
   loading: Boolean,
-  error: String?,
+  error: ReadFailure?,
   follow: Boolean,
   onFollow: (() -> Unit)?,
   modifier: Modifier = Modifier,
@@ -166,7 +168,7 @@ fun LogPane(
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when {
-        error != null && shown.isEmpty() -> Selectable(Modifier.padding(16.dp)) { Text(error, color = MaterialTheme.colorScheme.error) }
+        error != null && shown.isEmpty() -> Selectable(Modifier.padding(16.dp)) { Text(error.line(), color = MaterialTheme.colorScheme.error) }
         (loading || pending) && shown.isEmpty() -> ProgressBar(null)
         older?.loading == true && shown.isEmpty() -> ProgressBar(null)
         shown.isEmpty() -> Text(empty ?: stringResource(R.string.logs_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
@@ -189,7 +191,7 @@ fun LogPane(
       }
       // A failure after lines arrived (a dropped stream) stays readable above them.
       if (error != null && shown.isNotEmpty()) {
-        Selectable(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp)) { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Selectable(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp, vertical = 4.dp)) { Text(error.line(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
       }
       if (onFollow != null && followEnabled) {
         ExtendedFloatingActionButton(

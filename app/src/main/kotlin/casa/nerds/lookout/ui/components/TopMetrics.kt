@@ -109,10 +109,10 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
   val loaded = read?.state?.collectAsStateWithLifecycle()?.value
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     loaded?.value?.let { cards(it) }
-    val error = loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null
+    val error = loaded?.error?.line(R.string.metrics_unreachable) ?: if (read == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
     Text(
       when {
-        error != null -> stringResource(R.string.metrics_unreachable, error)
+        error != null -> error
         loaded?.value == null -> stringResource(R.string.metrics_reading, METRICS_SERVER)
         else -> stringResource(R.string.top_source)
       },
