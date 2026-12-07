@@ -50,7 +50,12 @@ or 1 TB on a worker, picked by its name, less the GiB of the other Talos
 partitions), its kernel is the one its Talos release ships
 (`TALOS_KERNELS`: a release missing there stops the capture), the host's
 swap is gone, and a Go program that logs `GOMAXPROCS` counts the cores of
-its machine. `dev/demo/capture.py --rewrite` runs that rewrite alone over
+its machine. Each kubelet's `stats/summary` is made from the claims and the
+running pods held rather than read (a host path in Docker reports the
+host's disk): every claim a running pod mounts reports its own size, less
+what ext4 keeps, filled as `VOLUME_FILLS` says (the photo library 91 %, the
+first PostgreSQL instance 96 %, the others 12 to 64 % by name).
+`dev/demo/capture.py --rewrite` runs that rewrite alone over
 the `cluster.json` held, with no cluster. Then `DemoTalosCapture` records what the machines answer
 through the talosconfig: their reads, every resource of every type that
 holds no secrets (all of them on `cp-1` and `worker-1`, the light ones on

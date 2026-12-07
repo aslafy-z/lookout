@@ -21,7 +21,7 @@ import okhttp3.HttpUrl
 
 /**
  * What the API server of the demo cluster answers, from [data]: reads of lists, of objects, of
- * the pod table, of discovery, of logs and of the services behind the proxy, every time in them
+ * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
  * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
  * even pretended.
@@ -68,6 +68,7 @@ class DemoApi(private val data: DemoData, private val clock: () -> Instant = Ins
     return when {
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
+      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(it, shift) } ?: notFound()
       else -> notFound()
     }
   }
