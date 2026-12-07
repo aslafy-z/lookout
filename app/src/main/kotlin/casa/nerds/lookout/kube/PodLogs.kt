@@ -77,7 +77,7 @@ object PodLogs {
    * that restarted or are not ready, then the healthy ones; the newest first within each.
    */
   fun followed(pods: List<KubePod>, max: Int = MAX_FOLLOWED): List<KubePod> =
-    pods.sortedWith(compareBy<KubePod> { rank(it) }.thenByDescending { it.metadata.creationTimestamp.orEmpty() }).take(max)
+    pods.map { rank(it) to it }.sortedWith(compareBy<Pair<Int, KubePod>> { it.first }.thenByDescending { it.second.metadata.creationTimestamp.orEmpty() }).take(max).map { it.second }
 
   private fun rank(pod: KubePod): Int =
     when {
