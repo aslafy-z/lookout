@@ -89,6 +89,8 @@ import casa.nerds.lookout.navigation.machineScreen
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.cloud.CloudSignInSheet
 import casa.nerds.lookout.ui.events.EventsScreen
+import casa.nerds.lookout.ui.intake.IncomingConfig
+import casa.nerds.lookout.ui.intake.ScanScreen
 import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
@@ -289,9 +291,14 @@ fun LookoutApp() {
         )
       false -> Unit
     }
+    // Over the first-run steps too, which offer it; under the lock, which also stops the camera.
+    val scan by app.intake.scan.collectAsStateWithLifecycle()
+    scan?.takeIf { !locked }?.let { ScanScreen(it) }
     if (locked) LockScreen()
   }
   PortForwardsHost()
+  // A config from another app or a scan waits behind the lock; the first-run steps take one too.
+  IncomingConfig(open = !locked && onboarding != null)
   // A kubeconfig just imported with clusters of a cloud asks for their credentials, one sheet each.
   val cloudToAsk by app.cloudToAsk.collectAsStateWithLifecycle()
   val stored by app.clusters.clusters.collectAsStateWithLifecycle()

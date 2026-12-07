@@ -77,7 +77,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         Column {
           FlatRows(clusters) { c -> ClusterRow(c) { navigate(ClusterKey(c.key)) } }
           if (clusters.isNotEmpty()) Hairline()
-          AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, primary = clusters.isEmpty())
+          AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
         }
       }
       notice?.let { item { ImportNotice(it) } }

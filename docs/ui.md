@@ -313,7 +313,7 @@ What stays out of the bar:
 
 - **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmCreate`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
-  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`) keep their own 56 dp full-width button at
+  `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `ImportSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
   request or a plan (`ConfirmWrite`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
   `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
@@ -330,7 +330,7 @@ What stays out of the bar:
   reach without scrolling.
 - **Cards and rows in lists** keep their shortcuts in them (Logs and Open on
   a failing workload and Snooze on every item of Now, Machine on a member
-  of etcd, File and Paste where a config is added, Silence
+  of etcd, File, Paste and Scan where a config is added, Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
   node shell pod of a cluster's Safety section, Open in browser and Stop on a
   port-forward of the Port forwards sheet). They act on that card or row, not on the page.

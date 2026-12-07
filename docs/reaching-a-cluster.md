@@ -376,9 +376,85 @@ kubectl config view --minify --flatten --context=<name> > phone.yaml
 ```
 
 Move it by USB or through the VPN, not by mail or chat, then in Lookout:
-Settings, **Add a kubeconfig**, **File**. **Paste** takes it from the
-clipboard, which other apps and keyboards may read: prefer the file. A
-talosconfig goes in from the cluster's page, the same two ways.
+Settings, **Add a kubeconfig**, **File**. A talosconfig goes in from the
+cluster's page, the same ways. There are three other ways in:
+
+- **Paste** takes it from the clipboard, which other apps and keyboards may
+  read: prefer the file.
+- **Share or open with.** Lookout is in the share sheet and in "Open with"
+  for text, for YAML and plain text files, and for files the phone gives no
+  type, which is what Android makes of most `.yaml` files and of a file
+  named `config`. Pictures, documents and the like are never offered to it.
+  The file is read once, up to 1 MiB, and kept in memory until you answer;
+  what is not a kubeconfig or a talosconfig is refused with a sentence.
+- **Scan** reads it from QR codes, with the camera, asked for at the first
+  scan. No Google Play services are involved. The Scan screen also shows
+  the command that draws the codes on the computer (see QR codes below),
+  with buttons to copy it or send it there.
+
+A shared or scanned config is never stored on its own: once the app is
+unlocked a sheet shows its contexts and where they lead, and **Add** stores
+it. Closing the sheet forgets it. Nothing read that way is logged or sent
+anywhere.
+
+### QR codes
+
+On the computer that has the kubeconfig and `kubectl`, Linux or macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/lookout-qr.sh | bash
+```
+
+It takes the current context, shows its codes in the terminal one at a
+time (Enter for the next) and clears the screen at the end; scan them with
+**Scan** in Lookout, in any order. Nothing is written to disk, and nothing
+else is needed: the script draws the codes itself, in awk, from bash, gzip
+and od. To read it first, download it and run it with `bash lookout-qr.sh`.
+
+| Command | Shows |
+|---|---|
+| `... \| bash -s -- -c prod` | the context `prod` |
+| `... \| bash -s -- -a` | every context of the kubeconfig |
+| `... \| bash -s -- ~/.talos/config` | a file as it is: a talosconfig, another kubeconfig |
+| `... \| bash -s -- -o codes` | SVG files in `codes/` instead of the terminal |
+
+A context is read with `kubectl config view --minify --flatten`: the other
+contexts are left out and certificate files are put inline, since paths
+on the computer mean nothing on the phone. A context that signs in with an
+`exec` plugin (`aws`, `gcloud`) keeps it, and the phone cannot run it: see
+[An identity for the phone](#an-identity-for-the-phone).
+
+One code holds 2953 bytes at most, and a kubeconfig with client
+certificates does not fit: the one kind writes is about 5600 bytes, 3800
+once gzipped. So the file is gzipped and spread over as many codes as it
+takes; the terminal shows the largest codes the window holds, so a larger
+window or a smaller font means fewer codes.
+
+| Kubeconfig | Bytes | Codes |
+|---|---|---|
+| Token or exec plugin, one context | 300 to 2000 | 1 |
+| Client certificate and RSA 2048 key (kind, kubeadm) | about 5600 | 3 in a 200 by 80 terminal, 6 in 100 by 50 |
+
+Lookout also reads a plain kubeconfig of up to 2953 bytes from a single
+code, so any QR generator fed a token kubeconfig works too. Each code
+the script draws holds:
+
+```
+LOOKOUTQR1:<id>:<part>/<parts>:<data>
+```
+
+- `<data>` of all parts, joined in order, is the Base45 (RFC 9285) of the
+  gzip of the file. Base45 keeps to the characters of a QR code's
+  alphanumeric mode, so a code stays text every scanner returns as it is
+  and carries 2864 bytes of the compressed file, against 2214 as Base64 in
+  its byte mode.
+- `<id>` is the first 8 hexadecimal digits, in capitals, of the SHA-256 of
+  the file. It tells the codes of two files apart and checks the file put
+  back together.
+- `<parts>` is 64 at most, and the file 1 MiB at most once unpacked.
+
+A QR code on a screen or on paper is the credential itself, for anyone who
+photographs it: show it only for the scan, and delete SVG files once scanned.
 
 Lookout keeps its own encrypted copy, so delete the file from the phone and
 empty the clipboard once the cluster shows.

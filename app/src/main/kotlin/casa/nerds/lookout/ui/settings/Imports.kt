@@ -13,18 +13,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.intake.ScanRequest
 import casa.nerds.lookout.store.PastedConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Ways in for kubeconfigs and talosconfigs: a file, or text copied to the clipboard. */
+/** Ways in for kubeconfigs and talosconfigs: a file, text copied to the clipboard, or a QR code. */
 class ConfigImports(
   val pickKubeconfig: () -> Unit,
   /** A talosconfig file, paired with the cluster key given (null: the cluster in use). */
   val pickTalosconfig: (String?) -> Unit,
   /** Whatever config the clipboard holds; a talosconfig is paired like [pickTalosconfig]. */
   val paste: (String?) -> Unit,
+  /** Opens the scan of a QR code; what it reads is shown before it is stored, and a talosconfig is paired like [pickTalosconfig]. */
+  val scan: (String?) -> Unit,
 )
 
 /** [onResult] gets a sentence saying what was imported or why it failed. */
@@ -78,6 +81,7 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
           }
         }
       },
+      scan = { cluster -> app.intake.scan.value = ScanRequest(cluster) },
     )
   }
 }

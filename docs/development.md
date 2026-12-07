@@ -368,6 +368,7 @@ mise run test          # JVM unit tests
 mise run test:device   # Compose UI tests on the running emulator
 mise run bench:scale   # time the derivations over a made-up 3000-pod cluster (see below)
 mise run shot          # screenshot to build/shot.png
+mise run dev:qr        # the current context as QR codes in the terminal, -o build/qr for SVG files (see reaching-a-cluster.md, "QR codes")
 mise run screenshots   # retake docs/screenshots and the README images (see above)
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```

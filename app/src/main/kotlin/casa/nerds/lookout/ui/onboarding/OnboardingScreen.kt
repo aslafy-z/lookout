@@ -126,6 +126,7 @@ private fun ColumnScope.ClusterStep() {
     "",
     onFile = imports.pickKubeconfig,
     onPaste = { imports.paste(null) },
+    onScan = { imports.scan(null) },
     primary = clusters.isEmpty(),
   )
   Hairline()
@@ -139,6 +140,7 @@ private fun ColumnScope.ClusterStep() {
     },
     onFile = { imports.pickTalosconfig(null) },
     onPaste = { imports.paste(null) },
+    onScan = { imports.scan(null) },
     machine = true,
     enabled = selected != null,
   )
