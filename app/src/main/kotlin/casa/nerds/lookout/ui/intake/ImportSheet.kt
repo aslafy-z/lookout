@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -58,7 +59,8 @@ fun IncomingConfig(open: Boolean) {
     value = waiting.refusal?.let { ConfigPreview.Refused(it) } ?: withContext(Dispatchers.Default) { ConfigPreview.of(waiting.text.orEmpty()) }
   }
   val shown = preview ?: return
-  if (open) ImportSheet(waiting, shown) { app.intake.pending.compareAndSet(waiting, null) }
+  // Keyed by what came in: a config that comes while the sheet of the last one is open gets a sheet of its own.
+  if (open) key(waiting) { ImportSheet(waiting, shown) { app.intake.pending.compareAndSet(waiting, null) } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
