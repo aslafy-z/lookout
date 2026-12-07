@@ -17,7 +17,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     get() {
       if (metadata.deletionTimestamp != null) return null
       status.containerStatuses.firstNotNullOfOrNull { it.state.waiting?.reason?.takeIf { r -> r in FAILING_WAIT_REASONS } }?.let { return it }
-      status.containerStatuses.firstNotNullOfOrNull { c -> c.state.terminated?.takeIf { it.exitCode != 0 }?.let { it.reason ?: "Error" } }?.let { return it }
+      status.containerStatuses.firstNotNullOfOrNull { c -> c.state.terminated?.takeIf { it.failed }?.let { it.reason ?: "Error" } }?.let { return it }
       return null
     }
 
@@ -148,13 +148,13 @@ data class ContainerStatus(
   val state: ContainerState = ContainerState(),
   val lastState: ContainerState = ContainerState(),
 ) {
-  /** Ended on its own with exit code 0, as the container of a finished Job does. */
+  /** Ended its work, as the container of a finished Job does. */
   val completed: Boolean
-    get() = state.terminated?.exitCode == 0
+    get() = state.terminated?.failed == false
 
-  /** Cannot start, or ended with a nonzero exit code. */
+  /** Cannot start, or ended in failure. */
   val failing: Boolean
-    get() = state.waiting?.reason in KubePod.FAILING_WAIT_REASONS || (state.terminated?.let { it.exitCode != 0 } ?: false)
+    get() = state.waiting?.reason in KubePod.FAILING_WAIT_REASONS || state.terminated?.failed == true
 }
 
 @Serializable
@@ -165,6 +165,13 @@ data class ContainerState(val waiting: StateWaiting? = null, val running: StateR
 @Serializable data class StateRunning(val startedAt: String? = null)
 
 @Serializable
-data class StateTerminated(val reason: String? = null, val exitCode: Int = 0, val message: String? = null, val finishedAt: String? = null)
+data class StateTerminated(val reason: String? = null, val exitCode: Int = 0, val message: String? = null, val finishedAt: String? = null) {
+  /**
+   * Ended in failure: a nonzero exit code, or a reason other than Completed (OOMKilled,
+   * ContainerStatusUnknown), which the kubelet can give with a zero exit code too.
+   */
+  val failed: Boolean
+    get() = exitCode != 0 || (reason != null && reason != "Completed")
+}
 
 @Serializable data class PodList(val metadata: ListMeta = ListMeta(), val items: List<KubePod> = emptyList())

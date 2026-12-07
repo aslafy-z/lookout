@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +27,39 @@ class ContainerHealthTest {
   @Test
   fun aContainerKilledForMemoryFails() {
     assertTrue(container(ContainerState(terminated = StateTerminated(reason = "OOMKilled", exitCode = 137))).failing)
+  }
+
+  @Test
+  fun aContainerKilledForMemoryFailsEvenWithAZeroExit() {
+    val c = container(ContainerState(terminated = StateTerminated(reason = "OOMKilled", exitCode = 0)))
+    assertTrue(c.failing)
+    assertFalse(c.completed)
+  }
+
+  @Test
+  fun aZeroExitWithAReasonOtherThanCompletedFails() {
+    val c = container(ContainerState(terminated = StateTerminated(reason = "ContainerStatusUnknown", exitCode = 0)))
+    assertTrue(c.failing)
+    assertFalse(c.completed)
+  }
+
+  @Test
+  fun aZeroExitWithoutAReasonCompleted() {
+    val c = container(ContainerState(terminated = StateTerminated(exitCode = 0)))
+    assertTrue(c.completed)
+    assertFalse(c.failing)
+  }
+
+  @Test
+  fun aPodWhoseContainersCompletedHasNoProblem() {
+    val done = ContainerStatus(name = "main", state = ContainerState(terminated = StateTerminated(reason = "Completed", exitCode = 0)))
+    assertNull(KubePod(status = PodStatus(phase = "Succeeded", containerStatuses = listOf(done))).problem)
+  }
+
+  @Test
+  fun aPodWithAContainerKilledForMemoryNamesIt() {
+    val killed = ContainerStatus(name = "main", state = ContainerState(terminated = StateTerminated(reason = "OOMKilled", exitCode = 0)))
+    assertEquals("OOMKilled", KubePod(status = PodStatus(phase = "Running", containerStatuses = listOf(killed))).problem)
   }
 
   @Test
