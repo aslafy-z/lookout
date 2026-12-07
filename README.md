@@ -419,7 +419,9 @@ Issues and pull requests are welcome. Read
 
 ## License
 
-Lookout is licensed under the [Apache License 2.0](LICENSE). The bundled
+Lookout is licensed under the [Apache License 2.0](LICENSE). Parts of the
+cloud sign-in are ported from [kubenav](https://github.com/kubenav/kubenav)
+under the MIT License, see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The bundled
 fonts come under the SIL Open Font License and libvterm, inside the shell's
 terminal library, under the MIT License (see `app/src/main/assets/licenses/`),
 and the app lists the license of every
