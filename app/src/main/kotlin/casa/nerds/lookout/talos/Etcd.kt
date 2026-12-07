@@ -40,6 +40,15 @@ object Etcd {
   /** Share of the database that is free pages, past which defragmenting gives space back. */
   const val FRAGMENTED = 0.5
 
+  /**
+   * Free pages under which a defragment is not worth a sentence whatever their share: a fresh
+   * database of a few MiB is mostly free pages and nothing to give back.
+   */
+  const val FRAGMENTED_BYTES = 100L * 1024 * 1024
+
+  /** Whether defragmenting [s] would give back space worth asking for. */
+  fun fragmented(s: EtcdMemberStatus): Boolean = s.dbSize > 0 && s.dbSize - s.dbSizeInUse >= FRAGMENTED_BYTES && 1 - s.dbSizeInUse.toDouble() / s.dbSize > FRAGMENTED
+
   /** Reads quorum, leadership and the troubles worth a sentence from the members' answers. */
   fun read(members: List<EtcdMemberView>): EtcdReading {
     val voters = members.count { !it.member.isLearner }
@@ -63,7 +72,7 @@ object Etcd {
       members.forEach { m ->
         val s = m.status ?: return@forEach
         if (s.raftIndex - s.raftAppliedIndex > LAG) add(txt(R.string.etcd_applies_behind, m.member.hostname, s.raftIndex - s.raftAppliedIndex))
-        if (s.dbSize > 0 && 1 - s.dbSizeInUse.toDouble() / s.dbSize > FRAGMENTED) {
+        if (fragmented(s)) {
           add(txt(R.string.etcd_fragmented, m.member.hostname, percent(1 - s.dbSizeInUse.toDouble() / s.dbSize)))
         }
         s.errors.forEach { e -> add(raw("${m.member.hostname}: $e")) }
