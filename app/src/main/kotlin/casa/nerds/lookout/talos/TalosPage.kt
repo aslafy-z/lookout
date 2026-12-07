@@ -1,0 +1,85 @@
+package casa.nerds.lookout.talos
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.page.PageModel
+import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.txt
+import java.time.Instant
+
+/** The page of one resource of a machine, as the page of a Kubernetes object lays it out. */
+object TalosPage {
+  /**
+   * The page of [resource], of [type], read on [machine]: its metadata as facts, its labels, the
+   * top-level fields of its spec (what is nested keeps its YAML and folds when long) and its
+   * YAML. A resource has no events and no metrics. The values of a type [TalosGate] masks are
+   * hidden until shown, its YAML too, and its spec does not name it.
+   */
+  fun of(type: TalosType, resource: CosiResource, machine: String, now: Instant = Instant.now()): PageModel {
+    val masked = TalosGate.masked(type)
+    val name = if (masked) null else TalosValues.title(type, resource)
+    val facts =
+      listOfNotNull(
+        fact(R.string.talos_meta_namespace, resource.namespace.ifEmpty { type.defaultNamespace }),
+        name?.let { fact(R.string.talos_meta_id, resource.id) },
+        fact(R.string.talos_meta_version, resource.version),
+        fact(R.string.label_phase, resource.phase),
+        fact(R.string.label_owner, resource.owner),
+        resource.created?.let { row(R.string.label_created, ObjectFacts.ago(it, now) + " · $it") },
+        resource.updated?.let { row(R.string.talos_meta_updated, ObjectFacts.ago(it, now) + " · $it") },
+      )
+    val spec = TalosSpecRows.of(resource.yamlSpec).map { field -> value(field, masked) }
+    val sections =
+      listOfNotNull(
+        PageSection.Facts(txt(R.string.object_details), facts),
+        resource.labels.takeIf { it.isNotEmpty() }?.let { labels -> PageSection.Values(txt(R.string.object_labels), labels.toSortedMap().map { (k, v) -> KeyValue(k, v) }) },
+        PageSection.Values(txt(R.string.talos_spec), spec, empty = txt(R.string.talos_spec_no_rows).takeIf { spec.isEmpty() }),
+      )
+    val metadata = resource.metadataYaml()
+    return PageModel(
+      title = name ?: resource.id,
+      subtitle = "$machine · ${type.name}",
+      copies =
+        listOfNotNull(
+          PageCopy(txt(R.string.copy_id), resource.id),
+          name?.let { PageCopy(txt(R.string.copy_name), it) },
+          PageCopy(txt(R.string.copy_type), resource.type.ifEmpty { type.type }),
+        ),
+      sections = sections,
+      yaml = metadata + resource.specYaml(),
+      maskedYaml = if (masked) metadata + "spec: $MASK" else null,
+      events = null,
+    )
+  }
+
+  /**
+   * What a status field of [resource] says of its health: `ready`, `healthy`, `synced`,
+   * `nodeReady` or `status.ready`, the first one that holds a boolean. Null when none does: a
+   * field such as a link's state says nothing of health (an unused port is down).
+   */
+  fun ok(resource: CosiResource): Boolean? {
+    val spec = resource.specTree()
+    return HEALTH_FIELDS.firstNotNullOfOrNull { path -> spec.valueAt(path)?.toBooleanStrictOrNull() }
+  }
+
+  private val HEALTH_FIELDS = listOf(listOf("ready"), listOf("healthy"), listOf("synced"), listOf("nodeReady"), listOf("status", "ready"))
+
+  private fun fact(label: Int, value: String): Pair<Txt, Txt>? = value.takeIf { it.isNotEmpty() }?.let { row(label, it) }
+
+  private fun value(field: SpecRow, masked: Boolean): KeyValue {
+    val nested = field.nested
+    if (nested != null) {
+      val detail = if (field.list) plural(R.plurals.talos_spec_items, field.size, field.size) else plural(R.plurals.talos_spec_fields, field.size, field.size)
+      return KeyValue(field.key, nested, detail = detail, hidden = masked, yaml = true)
+    }
+    val value = field.value.orEmpty()
+    return KeyValue(field.key, value, shown = TalosValues.size(field.key, value)?.let { txt(R.string.talos_size_of, it, value) }, hidden = masked)
+  }
+}
