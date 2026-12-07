@@ -803,6 +803,9 @@
     <string name="yaml_keep_text">Keep my text</string>
     <string name="yaml_start_over">Start over</string>
     <string name="yaml_bad_syntax">Line %1$d: %2$s</string>
+    <string name="yaml_bad_character">Line %1$d: YAML does not allow the character U+%2$s.</string>
+    <string name="yaml_bad_unreadable">Not readable as YAML: %1$s</string>
+    <string name="yaml_bad_too_deep">Not readable as YAML: lists or objects nest too deep.</string>
     <string name="yaml_bad_root">Line %1$d: an object is written as fields, not as a list or a single value.</string>
     <string name="yaml_bad_identity">Line %1$d: %2$s stays %3$s. An edit does not rename or move an object.</string>
     <string name="yaml_go_to_line">Go to the line</string>

@@ -978,7 +978,8 @@ what changed), and what each integration's own tool does:
   deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), undo, redo and Review. The text is parsed on the phone as it
-  is typed: a syntax error, a document that is not an object, or a changed
+  is typed: a syntax error, a character YAML does not allow (a control
+  character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the
   reason, a tap on the reason goes to the line, and Review stays off until
   the text reads and differs from the object. A plain `yes`, `no`, `on` or
