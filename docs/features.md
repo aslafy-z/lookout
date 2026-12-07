@@ -252,7 +252,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
-  their own title. Containers, pods, jobs, routes and endpoints are flat
+  their own title, the failing ones first, then those not ready. A list of
+  more than 5 rows (pods, the endpoints of a Service, the entries of a kind)
+  shows 5, worst first, and "See all" on its title: the pods of a workload
+  or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
+  mount a claim (`uses:pvc/data`) and the Jobs of a CronJob
+  (`kind:job of:cronjob/backup`) too; the endpoints of a Service and the
+  other lists unfold in the page, as Search cannot name them, and fold back
+  with "Show fewer". Containers, pods, jobs, routes and endpoints are flat
   rows with a hairline between two: the name in mono, a health glyph where
   the list tells health, the line under it, and a tap that opens what the
   row names, behind a chevron pointing right; a container's chevron points

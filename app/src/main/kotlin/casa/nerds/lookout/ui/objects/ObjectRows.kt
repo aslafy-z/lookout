@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,9 +39,10 @@ import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.RowTap
 import casa.nerds.lookout.kube.tap
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.CopyMenu
-import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -59,9 +61,35 @@ import casa.nerds.lookout.ui.theme.Mono
  * place.
  */
 
-/** A list of the Overview as one block of flat rows, kept under [key]. */
-internal fun <T> LazyListScope.rowList(key: String, items: List<T>, row: @Composable (T) -> Unit) {
-  if (items.isNotEmpty()) item(key = key) { FlatRows(items, row = row) }
+/**
+ * The first [shown] of [items] as flat rows of the Overview, kept under [key]: each row is an
+ * item of the page's list, so a long list lays out only the rows on screen.
+ */
+internal fun <T> LazyListScope.rowList(key: String, items: List<T>, shown: Int = items.size, row: @Composable (T) -> Unit) {
+  itemsIndexed(items.take(shown), key = { i, _ -> "$key|$i" }) { i, item ->
+    Column(Modifier.fillMaxWidth()) {
+      if (i > 0) Hairline()
+      row(item)
+    }
+  }
+}
+
+/**
+ * What a list longer than [ObjectLists.CAP] offers on its title: [search] opened in Search, which
+ * lists the same objects, or else the rest of the list unfolded in place, folded back once [open].
+ * [counted] leaves the count out where the title gives it.
+ */
+@Composable
+internal fun SeeAll(total: Int, search: String?, open: Boolean, counted: Boolean, onToggle: () -> Unit, navigate: (NavKey) -> Unit) {
+  TextButton(onClick = { if (search != null) navigate(SearchKey(search)) else onToggle() }) {
+    Text(
+      when {
+        search == null && open -> stringResource(R.string.object_show_fewer)
+        counted -> stringResource(R.string.object_see_all)
+        else -> stringResource(R.string.object_see_all_count, total)
+      }
+    )
+  }
 }
 
 /**
@@ -163,7 +191,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
 /** A pod of a workload: its glyph, its name, and what is wrong with it or else its phase. A tap opens it. */
 @Composable
 internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
-  val health = if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING
+  val health = ObjectLists.health(p)
   ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
     NameLine(p.metadata.name) { OpensChevron() }
     Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
