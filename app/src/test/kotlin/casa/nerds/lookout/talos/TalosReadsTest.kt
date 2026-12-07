@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import java.util.Collections
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -20,7 +21,8 @@ import org.junit.Test
 /** What is sent for a type, and when, against a channel that records every call and answers each with one resource. */
 class TalosReadsTest {
   /** Every call the channel saw, and every unlock asked, in order. */
-  private val seen = mutableListOf<String>()
+  // Calls of revealEach arrive from several OkHttp threads at once.
+  private val seen: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
   private val channel = Interceptor { chain ->
     val request = chain.request()
