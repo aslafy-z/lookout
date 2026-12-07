@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -513,9 +515,12 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
   val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
   val value = e.value?.text()
   val oneLine = value != null && '\n' !in value.trimEnd() && value.length <= INLINE_CHARS
+  // An entry with more to tell and nowhere to go unfolds in place on a tap anywhere on it.
+  val folds = target == null && value == null && e.more.isNotEmpty()
+  var open by rememberSaveable(e.title + "open") { mutableStateOf(false) }
   Surface(
-    onClick = { target?.let(navigate) },
-    enabled = target != null,
+    onClick = { if (folds) open = !open else target?.let(navigate) },
+    enabled = target != null || folds,
     shape = Corners.card,
     color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
@@ -536,6 +541,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
           )
         }
+        if (folds) Icon(painterResource(R.drawable.ic_chevron), contentDescription = stringResource(if (open) R.string.details_fold else R.string.details_unfold), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f))
         if (value != null) {
           if (e.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
           CopyMenu(
@@ -552,7 +558,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
       // A value on the key's line says enough; size and line count are for the longer ones.
       if (!oneLine) e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
-      if (e.more.isNotEmpty()) Details(Modifier.padding(end = 12.dp)) { e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) } }
+      if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) } }
       if (value != null && !oneLine) {
         val lines = value.lines()
         Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {

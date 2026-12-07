@@ -166,9 +166,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   (listeners with their state, attached routes), GatewayClasses and what each
   gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source). A workload lists its containers (the image, with
-  requests, limits and ports behind Details) and then its pods under their
-  own title. Every kind also shows age, owner, conditions,
+  (Ready, revision, source). A workload, a Job or a CronJob lists its containers, init containers and
+  sidecars first, one card each with the image as people write it
+  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a card
+  unfolds the full image, requests, limits and ports. Then its pods under
+  their own title. Every kind also shows age, owner, conditions,
   labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.

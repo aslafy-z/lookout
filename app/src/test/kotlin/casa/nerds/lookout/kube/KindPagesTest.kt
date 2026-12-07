@@ -28,11 +28,35 @@ class KindPagesTest {
     assertEquals(listOf(Stat("1", "up to date", true), Stat("2", "available")), page.stats)
     assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
-    assertEquals(listOf("Image" to "nginx:1.27"), page.entries.single().facts)
+    assertEquals("nginx:1.27", page.entries.single().detail)
     assertEquals(
-      listOf("CPU" to "request 100m · limit 1", "Memory" to "request 70 MiB · no limit", "Ports" to "53/UDP\u00A0dns · 8080"),
+      listOf("Image" to "nginx:1.27", "CPU" to "request 100m · limit 1", "Memory" to "request 70 MiB · no limit", "Ports" to "53/UDP\u00A0dns · 8080"),
       page.entries.single().more,
     )
+  }
+
+  @Test
+  fun containersReadOnOneLineEachInitAndSidecarsFirst() {
+    val digest = "sha256:b0523f0a244ddc4c8e055aa335c040d3d78b3ead5528f4544395f7f9f69c7b68"
+    val page =
+      KindPages.job(
+        json(
+          """{"spec":{"template":{"spec":{
+          "initContainers":[{"name":"migrate","image":"docker.io/library/postgres:16"},{"name":"proxy","image":"ghcr.io/acme/proxy:1.2","restartPolicy":"Always"}],
+          "containers":[{"name":"backup","image":"docker.io/alpine/k8s:1.33.4@$digest"}]}}}}"""
+        )
+      ).en()
+    assertEquals(listOf("migrate", "proxy", "backup"), page.entries.map { it.title })
+    assertEquals(listOf("init · postgres:16", "sidecar · ghcr.io/acme/proxy:1.2", "alpine/k8s:1.33.4"), page.entries.map { it.detail })
+    assertEquals("Image" to "docker.io/alpine/k8s:1.33.4@$digest", page.entries.last().more.first())
+  }
+
+  @Test
+  fun anImageReadsWithoutItsDefaultRegistryNorItsDigest() {
+    assertEquals("nginx:1.27", KindPages.shortImage("docker.io/library/nginx:1.27"))
+    assertEquals("grafana/grafana:11.2", KindPages.shortImage("grafana/grafana:11.2@sha256:00ff"))
+    assertEquals("quay.io/acme/app@0123456789ab", KindPages.shortImage("quay.io/acme/app@sha256:0123456789abcdef0123"))
+    assertEquals("localhost:5000/app:dev", KindPages.shortImage("localhost:5000/app:dev"))
   }
 
   @Test

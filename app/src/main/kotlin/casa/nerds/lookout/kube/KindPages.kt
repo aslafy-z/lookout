@@ -274,8 +274,13 @@ object KindPages {
     return Entry(name, txt(state), ok = ok, target = Ref("Job", ns, name))
   }
 
+  /**
+   * The containers of a pod spec, init containers first (a sidecar is one that keeps running),
+   * each on one line: its name and its image as people say it. The full image, resources and
+   * ports fold under it.
+   */
   private fun containers(podSpec: JsonElement?): List<Entry> =
-    (podSpec?.at("containers") as? JsonArray).orEmpty().map { c ->
+    ((podSpec?.at("initContainers") as? JsonArray).orEmpty().map { it to true } + (podSpec?.at("containers") as? JsonArray).orEmpty().map { it to false }).map { (c, init) ->
       val req = c.at("resources", "requests")
       val lim = c.at("resources", "limits")
       // Request and limit side by side; a resource with neither is left out.
@@ -292,17 +297,31 @@ object KindPages {
           val protocol = p.at("protocol")?.text()?.takeIf { it != "TCP" }
           listOfNotNull(number + (protocol?.let { "/$it" } ?: ""), p.at("name")?.text()).joinToString(NO_BREAK)
         }
+      val image = c.at("image")?.text()
+      val role = if (!init) null else if (c.at("restartPolicy")?.text() == "Always") txt(R.string.container_sidecar) else txt(R.string.container_init)
       Entry(
         c.at("name")?.text().orEmpty(),
-        facts = listOfNotNull(c.at("image")?.text()?.let { row(R.string.label_image, it) }),
+        detail = listOfNotNull(role, image?.let { raw(shortImage(it)) }).joined(" · ").takeIf { role != null || image != null },
         more =
           listOfNotNull(
+            image?.let { row(R.string.label_image, it) },
             res("cpu") { it }?.let { row(R.string.label_cpu, it) },
             res("memory", ::bytes)?.let { row(R.string.label_memory, it) },
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
           ),
       )
     }
+
+  /**
+   * An image as people say it: without Docker Hub's name nor its `library/` path, and without
+   * the digest when a tag names it; a digest alone is cut to 12 characters.
+   */
+  fun shortImage(image: String): String {
+    val at = image.indexOf('@')
+    val name = (if (at >= 0) image.substring(0, at) else image).removePrefix("docker.io/").removePrefix("library/")
+    val tagged = name.substringAfterLast('/').contains(':')
+    return if (at < 0 || tagged) name else name + "@" + image.substring(at + 1).substringAfter(':').take(12)
+  }
 
   /** Kubernetes quantities like 16323848Ki shown as GiB, MiB; anything else (500m) as it is. */
   fun bytes(q: String): String {
