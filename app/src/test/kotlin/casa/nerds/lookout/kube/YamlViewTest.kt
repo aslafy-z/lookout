@@ -93,7 +93,7 @@ class YamlViewTest {
 
   @Test
   fun aStringOfOneLineIsQuotedOnlyWhenItHasToBe() {
-    val plain = listOf("hello", "a b", "busybox:stable", "https://x.y/z?a=b", "100m", "a#b", "a:b", "-c", "--flag=1", "é ü 日本", "/path/x", ".hidden", "a,b", "x*y", "back\\slash")
+    val plain = listOf("hello", "a b", "busybox:stable", "https://x.y/z?a=b", "100m", "1Gi", "10.0.0.1", "7.6.0", "v1.2", "08b60fe8-e9b1-45bb-99d3-22a61d954422", "2026-12-07-backup", "1e", "0x", "a#b", "a:b", "-c", "--flag=1", "é ü 日本", "/path/x", ".hidden", "a,b", "x*y", "back\\slash")
     for (s in plain) assertEquals(s, "k: $s\n", shown(s))
     val quoted =
       mapOf(
@@ -112,7 +112,24 @@ class YamlViewTest {
         "12" to "\"12\"",
         "1e3" to "\"1e3\"",
         "0x1F" to "\"0x1F\"",
-        "10.0.0.1" to "\"10.0.0.1\"",
+        "012" to "\"012\"",
+        "0o17" to "\"0o17\"",
+        "0b101" to "\"0b101\"",
+        "+12" to "\"+12\"",
+        "-0" to "\"-0\"",
+        ".5" to "\".5\"",
+        "5." to "\"5.\"",
+        "1.5e3" to "\"1.5e3\"",
+        "1_000" to "\"1_000\"",
+        "1,000" to "\"1,000\"",
+        "1:30" to "\"1:30\"",
+        "4180:4180" to "\"4180:4180\"",
+        ".inf" to "\".inf\"",
+        "-.INF" to "\"-.INF\"",
+        ".NaN" to "\".NaN\"",
+        "2026-12-07" to "\"2026-12-07\"",
+        "2026-12-07T06:07:46Z" to "\"2026-12-07T06:07:46Z\"",
+        "2026-12-07 06:07:46" to "\"2026-12-07 06:07:46\"",
         "- item" to "\"- item\"",
         "? q" to "\"? q\"",
         "---" to "\"---\"",
@@ -144,7 +161,8 @@ class YamlViewTest {
   private val tricky =
     listOf(
       "", " ", "true", "True", "no", "null", "~", "12", "1.5", "1e3", "0x1F", "012", "-c", "--flag=1", "- item", "a: b", "a #b", "#x", "key:", "busybox:stable", "10.0.0.1", "100m", "1Gi",
-      "{json}", "[list]", "*star", "&and", "!bang", "%pct", "@at", "`tick", "'single'", "\"double\"", "back\\slash", "tab\there", "é ü 日本", "---", "? q", "a,b", ".hidden", "/path/x", "|pipe", ">fold",
+      "{json}", "[list]", "*star", "&and", "!bang", "%pct", "@at", "`tick", "'single'", "\"double\"", "back\\slash", "tab\there", "é ü 日本", "---", "? q", "a,b", ".hidden", "/path/x", "|pipe", ">fold", "7.6.0", "08b60fe8-e9b1-45bb-99d3-22a61d954422", "0o17", "0b101", "+12", "-0", ".5", "5.", "1.5e3", "1_000", "1,000", "1:30", "4180:4180", ".inf", "-.INF", ".NaN", "2026-12-07",
+      "2026-12-07T06:07:46Z", "2026-12-07 06:07:46", "2026-12-07-backup", "1e", "0x", "v1.2",
       "one\ntwo", "one\ntwo\n", "one\ntwo\n\n", "one\n\ntwo\n", " lead\nx\n", "trail \nx\n", "\n", "\n\n", "\nx", "\n  x\n", "\n\n  x\ny\n", "x\r\ny", "x\ry\n", "  \n", "# not a comment\nkey: value\n",
       "tab\there\nx\n", "\tlead tab\nx\n", "x\n\ty\n", "a\t\nb\n", "a\n \nb\n", "a\n  deeper\n    more\nb", "- a\n- b\n", "---\nkind: X\n", "...\nx\n", "%YAML 1.2\nx\n", "a\u0085b", "a\u0085b\nc\n",
       "a\u2028b", "a\u2028b\nc\n", "a\u2029b\nc\n", "\ufeffbom", "\ufeffbom\nx\n", "bom\ufeff", "esc\u001b[0m", "esc\u001b[0m\nx\n", "del\u007f", "\u00a0nbsp", "nbsp\u00a0", "a\u00a0b\nc\u00a0\n", "emoji 🎉", "🎉\n🎉\n",
