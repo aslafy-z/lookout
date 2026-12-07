@@ -1,0 +1,16 @@
+PORTS="3001" MEM_MB=24 CPU_MILLI=5 EVERY=60
+--- log
+==> Performing startup jobs and maintenance tasks
+==> Starting application with user 0 group 0
+Welcome to Uptime Kuma
+Your Node.js version: 18.20.4
+{ts} [SERVER] INFO: Welcome to Uptime Kuma
+{ts} [DB] INFO: Data Dir: ./data/
+{ts} [SERVER] INFO: Connecting to the Database
+{ts} [SERVER] INFO: Listening on 3001
+{ts} [MONITOR] INFO: Added 12 monitors
+--- tick
+{ts} [MONITOR] INFO: [Jellyfin] Up, 200 - OK in 38ms
+{ts} [MONITOR] INFO: [Home Assistant] Up, 200 - OK in 54ms
+{ts} [MONITOR] WARN: [Garage camera] Pending: timeout of 48000ms exceeded | Retry 1/3
+{ts} [MONITOR] INFO: [Garage camera] Up, 200 - OK in 902ms

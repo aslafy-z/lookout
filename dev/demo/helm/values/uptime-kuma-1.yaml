@@ -1,0 +1,7 @@
+image: docker.io/louislam/uptime-kuma:1.23.16
+port: 3001
+host: status.lab.example.com
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+env:
+  UPTIME_KUMA_PORT: "3001"

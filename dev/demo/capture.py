@@ -7,14 +7,16 @@ pod table, a few log lines per container, and the alerts and silences of the Ale
 
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
-fake. Left out: leases (they change every few seconds), certificate signing requests, the
-schemas of CRDs, the warnings about the disk of the host, and the Services of the metric and log stores, whose queries are bound to a
-time range that canned answers cannot follow. The capture fails when it holds the name of
-this host or of the person running it.
+fake, but the release a Secret of Helm holds: that one keeps what the Helm screens read of it
+(see helm_release). Left out: leases (they change every few seconds), certificate signing
+requests, the schemas of CRDs, the warnings about the disk of the host, and the Services of the
+metric and log stores, whose queries are bound to a time range that canned answers cannot
+follow. The capture fails when it holds the name of this host or of the person running it.
 
 Run from the repository root; KUBECONFIG is never read, only the demo's own kubeconfig.
 """
 import base64
+import gzip
 import json
 import os
 import re
@@ -44,6 +46,9 @@ ALERTMANAGER = ("monitoring", "alertmanager-operated", 9093)
 LOG_LINES = 25
 SYSTEM_LOG_LINES = 8
 NORMAL_EVENTS = 200
+HELM_RELEASE = "helm.sh/release.v1"
+# A value of a release under a key that names a credential becomes an obvious fake.
+CREDENTIAL = re.compile(r"token|password|passwd|secret|credential|key", re.IGNORECASE)
 # Warnings about the disk of the host the machines run on, which a homelab would not show.
 HOST_EVENTS = {"FreeDiskSpaceFailed", "ImageGCFailed"}
 
@@ -97,6 +102,75 @@ def fake_secret(obj):
     return obj
 
 
+def fake_values(value, key=""):
+    if isinstance(value, dict):
+        return {k: fake_values(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [fake_values(v, key) for v in value]
+    if isinstance(value, str) and CREDENTIAL.search(key):
+        return f"demo-fake-{key}"
+    return value
+
+
+def manifest_heads(manifest):
+    """Each object of a rendered manifest as its apiVersion, kind and metadata, which is what the
+    release page lists: the data of a Secret or a ConfigMap and every spec are left out."""
+    docs = []
+    for doc in re.split(r"(?m)^---[ \t]*$", manifest):
+        kept, in_metadata = [], False
+        for line in doc.splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if not line.startswith((" ", "-")):
+                in_metadata = line.startswith("metadata:")
+                if in_metadata or line.startswith(("apiVersion:", "kind:")):
+                    kept.append(line)
+            elif in_metadata:
+                kept.append(line)
+        if kept:
+            docs.append("\n".join(kept))
+    return "".join(f"---\n{doc}\n" for doc in docs)
+
+
+def utc(text):
+    """A time as Helm writes it, with the offset of the machine it ran on, as UTC to the second."""
+    if not text:
+        return text
+    plain = re.sub(r"\.\d+", "", text)
+    return datetime.fromisoformat(plain.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def helm_release(secret):
+    """The release a Secret of Helm stores, cut to what the Helm screens read: its name, revision,
+    status, description, notes and times, the name and versions of its chart, the values given
+    (credentials faked) and the objects of its manifest. The chart's templates, files, default
+    values and schema and the hooks are left out. Encoded back as Helm does: gzip, base64, and
+    the API server's base64. Gives the release kept, for the check of the capture."""
+    stored = base64.b64decode(base64.b64decode(secret["data"]["release"]))
+    release = json.loads(gzip.decompress(stored) if stored[:3] == b"\x1f\x8b\x08" else stored)
+    info = release.get("info") or {}
+    chart = (release.get("chart") or {}).get("metadata") or {}
+    kept = {
+        "name": release.get("name"),
+        "namespace": release.get("namespace"),
+        "version": release.get("version"),
+        "info": {
+            "status": info.get("status", ""),
+            "description": info.get("description", ""),
+            "notes": info.get("notes", ""),
+            "first_deployed": utc(info.get("first_deployed")),
+            "last_deployed": utc(info.get("last_deployed")),
+        },
+        "chart": {"metadata": {k: chart[k] for k in ("apiVersion", "name", "version", "appVersion") if k in chart}},
+        "config": fake_values(release.get("config") or {}),
+        "manifest": manifest_heads(release.get("manifest", "")),
+    }
+    text = json.dumps(kept, separators=(",", ":"), sort_keys=True)
+    encoded = base64.b64encode(gzip.compress(text.encode(), mtime=0)).decode()
+    secret["data"] = {"release": base64.b64encode(encoded.encode()).decode()}
+    return text
+
+
 def no_certificates(obj):
     data = obj.get("data") or {}
     obj["data"] = {key: ("demo: certificate left out" if "-----BEGIN" in value else value) for key, value in data.items()}
@@ -143,7 +217,12 @@ def lists(base, discovery):
                         item.setdefault("apiVersion", gv)
                         item.setdefault("kind", kind)
                     out[key] = [scrub(item) for item in items]
-    out["v1/secrets"] = [fake_secret(s) for s in out.get("v1/secrets", [])]
+    releases = []
+    for secret in out.get("v1/secrets", []):
+        if secret.get("type") == HELM_RELEASE:
+            releases.append(helm_release(secret))
+        else:
+            fake_secret(secret)
     out["v1/configmaps"] = [no_certificates(c) for c in out.get("v1/configmaps", [])]
     out["v1/nodes"] = [plain_node(n) for n in out.get("v1/nodes", [])]
     out["v1/services"] = [s for s in out.get("v1/services", []) if (s["metadata"]["namespace"], s["metadata"]["name"]) not in DROPPED_SERVICES]
@@ -152,7 +231,7 @@ def lists(base, discovery):
     # Every warning, and the newest of the rest: what Now and the events feed show.
     events = sorted((e for e in out.get("v1/events", []) if e.get("reason") not in HOST_EVENTS), key=lambda e: e.get("lastTimestamp") or e.get("eventTime") or "", reverse=True)
     out["v1/events"] = [e for e in events if e.get("type") == "Warning"] + [e for e in events if e.get("type") != "Warning"][:NORMAL_EVENTS]
-    return out
+    return out, releases
 
 
 def pod_table(base):
@@ -203,9 +282,9 @@ def main():
             "version": get(base, "/version"),
             "aggregated": {"/api": discovery[0], "/apis": discovery[1]},
             "documents": {"/api": get(base, "/api"), "/apis": get(base, "/apis")},
-            "lists": lists(base, discovery),
             "podTable": pod_table(base),
         }
+        data["lists"], releases = lists(base, discovery)
         data["logs"] = logs(base, data["lists"]["v1/pods"])
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
@@ -213,7 +292,8 @@ def main():
     finally:
         process.kill()
     text = json.dumps(data, separators=(",", ":"), sort_keys=True)
-    check(text)
+    # The releases are checked as they read, not as they are encoded.
+    check(text + "\n".join(releases))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     # One line, as compact as JSON gets: the APK compresses its assets, and Git its objects.
     OUT.write_text(text + "\n")

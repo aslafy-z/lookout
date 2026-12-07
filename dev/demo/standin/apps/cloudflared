@@ -1,0 +1,12 @@
+PORTS="2000" MEM_MB=8 CPU_MILLI=5 EVERY=90
+--- log
+{ts} INF Starting tunnel tunnelID=3f9c2b7e-1d4a-4e8b-9c0f-5a6b7c8d9e01
+{ts} INF Version 2025.11.1 (Checksum 5b0e2d1f)
+{ts} INF GOOS: linux, GOVersion: go1.24.9, GoArch: amd64
+{ts} INF Settings: map[metrics:0.0.0.0:2000 no-autoupdate:true]
+{ts} INF Generated Connector ID: 8e1f0c3a-2b4d-4f6e-8a9b-0c1d2e3f4a5b
+{ts} INF Starting metrics server on [::]:2000/metrics
+{ts} INF Registered tunnel connection connIndex=0 connection=a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d event=0 ip=198.41.192.27 location=cdg01 protocol=quic
+{ts} INF Registered tunnel connection connIndex=1 connection=b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e event=0 ip=198.41.200.13 location=ams08 protocol=quic
+--- tick
+{ts} INF Updated to new configuration config="{\"ingress\":[{\"hostname\":\"*.lab.example.com\",\"service\":\"https://envoy-main.gateway\"},{\"service\":\"http_status:404\"}]}" version=7

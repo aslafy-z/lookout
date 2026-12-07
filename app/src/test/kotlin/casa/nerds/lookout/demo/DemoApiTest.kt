@@ -1,5 +1,6 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
@@ -116,6 +117,18 @@ class DemoApiTest {
   }
 
   @Test
+  fun movesTheTimesOfAHelmReleaseInItsLabelsAndItsPayload() = runBlocking {
+    now = captured.plus(Duration.ofDays(3))
+    val release = HelmReads.releases(kube).releases.single()
+    assertEquals(Instant.parse("2026-12-10T09:50:00Z"), release.latest.modifiedAt)
+    val payload = HelmReads.payload(kube, release.latest)
+    assertEquals(Instant.parse("2026-12-10T09:40:00Z"), payload.firstDeployed)
+    assertEquals(Instant.parse("2026-12-10T09:50:00Z"), payload.lastDeployed)
+    assertEquals(listOf("homepage", "2.1.0", "v1.3.2"), listOf(payload.chart, payload.chartVersion, payload.appVersion))
+    assertTrue(payload.values.contains("homepage:v1.3.2"))
+  }
+
+  @Test
   fun keepsTheLastLinesOfAContainerAndTheRunBefore() = runBlocking {
     assertEquals(2, kube.logs("media", "jellyfin-1", "jellyfin", previous = false, tailLines = 10).trim().lines().size)
     assertTrue(kube.logs("media", "jellyfin-1", "jellyfin", previous = true, tailLines = 10).contains("killed"))
@@ -189,6 +202,14 @@ class DemoApiTest {
   private fun kotlinx.serialization.json.JsonElement?.string(): String? = (this as? JsonPrimitive)?.contentOrNull
 
   private companion object {
+    /** A release as Helm stores it in a Secret, and as the API server serves its data: gzip under base64 twice. */
+    val RELEASE: String =
+      """{"name":"homepage","namespace":"home","version":2,"info":{"status":"deployed","first_deployed":"2026-12-07T09:40:00Z","last_deployed":"2026-12-07T09:50:00Z"},"chart":{"metadata":{"name":"homepage","version":"2.1.0","appVersion":"v1.3.2"}},"config":{"image":"ghcr.io/gethomepage/homepage:v1.3.2"},"manifest":""}"""
+        .let { json ->
+          val zipped = java.io.ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write(json.encodeToByteArray()) } }.toByteArray()
+          java.util.Base64.getEncoder().encodeToString(java.util.Base64.getEncoder().encode(zipped))
+        }
+
     val DATA =
       """
       {
@@ -214,7 +235,12 @@ class DemoApiTest {
              "status": {"phase": "Pending"}}
           ],
           "v1/nodes": [{"apiVersion": "v1", "kind": "Node", "metadata": {"name": "worker-1"}}],
-          "v1/secrets": [{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "api-keys", "namespace": "media"}, "type": "Opaque", "data": {"sonarr": "ZGVtby1mYWtlLXNvbmFycg=="}}],
+          "v1/secrets": [
+            {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "api-keys", "namespace": "media"}, "type": "Opaque", "data": {"sonarr": "ZGVtby1mYWtlLXNvbmFycg=="}},
+            {"apiVersion": "v1", "kind": "Secret", "type": "helm.sh/release.v1", "data": {"release": "$RELEASE"},
+             "metadata": {"name": "sh.helm.release.v1.homepage.v2", "namespace": "home", "creationTimestamp": "2026-12-07T09:49:58Z",
+               "labels": {"name": "homepage", "owner": "helm", "status": "deployed", "version": "2", "createdAt": "1796636998", "modifiedAt": "1796637000"}}}
+          ],
           "v1/events": [],
           "v1/services": [{"apiVersion": "v1", "kind": "Service", "metadata": {"name": "alertmanager", "namespace": "monitoring"}, "spec": {"ports": [{"port": 9093}]}}],
           "apps/v1/deployments": [{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "jellyfin", "namespace": "media"}}]

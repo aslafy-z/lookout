@@ -1,0 +1,79 @@
+{{- if .Values.config }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+data:
+  {{- range $file, $content := .Values.config }}
+  {{ $file }}.yaml: |
+    {{- toYaml $content | nindent 4 }}
+  {{- end }}
+---
+{{- end }}
+{{- if .Values.tunnelToken }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Release.Name }}-token
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+stringData:
+  token: {{ .Values.tunnelToken | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "app.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: {{ .Values.port }}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "app.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ .Values.image }}
+          ports:
+            - {name: http, containerPort: {{ .Values.port }}}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- if or .Values.env .Values.tunnelToken }}
+          env:
+            {{- range $name, $value := .Values.env }}
+            - {name: {{ $name }}, value: {{ $value | quote }}}
+            {{- end }}
+            {{- if .Values.tunnelToken }}
+            - name: TUNNEL_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ .Release.Name }}-token, key: token}}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.config }}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+          {{- end }}
+      {{- if .Values.config }}
+      volumes:
+        - name: config
+          configMap: {name: {{ .Release.Name }}}
+      {{- end }}
