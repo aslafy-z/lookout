@@ -106,6 +106,12 @@ object WorkloadWrites {
   /** What `kubectl rollout pause` and `kubectl rollout resume` change: resume removes the field. */
   fun pause(pause: Boolean): String = buildJsonObject { putJsonObject("spec") { put("paused", if (pause) JsonPrimitive(true) else JsonNull) } }.toString()
 
+  /** The object that controls [obj], as its owner references name it; null for one that stands alone. */
+  fun controller(obj: JsonObject): Ref? {
+    val owner = (obj.at("metadata", "ownerReferences") as? JsonArray).orEmpty().firstOrNull { it.text("controller") == "true" } ?: return null
+    return Ref(owner.text("kind") ?: return null, obj.text("metadata", "namespace"), owner.text("name") ?: return null)
+  }
+
   /** The revision [obj], a Deployment or one of its ReplicaSets, is at. */
   fun revision(obj: JsonObject): Long? = obj.text("metadata", "annotations", REVISION)?.toLongOrNull()
 

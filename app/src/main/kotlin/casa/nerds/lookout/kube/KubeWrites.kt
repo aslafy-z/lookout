@@ -157,8 +157,10 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         send("PATCH", type.path(action.namespace, action.name), body, STRATEGIC_MERGE, dryRun)
       }
       is WriteAction.Scale -> {
-        val type = type(action.kind, RESTARTABLE)
-        send("PATCH", type.path(action.namespace, action.name) + "/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
+        val path = type(action.kind, SCALABLE).path(action.namespace, action.name)
+        // A ReplicaSet a Deployment owns is scaled by it: a count set here would be put back at once.
+        if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
+        send("PATCH", "$path/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
       }
       is WriteAction.DeletePod -> send("DELETE", ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name), null, null, dryRun)
       is WriteAction.DeleteNodeShell -> {
@@ -284,6 +286,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   companion object {
     val RESTARTABLE = setOf("Deployment", "StatefulSet", "DaemonSet")
+
+    /** The kinds with a replica count of their own; a ReplicaSet only when no Deployment owns it. */
+    val SCALABLE = setOf("Deployment", "StatefulSet", "ReplicaSet")
     private const val STRATEGIC_MERGE = "application/strategic-merge-patch+json"
     private const val MERGE = "application/merge-patch+json"
     private const val JSON_PATCH = "application/json-patch+json"

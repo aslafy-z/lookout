@@ -23,6 +23,7 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
@@ -97,6 +98,8 @@ data class ObjectDetail(
   val edits: ObjectEdits.Source? = null,
   /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
   val rollout: Rollout? = null,
+  /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
+  val managedBy: Ref? = null,
 )
 
 sealed interface ObjectUiState {
@@ -361,6 +364,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       }
     }
+    // A ReplicaSet of a Deployment is changed through it: its page links there and offers no change.
+    val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
+    managedBy?.let { links.add(0, Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name))) }
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     // The banner names the owner either way; the link needs the Argo CD screens.
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
@@ -384,8 +390,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpoints = endpoints,
       page = page,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
+      managedBy = managedBy,
       actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
-      edits = raw.path("metadata", "resourceVersion")?.str()?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
+      edits = raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
     )
   }
 

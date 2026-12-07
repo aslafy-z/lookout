@@ -167,6 +167,12 @@ class WorkloadWritesTest {
   }
 
   @Test
+  fun theControllerOfAnObjectIsItsOwnerThatControls() {
+    assertEquals(Ref("Deployment", "web", "site"), WorkloadWrites.controller(json("""{"metadata":{"namespace":"web","ownerReferences":[{"kind":"Thing","name":"t"},{"kind":"Deployment","name":"site","controller":true}]}}""")))
+    assertNull(WorkloadWrites.controller(json("""{"metadata":{"namespace":"web","name":"alone"}}""")))
+  }
+
+  @Test
   fun imagesListInitContainersFirst() {
     val template = json("""{"spec":{"containers":[{"image":"app:2"},{"image":"proxy:1"}],"initContainers":[{"image":"migrate:2"}]}}""")
     assertEquals(listOf("migrate:2", "app:2", "proxy:1"), WorkloadWrites.images(template))
@@ -267,5 +273,19 @@ class WorkloadWritesTest {
     assertEquals("/apis/apps/v1/namespaces/web/deployments/site?fieldManager=lookout", r.target)
     assertEquals("application/merge-patch+json; charset=utf-8", r.headers["Content-Type"])
     assertEquals("""{"spec":{"paused":true}}""", r.body!!.utf8())
+  }
+
+  @Test
+  fun aReplicaSetIsScaledOnlyWhenNothingControlsIt() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"name":"alone","namespace":"web"}}"""))
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.Scale("ReplicaSet", "web", "alone", from = 1, to = 2), dryRun = false)
+    assertEquals("/apis/apps/v1/namespaces/web/replicasets/alone", server.takeRequest().target)
+    assertEquals("/apis/apps/v1/namespaces/web/replicasets/alone/scale?fieldManager=lookout", server.takeRequest().target)
+
+    server.enqueue(MockResponse(body = replicaSet("site-1", 1, "nginx:1.26").toString().replace(""""uid":"d-1"""", """"uid":"d-1","controller":true""")))
+    val error = runCatching { writes().apply(WriteAction.Scale("ReplicaSet", "web", "site-1", from = 1, to = 2), dryRun = true) }.exceptionOrNull()
+    assertEquals("A Deployment owns this ReplicaSet and sets its replicas: scale the Deployment", error?.en())
+    assertEquals(3, server.requestCount)
   }
 }

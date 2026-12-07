@@ -288,7 +288,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   the one place a page says its cluster is read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
-  page has at least Edit: labels and annotations apply to any kind.
+  page has at least Edit: labels and annotations apply to any kind. The one
+  exception is a ReplicaSet a Deployment owns: its page offers no change and
+  a line at its top says where they are made.
 
 What stays out of the bar:
 

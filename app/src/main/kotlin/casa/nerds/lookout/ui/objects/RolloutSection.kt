@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.RollbackTarget
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
@@ -77,6 +78,14 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
         }
       }
     }
+  }
+}
+
+/** What a page says of an object another one owns and changes: here, a ReplicaSet of a Deployment. */
+@Composable
+internal fun OwnedBanner(owner: Ref) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Text(stringResource(R.string.object_owned_by, owner.kind, owner.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
   }
 }
 

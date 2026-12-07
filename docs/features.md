@@ -713,7 +713,8 @@ place:
 
 ## Writes and the shell
 
-Writes are few and guarded: restart, scale (Deployment, StatefulSet),
+Writes are few and guarded: restart, scale (Deployment, StatefulSet, and a
+ReplicaSet no Deployment owns),
 deleting a pod (recreated by its controller, or gone for good when
 nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
@@ -767,6 +768,10 @@ object as YAML), and what each integration's own tool does:
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
   template until it is resumed; its page says Paused in the rollout block.
+- ReplicaSets: one a Deployment owns says so at the top of its page, links
+  to the Deployment and offers no change, Edit included: the Deployment
+  would put it back. One that stands alone has Scale and Edit; a Scale sent
+  for an owned one is refused before it reaches the cluster.
 - Any object: Edit, the first change in the bar. It opens the list of the
   edits its kind takes, one line each, with Edit YAML last. A quick edit is a
   short form prefilled from the object, with a back arrow to the list: a
