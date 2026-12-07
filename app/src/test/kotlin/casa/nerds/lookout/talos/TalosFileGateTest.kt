@@ -1,6 +1,7 @@
 package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -9,9 +10,16 @@ import org.junit.Test
 
 class TalosFileGateTest {
 
-  private fun refused(path: String) = assertNotNull("$path should be refused", TalosFileGate.refusal(path)?.en())
+  /** A path that names credentials: marked, and never refused for it. */
+  private fun credentials(path: String) {
+    assertNotNull("$path should be credentials", TalosFileGate.credentials(path)?.en())
+    assertNull("$path should not be refused", TalosFileGate.refusal(path)?.en())
+  }
 
-  private fun read(path: String) = assertNull("$path should be read", TalosFileGate.refusal(path)?.en())
+  private fun read(path: String) {
+    assertNull("$path should be read", TalosFileGate.refusal(path)?.en())
+    assertNull("$path should not be credentials", TalosFileGate.credentials(path)?.en())
+  }
 
   @Test
   fun ordinaryPathsAreRead() {
@@ -19,18 +27,18 @@ class TalosFileGateTest {
   }
 
   @Test
-  fun theSecretsTreesAreRefused() {
-    listOf("/system/secrets", "/system/secrets/etcd/peer.crt", "/var/lib/kubelet/pki", "/var/lib/kubelet/pki/kubelet-client-current.pem", "/etc/kubernetes/pki", "/etc/kubernetes/pki/ca.crt", "/var/lib/etcd", "/var/lib/etcd/member/snap/db").forEach(::refused)
+  fun theSecretsTreesAreCredentials() {
+    listOf("/system/secrets", "/system/secrets/etcd/peer.crt", "/var/lib/kubelet/pki", "/var/lib/kubelet/pki/kubelet-client-current.pem", "/etc/kubernetes/pki", "/etc/kubernetes/pki/ca.crt", "/var/lib/etcd", "/var/lib/etcd/member/snap/db").forEach(::credentials)
   }
 
   @Test
-  fun theMachineConfigurationIsRefused() {
-    listOf("/system/state", "/system/state/config.yaml", "/system/state/node-identity.yaml").forEach(::refused)
-    assertEquals("it holds the machine configuration", TalosFileGate.refusal("/system/state/config.yaml")?.en())
+  fun theMachineConfigurationIsCredentials() {
+    listOf("/system/state", "/system/state/config.yaml", "/system/state/node-identity.yaml").forEach(::credentials)
+    assertEquals("it holds the machine configuration", TalosFileGate.credentials("/system/state/config.yaml")?.en())
   }
 
   @Test
-  fun anyPathNamingSecretsIsRefused() {
+  fun anyPathNamingSecretsIsCredentials() {
     listOf(
         "/run/secrets/kubernetes.io/serviceaccount/ca.crt",
         "/var/lib/kubelet/pods/1f0e/volumes/kubernetes.io~secret/tls/tls.crt",
@@ -38,17 +46,17 @@ class TalosFileGateTest {
         "/opt/app/Secrets.yaml",
         "/var/my-secret-store/a",
       )
-      .forEach(::refused)
+      .forEach(::credentials)
   }
 
   @Test
-  fun keysAndCredentialsAreRefusedByName() {
-    listOf("/etc/ssl/private/server.key", "/var/tls/SERVER.KEY", "/opt/store.p12", "/etc/kubernetes/bootstrap-kubeconfig", "/etc/kubernetes/kubeconfig-kubelet", "/var/talosconfig", "/etc/kubernetes/admin.conf", "/root/.ssh/id_ed25519", "/var/run/x/token", "/etc/shadow").forEach(::refused)
+  fun keysAndCredentialsAreToldByName() {
+    listOf("/etc/ssl/private/server.key", "/var/tls/SERVER.KEY", "/opt/store.p12", "/etc/kubernetes/bootstrap-kubeconfig", "/etc/kubernetes/kubeconfig-kubelet", "/var/talosconfig", "/etc/kubernetes/admin.conf", "/root/.ssh/id_ed25519", "/var/run/x/token", "/etc/shadow").forEach(::credentials)
   }
 
   @Test
   fun aPathCannotBeDressedUp() {
-    listOf("/system//secrets", "/system/./secrets/", "/etc/../system/secrets", "system/state", "/System/Secrets", "/var/lib/../lib/etcd", "/etc/kubernetes/pki/../pki/sa.key", "  /system/state  ").forEach(::refused)
+    listOf("/system//secrets", "/system/./secrets/", "/etc/../system/secrets", "system/state", "/System/Secrets", "/var/lib/../lib/etcd", "/etc/kubernetes/pki/../pki/sa.key", "  /system/state  ").forEach(::credentials)
     assertEquals("/system/secrets", TalosFileGate.normalize("/etc/../../system//./secrets/"))
     assertEquals("/", TalosFileGate.normalize("../.."))
     assertEquals("/", TalosFileGate.normalize(""))
@@ -56,14 +64,21 @@ class TalosFileGateTest {
 
   @Test
   fun procAndDevCannotLeadAround() {
-    listOf("/proc/1/root", "/proc/1/root/system/secrets/etcd/peer.key", "/proc/self/cwd/system/state/config.yaml", "/proc/42/environ", "/proc/42/mem", "/proc/kcore", "/proc/42/fd/3", "/dev", "/dev/sda", "/dev/mapper/root").forEach(::refused)
+    listOf("/proc/1/root", "/proc/1/root/system/secrets/etcd/peer.key", "/proc/self/cwd/system/state/config.yaml", "/proc/42/environ", "/proc/42/mem", "/proc/kcore", "/proc/42/fd/3").forEach(::credentials)
+  }
+
+  @Test
+  fun onlyDevicesAreRefused() {
+    listOf("/dev", "/dev/sda", "/dev/mapper/root", "/etc/../dev/null").forEach { assertEquals("devices are not files to read", TalosFileGate.refusal(it)?.en()) }
+    listOf("/system/secrets/etcd/ca.key", "/var/lib/etcd/member/snap/db", "/root/.ssh/id_rsa", "/proc/1/environ", "/var/device", "/etc/dev").forEach { assertNull("$it should not be refused", TalosFileGate.refusal(it)) }
   }
 
   @Test
   fun admitGivesTheNormalPathOrThrows() {
     assertEquals("/etc/os-release", TalosFileGate.admit("/etc//./os-release"))
-    val e = assertThrows(TalosFileRefused::class.java) { TalosFileGate.admit("/etc/../system/secrets") }
-    assertEquals("Lookout does not read /system/secrets: it holds keys or secrets", e.en())
+    assertEquals("/system/secrets", TalosFileGate.admit("/etc/../system/secrets"))
+    val e = assertThrows(TalosFileRefused::class.java) { TalosFileGate.admit("/etc/../dev/sda") }
+    assertEquals("Lookout does not read /dev/sda: devices are not files to read", e.en())
   }
 
   @Test
@@ -74,48 +89,65 @@ class TalosFileGateTest {
   }
 
   @Test
-  fun aPrivateKeyIsRefusedByContent() {
+  fun aPrivateKeyIsToldByContent() {
     listOf("-----BEGIN PRIVATE KEY-----\nMC4C\n-----END PRIVATE KEY-----\n", "-----BEGIN RSA PRIVATE KEY-----\nMIIE", "x\n-----BEGIN EC PRIVATE KEY-----\n", "-----BEGIN ED25519 PRIVATE KEY-----", "-----BEGIN OPENSSH PRIVATE KEY-----").forEach {
-      assertEquals("it holds a private key", TalosFileGate.contentRefusal(it)?.en())
+      assertEquals("it holds a private key", TalosFileGate.contentCredentials(it)?.en())
     }
   }
 
   @Test
-  fun aMachineConfigurationIsRefusedByContent() {
+  fun aMachineConfigurationIsToldByContent() {
     val config = "version: v1alpha1\ndebug: false\npersist: true\nmachine:\n    type: controlplane\n    token: abc.def\ncluster:\n    id: x\n"
-    assertEquals("it holds the machine configuration", TalosFileGate.contentRefusal(config)?.en())
-    assertEquals("it holds the machine configuration", TalosFileGate.contentRefusal("machine:\n  type: worker\ncluster:\n  secret: x\n")?.en())
+    assertEquals("it holds the machine configuration", TalosFileGate.contentCredentials(config)?.en())
+    assertEquals("it holds the machine configuration", TalosFileGate.contentCredentials("machine:\n  type: worker\ncluster:\n  secret: x\n")?.en())
   }
 
   @Test
-  fun aKubeconfigIsRefusedByContent() {
+  fun aKubeconfigIsToldByContent() {
     val kubeconfig = "apiVersion: v1\nkind: Config\nclusters:\n- name: a\nusers:\n- name: admin\n  user:\n    client-key-data: LS0t\n"
-    assertEquals("it holds credentials", TalosFileGate.contentRefusal(kubeconfig)?.en())
-    assertEquals("it holds credentials", TalosFileGate.contentRefusal("clusters: []\nusers:\n- user:\n    token: abc\n")?.en())
+    assertEquals("it holds a key or a login", TalosFileGate.contentCredentials(kubeconfig)?.en())
+    assertEquals("it holds a key or a login", TalosFileGate.contentCredentials("clusters: []\nusers:\n- user:\n    token: abc\n")?.en())
   }
 
   @Test
-  fun aRegistryLoginIsRefusedByContent() {
-    assertEquals("it holds credentials", TalosFileGate.contentRefusal("[plugins.registry.configs.\"ghcr.io\".auth]\n  username = \"me\"\n  password = \"hunter2\"\n")?.en())
+  fun aRegistryLoginIsToldByContent() {
+    assertEquals("it holds a key or a login", TalosFileGate.contentCredentials("[plugins.registry.configs.\"ghcr.io\".auth]\n  username = \"me\"\n  password = \"hunter2\"\n")?.en())
   }
 
   @Test
   fun ordinaryContentIsShown() {
     listOf("NAME=\"Talos\"\nID=talos\n", "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", "kind: KubeletConfiguration\nclusterDomain: cluster.local\n", "the machine: a note\n", "version = 3\n[plugins]\n  sandbox = \"registry.k8s.io/pause:3.10\"\n", "").forEach {
-      assertNull(TalosFileGate.contentRefusal(it)?.en())
+      assertNull(TalosFileGate.contentCredentials(it)?.en())
     }
   }
 
   @Test
-  fun aRefusedPathGetsNoAction() {
-    listOf("/system/secrets/etcd/peer.crt", "/var/lib/kubelet/pki/kubelet.key", "/etc/kubernetes/kubeconfig-kubelet", "/dev/sda").forEach { path ->
+  fun aDeviceGetsNoAction() {
+    listOf("/dev/sda", "/dev/mapper/root").forEach { path ->
       FileKind.entries.forEach { kind -> assertEquals("$path as $kind", FileActions.NONE, TalosFileGate.actions(path, kind)) }
     }
+    assertEquals(FileActions.NONE, TalosFileGate.actions("/var/data/disk", FileKind.BINARY, target = "/dev/sda"))
   }
 
   @Test
-  fun aLinkToARefusedPathGetsNoAction() {
-    assertEquals(FileActions.NONE, TalosFileGate.actions("/var/data/cover.jpg", FileKind.IMAGE, target = "/system/secrets/etcd/ca.key"))
+  fun credentialsKeepEveryActionBehindTheUnlock() {
+    listOf("/system/secrets/etcd/peer.crt", "/var/lib/kubelet/pki/kubelet.key", "/etc/kubernetes/kubeconfig-kubelet", "/root/.ssh/id_rsa", "/system/state/config.yaml").forEach { path ->
+      val text = TalosFileGate.actions(path, FileKind.TEXT)
+      assertEquals("$path", FileActions(preview = true, export = true, unlock = true, credentials = text.credentials), text)
+      assertNotNull("$path", text.credentials)
+      val bytes = TalosFileGate.actions(path, FileKind.BINARY)
+      assertEquals("$path", FileActions(preview = false, export = true, unlock = true, credentials = bytes.credentials), bytes)
+      assertNotNull("$path", bytes.credentials)
+    }
+    assertEquals("it holds a key or a login", TalosFileGate.actions("/root/.ssh/id_rsa", FileKind.TEXT).credentials?.en())
+  }
+
+  @Test
+  fun aLinkToCredentialsIsCredentials() {
+    val link = TalosFileGate.actions("/var/data/cover.jpg", FileKind.IMAGE, target = "/system/secrets/etcd/ca.key")
+    assertEquals("it holds keys or secrets", link.credentials?.en())
+    assertEquals(true, link.unlock)
+    assertEquals(true, link.export)
     assertEquals(FileActions(preview = true, export = true, unlock = true), TalosFileGate.actions("/var/data/cover.jpg", FileKind.IMAGE, target = "/var/other/cover.jpg"))
   }
 
@@ -128,11 +160,13 @@ class TalosFileGateTest {
 
   @Test
   fun aFileThatTurnedOutNotToBeTextTakesTheUnlockBeforeItLeaves() {
-    val bytes = Received(10, text = false, refusal = null)
-    val text = Received(10, text = true, refusal = null)
+    val bytes = Received(10, text = false, credentials = null)
+    val text = Received(10, text = true, credentials = null)
     assertEquals(true, TalosFileGate.unlockAfter(bytes, asked = false))
     assertEquals(false, TalosFileGate.unlockAfter(bytes, asked = true))
     assertEquals(false, TalosFileGate.unlockAfter(text, asked = false))
+    // The unlock taken on the way for the credentials found in it stands for the file.
+    assertEquals(false, TalosFileGate.unlockAfter(Received(10, text = false, credentials = raw("it holds a private key")), asked = false))
   }
 
   @Test
@@ -147,7 +181,7 @@ class TalosFileGateTest {
         "users:\r\nclusters:\r\n  token: abc\r\n",
       )
     texts.forEach { text ->
-      val whole = TalosFileGate.contentRefusal(text)?.en()
+      val whole = TalosFileGate.contentCredentials(text)?.en()
       (1..7).forEach { size ->
         val scanner = TalosFileGate.Scanner()
         text.chunked(size).forEach(scanner::feed)

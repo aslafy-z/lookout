@@ -251,7 +251,7 @@ A title that is data (a namespace, a zone) passes `mono = Mono`.
 A list of rows is one surface: each row lies on the page, a hairline
 (`Hairline`, `FlatRows` in `ui/components/Rows.kt`) between two of them, and
 no card around a row. That holds for the sections of Settings, a cluster's
-page (versions, sign-in, integrations, Talos, safety), the Argo CD apps and
+page (sign-in, Talos, versions, integrations, safety), the Argo CD apps and
 the items of Now.
 
 A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
@@ -452,7 +452,7 @@ What stays out of the bar:
 - **Row controls** stay in their row: a switch, a radio button (the Talos
   page pairs and unpairs with one: a row per talosconfig context and "None",
   the whole row being the radio button), Show or Hide
-  on a masked value, Remove on one stored file, Restart on a Talos service,
+  on a masked value, Remove on one stored file or one talosconfig context, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
   every copy button, which sits next to what it copies (the log view's Share,
@@ -471,7 +471,12 @@ What stays out of the bar:
   shows as one line above the bar (the name in mono, a bar that fills, the
   bytes so far) and Cancel takes the first place in the bar while it runs.
   A file without a preview opens a sheet (`FileSheet`) with its name, size
-  and type and the two buttons, Download filled and Share tonal.
+  and type and the two buttons, Download filled and Share tonal. A file
+  that holds credentials says so before any tap: a lock at 20 dp and
+  "Credentials" with the reason, in the secondary text color, under its
+  name on its row and on its page (`CredentialsMark`). It is a fact about
+  the file, not a state of health, so it takes no health color and no pill.
+  Its page has Preview as its one filled action until it is shown.
 - **The header** holds Back and markers of the page's state (the pin),
   never an action. On the Talos resource lists a hairline (`ScrollEdge`)
   shows under it once the list has left its top, so rows cut there read as
@@ -530,7 +535,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Clusters on the phone: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
 | Integrations found, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
-| Which talosconfig context a cluster uses, the contexts on the phone, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page names the paired context on the row that opens it |
+| Which talosconfig context a cluster uses, the contexts on the phone, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in: "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |

@@ -40,7 +40,7 @@ sealed interface ContextStatus {
   }
 }
 
-/** The parts of a cluster's page. */
+/** The parts of a cluster's page, in the order the page shows them. */
 enum class ClusterPart {
   /** Why the cluster cannot be read and the way to sign in: the one place that says so. */
   SIGN_IN_CARD,
@@ -48,10 +48,12 @@ enum class ClusterPart {
   /** Who is signed in at the cloud, and when the token is made again. */
   SIGN_IN_ROW,
   OIDC_FACTS,
+
+  /** Whether a talosconfig is paired: right after how the cluster is reached, since it is the other way in. */
+  TALOS,
   ACCESS,
   VERSIONS,
   INTEGRATIONS,
-  TALOS,
   NOT_IN_USE,
   SAFETY,
   NODE_SHELLS,
@@ -86,6 +88,6 @@ object ClusterParts {
       if (!inUse) add(ClusterPart.NOT_IN_USE)
       add(ClusterPart.SAFETY)
       if (inUse && !out) add(ClusterPart.NODE_SHELLS)
-    }
+    }.sorted()
   }
 }

@@ -24,13 +24,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -48,18 +51,24 @@ import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.canUnlock
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * A directory or a file of a machine, read through the Talos API. Each path is a page of its
- * own, so Back goes to the directory it was opened from. What [TalosFileGate] refuses shows
- * dimmed in a directory with the reason, is never asked for, and gets no action. A file that
- * may be read can be downloaded or shared, from its row and from its page.
+ * own, so Back goes to the directory it was opened from. A device shows dimmed in a directory
+ * with the reason, is never asked for, and gets no action. Any other file can be previewed,
+ * downloaded or shared, from its row and from its page. One that holds credentials, by what
+ * [TalosFileGate] says of its path or of its text, carries a mark and takes the device unlock
+ * each time, before it is read: its page asks at once, shows it only behind [SecureWindow],
+ * and forgets it when left.
  */
 @Composable
 fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
@@ -74,7 +83,43 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   // The file whose sheet is open: one of a directory that has no preview.
   var sheet by remember { mutableStateOf<FileTarget?>(null) }
   val found = loaded(read).value
-  val file = (found as? TalosPath.File)?.let { FileTarget(it.path, it.size, it.content.type) }
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val locked = ((found as? TalosPath.File)?.content as? FileContent.Credentials)
+  // The file as read after the unlock, held by this page only and dropped with it.
+  var revealed by remember(path) { mutableStateOf<TalosPath.File?>(null) }
+  var revealing by remember(path) { mutableStateOf(false) }
+  var revealFailure by remember(path) { mutableStateOf<String?>(null) }
+  var askedOnce by rememberSaveable(path) { mutableStateOf(false) }
+  val unlockable = remember(locked != null) { canUnlock(context) }
+  val file = (found as? TalosPath.File)?.let { FileTarget(it.path, it.size, it.content.type, locked?.why) }
+  val reveal: () -> Unit = {
+    val target = file
+    if (target != null && data != null && !revealing) {
+      revealing = true
+      revealFailure = null
+      scope.launch {
+        try {
+          unlockFile(context, key.machine, target.name, target.size, FileUse.SHOW, credentials = true)
+          revealed = data.talosReveal(key.node, path) as? TalosPath.File
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          revealFailure = e.message ?: e::class.simpleName
+        } finally {
+          revealing = false
+        }
+      }
+    }
+  }
+  // Opening the page of such a file is asking for its preview: the unlock comes at once, one time.
+  LaunchedEffect(locked != null) {
+    if (locked != null && unlockable && !askedOnce) {
+      askedOnce = true
+      reveal()
+    }
+  }
+  SecureWindow(revealed != null)
   val running = transfer.running
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
@@ -83,24 +128,22 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
     Box(Modifier.weight(1f)) {
       if (refusal != null) {
         // Nothing to try again: the path is never asked for.
-        Refusal(null, stringResource(R.string.files_refused, refusal.text()), stringResource(R.string.files_gate_note))
+        Refusal(null, stringResource(R.string.files_refused, refusal.text()))
       } else {
         LoadContent(read) { at ->
           when (at) {
             is TalosPath.Directory -> Directory(at, path, open, { sheet = it }, transfer)
-            is TalosPath.File ->
-              when (val content = at.content) {
-                is FileContent.Text -> TextFile(at, content)
-                is FileContent.Image -> ImageFile(at, content)
-                is FileContent.Binary -> FileFacts(FileTarget(at.path, at.size, content.type), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            is TalosPath.File -> {
+              val shown = revealed ?: at
+              when (val content = shown.content) {
+                is FileContent.Text -> TextFile(shown, content, credentials = revealed != null)
+                is FileContent.Image -> ImageFile(shown, content)
+                is FileContent.Binary -> FileFacts(FileTarget(shown.path, shown.size, content.type, locked?.why), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                is FileContent.Credentials -> LockedFile(FileTarget(shown.path, shown.size, content.type, content.why), unlockable, revealFailure)
               }
+            }
             // Nothing to try again here either: the answer would be the same.
-            is TalosPath.Refused ->
-              Refusal(
-                at.path.takeIf { it != path },
-                stringResource(if (at.read) R.string.files_not_shown else R.string.files_refused, at.why.text()),
-                if (at.guarded) stringResource(if (at.read) R.string.files_content_note else R.string.files_gate_note) else null,
-              )
+            is TalosPath.Refused -> Refusal(at.path.takeIf { it != path }, stringResource(R.string.files_refused, at.why.text()))
           }
         }
       }
@@ -109,10 +152,15 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
     ActionBar(
       listOfNotNull(
         if (running != null) PageAction(stringResource(R.string.files_cancel), ActionRole.READ) { transfer.cancel() } else null,
-        file?.let { PageAction(stringResource(R.string.files_download), ActionRole.READ, enabled = running == null) { transfer.download(it) } },
-        file?.let { PageAction(stringResource(R.string.files_share), ActionRole.READ, enabled = running == null) { transfer.share(it) } },
+        if (locked != null && revealed == null) PageAction(stringResource(R.string.files_preview), ActionRole.READ, primary = true, enabled = unlockable && !revealing, onClick = reveal) else null,
+        file?.let { PageAction(stringResource(R.string.files_download), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.download(it) } },
+        file?.let { PageAction(stringResource(R.string.files_share), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.share(it) } },
         PageAction(stringResource(R.string.files_go_to), ActionRole.READ) { goTo = true },
-        PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, enabled = refusal == null, onClick = pull),
+        PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, enabled = refusal == null) {
+          // What was shown after an unlock goes with the refresh: showing it again takes another.
+          revealed = null
+          pull()
+        },
       ),
       reason = transfer.failure ?: if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
       notice = transfer.notice,
@@ -141,15 +189,14 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
 }
 
 /**
- * A path nothing is shown of: why, under the path of the page, and what the gate keeps away.
- * [target] is where a link led, on a line of its own, when that is the place refused.
+ * A path that is no file to show: why, under the path of the page. [target] is where a link
+ * led, on a line of its own, when that is the place refused.
  */
 @Composable
-private fun Refusal(target: String?, why: String, note: String?) {
+private fun Refusal(target: String?, why: String) {
   Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
     if (target != null) Selectable { Text(target, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 4.dp)) }
     Text(why, style = MaterialTheme.typography.bodyMedium)
-    if (note != null) Note(note, Modifier.padding(top = 12.dp))
   }
 }
 
@@ -163,20 +210,21 @@ private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> 
     }
     if (dir.entries.isEmpty()) item { Note(stringResource(R.string.files_empty)) }
     items(dir.entries, key = { it.name }) { e -> EntryRow(e, open, sheet, transfer) }
-    if (dir.entries.any { it.refused != null }) item { Note(stringResource(R.string.files_gate_note), Modifier.padding(top = 12.dp, end = 12.dp)) }
+    if (dir.entries.any { it.credentials != null }) item { Note(stringResource(R.string.files_credentials_note), Modifier.padding(top = 12.dp, end = 12.dp)) }
   }
 }
 
 /**
  * One entry. A tap opens a directory, the place a link leads to, or the preview of a file; a
  * file without one opens its sheet. A regular file that may be read has its actions at the end
- * of its row, next to its size; a refused entry says why and has none.
+ * of its row, next to its size; a device says why it is not read and has none. An entry that
+ * holds credentials, or leads to some, says so under its name before any tap.
  */
 @Composable
 private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit, sheet: (FileTarget) -> Unit, transfer: FileTransfer) {
   val refused = e.refused
   val regular = !e.isDir && e.link == null
-  val target = remember(e) { FileTarget(e.path, e.size, TalosFiles.guess(e.name)) }
+  val target = remember(e) { FileTarget(e.path, e.size, TalosFiles.guess(e.name), e.credentials) }
   val actions = remember(e) { if (regular) TalosFileGate.actions(e.path, target.type.kind) else FileActions.NONE }
   val name = e.name + (if (e.isDir) "/" else "") + (e.link?.let { " → $it" } ?: "")
   val tap: (() -> Unit)? =
@@ -192,6 +240,7 @@ private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit, sheet: (FileTarg
     Column(Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp, end = 8.dp)) {
       Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = if (refused == null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
       if (refused != null) Text(stringResource(R.string.files_refused, refused.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      e.credentials?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
     }
     if (regular) Text(fileSize(e.size), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (actions.export) {

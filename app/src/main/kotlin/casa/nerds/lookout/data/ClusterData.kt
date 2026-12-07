@@ -638,7 +638,14 @@ class ClusterData(
    * client, as [talosPath] does. A read, like the page that shows the file: the read-only switch
    * of the cluster does not concern it.
    */
-  suspend fun talosDownload(node: String?, path: String): TalosDownload = talosCall { talos().download(node, path) }.let { TalosDownload(it.path, it.size, it.chunks.talosWorded()) }
+  suspend fun talosDownload(node: String?, path: String): TalosDownload = talosCall { talos().download(node, path) }.let { TalosDownload(it.path, it.size, it.credentials, it.chunks.talosWorded()) }
+
+  /**
+   * The file at [path] on the machine at [node], credentials and all, for the one page that
+   * just took the device unlock for it. Read once and kept nowhere: [talosPath], which is kept,
+   * never holds what such a file says.
+   */
+  suspend fun talosReveal(node: String?, path: String): TalosPath = talosCall { talos().open(node, path, unlocked = true) }
 
   private val reads = KeyedReads()
 

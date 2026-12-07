@@ -13,9 +13,12 @@ class TalosRefused(type: String) : TxtException(txt(R.string.talos_resource_refu
  * decision to leave them alone is taken here, and nowhere else.
  */
 object TalosGate {
-  /** Refused whatever the resource definition says of its sensitivity. */
+  /**
+   * Refused whatever the resource definition says of its sensitivity: the machine configuration,
+   * and the control plane's manifests, which hold the bootstrap token's Secret.
+   */
   private const val SECRETS_NAMESPACE = "secrets"
-  private val DENIED_TYPES = setOf("machineconfigs.config.talos.dev")
+  private val DENIED_TYPES = setOf("machineconfigs.config.talos.dev", "manifests.kubernetes.talos.dev")
 
   /**
    * Not marked sensitive by Talos, yet a credential: the token a machine presents over

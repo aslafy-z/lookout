@@ -356,11 +356,13 @@
     <string name="talos_certificate_today">expires today</string>
     <string name="talos_certificate_over">expired on %1$s</string>
     <string name="talos_guide">How to reach Talos from a phone</string>
-    <string name="talos_remove_title">Remove this talosconfig?</string>
-    <plurals name="talos_remove_text">
-        <item quantity="one">Deletes this talosconfig from the phone (%2$s). A cluster paired with it goes back to its Kubernetes nodes only.</item>
-        <item quantity="other">Deletes this talosconfig file from the phone, all %1$d contexts in it (%2$s). A cluster paired with one goes back to its Kubernetes nodes only.</item>
+    <string name="talos_remove_one">Deletes this context from the phone. Its talosconfig file stays, with %1$s.</string>
+    <string name="talos_remove_last">Deletes this context from the phone, and its talosconfig file with it: it holds no other context.</string>
+    <plurals name="talos_remove_paired">
+        <item quantity="one">%1$s goes back to its Kubernetes nodes only.</item>
+        <item quantity="other">%1$s go back to their Kubernetes nodes only.</item>
     </plurals>
+    <string name="cluster_talos_paired">Paired · %1$s</string>
     <string name="fleet_talos_paired">Talos API: %1$s</string>
     <plurals name="fleet_talos_imported">
         <item quantity="one">Imported %1$d Talos context.</item>
@@ -375,7 +377,7 @@
     <string name="import_title_talos">Add this talosconfig?</string>
     <string name="import_title_refused">Nothing to add</string>
     <string name="import_replaces_kube">It replaces the kubeconfig stored for these contexts.</string>
-    <string name="import_replaces_talos">It replaces the talosconfig stored for these contexts.</string>
+    <string name="import_replaces_talos">It replaces what is stored for the contexts already on this phone.</string>
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>
     <string name="scan_title">Scan a QR code</string>
@@ -1298,8 +1300,13 @@
     <string name="files_refused">Not read: %1$s</string>
     <string name="files_nothing_to_refresh">Nothing is read at this path.</string>
     <string name="files_not_shown">Not shown: %1$s</string>
-    <string name="files_content_note">Lookout read the file to tell what it holds. Keys, secrets, credentials and the machine configuration stay off the screen, whatever the file is called.</string>
-    <string name="files_gate_note">Lookout leaves keys, secrets, credentials and the machine configuration unread, whatever the talosconfig allows.</string>
+    <string name="files_credentials">Credentials: %1$s</string>
+    <string name="files_credentials_note">A file that holds credentials asks for your screen lock each time it is shown, downloaded or shared.</string>
+    <string name="files_credentials_no_lock">Set a screen lock on this phone to open files that hold credentials.</string>
+    <string name="files_credentials_no_screen_lock">set a screen lock on this phone first: this file holds credentials</string>
+    <string name="files_unlock_credentials_show">Show credentials?</string>
+    <string name="files_unlock_credentials_download">Download credentials?</string>
+    <string name="files_unlock_credentials_share">Share credentials?</string>
     <string name="files_truncated">First %1$d KiB of %2$s. Download has the whole file.</string>
     <string name="files_path_label">path</string>
     <string name="files_go_to">Go to</string>
@@ -2023,7 +2030,7 @@
     <string name="talos_file_refused">Lookout does not read %1$s: %2$s</string>
     <string name="talos_file_secrets">it holds keys or secrets</string>
     <string name="talos_file_config">it holds the machine configuration</string>
-    <string name="talos_file_credentials">it holds credentials</string>
+    <string name="talos_file_credentials">it holds a key or a login</string>
     <string name="talos_file_process">it shows a process\'s memory, environment or files</string>
     <string name="talos_file_device">devices are not files to read</string>
     <string name="talos_file_etcd">it holds the etcd database, Secrets included</string>

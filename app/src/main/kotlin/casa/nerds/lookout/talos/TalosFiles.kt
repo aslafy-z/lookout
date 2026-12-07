@@ -19,9 +19,10 @@ data class Crumb(val name: String, val path: String)
 
 /**
  * What a file may do: open a [preview], leave the phone as a download or a share ([export]),
- * and whether that takes the device [unlock]. A refused path gets nothing.
+ * and whether leaving takes the device [unlock]. With [credentials], why its path names some,
+ * every action takes the unlock, the preview too. A path that is no file gets nothing.
  */
-data class FileActions(val preview: Boolean, val export: Boolean, val unlock: Boolean) {
+data class FileActions(val preview: Boolean, val export: Boolean, val unlock: Boolean, val credentials: Txt? = null) {
   companion object {
     val NONE = FileActions(preview = false, export = false, unlock = false)
   }
@@ -142,50 +143,50 @@ object TalosFiles {
   }
 }
 
-/** A file about to be read whole: where its links led, the [size] the machine listed, and its bytes once collected. */
-class TalosDownload(val path: String, val size: Long, val chunks: Flow<ByteArray>)
+/**
+ * A file about to be read whole: where its links led, the [size] the machine listed, why that
+ * place names [credentials] when it does, and its bytes once collected.
+ */
+class TalosDownload(val path: String, val size: Long, val credentials: Txt?, val chunks: Flow<ByteArray>)
 
-/** What came of receiving a file: its [bytes], whether all of it was [text], and why it is refused when it is. */
-data class Received(val bytes: Long, val text: Boolean, val refusal: Txt?)
+/** What came of receiving a file: its [bytes], whether all of it was [text], and the [credentials] found in it and confirmed on the way. */
+data class Received(val bytes: Long, val text: Boolean, val credentials: Txt?)
 
 /** A file on its way from a machine to a stream, a chunk at a time. */
 object TalosTransfer {
   /**
-   * Writes [chunks] to [out] as they come, so no more than one chunk is held, and judges them
-   * on the way: while the file is text, every line passes [TalosFileGate.Scanner]. A refusal
-   * stops the transfer at once, with what was written so far left to the caller to delete.
-   * [progress] is told the bytes written after each chunk.
+   * Writes [chunks] to [out] as they come, so no more than one chunk is held. With [scan],
+   * every line passes [TalosFileGate.Scanner] on the way while the file is text. When that
+   * finds credentials the transfer waits on [confirm], the call still open and the chunk that
+   * showed them not yet written, then goes on where it was without judging further; a
+   * [confirm] that throws ends it there, with what was written so far left to the caller to
+   * delete. [progress] is told the bytes written after each chunk.
    */
-  suspend fun receive(chunks: Flow<ByteArray>, out: OutputStream, progress: (Long) -> Unit = {}): Received {
+  suspend fun receive(chunks: Flow<ByteArray>, out: OutputStream, scan: Boolean = true, progress: (Long) -> Unit = {}, confirm: suspend (Txt) -> Unit = {}): Received {
     val scanner = TalosFileGate.Scanner()
     var bytes = 0L
     var text = true
-    var refusal: Txt? = null
-    try {
-      chunks.collect { chunk ->
-        if (text && chunk.any { it == 0.toByte() }) text = false
-        if (text) {
-          scanner.feed(String(chunk, Charsets.ISO_8859_1))
-          scanner.refusal()?.let {
-            refusal = it
-            throw Stop
-          }
+    var found: Txt? = null
+    chunks.collect { chunk ->
+      if (text && chunk.any { it == 0.toByte() }) text = false
+      if (scan && text && found == null) {
+        scanner.feed(String(chunk, Charsets.ISO_8859_1))
+        scanner.found()?.let {
+          confirm(it)
+          found = it
         }
-        out.write(chunk)
-        bytes += chunk.size
-        progress(bytes)
       }
-    } catch (_: Stop) {
-      return Received(bytes, text, refusal)
+      out.write(chunk)
+      bytes += chunk.size
+      progress(bytes)
     }
     // A file that was text to its end is judged once more with its last line, which no newline closed.
-    if (text) scanner.finish()?.let { return Received(bytes, text, it) }
-    return Received(bytes, text, null)
-  }
-
-  private object Stop : RuntimeException() {
-    private fun readResolve(): Any = Stop
-
-    override fun fillInStackTrace(): Throwable = this
+    if (scan && text && found == null) {
+      scanner.finish()?.let {
+        confirm(it)
+        found = it
+      }
+    }
+    return Received(bytes, text, found)
   }
 }

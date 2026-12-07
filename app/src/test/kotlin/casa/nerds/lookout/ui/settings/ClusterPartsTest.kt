@@ -63,9 +63,9 @@ class ClusterPartsTest {
 
   @Test
   fun otherClustersKeepTheirPage() {
-    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, TALOS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now))
+    assertEquals(listOf(TALOS, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now))
     assertEquals(listOf(OIDC_FACTS, SAFETY), ClusterParts.of(null, true, OidcStatus.SignedOut, inUse = true, now))
-    assertEquals(listOf(OIDC_FACTS, ACCESS, VERSIONS, INTEGRATIONS, TALOS, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now))
+    assertEquals(listOf(OIDC_FACTS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now))
     assertFalse(ClusterParts.signedOut(null, null, now))
   }
 

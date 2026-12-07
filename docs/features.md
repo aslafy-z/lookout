@@ -623,16 +623,19 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
-  The Talos page of the cluster in use (its page in Settings, Talos) has
-  three parts:
+  The page of the cluster in use has a Talos section of its own, right
+  after how the cluster is reached and signed in to and before access,
+  versions and integrations: one row, "Paired · lookout-demo, os:admin" (the
+  context and the roles of its certificate) or "Not paired" with whether the
+  nodes report Talos, which opens the Talos page. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
     with or without a talosconfig) and, not paired, what a talosconfig adds.
     Paired, chips under it open what the pairing gives, by name: Machines,
     etcd and the Talos resources of every machine;
-  - "Talosconfigs on this phone": one row per context, flat, the contexts
-    of one file together with its Remove. A row is a radio button, and the
+  - "Talosconfigs on this phone": one row per context, flat, each with its
+    own Remove at its end. A row is a radio button, and the
     one the cluster uses is the one picked; "None" at the end leaves the
     cluster with its Kubernetes nodes only, and that choice is kept: a
     context named like the cluster is not paired in its place. A row has
@@ -642,7 +645,12 @@ opens on it, marked with the time it was read, while fresh data loads.
     Talos roles (`os:admin`, `os:operator`, `os:reader`) and the day it
     ends, flagged as a warning in its last 30 days and as a failure once it
     is over. A context that cannot be used says why and cannot be picked.
-    Remove asks first, naming the contexts that go with the file;
+    Remove takes that context alone off the phone: its talosconfig is stored
+    again without it (the contexts left, with the fields Lookout reads of
+    them and no other: endpoints, nodes, ca, crt, key),
+    and the file goes with its last context. It asks first, naming the
+    context, the contexts that stay in its file or that the file goes too,
+    and the clusters paired with it, which then use none;
   - "Add a talosconfig": File, Paste and Scan side by side, File filled
     while the phone holds no talosconfig, and a link to the Talos part of
     `docs/reaching-a-cluster.md`.
@@ -693,7 +701,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     Preview (for a name that promises text or an image), Download and Share.
     A tap opens the preview; a file whose name says it has none (audio,
     video, archives and the like) opens a sheet with its name, size and
-    type, Download and Share. A refused entry says why and has no action.
+    type, Download and Share. A device says why it is not read and has no
+    action.
   - **Download and Share** read the file whole through the same `read`
     stream, a chunk at a time as Talos sends it, into a copy in the
     app's cache, so its size never weighs on memory; a line above the action
@@ -707,30 +716,47 @@ opens on it, marked with the time it was read, while fresh data loads.
     left. A document the picker made for a transfer that did not finish is
     removed. The read-only switch of a cluster does not concern them: they
     are reads, as the page that shows the file is.
-  - **The gate.** One gate (`talos/TalosFileGate.kt`) decides what is never
-    asked for, shown, downloaded or shared: `/system/secrets`,
-    `/system/state` (the machine configuration), `/var/lib/etcd`,
-    `/var/lib/kubelet/pki`, `/etc/kubernetes/pki`, any `pki` directory, any
-    path naming `secret`, service account token volumes, `*.key` and
-    keystore files, kubeconfigs and talosconfigs, `/dev`, and under `/proc`
-    what shows a process's memory, environment or files. Refused entries
-    stay in the listing, dimmed, with the reason. A symbolic link is judged
-    by where it leads, again inside the client at each download. What a text
-    holds is judged before it is shown, and whole, line by line, while it is
-    downloaded or shared, whatever its size: a private key, a machine
-    configuration, a kubeconfig with credentials or a registry login is
-    refused whatever the file is called, the transfer stops there, and the
-    copy is deleted. Bytes cannot be judged, so an image or any other
-    binary file leaves the phone only after the device unlock (fingerprint,
-    face or screen lock) confirmed it, and never from a phone without a
-    screen lock: the unlock is asked before the transfer when the name or
-    the first bytes say the file is not text, and after it, before anything
-    is handed over, for a file that turned out not to be text on the way.
-    An image previews without the unlock: a preview stays on the screen.
-    Nothing read is logged.
+  - **Credentials.** One gate (`talos/TalosFileGate.kt`) decides which files
+    hold credentials: `/system/secrets`, `/system/state` (the machine
+    configuration), `/var/lib/etcd`, `/var/lib/kubelet/pki`,
+    `/etc/kubernetes/pki`, any `pki` directory, any path naming `secret`,
+    service account token volumes, `*.key` and keystore files, kubeconfigs
+    and talosconfigs, SSH keys, and under `/proc` what shows a process's
+    memory, environment or files. A symbolic link is judged by where it
+    leads too. Such an entry carries a lock and "Credentials" with the
+    reason under its name, in a listing and on its page, and keeps every
+    action: Preview, Download and Share. Each of them first asks for the
+    device unlock (fingerprint, face or screen lock), every time, with a
+    prompt that says the file holds credentials; a phone without a screen
+    lock cannot open one at all, and its page says so. Nothing of such a
+    file is read before the unlock. Opening its page asks at once; what is
+    shown then is held by that page only, never by the cache of reads, is
+    gone when the page is left or refreshed, and stays out of screenshots
+    and of the recent apps (`FLAG_SECURE` while it shows). A copy of it to
+    the clipboard is flagged sensitive.
+    What a text holds is judged too, whatever the file is called: a private
+    key, a machine configuration, a kubeconfig with credentials or a
+    registry login. Found in the first 256 KiB, the text is dropped and the
+    page shows the mark and asks for the unlock, then reads it again. Found
+    further on during a download or a share, the transfer stops where it
+    is, the call to the machine held open and the chunk that showed it not
+    yet written, asks for the unlock, and goes on from there without
+    reading anything twice; an unlock that is not given ends it and deletes
+    the copy. Other bytes cannot be judged, so an image or any other binary
+    file leaves the phone only after the unlock as well, asked before the
+    transfer when the name or the first bytes say the file is not text,
+    and after it, before anything is handed over, for a file that turned
+    out not to be text on the way. An image that holds no credentials
+    previews without the unlock: a preview stays on the screen. Nothing
+    read is logged. Only what is no file at all is refused: `/dev`,
+    devices, pipes and sockets, and what the Talos API itself refuses. The
+    gate of Talos resources (`talos/TalosGate.kt`) is another matter and
+    refuses sensitive types as before.
   - **Limits.** A link in the middle of a typed path is resolved by the
     machine, so only the content check covers it, and application secrets
-    under an unremarkable name and format are not recognised. The Talos API
+    under an unremarkable name and format are not recognised: they open
+    like any other text. A directory that holds credentials lists without
+    the unlock: names are shown, each file behind its own. The Talos API
     sends a file from its start to the end it has when read: a file being
     written downloads as it was at that moment, the progress line counts
     against the size listed before, and a file that shrank or grew ends
@@ -780,8 +806,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   says so), and the watch is tried again every minute unless the machine
   lacks it or refuses it. A talosconfig is
   usually `os:admin` and the server would hand over secrets, so Lookout
-  refuses them itself: types marked sensitive, the `secrets` namespace and the
-  machine configuration are never requested or listed (one line counts them),
+  refuses them itself: types marked sensitive, the `secrets` namespace, the
+  machine configuration and the control plane's manifests (they hold the
+  bootstrap token's Secret) are never requested or listed (one line counts them),
   and the machine token SideroLink authenticates with is masked until shown:
   its spec says only that it is hidden until Show on its title, and its YAML
   until the Show of its tab.
@@ -808,7 +835,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   waits behind the app lock, then a sheet lists its contexts with where each
   leads or what keeps it from working (the field, its line, the fix), says when
   it replaces a stored file and which cluster a talosconfig is paired with,
-  and stores it on **Add** only. The scan asks for the camera when it
+  and stores it on **Add** only. A talosconfig replaces the stored contexts
+  of its names, one by one, wherever they are stored: a context that comes
+  in again takes the place of the stored one and the clusters paired with it
+  keep it, a new one is added, and no context shows twice. Where two stored
+  files hold a context of the same name, the one with the same endpoints is
+  replaced, and none when no endpoints match. The scan asks for the camera when it
   opens, takes the codes of a file in any order and says which parts are
   still missing; under the camera it shows the one-line command that draws
   the codes on the computer, to copy or send there. The `tls-server-name` of a cluster is the
