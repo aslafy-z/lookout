@@ -1161,9 +1161,10 @@ cluster ([`development.md`](development.md)).
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet, and a
 ReplicaSet no Deployment owns),
-deleting a pod (recreated by its controller, or gone for good when
-nothing owns it, as its confirmation says), what kubectl does to a node (drain
-included), a
+deleting an object of any kind (a pod is recreated by its controller, or
+gone for good when nothing owns it, as its confirmation says), force
+deleting a pod stuck past its grace period, what kubectl does to a node
+(drain included), a
 CronJob and a workload's rollout, edits shown as a diff (one field, one key
 of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
 what changed), new objects created from YAML, and what each integration's
@@ -1223,6 +1224,34 @@ own tool does:
   to the Deployment and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
   for an owned one is refused before it reaches the cluster.
+- Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
+  a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
+  change), built-in or custom: Delete, last in the menu of the bar, in the
+  error color; on a pod it is Delete pod and keeps its button. The sheet
+  says what goes with it: the objects it owns at any depth, counted by kind
+  from the index Search follows `of:` through (read again when the sheet
+  opens; custom kinds are not in it); for a Namespace what it holds,
+  counted the same way; for a CustomResourceDefinition how many objects of
+  its kind go too (listed in its stored version, "more than 500" past
+  that); for a PersistentVolumeClaim the pods that still mount it (the claim
+  then stays until they are gone) and what becomes of its volume by its
+  reclaim policy. A Namespace or a CRD asks for its name to be typed before
+  the button wakes. The request is `DELETE` on the object with
+  `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
+  the UID the page read as a precondition, so an object that took the name
+  since stays; the dry run is asked for in the query and in the options,
+  since the API server reads a delete's options from its body. Once sent,
+  the notice says whether the object is gone, still within its grace
+  period, or held by finalizers (named), and its page says Deleted with
+  Back once it is gone. An object being deleted says so as its headline,
+  for how long and which finalizers hold it; its Delete is dimmed.
+- Pods: Force delete, in place of Delete pod once the pod is being deleted,
+  dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
+  `kubectl delete --grace-period=0 --force`. The sheet warns that the
+  containers may still run on the node, out of sight, and that a
+  StatefulSet may start a pod of the same name elsewhere meanwhile, and
+  names the finalizers that still hold the pod: Lookout never removes
+  finalizers, of any kind.
 - Any object: Edit, the first change in the bar. It opens the list of the
   edits its kind takes, one line each, with Edit YAML last. A quick edit is a
   short form prefilled from the object, with a back arrow to the list: a
@@ -1428,7 +1457,11 @@ own tool does:
 Each one names its target, shows the exact request, is checked with a
 server-side dry run, needs the phone's screen lock or a fingerprint, and
 carries the field manager `lookout`. A phone without a screen lock cannot
-write. Everything else is read-only.
+write. A delete is sent only with the proof the unlock hands over, taken
+once and within a minute of the prompt: the data layer refuses a delete
+without it, so the unlock is not left to each sheet. While a confirmation's
+request is out, its sheet closes with its button only, not with a swipe.
+Everything else is read-only.
 
 An object that Argo CD manages (its tracking annotation or instance label)
 or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or

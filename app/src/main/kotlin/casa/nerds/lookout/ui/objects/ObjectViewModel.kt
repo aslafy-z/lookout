@@ -5,6 +5,10 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.data.deleteScope
+import casa.nerds.lookout.kube.DeleteScope
+import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -127,6 +131,11 @@ data class ObjectDetail(
   val managedBy: Ref? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
+  /** Where the object is read and deleted, and its uid, which holds a delete to it. */
+  val path: String = "",
+  val uid: String = "",
+  /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
+  val deleting: String? = null,
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -141,7 +150,7 @@ sealed interface ObjectUiState {
    * The object is not in the cluster any more. [logged] tells a pod or a workload, whose lines a
    * log store may have kept: [logs] opens them in the store named [store], both null without one.
    */
-  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean) : ObjectUiState
+  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false) : ObjectUiState
 
   data class Ready(val detail: ObjectDetail) : ObjectUiState
 }
@@ -167,8 +176,18 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   suspend fun schemaFields(source: ObjectEdits.Source): List<SchemaField> =
     source.type?.let { (data ?: throw TxtException(txt(R.string.error_no_cluster))).schemaFields(it) }.orEmpty()
 
-  /** Sends [action] to the cluster this object was read from, or checks it with a dry run. */
-  suspend fun write(action: WriteAction, dryRun: Boolean) = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun)
+  /** Sends [action] to the cluster this object was read from, or checks it with a dry run; a delete takes [unlocked]. */
+  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent {
+    val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, unlocked)
+    if (!dryRun && action is WriteAction.Delete) deleted = true
+    return sent
+  }
+
+  /** What a delete of this object takes with it, for its sheet. */
+  suspend fun deleteScope(d: ObjectDetail): DeleteScope = (data ?: throw TxtException(txt(R.string.error_no_cluster))).deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path)
+
+  /** A delete was sent from this page: once the object is gone, the page says it was deleted here. */
+  private var deleted = false
 
   private val _pulling = MutableStateFlow(false)
 
@@ -273,7 +292,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val ns = key.namespace
     val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
     val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null
-    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged)
+    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
   }
 
   private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
@@ -420,6 +439,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       }
     }
+    val deleting = raw.path("metadata", "deletionTimestamp")?.str()
+    // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
+    if (deleting != null && key.kind != "Pod") headline = ObjectFacts.deleting(deleting, (raw.path("metadata", "finalizers") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }, java.time.Instant.now())
     // A ReplicaSet of a Deployment is changed through it: its page links there and offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
     managedBy?.let { links.add(0, Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name))) }
@@ -452,6 +474,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = page?.let { it.copy(entries = ObjectLists.entries(it.entries)) },
       urls = urls,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
+      path = type.path(key.namespace, key.name),
+      uid = uid,
+      deleting = deleting,
       managedBy = managedBy,
       actions = actions,
       edits =

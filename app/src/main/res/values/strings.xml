@@ -819,6 +819,67 @@
     <string name="write_confirm">Confirm with screen lock</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
+    <string name="delete">Delete</string>
+    <string name="delete_force">Force delete</string>
+    <string name="delete_title">Delete this %1$s?</string>
+    <string name="delete_force_title">Force delete this pod?</string>
+    <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
+    <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
+    <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
+    <string name="delete_effect_claim">The claim is deleted; its volume follows its reclaim policy.</string>
+    <string name="delete_force_effect">The API server forgets the pod now, without waiting for its node to say the containers stopped.</string>
+    <string name="delete_force_warning">Its containers may still run on the node, out of sight. A StatefulSet may start a pod of the same name elsewhere meanwhile: two pods with one identity.</string>
+    <plurals name="delete_force_finalizers">
+        <item quantity="one">The finalizer %1$s still holds it: a force delete does not clear finalizers.</item>
+        <item quantity="other">The finalizers %1$s still hold it: a force delete does not clear finalizers.</item>
+    </plurals>
+    <string name="delete_force_wait">Force delete opens once its grace period is over.</string>
+    <string name="delete_already">Being deleted already.</string>
+    <string name="delete_type_name">Type %1$s to confirm</string>
+    <string name="delete_goes">What goes with it</string>
+    <string name="delete_counting">Counting what goes with it…</string>
+    <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
+    <plurals name="delete_owned">
+        <item quantity="one">It owns %1$d object, deleted after it: %2$s.</item>
+        <item quantity="other">It owns %1$d objects, deleted after it: %2$s.</item>
+    </plurals>
+    <string name="delete_owned_none">It owns no object Lookout indexes.</string>
+    <plurals name="delete_namespace_holds">
+        <item quantity="one">%1$d object goes with it: %2$s.</item>
+        <item quantity="other">%1$d objects go with it: %2$s.</item>
+    </plurals>
+    <string name="delete_namespace_empty">Lookout indexes no object in it.</string>
+    <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
+    <plurals name="delete_crd_objects">
+        <item quantity="one">Its one %2$s goes with it.</item>
+        <item quantity="other">All %1$d objects of kind %2$s go with it.</item>
+    </plurals>
+    <string name="delete_crd_none">No %1$s exists: no object goes with it.</string>
+    <string name="delete_crd_objects_more">More than %1$d objects of kind %2$s go with it.</string>
+    <plurals name="delete_claim_mounted">
+        <item quantity="one">The pod %1$s still mounts it: the claim stays until that pod is gone.</item>
+        <item quantity="other">The pods %1$s still mount it: the claim stays until they are gone.</item>
+    </plurals>
+    <string name="delete_claim_volume_delete">Its volume %1$s and the data on it are deleted with it (reclaim policy Delete).</string>
+    <string name="delete_claim_volume_retain">Its volume %1$s stays, with its data, as Released (reclaim policy Retain).</string>
+    <string name="delete_claim_volume_policy">Its volume %1$s follows its reclaim policy, %2$s.</string>
+    <string name="delete_claim_volume_unknown">Its volume %1$s follows a reclaim policy Lookout could not read.</string>
+    <string name="delete_detail">Sent with propagationPolicy Background, as kubectl deletes: the object goes first, then the garbage collector deletes what it owns. The delete is held to the uid this page read, so an object that took the name since stays.</string>
+    <string name="delete_done">Deleted: %1$s</string>
+    <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
+    <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
+    <plurals name="delete_stays_held">
+        <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
+        <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
+    </plurals>
+    <string name="delete_gone">Deleted</string>
+    <string name="delete_gone_what">This %1$s was deleted from the cluster.</string>
+    <string name="object_deleting">Being deleted for %1$s</string>
+    <plurals name="object_deleting_held">
+        <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
+        <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
+    </plurals>
+    <string name="error_not_unlocked">Not sent: a delete needs the screen lock confirmed right before it.</string>
     <string name="edit">Edit</string>
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>

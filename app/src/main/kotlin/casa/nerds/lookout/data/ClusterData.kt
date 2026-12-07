@@ -150,8 +150,13 @@ class ClusterData(
 
   private val gate = WriteGate(demo, readOnly)
 
-  /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
-  suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }
+  /**
+   * Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a
+   * read-only cluster. A delete is sent only with [unlocked], a fresh proof of the device unlock.
+   */
+  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null) =
+    if (action is WriteAction.Delete || action is WriteAction.DeleteNodeShell) gate.passUnlocked(dryRun, unlocked) { kube().writes.apply(action, dryRun) }
+    else gate.pass { kube().writes.apply(action, dryRun) }
 
   /**
    * A drain of [node]: its plan from the node, the pods bound to it and the cluster's

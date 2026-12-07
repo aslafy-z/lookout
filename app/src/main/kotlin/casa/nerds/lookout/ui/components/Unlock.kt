@@ -13,6 +13,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.Unlocked
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -60,12 +61,14 @@ private suspend fun showPrompt(activity: FragmentActivity, title: String, subtit
   }
 
 /**
- * Asks for a fingerprint or the screen lock before a write. A phone without a screen lock
- * cannot write at all: anyone holding it would otherwise hold the cluster.
+ * Asks for a fingerprint or the screen lock before a write, and gives the proof a delete is sent
+ * with. A phone without a screen lock cannot write at all: anyone holding it would otherwise
+ * hold the cluster.
  */
-suspend fun requireUnlock(context: Context, title: String, subtitle: String) {
+suspend fun requireUnlock(context: Context, title: String, subtitle: String): Unlocked {
   if (!canUnlock(context)) throw UnlockException(txt(R.string.unlock_no_screen_lock))
   if (!authenticate(context, title, subtitle)) throw UnlockException(txt(R.string.unlock_not_confirmed))
+  return Unlocked(Unlocked.now())
 }
 
 private fun Context.findActivity(): FragmentActivity? {
