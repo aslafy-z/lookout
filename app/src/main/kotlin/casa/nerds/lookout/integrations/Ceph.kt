@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -74,6 +75,12 @@ object Ceph {
       "HEALTH_OK" -> 3
       else -> 2
     }
+
+  /** An item for each of [clusters] that does not report HEALTH_OK, with the check that threatens the most. */
+  fun attention(clusters: List<CephCluster>): List<AttentionItem.Storage> =
+    clusters
+      .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
+      .map { c -> AttentionItem.Storage(c.status.ceph.health!!, checks(c.status.ceph.details).firstOrNull()?.second?.message) }
 
   /** [clusters] with the one to look at first: errors, warnings, the ones that report no health, then the healthy, each by namespace and name. */
   fun byTrouble(clusters: List<CephCluster>): List<CephCluster> =

@@ -1,0 +1,108 @@
+package casa.nerds.lookout.widget
+
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.Ceph
+import casa.nerds.lookout.integrations.CephCluster
+import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.HelmRelease
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.store.NowSnapshot
+import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.ui.integrations.Views
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * What one background read of a cluster brought back for the widget: the lists Now reads, no
+ * more. [pods] are the table lines with the troubled pods read whole ([Attention.troubled]),
+ * [warnings] the warning events. An integration part is null when the integration is not found
+ * or turned off for the cluster; [failed] are the integrations whose read failed, which keep
+ * what the last snapshot said of them, as Now keeps a failed read's last value.
+ */
+data class NowReads(
+  val nodes: List<KubeNode>,
+  val pods: List<KubePod>,
+  val cronJobs: Map<Pair<String, String>, String>,
+  val warnings: List<KubeEvent>,
+  val claims: List<AttentionItem>,
+  val alerts: List<AmAlert>? = null,
+  val apps: List<ArgoApp>? = null,
+  val ceph: List<CephCluster>? = null,
+  val certificates: List<AttentionItem>? = null,
+  val databases: List<AttentionItem>? = null,
+  val flux: List<AttentionItem>? = null,
+  val helm: List<HelmRelease>? = null,
+  val failed: Set<IntegrationKind> = emptySet(),
+) {
+  /**
+   * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].
+   * What a background read does not ask for (Talos, etcd, the last log line of a failing pod)
+   * is kept from [previous]: the app reads it again when it opens.
+   */
+  fun snapshot(previous: NowSnapshot?, now: Instant): NowSnapshot = kept(fresh(previous, now), previous)
+
+  /** [fresh] with what [previous] said of the integrations that [failed]. */
+  private fun kept(fresh: NowSnapshot, previous: NowSnapshot?): NowSnapshot {
+    if (previous == null || failed.isEmpty()) return fresh
+    val was = previous.summary
+    var s = fresh
+    if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts))
+    if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
+    if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
+    if (IntegrationKind.CERT_MANAGER in failed) s = s.copy(certificates = previous.certificates)
+    if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
+    if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
+    if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
+    return s
+  }
+
+  private fun fresh(previous: NowSnapshot?, now: Instant): NowSnapshot {
+    val core = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings))
+    val argo = apps?.let { Views.apps(it) }
+    val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
+    val cephLine = ceph?.let { Views.ceph(it) }
+    val helmItems = helm?.let { Helm.attention(it, now) }.orEmpty()
+    val summary =
+      NowSummary(
+        nodesReady = nodes.count { it.isReady },
+        nodes = nodes.size,
+        podsRunning = pods.count { it.status.phase == "Running" || it.status.phase == "Succeeded" },
+        pods = pods.size,
+        warningsLastHour = EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size,
+        firingAlerts = alerts?.count { it.firing },
+        appsSynced = argo?.synced,
+        apps = argo?.total,
+        appsWarn = argo != null && (argo.warn || gitOps.isNotEmpty()),
+        cephHealth = cephLine?.health,
+        cephFill = cephLine?.fill,
+        etcdMembers = previous?.summary?.etcdMembers,
+        helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
+        helmReleases = helm?.size,
+        helmWarn = helmItems.isNotEmpty(),
+      )
+    return NowSnapshot(
+      core = core,
+      gitOps = gitOps,
+      storage = ceph?.let { Ceph.attention(it) }.orEmpty(),
+      firstFailureLog = null,
+      summary = summary,
+      savedAt = now.toEpochMilli(),
+      certificates = certificates.orEmpty(),
+      databases = databases.orEmpty(),
+      claims = claims,
+      flux = flux.orEmpty(),
+      talos = previous?.talos.orEmpty(),
+      etcd = previous?.etcd.orEmpty(),
+      alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
+      fleet = previous?.fleet.orEmpty(),
+      helm = helmItems,
+    )
+  }
+}

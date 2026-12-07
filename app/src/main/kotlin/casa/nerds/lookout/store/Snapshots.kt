@@ -6,6 +6,10 @@ import casa.nerds.lookout.kube.AttentionItem
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -70,6 +74,10 @@ data class NowSnapshot(
 class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) {
   private val dir = File(context.filesDir, name).apply { mkdirs() }
   private val json = Json { ignoreUnknownKeys = true }
+  private val _changes = MutableStateFlow(0)
+
+  /** Moves on every write and every [forget], so a reader on the side (the home-screen widget) knows to read again. */
+  val changes: StateFlow<Int> = _changes.asStateFlow()
 
   suspend fun read(cluster: String): T? =
     withContext(Dispatchers.IO) {
@@ -78,9 +86,12 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
     }
 
   suspend fun write(cluster: String, value: T) =
-    withContext(Dispatchers.IO) { runCatching { file(cluster).writeBytes(box.seal(json.encodeToString(serializer, value).toByteArray())) } }
+    withContext(Dispatchers.IO) { runCatching { file(cluster).writeBytes(box.seal(json.encodeToString(serializer, value).toByteArray())) }.also { _changes.update { it + 1 } } }
 
-  fun forget(clusters: Collection<String>) = clusters.forEach { file(it).delete() }
+  fun forget(clusters: Collection<String>) {
+    clusters.forEach { file(it).delete() }
+    _changes.update { it + 1 }
+  }
 
   private fun file(cluster: String): File {
     val digest = MessageDigest.getInstance("SHA-256").digest(cluster.toByteArray())

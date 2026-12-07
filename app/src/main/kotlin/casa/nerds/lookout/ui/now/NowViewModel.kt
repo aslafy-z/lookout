@@ -109,7 +109,7 @@ sealed interface NowUiState {
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.foldTalos(it + alerts + alertRules + etcdTrouble + talos + fleet + storage + databases + gitOps + flux + Helm.withoutFluxTwins(helm, flux) + certificates + claims).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims) }
   }
 }
 
@@ -276,7 +276,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         reassess()
         // The few pods that need a person are read whole: container names, the scheduler's message,
         // and for a running pod not ready, since when (the table line carries no time).
-        val troubled = (light.filter { it.problem != null || it.isUnschedulable } + light.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } }).take(DETAILED)
+        val troubled = Attention.troubled(light)
         if (troubled.isEmpty()) return@collectLatest
         val whole = coroutineScope { troubled.map { t -> async { runCatching { data.call { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
         pods = Attention.withDetails(light, whole)
@@ -399,10 +399,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private suspend fun followCeph(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->
-      val items =
-        clusters
-          .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
-          .map { c -> AttentionItem.Storage(c.status.ceph.health!!, Ceph.checks(c.status.ceph.details).firstOrNull()?.second?.message) }
+      val items = Ceph.attention(clusters)
       val line = Views.ceph(clusters)
       update { it.copy(storage = items, summary = it.summary.copy(cephHealth = line?.health, cephFill = line?.fill)) }
     }
@@ -505,8 +502,5 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
     /** How often a pending Helm release is checked against its grace between two reads of the list. */
     const val RECHECK = 60_000L
-
-    /** At most this many troubled pods are read whole each poll. */
-    const val DETAILED = 20
   }
 }

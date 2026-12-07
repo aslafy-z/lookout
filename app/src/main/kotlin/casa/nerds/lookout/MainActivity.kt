@@ -45,6 +45,7 @@ class MainActivity : FragmentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    app.screenShown.value = true
     val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     styleSystemBars(app.theme.mode.value.isDark(systemDark))
     setContent {

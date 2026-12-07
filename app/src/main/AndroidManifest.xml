@@ -134,6 +134,31 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- The home-screen widget of Now: drawn from the saved snapshots whenever one changes. -->
+        <receiver
+            android:name=".widget.NowWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/now_widget_info" />
+        </receiver>
+        <!-- The setup of a widget, which the launcher opens; turning names on asks for the unlock. -->
+        <activity
+            android:name=".widget.WidgetSetupActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <!-- Reads the clusters the widgets report on, while a widget is on the home screen: see docs/architecture.md. -->
+        <service
+            android:name=".widget.NowRefreshJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
 </manifest>

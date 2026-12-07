@@ -2119,6 +2119,59 @@
     <string name="helm_objects_none">The manifest names no object.</string>
     <string name="helm_link_flux">flux</string>
     <string name="helm_link_stored">stored in</string>
+
+    <string name="widget_label">Now</string>
+    <string name="widget_description">What needs you in your clusters, read in the background</string>
+    <string name="widget_as_of">As of %1$s</string>
+    <plurals name="widget_failing">
+        <item quantity="one">%1$d failing</item>
+        <item quantity="other">%1$d failing</item>
+    </plurals>
+    <plurals name="widget_to_look_at">
+        <item quantity="one">%1$d to look at</item>
+        <item quantity="other">%1$d to look at</item>
+    </plurals>
+    <string name="widget_names_hidden">Names hidden while the app lock is on</string>
+    <string name="widget_as_of_unreachable">As of %1$s · unreachable</string>
+    <string name="widget_as_of_sign_in">As of %1$s · sign in needed</string>
+    <string name="widget_never_unreachable">The cluster did not answer.</string>
+    <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
+    <plurals name="widget_clusters">
+        <item quantity="one">%1$d cluster</item>
+        <item quantity="other">%1$d clusters</item>
+    </plurals>
+    <string name="widget_cluster_count">%1$s %2$d</string>
+    <string name="widget_cluster_unreachable">%1$s unreachable</string>
+    <string name="widget_cluster_sign_in">%1$s: sign in</string>
+    <string name="widget_cluster_not_read">%1$s not read</string>
+    <string name="widget_not_read">Not read yet</string>
+    <string name="widget_setup_title">Widget</string>
+    <string name="widget_setup_cluster">Clusters</string>
+    <string name="widget_setup_all">Every cluster</string>
+    <string name="widget_setup_chosen">These clusters</string>
+    <string name="widget_setup_refresh">Background reads</string>
+    <string name="widget_setup_refresh_text">For every widget, while the battery is not low.</string>
+    <string name="widget_setup_refresh_off">Drawn again only when Lookout reads Now.</string>
+    <string name="widget_every_off">Off</string>
+    <string name="widget_every_15">15 min</string>
+    <string name="widget_every_30">30 min</string>
+    <string name="widget_every_60">1 h</string>
+    <string name="widget_every_120">2 h</string>
+    <string name="widget_setup_unmetered">Only on Wi-Fi</string>
+    <string name="widget_setup_unmetered_text">Reads wait for Wi-Fi or another network that is not metered.</string>
+    <string name="widget_setup_in_use">The cluster in use</string>
+    <string name="widget_setup_names">Names on the home screen</string>
+    <string name="widget_setup_names_lock_off">Shown: the app lock is off.</string>
+    <string name="widget_setup_names_hidden">Hidden while the app lock is on: counts and the cluster only.</string>
+    <string name="widget_setup_names_shown">Shown with the app lock on: anyone who sees the home screen reads them.</string>
+    <string name="widget_setup_done">Done</string>
+    <string name="widget_preview_cluster" translatable="false">admin@lab</string>
+    <string name="widget_preview_age">As of 14:02</string>
+    <string name="widget_preview_headline">2 things need you</string>
+    <string name="widget_preview_name_1" translatable="false">api</string>
+    <string name="widget_preview_where_1" translatable="false">Deployment · shop</string>
+    <string name="widget_preview_name_2" translatable="false">worker-2</string>
+    <string name="widget_preview_where_2" translatable="false">Node</string>
     <!-- Cloud sign-in: what the calls to a cloud say when they fail. -->
     <string name="cloud_refused">%1$s was refused: %2$s</string>
     <string name="cloud_refused_http">%1$s was refused with HTTP %2$d</string>

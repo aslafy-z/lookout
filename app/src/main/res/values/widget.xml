@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home-screen widget draws with views, not Compose: these mirror the slots of ui/theme/Type.kt and the spacing scale of docs/ui.md.
+     The launcher draws it and cannot load the app's fonts, so the system sans-serif and monospace stand in for Inter and JetBrains Mono. -->
+<resources>
+    <!-- A widget takes the launcher's corners where Android says them (values-v31). -->
+    <dimen name="widget_radius">16dp</dimen>
+    <dimen name="widget_tile_radius">12dp</dimen>
+    <dimen name="widget_gutter">16dp</dimen>
+    <dimen name="widget_glyph">12dp</dimen>
+    <dimen name="widget_row">48dp</dimen>
+
+    <!-- Title: the headline of Now. -->
+    <style name="Widget.Lookout.Headline" parent="">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:lineHeight">28sp</item>
+        <item name="android:textColor">@color/widget_text</item>
+    </style>
+    <!-- Number: the value of a tile, with figures of one width. -->
+    <style name="Widget.Lookout.Number" parent="Widget.Lookout.Headline">
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+    <!-- Body: a count with its glyph. -->
+    <style name="Widget.Lookout.Body" parent="">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineHeight">20sp</item>
+        <item name="android:textColor">@color/widget_text</item>
+    </style>
+    <!-- What the cluster said: the name of an object, in mono. -->
+    <style name="Widget.Lookout.Name" parent="">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineHeight">20sp</item>
+        <item name="android:textColor">@color/widget_text</item>
+    </style>
+    <!-- Caption: the second line of a row, a time, a hint. -->
+    <style name="Widget.Lookout.Caption" parent="">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:lineHeight">16sp</item>
+        <item name="android:textColor">@color/widget_text_secondary</item>
+    </style>
+    <style name="Widget.Lookout.Caption.Mono" parent="Widget.Lookout.Caption">
+        <item name="android:fontFamily">monospace</item>
+    </style>
+    <style name="Widget.Lookout.Caption.Tertiary" parent="Widget.Lookout.Caption">
+        <item name="android:textColor">@color/widget_text_tertiary</item>
+    </style>
+</resources>

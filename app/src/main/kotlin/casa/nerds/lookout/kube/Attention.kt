@@ -463,6 +463,9 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
+  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, worst first. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = foldTalos(core + parts.flatMap { it }).sortedBy { it.severity.ordinal }
+
   /**
    * [items] with the unhealthy Talos services of a machine whose node is not ready told on that
    * node's item: one machine, one card.
@@ -495,6 +498,17 @@ object Attention {
     val noMargin = voters > 0 && voters - (voters / 2 + 1) <= 0 && maxOf(voters, controlPlanes) > 1
     return if (alarms.isEmpty() && !noMargin) emptyList() else listOf(AttentionItem.Etcd(node, alarms.sorted(), voters, controlPlanes))
   }
+
+  /**
+   * The pods of [lines] worth reading whole, at most [DETAILED]: the failing and unschedulable
+   * ones (container names, the scheduler's message), then the running ones not ready, whose
+   * table line carries no time.
+   */
+  fun troubled(lines: List<KubePod>): List<KubePod> =
+    (lines.filter { it.problem != null || it.isUnschedulable } + lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } }).take(DETAILED)
+
+  /** At most this many troubled pods are read whole each poll. */
+  const val DETAILED = 20
 
   /**
    * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its

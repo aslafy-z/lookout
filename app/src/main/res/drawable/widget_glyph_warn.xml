@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The warning shape of HealthGlyph: a triangle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp"
+    android:height="12dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/widget_glyph_warn"
+        android:pathData="M12,2.4L22.32,21.6L1.68,21.6Z" />
+</vector>

@@ -43,6 +43,7 @@ import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.update.UpdateClient
 import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.Updater
+import casa.nerds.lookout.widget.NowWidgets
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -102,6 +104,9 @@ class LookoutApplication : Application() {
 
   /** The port-forwards that run, of every cluster. */
   val forwards = PortForwards()
+
+  /** Whether a screen of the app has shown in this process: one started for a job, a broadcast or a widget reads nothing of a cluster. */
+  val screenShown = MutableStateFlow(false)
 
   /** The `lookout://` link that came in and waits to be opened, once the app is unlocked. */
   val pendingLink = MutableStateFlow<String?>(null)
@@ -200,7 +205,7 @@ class LookoutApplication : Application() {
         integrations.use(id)
         // On its own, and dropped on a switch: a discovery still waiting on the cluster just left must not hold back the next one.
         discovery?.cancel()
-        discovery = selected?.let { launch { runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
+        discovery = selected?.let { launch { screenShown.first { shown -> shown }; runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
       }
     }
     appScope.launch {
@@ -208,6 +213,7 @@ class LookoutApplication : Application() {
       onboarding.decide(hasClusters = clusters.clusters.value.isNotEmpty())
     }
     appScope.launch { talos.load() }
+    appScope.launch { NowWidgets.follow(this@LookoutApplication) }
     appScope.launch { lock.locked.collect { locked -> if (locked) shell.close() } }
     // A cluster set read-only loses its port-forwards at once: their open connections end with them.
     appScope.launch { clusters.readOnly.collect { forwards.stopClusters(it) } }

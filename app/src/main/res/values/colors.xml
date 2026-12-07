@@ -6,4 +6,12 @@
     <!-- The two colors of the mark on the splash screen: kube and machine of the Compose palette. -->
     <color name="mark_kube">#FF1F52C0</color>
     <color name="mark_machine">#FF5F3DC4</color>
+    <!-- The home-screen widget, which draws without the Compose theme: its tokens of the palette, held to it by WidgetColorsTest. -->
+    <color name="widget_background">#FFF6F7F9</color>
+    <color name="widget_tile">#FFECEEF1</color>
+    <color name="widget_text">#FF16191C</color>
+    <color name="widget_text_secondary">#FF454C54</color>
+    <color name="widget_text_tertiary">#FF59616A</color>
+    <color name="widget_glyph_warn">#FFB36F00</color>
+    <color name="widget_glyph_fail">#FFD92D20</color>
 </resources>

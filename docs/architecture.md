@@ -58,6 +58,24 @@ package `casa.nerds.lookout`).
   `data/PortForwards.kt`) reaches inside the cluster as a shell does, so it
   passes the same gate when it starts and at every connection made to it,
   and the same unlock; a cluster set read-only loses its forwards at once.
+- Nothing reads a cluster in the background, with one exception the owner
+  chose: the home-screen widget. Placing a widget is the opt-in; its setup
+  can turn the reads off. While at least one widget is on the home screen,
+  `widget/NowRefreshJob` (a JobScheduler periodic job, persisted across
+  reboots, every 30 min by default or 15 min, 1 h or 2 h, on any network or
+  on Wi-Fi only, never while the battery is low; Doze and the app standby
+  buckets defer it further) runs `NowRefresh` once per period; it is
+  cancelled when the last widget is removed. Each run reads, through
+  `ClusterData` at background priority and once each, the clusters the
+  widgets report on: nodes, pods as table lines and at most 20 troubled
+  pods whole, Jobs, PersistentVolumeClaims, one page of warning events, and
+  the lists of the integrations Now lists items of that were found and are
+  on (Alertmanager's alerts, Argo CD Applications, CephClusters,
+  Certificates, CloudNativePG clusters, Flux objects, Helm release names).
+  No watch, no log, no metric, no Talos or etcd call, no discovery: what
+  those gave Now stays from the last snapshot. A cluster that fails is
+  read less often (its wait doubles after each failure, up to 4 h), and
+  one whose sign-in has lapsed is not asked at all.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
@@ -155,6 +173,16 @@ package `casa.nerds.lookout`).
   health (what Machines lists and what Now takes from it) and
   `TalosEvents.kt` the decoding of the `Events` stream, which
   `data/TalosEventsFeed.kt` keeps open per machine while Events shows.
+- `widget/`: the home-screen widget of Now, in `RemoteViews` (no Glance:
+  it would bring WorkManager and its database, and none of the Compose
+  theme carries over). `NowWidgetModel.kt` turns the saved snapshots of
+  one or several clusters into what a widget shows, names left out while
+  the app lock is on; `NowWidgets.follow` draws every widget again when a
+  snapshot is saved or what they show changes. `NowRefresh.kt` is the
+  background read (below), `NowReads.kt` the snapshot it derives with
+  Now's own functions, `WidgetPlan.kt` the schedule and its back-off. A
+  process started for a widget or its job runs no discovery: that waits
+  for a screen of the app (`LookoutApplication.screenShown`).
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.

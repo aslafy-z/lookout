@@ -1,0 +1,97 @@
+package casa.nerds.lookout.widget
+
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.AmStatus
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ContainerState
+import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NodeCondition
+import casa.nerds.lookout.kube.NodeMeta
+import casa.nerds.lookout.kube.NodeStatus
+import casa.nerds.lookout.kube.ObjectMeta
+import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.PodStatus
+import casa.nerds.lookout.kube.StateWaiting
+import casa.nerds.lookout.store.NowSnapshot
+import casa.nerds.lookout.store.NowSummary
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class NowReadsTest {
+  private val now = Instant.parse("2026-12-07T12:00:00Z")
+
+  private fun node(name: String, ready: Boolean) = KubeNode(NodeMeta(name = name), status = NodeStatus(conditions = listOf(NodeCondition("Ready", if (ready) "True" else "False"))))
+
+  private fun running(name: String) = KubePod(PodMeta(name = name, namespace = "shop"), status = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("app", ready = true))))
+
+  private fun crashing(name: String) =
+    KubePod(PodMeta(name = name, namespace = "shop"), status = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("app", restartCount = 7, state = ContainerState(waiting = StateWaiting("CrashLoopBackOff"))))))
+
+  private fun warning(at: String) = KubeEvent(ObjectMeta(name = "e-$at", uid = at), type = "Warning", lastTimestamp = at)
+
+  private val reads =
+    NowReads(
+      nodes = listOf(node("w1", ready = true), node("w2", ready = false)),
+      pods = listOf(running("web-1"), crashing("api-1")),
+      cronJobs = emptyMap(),
+      warnings = listOf(warning("2026-12-07T11:30:00Z"), warning("2026-12-07T09:00:00Z")),
+      claims = emptyList(),
+    )
+
+  @Test
+  fun derivesNowsItemsAndTilesAsNowDoes() {
+    val snapshot = reads.snapshot(previous = null, now = now)
+    assertEquals(listOf("api-1", "w2"), snapshot.core!!.map { (it as? AttentionItem.FailingWorkload)?.workload?.name ?: (it as AttentionItem.NodeNotReady).node.metadata.name })
+    assertEquals(NowSummary(nodesReady = 1, nodes = 2, podsRunning = 2, pods = 2, warningsLastHour = 1, helmWarn = false), snapshot.summary)
+    assertEquals(now.toEpochMilli(), snapshot.savedAt)
+  }
+
+  @Test
+  fun anIntegrationNotReadLeavesItsTileEmpty() {
+    val summary = reads.snapshot(null, now).summary
+    assertNull(summary.firingAlerts)
+    assertNull(summary.apps)
+    assertNull(summary.cephHealth)
+    assertNull(summary.helmReleases)
+  }
+
+  @Test
+  fun alertsThatPageBecomeItemsAndEveryFiringOneCounts() {
+    val paging = AmAlert(labels = mapOf("alertname" to "Down", "severity" to "critical"), fingerprint = "a")
+    val warn = AmAlert(labels = mapOf("alertname" to "Slow", "severity" to "warning"), fingerprint = "b")
+    val silenced = AmAlert(labels = mapOf("alertname" to "Muted", "severity" to "critical"), fingerprint = "c", status = AmStatus(silencedBy = listOf("s")))
+    val snapshot = reads.copy(alerts = listOf(paging, warn, silenced)).snapshot(null, now)
+    assertEquals(2, snapshot.summary.firingAlerts)
+    assertEquals(listOf("Down"), snapshot.alerts.map { (it as AttentionItem.Alert).name })
+  }
+
+  @Test
+  fun anIntegrationThatFailedKeepsWhatItLastSaid() {
+    val down = listOf(AttentionItem.Alert("Down", emptyList()))
+    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = NowSummary(firingAlerts = 4), savedAt = 1, alerts = down)
+    val snapshot = reads.copy(failed = setOf(IntegrationKind.ALERTMANAGER)).snapshot(previous, now)
+    assertEquals(down, snapshot.alerts)
+    assertEquals(4, snapshot.summary.firingAlerts)
+    // The rest is read again.
+    assertEquals(2, snapshot.summary.nodes)
+  }
+
+  @Test
+  fun keepsWhatABackgroundReadDoesNotAskFor() {
+    val talos = listOf(AttentionItem.TalosServices("cp-1", "10.0.0.1", listOf("etcd")))
+    val etcd = listOf(AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3))
+    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd)
+    val snapshot = reads.snapshot(previous, now)
+    assertEquals(talos, snapshot.talos)
+    assertEquals(etcd, snapshot.etcd)
+    assertEquals(3, snapshot.summary.etcdMembers)
+    // The log line was of a pod that may have changed since: the app reads it again.
+    assertNull(snapshot.firstFailureLog)
+  }
+}
