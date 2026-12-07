@@ -77,11 +77,11 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
         val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
         val from = if (state.history) state.store?.let { stringResource(R.string.logs_history_from, it) } else null
         Text(listOfNotNull(what, key.namespace, state.container, from).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Why there is no live log to go back to.
-        // More pods than are followed: which ones are, and how to read another.
+        // More pods than are read: which ones are, and how to read another. A previous run is read once, not followed.
         if (!state.history && state.allPods.size > state.pods.size) {
-          Text(stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(if (state.previous) R.string.logs_reading_some else R.string.logs_following_some, state.pods.size, state.allPods.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // Why there is no live log to go back to.
         if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
       }
     }

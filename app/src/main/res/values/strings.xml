@@ -496,6 +496,7 @@
     </plurals>
     <string name="logs_follow">Follow</string>
     <string name="logs_following_some">Following %1$d of %2$d pods, failing and newest first. Tap another pod to follow it.</string>
+    <string name="logs_reading_some">Reading the previous run of %1$d of %2$d pods, failing and newest first. Tap another pod to read it.</string>
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>

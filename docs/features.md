@@ -422,8 +422,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   by its label selector, and at most 20 of them are read and followed, the
   failing ones first, then those that restarted or are not ready, the
   newest first within each; a line under the title says "Following 20 of
-  N pods", and the chip of a pod not followed swaps it in for the last
-  one, shows it alone and scrolls the chip row to it. Containers: every container
+  N pods" ("Reading the previous run of 20 of N pods" while Previous run is
+  on), and the chip of a pod not followed swaps it in for the last one,
+  shows it alone and scrolls the chip row to it. Containers: every container
   of the pod has a chip, init containers, sidecars and debug containers
   included, each marked by what it is (init, sidecar, debug); the previous
   run of an init container that restarted reads like any other. The log
