@@ -96,6 +96,49 @@ class FleetTest {
   }
 
   @Test
+  fun aMachineThatDoesNotAnswerIsDown() {
+    val up = Fleet.machine(node("jupiter", "space"), now)
+    assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)
+    // Its Node may still say Ready while its Talos API is silent.
+    assertEquals(MachineRank.DOWN, up.copy(talosError = "no answer in 10 s").rank)
+    assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, flagged = true, load = LoadLevel.OVERLOADED, failing = 4, degraded = 2, pending = 1))
+  }
+
+  @Test
+  fun aMachineThatAnswersIsALookHoweverLoadedItIs() {
+    val up = Fleet.machine(node("jupiter", "space"), now)
+    assertEquals(MachineRank.LOOK, up.copy(load1 = 96.7, cpus = 24).rank)
+    assertEquals(MachineRank.LOOK, up.copy(load1 = 30.0, cpus = 24).rank)
+    assertEquals(MachineRank.LOOK, up.copy(failing = 200).rank)
+    assertEquals(MachineRank.LOOK, up.copy(degraded = 1).rank)
+    assertEquals(MachineRank.LOOK, up.copy(load1 = 96.7, cpus = 24, failing = 2, degraded = 2).rank)
+    assertEquals(MachineRank.LOOK, up.copy(cordoned = true).rank)
+    assertEquals(MachineRank.LOOK, up.copy(unhealthyServices = listOf("etcd")).rank)
+    assertEquals(MachineRank.LOOK, up.copy(link = "down").rank)
+  }
+
+  @Test
+  fun pendingPodsAloneWaitAndNothingIsFine() {
+    val up = Fleet.machine(node("jupiter", "space"), now)
+    assertEquals(MachineRank.WAITING, up.copy(pending = 3).rank)
+    assertEquals(MachineRank.FINE, up.rank)
+    assertEquals(MachineRank.FINE, up.copy(load1 = 3.0, cpus = 24, link = "up").rank)
+  }
+
+  @Test
+  fun machinesThatAreDownComeBeforeThoseToLookAt() {
+    val loaded = Fleet.machine(node("alpha", "space", cp = true), now).copy(load1 = 96.7, cpus = 24, failing = 2, cordoned = true)
+    val silent = Fleet.machine(node("polaris", "space"), now).copy(talosError = "no answer in 10 s")
+    val gone = Fleet.machine(node("wasabi", "space", ready = false), now)
+    val fine = Fleet.machine(node("beta", "space", cp = true), now)
+    assertEquals(listOf("wasabi", "polaris", "alpha", "beta"), Fleet.sites(listOf(fine, loaded, gone, silent)).single().machines.map { it.name })
+    // The summary counts what Kubernetes calls ready: a silent Talos API does not take a machine out of it.
+    assertEquals(FleetSummary(ready = 3, machines = 4, sites = 1), Fleet.summary(listOf(fine, loaded, gone, silent)))
+    val far = Fleet.machine(node("zulu", "zebra", ready = false), now)
+    assertEquals(listOf("zebra", "amsterdam"), Fleet.sites(listOf(loaded.copy(zone = "amsterdam"), far)).map { it.zone })
+  }
+
+  @Test
   fun talosMachinesAreTheAddressableOnesByName() {
     val nodes = listOf(node("wasabi", null, ip = "10.0.0.3"), node("debian", null, os = "Debian GNU/Linux 13", ip = "10.0.0.9"), node("lost", null), node("jupiter", null, ip = "10.0.0.2"))
     assertEquals(listOf("jupiter" to "10.0.0.2", "wasabi" to "10.0.0.3"), Fleet.talosMachines(nodes, now).map { it.name to it.address })

@@ -30,7 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,13 +42,13 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.FleetMachine
+import casa.nerds.lookout.kube.MachineRank
 import casa.nerds.lookout.kube.FleetSite
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.talos.LoadLevel
-import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -151,8 +154,9 @@ private fun SiteHeader(site: FleetSite, talos: Boolean) {
 
 /**
  * One machine: what it is and how it is. A tap opens its page; a machine known to run Talos
- * hands over the address the Talos API reaches it at. The glyphs carry the only hues of the row:
- * a line that says why is in the first text color, the rest in the second.
+ * hands over the address the Talos API reaches it at. Its glyph is its [MachineRank]; a machine
+ * that is down says so in the failing color, once; a line that says why a machine needs a look
+ * is in the first text color, the rest in the second.
  */
 @Composable
 private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Unit) {
@@ -161,23 +165,28 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HealthGlyph(
-          // The worst of what the row says under it, so the glyph of a line never outranks it.
-          when {
-            !m.ready || m.load == LoadLevel.OVERLOADED -> Health.FAIL
-            m.down || m.failing > 0 || m.load != LoadLevel.OK -> Health.WARN
-            m.pending > 0 -> Health.PENDING
-            else -> Health.OK
+          when (m.rank) {
+            MachineRank.DOWN -> Health.FAIL
+            MachineRank.LOOK -> Health.WARN
+            MachineRank.WAITING -> Health.PENDING
+            MachineRank.FINE -> Health.OK
           }
         )
         Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // "NotReady 5 d" is the status sentence of a machine that is down: it alone takes the failing color.
+        val notReady = if (m.ready) null else stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?")
+        val rest = listOfNotNull(stringResource(R.string.fleet_cordoned).takeIf { m.cordoned }, stringResource(if (m.controlPlane) R.string.fleet_control_plane else R.string.fleet_worker)).joinToString(" · ")
+        val failColor = MaterialTheme.colorScheme.error
         Text(
-          listOfNotNull(
-            if (m.ready) null else stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"),
-            stringResource(R.string.fleet_cordoned).takeIf { m.cordoned },
-            stringResource(if (m.controlPlane) R.string.fleet_control_plane else R.string.fleet_worker),
-          ).joinToString(" · "),
+          buildAnnotatedString {
+            if (notReady != null) {
+              withStyle(SpanStyle(color = failColor)) { append(notReady) }
+              append(" · ")
+            }
+            append(rest)
+          },
           style = MaterialTheme.typography.labelMedium,
-          color = if (!m.ready || m.cordoned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = if (m.cordoned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       Counts(m)
@@ -191,7 +200,8 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
-      m.talosError?.let { TalosSilent(it) }
+      // A machine that is not ready already says so in red: one status sentence a row.
+      if (m.talosError != null) TalosSilent(standsAlone = m.ready)
       FindingLines(m.findings)
       if (m.unhealthyServices.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -210,15 +220,13 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
 }
 
 /**
- * The Talos API of a machine did not answer: one plain line, and what the call said, [error], as
- * the machine or the network wrote it, folded under Details.
+ * The Talos API of a machine did not answer: one plain line. What the call said is on the
+ * machine's own page, in the sections that read Talos. The line is the status sentence of the
+ * row when it [standsAlone], on a machine whose Node is still ready.
  */
 @Composable
-private fun TalosSilent(error: String) {
-  Column {
-    Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall)
-    Details { Text(error, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-  }
+private fun TalosSilent(standsAlone: Boolean) {
+  Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall, color = if (standsAlone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
 }
 
 /** CPU and memory in use against what the machine offers; the line stands out from [USAGE_WARN]. */
@@ -267,9 +275,9 @@ private fun Counts(m: FleetMachine) {
       fontFamily = Mono,
       style = MaterialTheme.typography.bodyMedium,
     )
-    // Counts of trouble are read first, in the first text color; the glyph of the row has the hue.
-    if (m.failing > 0) Text(stringResource(R.string.fleet_failing, m.failing), style = MaterialTheme.typography.bodySmall)
-    if (m.degraded > 0) Text(stringResource(R.string.fleet_degraded, m.degraded), style = MaterialTheme.typography.bodySmall)
+    // Failing pods stand out by weight and the first text color; degraded and pending ones stay quiet.
+    if (m.failing > 0) Text(stringResource(R.string.fleet_failing, m.failing), style = MaterialTheme.typography.labelLarge)
+    if (m.degraded > 0) Text(stringResource(R.string.fleet_degraded, m.degraded), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (m.pending > 0) Text(stringResource(R.string.fleet_pending, m.pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (m.usage == null) Text(listOfNotNull(m.cpu?.text(), m.memory).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
   }
