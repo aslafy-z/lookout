@@ -324,7 +324,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
         val selector = raw.path("spec", "selector", "matchLabels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
         if (selector.isNotEmpty() && ns != null) {
-          pods = client.listPods(ns, selector.entries.joinToString(",") { "${it.key}=${it.value}" }).items.sortedBy { it.metadata.name }
+          pods = ObjectLists.pods(client.listPods(ns, selector.entries.joinToString(",") { "${it.key}=${it.value}" }).items)
           pods.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
           links += services(serviceList.await(), ns, templateLabels)
@@ -388,7 +388,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         facts = ObjectFacts.service(raw)
         urls = ObjectFacts.serviceUrls(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
-        endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
+        endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }?.let(ObjectLists::endpoints)
         val eps = endpoints.orEmpty()
         headline = if (eps.isEmpty()) txt(R.string.object_no_endpoint) else txt(R.string.object_endpoints_ready, eps.count { it.ready }, eps.size)
         // A selector that matches no ready pod is a Service that drops its traffic.
@@ -441,7 +441,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
-      page = page,
+      page = page?.let { it.copy(entries = ObjectLists.entries(it.entries)) },
       urls = urls,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
       managedBy = managedBy,

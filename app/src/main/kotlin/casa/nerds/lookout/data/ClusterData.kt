@@ -46,6 +46,8 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
 import casa.nerds.lookout.kube.WriteAction
@@ -468,14 +470,15 @@ class ClusterData(
     }
 
   /**
-   * Names and labels of every searchable kind but pods, which come from [pods]. Under limited
+   * Names, labels and owners of every searchable kind but pods, which come from [pods], and of
+   * the ReplicaSets, which Search follows from a Deployment to its pods (`of:`). Under limited
    * access a kind is read in the namespaces the credentials may read, and one without
    * namespaces they may not list is left out.
    */
   val metadata: Resource<MetadataIndex> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" }
+      val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet"))
       val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
       val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
       // Kinds the cluster does not serve (no Gateway API, say) are skipped; all refused is a failure.
@@ -515,6 +518,9 @@ class ClusterData(
     // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
     return known?.find(kind, group) ?: known?.resolve(kind, group)
   }
+
+  /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
+  fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */
   fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().let { kube -> kube.access.list(Listed(kind.type)) { kube.listMetadata(kind.type, it) } } }

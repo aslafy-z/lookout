@@ -163,8 +163,18 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
-  `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
-  bar above the keyboard. An empty search browses: every indexed kind and every
+  `kubectl` line). `of:deploy/web` lists what that object owns, following
+  owner references at any depth (its ReplicaSets and their pods;
+  `of:cronjob/backup` gives the Jobs and their pods), and narrows with
+  `kind:` (`kind:pod of:deploy/web`); the owner is looked up in every
+  namespace, or in the one of `ns:`. `uses:pvc/data` lists the pods that
+  read that ConfigMap, Secret or claim, through volumes, projected volumes,
+  env, envFrom and image pull secrets, from the pod specs of its namespace,
+  read while such a search shows. An owner or an object the cluster does
+  not have lists nothing and says so. ReplicaSets are indexed for `of:` and
+  show only where a search asks for them (`of:`, `kind:rs`). `ns:`, `on:`,
+  `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
+  keyboard. An empty search browses: every indexed kind and every
   namespace with their counts, then pinned and recent objects. Chips take
   two lines at most and recent objects five rows; the section header offers
   "See all (N)" and "Show fewer"; a kind alone lists its objects by
@@ -246,7 +256,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
-  their own title. Containers, pods, jobs, routes and endpoints are flat
+  their own title, the failing ones first, then those not ready. A list of
+  more than 5 rows (pods, the endpoints of a Service, the entries of a kind)
+  shows 5, worst first, and "See all" on its title: the pods of a workload
+  or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
+  mount a claim (`uses:pvc/data`) and the Jobs of a CronJob
+  (`kind:job of:cronjob/backup`) too; the endpoints of a Service and the
+  other lists unfold in the page, as Search cannot name them, and fold back
+  with "Show fewer". Containers, pods, jobs, routes and endpoints are flat
   rows with a hairline between two: the name in mono, a health glyph where
   the list tells health, the line under it, and a tap that opens what the
   row names, behind a chevron pointing right; a container's chevron points

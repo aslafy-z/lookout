@@ -150,4 +150,85 @@ class SearchTest {
     assertFalse(q.isEmpty)
     assertEquals("talos:" to "li", Search.completing("talos:li"))
   }
+
+  /** A Deployment with two ReplicaSets and their pods, the same names in staging, and a CronJob with a Job and its pod. */
+  private val family =
+    listOf(
+      IndexedObject("Deployment", "media", "web", uid = "d1"),
+      IndexedObject("ReplicaSet", "media", "web-6d9f", uid = "r1", owners = listOf("d1")),
+      IndexedObject("ReplicaSet", "media", "web-77aa", uid = "r2", owners = listOf("d1")),
+      IndexedObject("Pod", "media", "web-6d9f-aaaaa", uid = "p1", owners = listOf("r1")),
+      IndexedObject("Pod", "media", "web-77aa-bbbbb", uid = "p2", owners = listOf("r2")),
+      IndexedObject("Pod", "media", "other-ccccc", uid = "p3", owners = listOf("r9")),
+      IndexedObject("Deployment", "staging", "web", uid = "d2"),
+      IndexedObject("ReplicaSet", "staging", "web-1234", uid = "r3", owners = listOf("d2")),
+      IndexedObject("Pod", "staging", "web-1234-ddddd", uid = "p4", owners = listOf("r3")),
+      IndexedObject("CronJob", "media", "backup", uid = "c1"),
+      IndexedObject("Job", "media", "backup-29400000", uid = "j1", owners = listOf("c1")),
+      IndexedObject("Pod", "media", "backup-29400000-eeeee", uid = "p5", owners = listOf("j1")),
+      IndexedObject("ConfigMap", "media", "web-config", uid = "m1"),
+    )
+
+  private fun names(q: String, users: Set<String>? = null) = Search.search(family, Search.parse(q), users).map { "${it.obj.namespace}/${it.obj.name}" }.sorted()
+
+  @Test
+  fun ofReadsAnOwnerByItsKindAndName() {
+    val q = Search.parse("kind:pod of:deploy/web ns:media")
+    assertEquals(KindName("Deployment", "web"), q.owner)
+    assertEquals("Pod", q.kind)
+    assertEquals("media", q.namespace)
+    assertEquals(KindName("CronJob", "backup"), Search.parse("of:cronjob/backup").owner)
+    assertEquals(KindName("ReplicaSet", "web-6d9f"), Search.parse("of:rs/web-6d9f").owner)
+    assertEquals(KindName("PersistentVolumeClaim", "data"), Search.parse("uses:pvc/data").uses)
+    assertEquals(KindName(null, "web"), Search.parse("of:web").owner)
+  }
+
+  @Test
+  fun ofFollowsOwnershipThroughEveryLevel() {
+    assertEquals(listOf("media/web-6d9f", "media/web-6d9f-aaaaa", "media/web-77aa", "media/web-77aa-bbbbb"), names("of:deploy/web ns:media"))
+    assertEquals(listOf("media/web-6d9f-aaaaa", "media/web-77aa-bbbbb"), names("kind:pod of:deploy/web ns:media"))
+    assertEquals(listOf("media/backup-29400000", "media/backup-29400000-eeeee"), names("of:cronjob/backup"))
+  }
+
+  @Test
+  fun aReplicaSetShowsOnlyWhenTheQueryAsksForItsOwnerOrItsKind() {
+    assertEquals(listOf("media/web", "media/web-6d9f-aaaaa", "media/web-77aa-bbbbb", "media/web-config", "staging/web", "staging/web-1234-ddddd"), names("web"))
+    assertEquals(listOf("media/web-6d9f", "media/web-77aa", "staging/web-1234"), names("kind:rs web"))
+  }
+
+  @Test
+  fun anOwnerNameInSeveralNamespacesListsTheirsUnlessNsPicksOne() {
+    assertEquals(listOf("media/web-6d9f-aaaaa", "media/web-77aa-bbbbb", "staging/web-1234-ddddd"), names("kind:pod of:deploy/web"))
+    assertEquals(listOf("staging/web-1234-ddddd"), names("kind:pod of:deploy/web ns:staging"))
+  }
+
+  @Test
+  fun anUnknownOwnerListsNothingAndIsNamed() {
+    assertEquals(emptyList<String>(), names("of:deploy/gone"))
+    assertEquals("deploy/gone", Search.missing(family, Search.parse("of:deploy/gone")))
+    assertEquals(null, Search.missing(family, Search.parse("of:deploy/web")))
+    assertEquals("cm/gone", Search.missing(family, Search.parse("uses:cm/gone")))
+    assertEquals(null, Search.missing(family, Search.parse("uses:cm/web-config")))
+  }
+
+  @Test
+  fun usesKeepsThePodsThatReadTheObject() {
+    assertEquals(listOf("media/backup-29400000-eeeee", "media/web-6d9f-aaaaa"), names("uses:cm/web-config", users = setOf("media/web-6d9f-aaaaa", "media/backup-29400000-eeeee")))
+    assertEquals(listOf("media"), Search.usesNamespaces(family, Search.parse("uses:cm/web-config")))
+    assertEquals(listOf("staging"), Search.usesNamespaces(family, Search.parse("uses:cm/web-config ns:staging")))
+  }
+
+  @Test
+  fun ofAndUsesComplete() {
+    assertEquals("of:" to "dep", Search.completing("kind:pod of:dep"))
+    assertEquals("uses:" to "pvc/da", Search.completing("uses:pvc/da"))
+  }
+
+  @Test
+  fun usersAreThePodsWhoseRefsNameTheObject() {
+    val refs = mapOf("media" to mapOf("web-1" to listOf(Ref("ConfigMap", "media", "web-config"), Ref("Secret", "media", "pull")), "db-0" to listOf(Ref("PersistentVolumeClaim", "media", "data"))))
+    assertEquals(setOf("media/web-1"), Search.users(refs, KindName("ConfigMap", "web-config")))
+    assertEquals(setOf("media/db-0"), Search.users(refs, KindName(null, "data")))
+    assertEquals(emptySet<String>(), Search.users(refs, KindName("Secret", "web-config")))
+  }
 }

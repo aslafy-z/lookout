@@ -50,6 +50,10 @@ object TemplateRefs {
     return refs
   }
 
+  /** What each pod of [list], a pod list of [namespace], reads, by the name of the pod. */
+  fun byPod(list: JsonObject, namespace: String): Map<String, List<Ref>> =
+    (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associate { p -> p.at("metadata", "name").text().orEmpty() to of(podSpec(p, "Pod"), namespace) }
+
   private const val ROOT_CA = "kube-root-ca.crt"
 
   private fun JsonElement.list(key: String): List<JsonElement> = (at(key) as? JsonArray).orEmpty()

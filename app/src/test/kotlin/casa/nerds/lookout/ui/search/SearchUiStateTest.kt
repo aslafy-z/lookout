@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.en
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.talos.Definitions
 import org.junit.Assert.assertEquals
@@ -203,5 +204,40 @@ class SearchUiStateTest {
     assertFalse(failed.indexing)
     assertEquals("Talos API: no answer in 10 s", failed.problem)
     assertEquals(null, talos("members", types = TalosTypes(null, "Talos API: no answer in 10 s")).problem)
+  }
+
+  private val family =
+    listOf(
+      IndexedObject("Deployment", "media", "web", uid = "d1"),
+      IndexedObject("ReplicaSet", "media", "web-1", uid = "r1", owners = listOf("d1")),
+      IndexedObject("Pod", "media", "web-1-a", uid = "p1", owners = listOf("r1")),
+      IndexedObject("ConfigMap", "media", "web-config"),
+      IndexedObject("Service", "media", "web"),
+    )
+
+  private fun family(q: String, uses: UsesRead? = null) = searchUiState("c", family, null, q, 50, null, null, talos = false, uses = uses)
+
+  @Test
+  fun ofCompletesWithWhatOwnsAndUsesWithWhatAPodReads() {
+    assertEquals(listOf("of:deploy/web", "of:rs/web-1"), family("of:we").completions)
+    assertEquals(listOf("uses:cm/web-config"), family("uses:cm").completions)
+  }
+
+  @Test
+  fun anOwnerThatIsNotThereIsSaidAndListsNothing() {
+    val s = family("kind:pod of:deploy/gone ")
+    assertEquals("deploy/gone", s.notFound)
+    assertEquals(emptyList<SearchHit>(), s.hits)
+    assertFalse(s.indexing)
+    assertEquals(null, family("kind:pod of:deploy/web ").notFound)
+  }
+
+  @Test
+  fun usesListsThePodsOnceTheirSpecsAreRead() {
+    assertTrue(family("uses:cm/web-config ").indexing)
+    val read = family("uses:cm/web-config ", UsesRead(setOf("media/web-1-a"), null))
+    assertFalse(read.indexing)
+    assertEquals(listOf("web-1-a"), read.hits.map { it.obj.name })
+    assertEquals("forbidden", family("uses:cm/web-config ", UsesRead(null, "forbidden")).problem)
   }
 }

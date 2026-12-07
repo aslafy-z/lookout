@@ -13,10 +13,12 @@ import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.LogReader
 import casa.nerds.lookout.ui.now.NowUiState
+import casa.nerds.lookout.ui.objects.ObjectLists
 import casa.nerds.lookout.ui.search.CustomList
 import casa.nerds.lookout.ui.search.searchUiState
 import java.io.File
@@ -102,6 +104,10 @@ class ScaleBenchmark {
       Case("Search: key `$name`", KEY) { searchUiState("scale", index, null, q, 50, cluster.catalog, customList, talos = true) }
 
     val light = pods.map { it.asPod() }
+    // The pods of a DaemonSet on a big cluster, as an object page lists them.
+    val many = light.take(PAGE_PODS)
+    val deploy = cluster.others.first { it.kind == "Deployment" }
+    val seeAll = ObjectLists.podsQuery(ObjectKey("Deployment", deploy.namespace, deploy.name))
     val items = Attention.items(light, cluster.nodes, cluster.now, cluster.cronJobs)
     val nowMs = cluster.now.toEpochMilli()
     // 200 alerts firing, a quarter of them critical; every other critical one names a failing pod.
@@ -144,6 +150,8 @@ class ScaleBenchmark {
       key("kind:c", "kind:c"),
       key("is:failing", "is:failing"),
       key("certificate api (${cluster.customObjects.size} custom objects)", "certificate api", custom),
+      key(seeAll.trim(), seeAll),
+      Case("Object page: ${many.size} pods of a workload ordered worst first", REFRESH) { ObjectLists.pods(many) },
       Case("Now: pod lines as pods", REFRESH) { pods.map { it.asPod() } },
       Case("Now: items from pods and nodes (${items.size} items)", REFRESH) { Attention.items(light, cluster.nodes, cluster.now, cluster.cronJobs) },
       Case("Now: critical alerts of ${alerts.size} as items (${critical.size} items)", REFRESH) { Attention.alerts(alerts) },
@@ -181,6 +189,7 @@ class ScaleBenchmark {
   private companion object {
     const val RUNS = 15
     const val BATCH = 50
+    const val PAGE_PODS = 500
 
     /** Milliseconds of derivation a keystroke may cost, and a refresh, on the JVM. */
     const val KEY = 16.0

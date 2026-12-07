@@ -67,6 +67,8 @@ data class SearchUiState(
   val talosFilter: String = "",
   /** While `kind:` is being typed: the kinds that match, to pick one. */
   val kindChoices: List<KindChoice> = emptyList(),
+  /** What `of:` or `uses:` names when the cluster has no such object, as the query wrote it. */
+  val notFound: String? = null,
   val problem: String? = null,
 )
 
@@ -81,6 +83,9 @@ internal class TalosTypes(val catalog: TalosCatalog?, val error: String?)
 
 /** A custom kind the query asks for, and its objects once read. */
 internal class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, val error: String?)
+
+/** The pods (`namespace/name`) that read what `uses:` names once read, or why they could not be. */
+internal class UsesRead(val users: Set<String>?, val error: String?)
 
 enum class Grouping {
   NAMESPACE,
@@ -140,6 +145,31 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       }
       .flowOn(Dispatchers.Default)
 
+  /**
+   * The pods of a `uses:` query are read from the pod specs of the namespaces it names, which the
+   * index does not hold, while the query shows.
+   */
+  private val uses: Flow<UsesRead?> =
+    clusterData
+      .flatMapLatest { data ->
+        if (data == null) return@flatMapLatest flowOf(null)
+        // The namespaces come from the objects `uses:` names, which are in the metadata index.
+        val objects = data.metadata.state.map { it.value?.objects }.distinctUntilChanged { a, b -> a === b }
+        combine(objects, query.map { Search.parse(it) }.distinctUntilChanged()) { o, q -> q.uses?.let { it to Search.usesNamespaces(o.orEmpty(), q) } }
+          .distinctUntilChanged()
+          .flatMapLatest { asked ->
+            val (named, namespaces) = asked ?: return@flatMapLatest flowOf(null)
+            if (namespaces.isEmpty()) flowOf(null)
+            else
+              combine(namespaces.map { ns -> data.podRefs(ns).state.map { ns to it } }) { reads ->
+                val error = reads.firstNotNullOfOrNull { it.second.error }
+                val refs = reads.associate { (ns, l) -> ns to l.value }
+                UsesRead(if (refs.values.any { it == null }) null else Search.users(refs.mapValues { it.value.orEmpty() }, named), error)
+              }
+          }
+      }
+      .flowOn(Dispatchers.Default)
+
   private val talos: Flow<Boolean> = clusterData.map { it?.hasTalos() == true }.distinctUntilChanged()
 
   /**
@@ -151,9 +181,9 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       .distinctUntilChanged()
       .flatMapLatest { data -> data?.talosCatalog?.state?.map { TalosTypes(it.value, it.error) } ?: flowOf(null) }
 
-  private val extras = combine(catalog, custom, talos, talosTypes) { c, l, t, types -> Extras(c, l, t, types) }
+  private val extras = combine(catalog, custom, talos, talosTypes, uses) { c, l, t, types, u -> Extras(c, l, t, types, u) }
 
-  private class Extras(val catalog: ApiCatalog?, val custom: CustomList?, val talos: Boolean, val talosTypes: TalosTypes?)
+  private class Extras(val catalog: ApiCatalog?, val custom: CustomList?, val talos: Boolean, val talosTypes: TalosTypes?, val uses: UsesRead?)
 
   /** How many matches to show, for the query they were asked for. */
   private val shown = MutableStateFlow("" to PAGE)
@@ -165,7 +195,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
 
   val state: StateFlow<SearchUiState> =
     combine(index, query, shown, extras) { (idx, p), q, (shownFor, count), x ->
-        searchUiState(app.clusters.selected.value?.context, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes)
+        searchUiState(app.clusters.selected.value?.context, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
@@ -187,7 +217,7 @@ internal fun talosWord(q: String): String? {
   val parsed = Search.parse(q)
   if (parsed.talos != null) return parsed.talos
   Search.completing(q)?.let { (prefix, typed) -> return typed.takeIf { prefix == "kind:" && it.isNotEmpty() } }
-  if (parsed.namespace != null || parsed.node != null || parsed.failing || parsed.labels.isNotEmpty()) return null
+  if (parsed.namespace != null || parsed.node != null || parsed.failing || parsed.labels.isNotEmpty() || parsed.owner != null || parsed.uses != null) return null
   return if (parsed.kind != null) parsed.kind.takeIf { parsed.text.isEmpty() } else kindWord(parsed)
 }
 
@@ -203,15 +233,18 @@ private const val TALOS_PREFIX = 3
 /** Kinds listed while typing `kind:`; a cluster can serve hundreds. */
 private const val KIND_CHOICES = 100
 
+/** The kinds a pod reads, which `uses:` completes. */
+private val USED_KINDS = setOf("ConfigMap", "Secret", "PersistentVolumeClaim")
+
 /** Kind completions in the bar above the keyboard. */
 private const val BAR = 8
 
 /**
  * What the screen shows for [q] typed over the index [idx] (null while it is read): the matches
- * up to [limit], the completions of an unfinished `ns:`, `on:` or `kind:`, and what browsing
- * offers while nothing is typed.
+ * up to [limit], the completions of an unfinished `ns:`, `on:`, `kind:`, `of:` or `uses:`, and
+ * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names.
  */
-internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: String?, q: String, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean, talosTypes: TalosTypes? = null): SearchUiState {
+internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: String?, q: String, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean, talosTypes: TalosTypes? = null, uses: UsesRead? = null): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
   val talosScope = parsed.talos != null
@@ -224,6 +257,18 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
           if (kindChoices.isNotEmpty()) kindChoices.take(BAR).map { prefix + it.token }
           else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed) }.sorted().map { prefix + it }
         "talos:" -> emptyList()
+        "of:", "uses:" -> {
+          // `of:` offers what owns something; `uses:` what a pod can read.
+          val owning = if (prefix == "of:") idx.orEmpty().flatMapTo(HashSet()) { it.owners } else emptySet()
+          idx.orEmpty()
+            .filter { o -> if (prefix == "of:") o.uid in owning else o.kind in USED_KINDS }
+            .map(Search::token)
+            .filter { it.startsWith(typed) || it.substringAfter('/').startsWith(typed) }
+            .distinct()
+            .sorted()
+            .take(30)
+            .map { prefix + it }
+        }
         else -> {
           val target = if (prefix == "on:") "Node" else "Namespace"
           idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
@@ -240,10 +285,12 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
   val releases = if (parsed.kind == null && kindWord(parsed)?.let(Search::kindFor) == Helm.KIND) Search.search(idx.orEmpty(), parsed.copy(text = "", kind = Helm.KIND)) else emptyList()
   val first = named + releases
   val listed = first.mapTo(HashSet()) { it.obj }
-  val all = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)).filter { it.obj !in listed }
+  val all = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users)).filter { it.obj !in listed }
   // The kind chips count the query without its kind, so the others stay there to switch to.
   val broad = parsed.copy(kind = null)
-  val counted = if (own != null || parsed.kind == null) all else if (idx == null || broad.isEmpty) emptyList() else Search.search(idx, broad)
+  val counted = if (own != null || parsed.kind == null) all else if (idx == null || broad.isEmpty) emptyList() else Search.search(idx, broad, uses?.users)
+  val notFound = if (completing == null) idx?.let { Search.missing(it, parsed) } else null
+  val readingUsers = parsed.uses != null && notFound == null && uses?.users == null && uses?.error == null
   val blank = q.isBlank() && idx != null
   // Talos types: the one the word names goes first, the ones it starts after the objects.
   val word = talosWord(q).takeIf { talos }
@@ -259,7 +306,7 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
   val reading = talos && talosTypes?.catalog == null && talosTypes?.error == null
   return SearchUiState(
     cluster = cluster,
-    indexing = if (talosScope) reading else source == null && own?.error == null,
+    indexing = if (talosScope) reading else (source == null && own?.error == null) || readingUsers,
     indexed = idx?.size ?: 0,
     query = q,
     kindFilter = asked.kind,
@@ -285,6 +332,7 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
     talosScope = talosScope,
     talosFilter = if (talosScope) parsed.text else "",
     kindChoices = kindChoices,
-    problem = if (talosScope) talosTypes?.error else own?.error ?: p,
+    notFound = notFound,
+    problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: p,
   )
 }

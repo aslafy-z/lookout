@@ -56,4 +56,13 @@ class TemplateRefsTest {
     assertEquals(env, TemplateRefs.of(TemplateRefs.podSpec(json("""{"spec":{"jobTemplate":{"spec":{"template":{"spec":$spec}}}}}"""), "CronJob"), "jig"))
     assertEquals(emptyList<Ref>(), TemplateRefs.of(null, "jig"))
   }
+
+  @Test
+  fun aPodListGivesWhatEachPodReadsByName() {
+    val list = json("""{"items":[{"metadata":{"name":"web-1"},"spec":$podSpec},{"metadata":{"name":"bare"},"spec":{"containers":[{"name":"app"}]}}]}""")
+    val byPod = TemplateRefs.byPod(list, "media")
+    assertEquals(setOf("web-1", "bare"), byPod.keys)
+    assertEquals(true, Ref("PersistentVolumeClaim", "media", "app-data") in byPod.getValue("web-1"))
+    assertEquals(emptyList<Ref>(), byPod.getValue("bare"))
+  }
 }

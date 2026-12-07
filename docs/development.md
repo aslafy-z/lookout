@@ -595,6 +595,32 @@ measured), and more where a run allocates a lot, since its garbage
 collector is slower too. A log holds 2000 lines in the app, a fifth of the
 benchmark's.
 
+### Numbers of 2026-12-07: long lists on object pages
+
+An object page laid out every row of its lists in one item, so a workload
+of 400 pods composed 400 rows before its first frame. The lists now show 5
+rows, worst first, each row an item of the page's list, and "See all"
+opens Search (`kind:pod of:deploy/web`), which pages its results.
+
+Emulator `medium_phone`, release build compiled with its profile, a host
+under heavy load (a load average near 60), kind with a Deployment of 400
+pods that stay Pending, the page opened by its link after a cold start,
+three runs each:
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Longest main thread frame while the page opens | 447, 1004, 890 ms | 172, 328, 261 ms |
+| Median main thread frame while the page opens | 248, 309, 283 ms | 66, 116, 124 ms |
+| Frames until the page is still | 1317 to 2754 ms | 650 to 1161 ms |
+
+`bench:scale` has two new rows, run once each on the same loaded laptop:
+"Search: key `kind:pod of:deploy/… ns:…`", the See all of a workload over
+the index of 7625 objects (ReplicaSets now in it), 2.89 ms (budget 16, 658
+KiB), and "Object page: 500 pods of a workload ordered worst first", 0.19
+ms (budget 100). The index grew from 6825 to 7625 objects with the
+ReplicaSets; its build stayed under 1 ms. The other rows moved with the
+host's load only: their allocations are the same to 1%.
+
 ### Numbers of 2026-12-07
 
 One run on the same laptop after the Now rules added on 2026-12-06 (pods

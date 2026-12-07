@@ -244,6 +244,9 @@
     <string name="object_show_all">Show all %1$d lines</string>
     <string name="object_show_less">Show less</string>
     <string name="object_pods">Pods (%1$d)</string>
+    <string name="object_see_all">See all</string>
+    <string name="object_see_all_count">See all (%1$d)</string>
+    <string name="object_show_fewer">Show fewer</string>
     <string name="object_endpoints">Endpoints</string>
     <string name="object_no_endpoints">No endpoint: nothing receives this Service\'s traffic.</string>
     <string name="object_details">Details</string>
@@ -491,6 +494,7 @@
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
     <string name="search_none">No objects match.</string>
+    <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_none_talos">The resources of the Talos machines are found by their type, not by their id.</string>
     <string name="search_talos">Talos</string>
     <string name="search_talos_where">%1$s · on every machine</string>

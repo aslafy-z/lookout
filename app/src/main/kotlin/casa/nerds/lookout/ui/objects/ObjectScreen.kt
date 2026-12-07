@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -126,6 +127,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
+  // The lists of the Overview unfolded in place past their first rows, by key.
+  var unfolded by rememberSaveable { mutableStateOf(emptyList<String>()) }
   var forwarding by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
@@ -258,7 +261,20 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
           },
-          top = { kindOverview(d, rollout, navigate, readOnly, browse, onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } }) { container -> shell = ShellAsk(shellPods, container) } },
+          top = {
+            kindOverview(
+              d,
+              rollout,
+              navigate,
+              readOnly,
+              browse,
+              unfolded = unfolded,
+              onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
+              onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
+            ) { container ->
+              shell = ShellAsk(shellPods, container)
+            }
+          },
           metrics =
             if (!metrics) null
             else {
@@ -338,7 +354,18 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
  * has: a rollout that runs, the tiles, the rows and list of its kind, its containers, its pods,
  * the endpoints of a Service.
  */
-private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> Unit, readOnly: Boolean, browse: (String) -> Unit, onDebug: (container: String) -> Unit, onShell: (container: String) -> Unit) {
+private fun LazyListScope.kindOverview(
+  d: ObjectDetail,
+  rollout: Rollout?,
+  navigate: (NavKey) -> Unit,
+  readOnly: Boolean,
+  browse: (String) -> Unit,
+  unfolded: List<String>,
+  onUnfold: (String) -> Unit,
+  onDebug: (container: String) -> Unit,
+  onShell: (container: String) -> Unit,
+) {
+  val cap = ObjectLists.CAP
   rollout?.let { item(key = "rollout") { RolloutSection(it, navigate) } }
   d.page?.let { page ->
     // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
@@ -346,9 +373,14 @@ private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navig
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
     if (page.entries.isNotEmpty()) {
-      page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-      val glyphs = page.entries.any { it.ok != null }
-      rowList("entries", page.entries) { e -> EntryRow(e, glyphs, navigate, browse) }
+      val entries = page.entries
+      val open = "entries" in unfolded
+      // Search lists the pods that mount a claim and the Jobs of a CronJob; other lists unfold here.
+      val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, ObjectLists.entriesQuery(d.key), open, counted = false, { onUnfold("entries") }, navigate) }) else null
+      page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
+      val glyphs = entries.any { it.ok != null }
+      rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+      if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     }
   }
   if (d.containers.isNotEmpty()) {
@@ -359,13 +391,18 @@ private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navig
     rowList("container-rows", d.containers) { c -> ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug) }
   }
   if (d.pods.isNotEmpty()) {
-    item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size)) }
-    rowList("pod-rows", d.pods) { p -> PodRow(p, navigate) }
+    // Past the cap, the pods of a workload or a Job open in Search, which pages through them.
+    val more: (@Composable RowScope.() -> Unit)? = if (d.pods.size > cap) ({ SeeAll(d.pods.size, ObjectLists.podsQuery(d.key), open = false, counted = true, {}, navigate) }) else null
+    item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
+    rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate) }
   }
   d.endpoints?.let { eps ->
-    item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints)) }
+    // An address is no object Search lists: the endpoints unfold here.
+    val open = "endpoints" in unfolded
+    val more: (@Composable RowScope.() -> Unit)? = if (eps.size > cap) ({ SeeAll(eps.size, null, open, counted = false, { onUnfold("endpoints") }, navigate) }) else null
+    item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints), trailing = more) }
     if (eps.isEmpty()) item(key = "no-endpoints") { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    rowList("endpoint-rows", eps) { e -> EndpointRow(e, d.key.namespace, navigate) }
+    rowList("endpoint-rows", eps, if (open) eps.size else cap) { e -> EndpointRow(e, d.key.namespace, navigate) }
   }
 }
 
