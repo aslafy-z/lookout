@@ -160,8 +160,7 @@ class ClusterData(
    */
   suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent =
     try {
-      if (action is WriteAction.Delete || action is WriteAction.DeleteNodeShell) gate.passUnlocked(dryRun, unlocked) { kube().writes.apply(action, dryRun) }
-      else gate.pass { kube().writes.apply(action, dryRun) }
+      gate.write(action, dryRun, unlocked) { kube().writes.apply(action, dryRun) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
