@@ -6,6 +6,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
@@ -32,6 +33,7 @@ import casa.nerds.lookout.kube.YamlView
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.R
@@ -370,6 +372,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     // The banner names the owner either way; the link needs the Argo CD screens.
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
+    if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
 
     ObjectDetail(
       key = key,

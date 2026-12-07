@@ -35,7 +35,9 @@ Rules of writing:
   first dot starts the group. Without a group, the cluster's API catalog
   picks the kind the word names: a built-in kind first, else the one in the
   shortest group name. When two groups serve the same kind, write the group.
-  Built-in kinds (Pod, Deployment, Node and the like) need none. "Copy link"
+  Built-in kinds (Pod, Deployment, Node and the like) need none. A Helm
+  release, which is no API kind, goes by `Release.helm.sh`, written exactly
+  so: `lookout://object/Release.helm.sh/helm-demo/shop`. "Copy link"
   on a page always writes the group of a custom kind.
 
   ```text

@@ -319,8 +319,8 @@ What stays out of the bar:
   port-forward of the Port forwards sheet). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
-  Retry on a pod a drain could not evict, and every copy button, which sits
-  next to what it copies.
+  Retry on a pod a drain could not evict, Chart versions on the history of a
+  Helm release, and every copy button, which sits next to what it copies.
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin),
@@ -360,6 +360,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now |
 | Ceph health and fill | Ceph | Now tile; a chip on Machines and in Search, by name |
+| Helm releases deployed, of how many | Helm releases | Now tile, which warns when a release has an item on Now |
+| The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases carries a status only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name |
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |

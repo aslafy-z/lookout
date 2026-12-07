@@ -17,6 +17,7 @@ enum class IntegrationKind(val title: String) {
   VMALERT("vmalert"),
   ARGO_CD("Argo CD"),
   FLUX("Flux"),
+  HELM("Helm"),
   ROOK_CEPH("Rook Ceph"),
   CERT_MANAGER("cert-manager"),
   CLOUDNATIVE_PG("CloudNativePG"),
@@ -25,15 +26,23 @@ enum class IntegrationKind(val title: String) {
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
   val switchable: Boolean
-    get() = this == VICTORIA_METRICS || this == MIMIR || this == PROMETHEUS || this == VICTORIA_LOGS || this == LOKI || this == ALERTMANAGER || this == ARGO_CD || this == ROOK_CEPH
+    get() = this == VICTORIA_METRICS || this == MIMIR || this == PROMETHEUS || this == VICTORIA_LOGS || this == LOKI || this == ALERTMANAGER || this == ARGO_CD || this == ROOK_CEPH || this == HELM
 }
 
 /**
  * A found integration. [detail] tells how it was told apart or how it is installed. [service] is the in-cluster service reached through the API server
  * proxy, as namespace/name:port; [pathPrefix] is what to put before API paths behind it, and
- * [headers] go with every request to it (the tenant of a Mimir).
+ * [headers] go with every request to it (the tenant of a Mimir). [unread] says the credentials
+ * cannot read what would tell whether it is there: it adds nothing to the app, and [detail] says what is missing.
  */
-data class Integration(val kind: IntegrationKind, val detail: Txt, val service: ServiceRef? = null, val pathPrefix: String = "", val headers: Map<String, String> = emptyMap()) {
+data class Integration(
+  val kind: IntegrationKind,
+  val detail: Txt,
+  val service: ServiceRef? = null,
+  val pathPrefix: String = "",
+  val headers: Map<String, String> = emptyMap(),
+  val unread: Boolean = false,
+) {
   val id: String
     get() = kind.name + (service?.let { "@" + it.toString() } ?: "")
 }
@@ -68,6 +77,18 @@ object Discovery {
     val versions = talos.map { it.removePrefix("Talos").trim().trim('(', ')') }.distinct().sorted()
     return listOf(Integration(IntegrationKind.TALOS, txt(R.string.integration_talos_machines, talos.size, osImages.size, versions.joinToString())))
   }
+
+  /**
+   * Helm, when the cluster holds the objects it stores releases in, told by their label. Where
+   * the Secrets, its default storage, cannot be listed, it is listed as unread: its releases
+   * may be there.
+   */
+  fun fromHelm(seen: HelmSeen?): List<Integration> =
+    when (seen) {
+      HelmSeen.FOUND -> listOf(Integration(IntegrationKind.HELM, raw(Helm.SELECTOR)))
+      HelmSeen.DENIED -> listOf(Integration(IntegrationKind.HELM, txt(R.string.integration_helm_denied), unread = true))
+      HelmSeen.NONE, null -> emptyList()
+    }
 
   fun fromGroups(served: Set<String>): List<Integration> =
     groups.filter { it.first in served }.map { (group, kind) -> Integration(kind, raw(group)) }

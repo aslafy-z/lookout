@@ -1,0 +1,287 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+import java.time.Instant
+import java.util.Base64
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HelmTest {
+
+  /** Revision 3 of the release `shop` of `dev/fixtures/helm.sh`, as helm 4.3 stored it in the kind cluster. */
+  private val secret: JsonObject = KubeClient.json.parseToJsonElement(javaClass.getResource("/helm/release-secret.json")!!.readText()).jsonObject
+
+  private val now: Instant = Instant.parse("2026-12-07T12:00:00Z")
+
+  private fun stored(name: String, version: String, status: String, modifiedAt: Instant? = null, namespace: String = "apps", created: String? = null) =
+    HelmStored(
+      HelmStoredMeta(
+        "sh.helm.release.v1.$name.v$version",
+        namespace,
+        mapOf("owner" to "helm", "name" to name, "version" to version, "status" to status) + (modifiedAt?.let { mapOf("modifiedAt" to it.epochSecond.toString()) } ?: emptyMap()),
+        created,
+      )
+    )
+
+  private fun releases(vararg items: HelmStored) = Helm.fold(Helm.revisions(items.toList(), HelmStorage.SECRET))
+
+  @Test
+  fun decodesTheReleaseASecretStores() {
+    val p = Helm.decode(secret, HelmStorage.SECRET)
+    assertEquals("shop", p.name)
+    assertEquals("helm-demo", p.namespace)
+    assertEquals(3, p.revision)
+    assertEquals("deployed", p.status)
+    assertEquals("Upgrade complete", p.description)
+    assertEquals("demo", p.chart)
+    assertEquals("1.0.0", p.chartVersion)
+    assertEquals("3.10", p.appVersion)
+    assertEquals(Instant.parse("2026-12-07T02:51:32.778725553Z"), p.firstDeployed)
+    assertTrue(p.notes!!.startsWith("shop says bonjour from helm-demo."))
+    assertFalse(p.notes.endsWith("\n"))
+  }
+
+  @Test
+  fun valuesAreTheOnesGivenAsYaml() {
+    val values = Helm.decode(secret, HelmStorage.SECRET).values
+    assertEquals("flux:\n  name: shop\n  namespace: helm-demo\ngreeting: bonjour\npassword: s3cr3t-fixture\nreplicas: 2\n", values)
+  }
+
+  @Test
+  fun namesTheObjectsOfTheManifestInItsOrder() {
+    val objects = Helm.decode(secret, HelmStorage.SECRET).objects
+    assertEquals(
+      listOf(
+        HelmObject("v1", "Secret", null, "shop"),
+        HelmObject("v1", "ConfigMap", null, "shop"),
+        HelmObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "helm-demo-shop"),
+        HelmObject("v1", "Service", null, "shop"),
+        HelmObject("apps/v1", "Deployment", null, "shop"),
+      ),
+      objects,
+    )
+    assertEquals(listOf("", "", "rbac.authorization.k8s.io", "", "apps"), objects.map { it.group })
+  }
+
+  @Test
+  fun findsTheFluxHelmReleaseItsObjectsAreLabelledWith() {
+    assertEquals("helm-demo" to "shop", Helm.decode(secret, HelmStorage.SECRET).flux)
+  }
+
+  @Test
+  fun aConfigMapStoresTheSameReleaseEncodedOnce() {
+    val once = Base64.getDecoder().decode(secret["data"]!!.jsonObject["release"]!!.let { (it as JsonPrimitive).content }).decodeToString()
+    val configMap =
+      JsonObject(
+        mapOf(
+          "kind" to JsonPrimitive("ConfigMap"),
+          "metadata" to JsonObject(mapOf("name" to JsonPrimitive("sh.helm.release.v1.shop.v3"), "namespace" to JsonPrimitive("helm-demo"), "labels" to JsonObject(mapOf("owner" to JsonPrimitive("helm"))))),
+          "data" to JsonObject(mapOf("release" to JsonPrimitive(once))),
+        )
+      )
+    assertEquals(Helm.decode(secret, HelmStorage.SECRET), Helm.decode(configMap, HelmStorage.CONFIG_MAP))
+  }
+
+  @Test
+  fun refusesASecretThatIsNotARelease() {
+    val opaque = JsonObject(secret + ("type" to JsonPrimitive("Opaque")))
+    assertEquals("sh.helm.release.v1.shop.v3 is not a release stored by Helm.", assertThrows(TxtException::class.java) { Helm.decode(opaque, HelmStorage.SECRET) }.txt.en())
+    val renamed = JsonObject(secret + ("metadata" to JsonObject(mapOf("name" to JsonPrimitive("db-password")))))
+    assertThrows(TxtException::class.java) { Helm.decode(renamed, HelmStorage.SECRET) }
+    // A ConfigMap is taken for a release by its label only.
+    assertThrows(TxtException::class.java) { Helm.decode(secret, HelmStorage.CONFIG_MAP) }
+  }
+
+  @Test
+  fun refusesAPayloadThatDoesNotRead() {
+    val broken = JsonObject(secret + ("data" to JsonObject(mapOf("release" to JsonPrimitive("bm90IGEgcmVsZWFzZQ==")))))
+    assertEquals("The release stored in sh.helm.release.v1.shop.v3 cannot be read.", assertThrows(TxtException::class.java) { Helm.decode(broken, HelmStorage.SECRET) }.txt.en())
+  }
+
+  @Test
+  fun readsRevisionsFromLabels() {
+    val revisions = Helm.revisions(listOf(HelmStored(secret["metadata"]!!.let { KubeClient.json.decodeFromJsonElement(HelmStoredMeta.serializer(), it) })), HelmStorage.SECRET)
+    assertEquals(listOf(HelmRevision("helm-demo", "shop", 3, "deployed", Instant.ofEpochSecond(1796611892), HelmStorage.SECRET)), revisions)
+    assertEquals("sh.helm.release.v1.shop.v3", revisions.single().storedAs)
+  }
+
+  @Test
+  fun datesARevisionByItsCreationWithoutTheLabel() {
+    val revision = Helm.revisions(listOf(stored("old", "1", "deployed", created = "2026-12-01T08:00:00Z")), HelmStorage.SECRET).single()
+    assertEquals(Instant.parse("2026-12-01T08:00:00Z"), revision.modifiedAt)
+  }
+
+  @Test
+  fun leavesOutObjectsWithoutTheLabelsOfARevision() {
+    val unlabelled = HelmStored(HelmStoredMeta("sh.helm.release.v1.x.v1", "apps", mapOf("owner" to "helm")))
+    val noVersion = HelmStored(HelmStoredMeta("x", "apps", mapOf("owner" to "helm", "name" to "x", "version" to "latest")))
+    assertEquals(emptyList<HelmRevision>(), Helm.revisions(listOf(unlabelled, noVersion), HelmStorage.SECRET))
+  }
+
+  @Test
+  fun keepsTheLatestRevisionOfEachRelease() {
+    val list =
+      releases(
+        stored("shop", "2", "superseded"),
+        stored("shop", "10", "deployed"),
+        stored("shop", "9", "superseded"),
+        stored("cache", "1", "deployed"),
+        stored("shop", "4", "failed", namespace = "other"),
+      )
+    assertEquals(listOf("apps/cache", "apps/shop", "other/shop"), list.map { "${it.namespace}/${it.name}" })
+    val shop = list[1]
+    assertEquals(10, shop.latest.revision)
+    assertEquals("deployed", shop.latest.status)
+    assertEquals(listOf(10, 9, 2), shop.history.map { it.revision })
+  }
+
+  @Test
+  fun aFailedUpgradeIsTheLatestRevisionOverTheDeployedOne() {
+    val release = releases(stored("shop", "3", "deployed"), stored("shop", "4", "failed")).single()
+    assertEquals("failed", release.latest.status)
+    assertTrue(Helm.troubled(release, now))
+  }
+
+  @Test
+  fun aPendingReleaseIsStuckPastTenMinutes() {
+    val fresh = releases(stored("a", "1", "pending-install", now.minusSeconds(9 * 60))).single()
+    val stuck = releases(stored("b", "2", "pending-upgrade", now.minusSeconds(11 * 60))).single()
+    val rollback = releases(stored("c", "5", "pending-rollback", now.minusSeconds(3600))).single()
+    val undated = releases(stored("d", "1", "pending-install")).single()
+    val deployed = releases(stored("e", "1", "deployed", now.minusSeconds(3600))).single()
+    assertNull(Helm.stuckSince(fresh, now))
+    assertEquals(now.minusSeconds(11 * 60), Helm.stuckSince(stuck, now))
+    assertEquals(now.minusSeconds(3600), Helm.stuckSince(rollback, now))
+    assertNull(Helm.stuckSince(undated, now))
+    assertNull(Helm.stuckSince(deployed, now))
+  }
+
+  @Test
+  fun failedAndStuckReleasesNeedAPerson() {
+    val items =
+      Helm.attention(
+        releases(
+          stored("stuck", "1", "pending-install", now.minusSeconds(900)),
+          stored("fine", "3", "deployed", now.minusSeconds(900)),
+          stored("going", "2", "uninstalling", now.minusSeconds(900)),
+          stored("broken", "4", "failed", now.minusSeconds(30)),
+          stored("busy", "7", "pending-upgrade", now.minusSeconds(30)),
+        ),
+        now,
+      )
+    assertEquals(
+      listOf(
+        AttentionItem.HelmRelease("apps", "broken", "failed", 4, null),
+        AttentionItem.HelmRelease("apps", "stuck", "pending-install", 1, now.minusSeconds(900).toString()),
+      ),
+      items,
+    )
+    assertEquals(listOf(Severity.FAIL, Severity.WARN), items.map { it.severity })
+  }
+
+  @Test
+  fun aReleaseFluxAlreadyTellsOfIsNotListedTwice() {
+    val helm = listOf(AttentionItem.HelmRelease("media", "jellyfin", "failed", 8, null), AttentionItem.HelmRelease("apps", "broken", "failed", 1, null))
+    val flux = listOf(AttentionItem.Flux("HelmRelease", "media", "jellyfin", raw("upgrade failed"), failing = true), AttentionItem.Flux("Kustomization", "apps", "broken", raw("x"), failing = true))
+    assertEquals(listOf(helm[1]), Helm.withoutFluxTwins(helm, flux))
+    assertEquals(helm, Helm.withoutFluxTwins(helm, emptyList()))
+  }
+
+  @Test
+  fun listsWhatNeedsALookFirst() {
+    val list =
+      releases(
+        stored("a-fine", "1", "deployed", now),
+        stored("b-going", "1", "uninstalling", now),
+        stored("c-stuck", "1", "pending-install", now.minusSeconds(3600)),
+        stored("d-failed", "1", "failed", now),
+        stored("e-busy", "1", "pending-upgrade", now),
+      )
+    assertEquals(listOf("d-failed", "c-stuck", "b-going", "e-busy", "a-fine"), Helm.byTrouble(list, now).map { it.name })
+  }
+
+  @Test
+  fun filtersByNameNamespaceAndStatus() {
+    val list = releases(stored("shop", "1", "deployed"), stored("cache", "1", "failed"), stored("shop", "1", "deployed", namespace = "staging"))
+    assertEquals(listOf("apps/shop", "staging/shop"), Helm.matching(list, "Shop").map { "${it.namespace}/${it.name}" })
+    assertEquals(listOf("staging/shop"), Helm.matching(list, "shop stag").map { "${it.namespace}/${it.name}" })
+    assertEquals(listOf("cache"), Helm.matching(list, "failed").map { it.name })
+    assertEquals(3, Helm.matching(list, "  ").size)
+  }
+
+  @Test
+  fun searchListsReleasesUnderTheirOwnKind() {
+    val indexed = Helm.indexed(releases(stored("shop", "3", "deployed"), stored("broken", "1", "failed")))
+    assertEquals(listOf("Release" to "helm.sh", "Release" to "helm.sh"), indexed.map { it.kind to it.group })
+    assertEquals(listOf("failed", null), indexed.map { it.problem })
+  }
+
+  @Test
+  fun readsObjectsInBlockAndFlowStyle() {
+    val manifest =
+      """
+      ---
+      # Source: chart/templates/a.yaml
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        labels:
+          app: "x"
+          name: not-the-object
+        name: 'runner'   # quoted
+        namespace: ci
+      automountServiceAccountToken: false
+      ---
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata: {name: nightly, namespace: ci, labels: {helm.toolkit.fluxcd.io/name: ci, tier: batch}}
+      spec:
+        jobTemplate:
+          metadata:
+            name: inner
+      ---
+      # only a comment
+
+      ---
+      kind: List
+      items: []
+      """
+        .trimIndent()
+    val objects = Helm.objects(manifest)
+    assertEquals(listOf(HelmObject("v1", "ServiceAccount", "ci", "runner"), HelmObject("batch/v1", "CronJob", "ci", "nightly")), objects.map { it.first })
+    assertEquals(mapOf("app" to "x", "name" to "not-the-object"), objects[0].second)
+    assertEquals(mapOf("helm.toolkit.fluxcd.io/name" to "ci", "tier" to "batch"), objects[1].second)
+  }
+
+  @Test
+  fun findsTheReleaseOfAFluxHelmRelease() {
+    fun helmRelease(json: String) = KubeClient.json.parseToJsonElement(json).jsonObject
+    val told = helmRelease("""{"metadata":{"name":"shop","namespace":"flux-system"},"spec":{"targetNamespace":"apps"},"status":{"storageNamespace":"flux-system","history":[{"name":"apps-shop","namespace":"apps","version":3}]}}""")
+    assertEquals("flux-system" to "apps-shop", Helm.releaseOf(told))
+    val plain = helmRelease("""{"metadata":{"name":"shop","namespace":"apps"},"spec":{},"status":{"history":[{"name":"shop","namespace":"apps"}]}}""")
+    assertEquals("apps" to "shop", Helm.releaseOf(plain))
+    val older = helmRelease("""{"metadata":{"name":"shop","namespace":"flux-system"},"spec":{"releaseName":"store","targetNamespace":"apps"},"status":{"lastReleaseRevision":4}}""")
+    assertEquals("apps" to "store", Helm.releaseOf(older))
+    val nothingYet = helmRelease("""{"metadata":{"name":"shop","namespace":"apps"},"spec":{},"status":{}}""")
+    assertNull(Helm.releaseOf(nothingYet))
+  }
+
+  @Test
+  fun findsTheReleaseThatManagesAnObject() {
+    assertEquals("apps" to "shop", Helm.managing(mapOf("meta.helm.sh/release-name" to "shop", "meta.helm.sh/release-namespace" to "apps")))
+    assertNull(Helm.managing(mapOf("meta.helm.sh/release-name" to "shop")))
+    assertNull(Helm.managing(emptyMap()))
+  }
+}

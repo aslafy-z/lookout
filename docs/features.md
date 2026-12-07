@@ -72,6 +72,11 @@ opens on it, marked with the time it was read, while fresh data loads.
     5 min), and the ones suspended for over 24 h, dated by when
     `spec.suspend` was written (managed fields; not listed when they do not
     tell);
+  - with Helm found: releases whose latest revision failed, and the ones in
+    a pending status (install, upgrade, rollback) for over 10 min, dated by
+    the `modifiedAt` label of the revision: Helm was interrupted. An item
+    opens the release. A release with the namespace and name of a Flux
+    HelmRelease already listed is told by that item alone;
   - with a talosconfig paired: Talos machines with a service that is not
     healthy (the read per machine that Machines makes, shared with it,
     every 5 min while shown and not on a pull), and etcd when it raises an
@@ -112,7 +117,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   object's card is set aside with that card. Tiles for nodes, pods and firing alerts (or
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
-  members. Now lists no event: the warnings tile and the Events tab open
+  members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
   them.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
@@ -129,7 +134,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   typing `kind:` lists the matching kinds, and a custom kind's objects are
   read only while a search shows them. A search of one word that names a
   custom kind (`cephcluster`, `certs`) lists its objects first, then the
-  names that match. Any kind opens, with a generic page
+  names that match. Helm releases, which are no API kind, are indexed from
+  their own list while Helm is found and on, under the kind `Release`:
+  `helm` or `release` as a kind word (`helm shop`, `kind:release`), or alone
+  to list them all first. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
@@ -378,7 +386,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   Application on its app, an ApplicationSet or AppProject on the apps, a
   CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
   object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
-  log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
+  log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
 - **Argo CD**: the list of apps, the ones that need a look first
@@ -409,6 +417,49 @@ opens on it, marked with the time it was read, while fresh data loads.
   (each source and its revision), when, who started it, and Roll back.
   Messages and revisions copy, and so do the sync results and the resources
   as tab-separated lines.
+- **Helm**: the releases installed with the helm CLI or library, read from
+  what Helm stores: Secrets of type `helm.sh/release.v1` labelled
+  `owner=helm`, and ConfigMaps with the same label for `HELM_DRIVER=configmap`.
+  Helm is found when a metadata-only list with that label returns an object.
+  - **The list** comes from names and labels alone (`name`, `version`,
+    `status`, `modifiedAt`), so no Secret data leaves the API server for it:
+    one row per release with its latest revision, the failed first, then
+    the ones stopped half way, then anything not deployed. A row shows a
+    status only when it is not `deployed`. A text field narrows by name,
+    namespace or status. The list is read every 5 min while shown, and on a
+    pull.
+  - **A release's page** shows its status, revision and last change at once,
+    from the same labels, and the history of its revisions with their
+    status. The rest is in the payload of the latest revision (`data.release`:
+    gzip of the release as JSON, in base64), read as one Secret when the
+    page opens: chart name and version, app version, first and last
+    deployment, description (the reason, in red, for a failed release), the
+    objects the manifest names, the notes and the values. An object opens
+    its page where the cluster serves its kind, and is plain text where it
+    does not. "Chart versions" on the history reads the payload of the
+    other revisions, for the chart each ran.
+  - **Values** are the ones given at install or upgrade (`helm get values`),
+    as YAML. They may hold credentials, so they follow the rule of a
+    Secret's values: masked until Show, with nothing to select before, and
+    copied as sensitive content. A payload is kept in memory only, never in
+    a snapshot or on disk, and the manifest, which may hold rendered
+    Secrets, is never shown: only the kind, namespace and name of its
+    objects are kept.
+  - **Access**: credentials that may list Secrets but not read them still
+    get the list, and a release's page says that the Secret cannot be read
+    in place of what it holds. Where Secrets cannot be listed at all, Helm
+    shows on the cluster's page as "cannot list Secrets", without a view,
+    and releases kept in ConfigMaps still list when there are some.
+  - **Links**: a release whose objects carry the `helm.toolkit.fluxcd.io/name`
+    label links to that Flux HelmRelease, and a HelmRelease that released
+    links to its release (the storage namespace and release name of its
+    status, else as helm-controller names them from the spec). An object
+    Helm installed (the `meta.helm.sh/release-name` annotation) links to its
+    release, and the release links to the Secret or ConfigMap that stores it.
+  - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
+    Helm's own logic (hooks, three-way merges, release records) that Lookout
+    does not reproduce. A release that Flux manages is reconciled from its
+    HelmRelease.
 - **Rook Ceph**: one screen for every CephCluster. With several, a chip per
   cluster (its namespace, a glyph when it is not healthy) chooses, and the
   one that needs a look first shows: errors, warnings, then the healthy.
@@ -867,6 +918,9 @@ object as YAML), and what each integration's own tool does:
   HelmRelease upgrade), Suspend and Resume.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status).
+- Helm releases take no write: a rollback, an uninstall or an upgrade runs
+  hooks and rewrites release records in ways only Helm does safely. Use
+  `helm`, or the Flux HelmRelease when there is one.
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
   risky.

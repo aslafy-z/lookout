@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoHealth
 import casa.nerds.lookout.integrations.ArgoStatus
@@ -96,5 +97,13 @@ class ViewsTest {
     val fine = CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_OK", capacity = CephCapacity(bytesUsed = 10, bytesTotal = 100))))
     val failing = CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_ERR", capacity = CephCapacity(bytesUsed = 90, bytesTotal = 100))))
     assertEquals(CephLine("ERR", 90, warn = true), Views.ceph(listOf(fine, failing)))
+  }
+
+  @Test
+  fun helmHasAViewOnlyWhereItsReleasesCanBeRead() {
+    val helm = Integration(IntegrationKind.HELM, raw("owner=helm"))
+    assertEquals(listOf(HelmReleasesKey), Views.list(listOf(helm), emptySet(), null).map { it.key })
+    assertEquals(emptyList<View>(), Views.list(listOf(helm.copy(unread = true)), emptySet(), null))
+    assertEquals(emptyList<View>(), Views.list(listOf(helm), setOf(helm.id), null))
   }
 }

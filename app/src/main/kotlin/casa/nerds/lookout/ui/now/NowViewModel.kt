@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.Ceph
+import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
@@ -90,6 +91,9 @@ sealed interface NowUiState {
     /** Claims that wait for a volume nothing will bring. */
     val claims: List<AttentionItem> = emptyList(),
     val flux: List<AttentionItem> = emptyList(),
+    /** Whether Helm is in use, which has a tile, and its releases that failed or stopped half way. */
+    val helmOn: Boolean = false,
+    val helm: List<AttentionItem> = emptyList(),
     /** Talos machines with a service that is not healthy, and etcd when it raises an alarm or has no margin left. */
     val talos: List<AttentionItem> = emptyList(),
     val etcdTrouble: List<AttentionItem> = emptyList(),
@@ -105,7 +109,7 @@ sealed interface NowUiState {
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.foldTalos(it + alerts + alertRules + etcdTrouble + talos + fleet + storage + databases + gitOps + flux + certificates + claims).sortedBy { i -> i.severity.ordinal } }
+      get() = core?.let { Attention.foldTalos(it + alerts + alertRules + etcdTrouble + talos + fleet + storage + databases + gitOps + flux + Helm.withoutFluxTwins(helm, flux) + certificates + claims).sortedBy { i -> i.severity.ordinal } }
   }
 }
 
@@ -140,7 +144,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
@@ -154,7 +158,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm))
                 }
             }
             send(current)
@@ -286,7 +290,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG and Flux while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Flux and Helm while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -294,7 +298,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     // Without integrations the rest of Now still shows.
     launch { runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
     launch {
-      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled }?.map { it.kind }?.toSet() }
+      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread }?.map { it.kind }?.toSet() }
         .filterNotNull()
         .distinctUntilChanged()
         .collectLatest { inUse ->
@@ -304,6 +308,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           val certificates = IntegrationKind.CERT_MANAGER in inUse
           val databases = IntegrationKind.CLOUDNATIVE_PG in inUse
           val flux = IntegrationKind.FLUX in inUse
+          val helm = IntegrationKind.HELM in inUse
           followed(
             listOfNotNull(
               data.alerts.takeIf { alerts },
@@ -312,6 +317,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               data.certificateTrouble.takeIf { certificates },
               data.databaseTrouble.takeIf { databases },
               data.fluxTrouble.takeIf { flux },
+              data.helmReleases.takeIf { helm },
             )
           )
           update {
@@ -325,12 +331,17 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
                   appsWarn = m.appsWarn && argo,
                   cephHealth = m.cephHealth.takeIf { ceph },
                   cephFill = m.cephFill.takeIf { ceph },
+                  helmDeployed = m.helmDeployed.takeIf { helm },
+                  helmReleases = m.helmReleases.takeIf { helm },
+                  helmWarn = m.helmWarn && helm,
                 ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
               certificates = if (certificates) it.certificates else emptyList(),
               databases = if (databases) it.databases else emptyList(),
               flux = if (flux) it.flux else emptyList(),
+              helm = if (helm) it.helm else emptyList(),
+              helmOn = helm,
               alerts = if (alerts) it.alerts else emptyList(),
               argo = argo,
               ceph = ceph,
@@ -343,6 +354,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (certificates) launch { data.certificateTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(certificates = items) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
             if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items) } } }
+            if (helm) launch { followHelm(data, update) }
           }
         }
     }
@@ -370,6 +382,18 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         }
       // The tile warns for every app that has an item.
       update { it.copy(gitOps = items, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
+    }
+  }
+
+  private suspend fun followHelm(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    data.helmReleases.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { list ->
+      // A pending release turns stuck with time alone, so the list is looked at again between two reads.
+      while (true) {
+        val items = withContext(Dispatchers.Default) { Helm.attention(list.releases, Instant.now()) }
+        update { it.copy(helm = items, summary = it.summary.copy(helmDeployed = list.releases.count { r -> r.latest.status == Helm.DEPLOYED }, helmReleases = list.releases.size, helmWarn = items.isNotEmpty())) }
+        if (list.releases.none { Helm.isPending(it.latest.status) }) break
+        delay(RECHECK)
+      }
     }
   }
 
@@ -478,6 +502,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private companion object {
     const val SAVE_DELAY = 1_000L
+
+    /** How often a pending Helm release is checked against its grace between two reads of the list. */
+    const val RECHECK = 60_000L
 
     /** At most this many troubled pods are read whole each poll. */
     const val DETAILED = 20

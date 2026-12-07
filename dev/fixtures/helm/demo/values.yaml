@@ -1,0 +1,11 @@
+replicas: 1
+image: registry.k8s.io/pause:3.10
+greeting: hello
+# Rendered into a Secret: stands for the credentials people keep in values.
+password: change-me
+# Name and namespace of the Flux HelmRelease the objects are labelled with, as helm-controller does.
+flux: {}
+# A namespace that does not exist makes the install fail.
+strayNamespace: ""
+# A suspended hook Job never ends, so the install stays pending.
+hang: false

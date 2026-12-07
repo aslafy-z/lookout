@@ -81,6 +81,12 @@ data class ShellKey(
 
 @Serializable data class ArgoAppKey(val namespace: String, val name: String) : NavKey
 
+/** The releases installed with Helm. */
+@Serializable data object HelmReleasesKey : NavKey
+
+/** One Helm release, by the namespace that stores it and its name. */
+@Serializable data class HelmReleaseKey(val namespace: String, val name: String) : NavKey
+
 @Serializable data object CephKey : NavKey
 
 /** The Ceph screen on the CephCluster of [namespace]: Rook runs one per namespace. */

@@ -485,7 +485,7 @@ internal fun ConditionRow(c: Condition, problem: Txt?) {
 
 /** The big numbers of a kind, as tiles. */
 @Composable
-private fun Stats(stats: List<Stat>) {
+internal fun Stats(stats: List<Stat>) {
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 4) {
     stats.forEach { s ->
       Surface(shape = Corners.card, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {

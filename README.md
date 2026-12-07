@@ -71,7 +71,8 @@ The full description of every screen is in
 - Slower trouble, each past a delay: nodes under memory, disk or PID
   pressure, nodes cordoned for over 1 h, pods stuck Terminating for over
   10 min, claims Pending for over 5 min, Flux Kustomizations and
-  HelmReleases not Ready or suspended for over 24 h, Talos machines with
+  HelmReleases not Ready or suspended for over 24 h, Helm releases failed
+  or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.
 - Three or more items in the same trouble collapse into one card, opened in
   place.
@@ -129,7 +130,9 @@ The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, Flux and Talos.
+  CloudNativePG, Gateway API, Flux, Helm and Talos.
+- Helm releases, read-only: status, revisions, chart, the objects of the
+  manifest, notes, and the values, hidden until asked for like a Secret's.
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
   source), its resources by kind, each opening its object, and its history.

@@ -1,6 +1,11 @@
 package casa.nerds.lookout.navigation
 
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.HelmObject
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.ResourceTypes
 
 private const val ARGO = "argoproj.io"
 private const val CEPH = "ceph.rook.io"
@@ -18,11 +23,22 @@ private val ALERTMANAGERS = mapOf("Alertmanager" to "monitoring.coreos.com", "VM
 fun machineScreen(key: ObjectKey): MachineKey? = if (key.kind == "Node" && key.group.isNullOrEmpty()) MachineKey(null, key.name) else null
 
 /**
+ * The page of an object a Helm manifest names, when the cluster or Lookout knows its kind: from
+ * [catalog], else among the built-in kinds. A namespaced object the manifest gives no namespace
+ * is in [releaseNamespace], where Helm installed it.
+ */
+fun helmObjectKey(obj: HelmObject, releaseNamespace: String, catalog: ApiCatalog?): ObjectKey? {
+  val known = catalog?.find(obj.kind, obj.group) ?: ResourceTypes.forKind(obj.kind)?.takeIf { it.group == obj.group }?.let { ApiKind(it, obj.kind.lowercase(), emptyList()) } ?: return null
+  return ObjectKey(obj.kind, if (known.type.namespaced) obj.namespace ?: releaseNamespace else null, obj.name, obj.group.takeIf { !known.builtIn && it.isNotEmpty() })
+}
+
+/**
  * The integration screen an object has, when Lookout has one: an Argo CD Application opens the
  * app detail, a CephCluster the Ceph screen on it, a Ceph pool, filesystem or object store its
- * page, an Alertmanager its alerts, whichever way it
+ * page, an Alertmanager its alerts, a Helm release its page, whichever way it
  * was reached (Search, Events, a link). A null group (an event names kinds without their group)
- * counts as the integration's.
+ * counts as the integration's, except for a Helm release: it is no API kind, so no event names
+ * one and only Lookout's own group for it tells it from a custom kind called Release.
  */
 fun integrationScreen(key: ObjectKey): NavKey? =
   when {
@@ -31,5 +47,6 @@ fun integrationScreen(key: ObjectKey): NavKey? =
     key.kind == "CephCluster" && key.group in setOf(null, CEPH) -> key.namespace?.let(::CephClusterKey) ?: CephKey
     key.kind in CEPH_POOL_KINDS && key.group in setOf(null, CEPH) -> key.namespace?.let { CephPoolKey(key.kind, it, key.name) } ?: CephKey
     key.kind in ALERTMANAGERS && key.group in setOf(null, ALERTMANAGERS[key.kind]) -> AlertsKey
+    key.kind == Helm.KIND && key.group == Helm.GROUP -> key.namespace?.let { HelmReleaseKey(it, key.name) } ?: HelmReleasesKey
     else -> null
   }

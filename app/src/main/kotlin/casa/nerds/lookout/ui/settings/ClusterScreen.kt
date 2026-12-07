@@ -228,7 +228,8 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
     }
     // Before the switch, so the switches of every row stay in one column.
     if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (integration.kind.switchable) Switch(checked = enabled, onCheckedChange = onToggle)
+    // What cannot be read adds nothing to turn off.
+    if (integration.kind.switchable && !integration.unread) Switch(checked = enabled, onCheckedChange = onToggle)
   }
 }
 

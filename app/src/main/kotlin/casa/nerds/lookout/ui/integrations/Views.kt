@@ -18,6 +18,7 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.EtcdKey
+import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -57,10 +58,11 @@ object Views {
 
   /** The views of a cluster, in the order every list shows them: one per integration found and turned on. */
   fun list(found: List<Integration>, disabled: Set<String>, etcd: EtcdKey?): List<View> {
-    fun active(kind: IntegrationKind) = found.any { it.kind == kind && it.id !in disabled }
+    fun active(kind: IntegrationKind) = found.any { it.kind == kind && it.id !in disabled && !it.unread }
     return buildList {
       if (active(IntegrationKind.ARGO_CD)) add(View(txt(R.string.view_argo_apps), ArgoAppsKey, IntegrationKind.ARGO_CD))
       if (active(IntegrationKind.ROOK_CEPH)) add(View(raw("Ceph"), CephKey, IntegrationKind.ROOK_CEPH))
+      if (active(IntegrationKind.HELM)) add(View(txt(R.string.helm_title), HelmReleasesKey, IntegrationKind.HELM))
       if (active(IntegrationKind.ALERTMANAGER)) add(View(txt(R.string.alerts_title), AlertsKey, IntegrationKind.ALERTMANAGER))
       if (etcd != null) add(View(raw("etcd"), etcd, IntegrationKind.TALOS))
     }

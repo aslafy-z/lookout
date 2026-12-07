@@ -17,7 +17,7 @@ import kotlinx.serialization.json.Json
 
 /** What discovery read, kept per cluster so the integrations are known at once next time. */
 @Serializable
-private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null, val nodeOs: List<String>? = null)
+private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null, val nodeOs: List<String>? = null, val helm: HelmSeen? = null)
 
 /** Integrations found in the selected cluster, and which ones the user turned off. */
 class Integrations(context: Context) {
@@ -92,14 +92,15 @@ class Integrations(context: Context) {
 
   /** The first enabled integration of these kinds, in the order given. */
   fun active(vararg kinds: IntegrationKind): Integration? =
-    kinds.firstNotNullOfOrNull { k -> _found.value.orEmpty().firstOrNull { it.kind == k && isEnabled(it) } }
+    kinds.firstNotNullOfOrNull { k -> _found.value.orEmpty().firstOrNull { it.kind == k && isEnabled(it) && !it.unread } }
 
   /** The integrations found so far, discovering them first if that has not finished. */
   suspend fun ready(client: KubeClient): List<Integration> = _found.value ?: discover(client)
 
   /**
-   * Reads the API groups and services. A read that fails keeps what the last good one found, so
-   * a flaky link never turns into "nothing found"; it fails only when neither read ever worked.
+   * Reads the API groups, the services, the nodes and whether Helm stores a release. A read
+   * that fails keeps what the last good one found, so a flaky link never turns into "nothing
+   * found"; it fails only when none of the first three ever worked.
    * Services and nodes are read as far as the credentials allow (`KubeClient.access`): what
    * they do not allow is not a failure.
    */
@@ -109,15 +110,17 @@ class Integrations(context: Context) {
     val services =
       async { runCatching { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
     val nodes = async { runCatching { client.access.list(Listed.NODES) { client.listNodes().items }.map { it.status.nodeInfo.osImage } } }
+    val helm = async { runCatching { HelmReads.seen(client) } }
     val g = groups.await()
     val s = services.await()
     val n = nodes.await()
+    val h = helm.await()
     // Another cluster was selected meanwhile: what was read is not about it. A discovery begun
     // before the first cluster was put in use (null) can only be about that one.
     checkTxt(target == null || cluster == target) { txt(R.string.integrations_cluster_changed) }
-    val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull()
+    val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull() ?: h.exceptionOrNull()
     _problem.value = failure?.let { it.message ?: it::class.simpleName }
-    seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs)
+    seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs, h.getOrNull() ?: seen.helm)
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
     val all = integrationsOf(seen)
@@ -127,7 +130,7 @@ class Integrations(context: Context) {
   }
 
   private fun integrationsOf(seen: Seen) =
-    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty())).map { Mimir.withTenant(it, _mimirTenant.value) }
+    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty()) + Discovery.fromHelm(seen.helm)).map { Mimir.withTenant(it, _mimirTenant.value) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
