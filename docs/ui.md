@@ -223,7 +223,8 @@ From top to bottom, each part only when the page has it:
 5. **Tabs**, when the page has more than one view (Overview, Metrics,
    Events, YAML).
 6. **Content**: sections, each a `SectionTitle` and flat rows or a card.
-7. **Action bar** (`ActionBar`), above the navigation bar.
+7. **Action bar** (`ActionBar`), above the navigation bar, at the foot of
+   its own pane when there are two.
 
 The order never changes, so the eye finds the same thing at the same
 place on every page. The page of an object is one component,
@@ -237,6 +238,33 @@ with no events (a Talos resource) has no Events tab, and one with no
 metrics no Metrics tab; what only one kind has (a rollout, tiles, pods)
 goes above the sections. The page of a machine,
 `ui/machines/MachineScreen.kt`, follows it.
+
+### Two panes
+
+On a phone every page fills the screen, under the navigation bar. A window
+with room for two phone screens beside the navigation rail (a tablet either
+way up, an unfolded foldable) shows two panes instead of stretching one
+page:
+
+- **Left**: the list a page was opened from, as wide as a large phone
+  (412 dp, at most half the room): a tab (Now, Machines, Events, Search),
+  a page of Search, Alerts, Silences, the Argo CD apps, the Helm releases,
+  Settings, the Talos types, resources and files.
+- **Right**: what it opened, an object, a machine, an alert, a cluster's
+  page, and what that page opens in turn. Before anything is open it says
+  so in one sentence in the secondary color.
+- **Alone**: logs, a shell and a Talos log take the whole window.
+
+A list opened on the right (Alerts from Now) moves to the left once it
+opens something. A hairline (`outlineVariant`) parts the panes. Each pane
+is a page with its own header and its own action bar; the page itself does
+not know where it is. A sheet or a dialog opens over the whole window, as on
+a phone.
+
+Back pops the right pane first, then empties it; then it behaves as on a
+phone (another tab returns to Now, Now leaves the app). A row of the list
+replaces what the right pane shows, whatever was opened over it. The arrow
+of a list on the left closes that list with what it opened.
 
 ### Section titles
 

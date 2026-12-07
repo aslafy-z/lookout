@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,7 @@ import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.LicensesKey
+import casa.nerds.lookout.navigation.ListDetailSceneStrategy
 import casa.nerds.lookout.navigation.LinkPlan
 import casa.nerds.lookout.navigation.LinkRoute
 import casa.nerds.lookout.navigation.LinkTarget
@@ -84,8 +87,12 @@ import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
+import casa.nerds.lookout.navigation.closeFrom
+import casa.nerds.lookout.navigation.hasRoomForTwoPanes
 import casa.nerds.lookout.navigation.integrationScreen
+import casa.nerds.lookout.navigation.listPaneWidth
 import casa.nerds.lookout.navigation.machineScreen
+import casa.nerds.lookout.navigation.openFrom
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.cloud.CloudSignInSheet
 import casa.nerds.lookout.ui.events.EventsScreen
@@ -208,18 +215,30 @@ fun LookoutApp() {
         }
       }
     ) {
-      NavDisplay(
-        backStack = backStack,
-        onBack = back,
-        // View models live as long as their screen is on the stack, so a screen opened again
-        // (Search after a cluster switch, say) starts fresh.
-        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
-        transitionSpec = { push() },
-        popTransitionSpec = { pop() },
-        predictivePopTransitionSpec = { pop() },
-        entryProvider =
+      BoxWithConstraints(Modifier.fillMaxSize()) {
+        // With room for two panes, a list keeps the left one and what it opens shows on the right.
+        val listWidth = if (hasRoomForTwoPanes(maxWidth, maxHeight)) listPaneWidth(maxWidth) else null
+        val twoPanes = listWidth != null
+        val panes = remember(listWidth) { ListDetailSceneStrategy(listWidth) }
+        // A screen opens and closes from its own pane: what the list on the left opens takes the
+        // place of what the right pane showed, and its Back closes both. With one pane, the screen
+        // is the top of the stack and these are a push and a pop. The list stays on screen, so
+        // its field (Search) lets go of the keyboard once it opened something.
+        @Composable
+        fun navigateFrom(owner: NavKey): (NavKey) -> Unit {
+          val focus = LocalFocusManager.current
+          return remember(owner, twoPanes, focus) {
+            if (twoPanes) { target ->
+              focus.clearFocus()
+              backStack.openFrom(owner, target)
+            } else navigate
+          }
+        }
+        @Composable fun backFrom(owner: NavKey): () -> Unit = remember(owner, twoPanes) { if (twoPanes) { { backStack.closeFrom(owner) } } else back }
+        val screens =
           entryProvider {
-            entry<Tabs> {
+            entry<Tabs> { key ->
+              val navigate = navigateFrom(key)
               HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
                 when (TopLevel.entries[page]) {
                   TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
@@ -229,53 +248,65 @@ fun LookoutApp() {
                 }
               }
             }
-            entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
-            entry<ClusterKey> { key -> ClusterScreen(key, onBack = back, navigate = navigate) }
-            entry<LicensesKey> { LicensesScreen(onBack = back) }
-            entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate, openTab = open) }
+            entry<SettingsKey> { key -> SettingsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<ClusterKey> { key -> ClusterScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<LicensesKey> { key -> LicensesScreen(onBack = backFrom(key)) }
+            entry<TalosKey> { key -> TalosScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = open) }
             entry<ObjectKey> { key ->
               when (val screen = integrationScreen(key)) {
-                is ArgoAppKey -> ArgoAppScreen(screen, onBack = back, navigate = navigate)
-                CephKey -> CephScreen(onBack = back, navigate = navigate)
-                is CephClusterKey -> CephScreen(onBack = back, navigate = navigate, wanted = screen)
-                is CephPoolKey -> CephPoolScreen(screen, onBack = back, navigate = navigate)
-                ArgoAppsKey -> ArgoAppsScreen(onBack = back, navigate = navigate)
-                AlertsKey -> AlertsScreen(onBack = back, navigate = navigate)
-                HelmReleasesKey -> HelmReleasesScreen(onBack = back, navigate = navigate)
-                is HelmReleaseKey -> HelmReleaseScreen(screen, onBack = back, navigate = navigate)
+                is ArgoAppKey -> ArgoAppScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
+                CephKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key))
+                is CephClusterKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), wanted = screen)
+                is CephPoolKey -> CephPoolScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
+                ArgoAppsKey -> ArgoAppsScreen(onBack = backFrom(key), navigate = navigateFrom(key))
+                AlertsKey -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key))
+                HelmReleasesKey -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key))
+                is HelmReleaseKey -> HelmReleaseScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
                 else ->
                   when (val machine = machineScreen(key)) {
-                    null -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
-                    else -> MachineScreen(machine, onBack = back, navigate = navigate)
+                    null -> ObjectScreen(key, onBack = backFrom(key), navigate = navigateFrom(key), openTab = open)
+                    else -> MachineScreen(machine, onBack = backFrom(key), navigate = navigateFrom(key))
                   }
               }
             }
-            entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
-            entry<ShellKey> { key -> ShellScreen(key, onBack = back) }
-            entry<SearchKey> { key -> SearchScreen(key.query, onBack = back, navigate = navigate) }
-            entry<AlertsKey> { AlertsScreen(onBack = back, navigate = navigate) }
-            entry<AlertLinkKey> { key -> AlertsScreen(onBack = back, navigate = navigate, wanted = key.fingerprint) }
-            entry<AlertKey> { key -> AlertScreen(key, onBack = back, navigate = navigate) }
-            entry<SilencesKey> { SilencesScreen(onBack = back, navigate = navigate) }
-            entry<SilenceKey> { key -> SilenceScreen(key, onBack = back, navigate = navigate) }
-            entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
-            entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
-            entry<CephKey> { CephScreen(onBack = back, navigate = navigate) }
-            entry<CephClusterKey> { key -> CephScreen(onBack = back, navigate = navigate, wanted = key) }
-            entry<CephPoolKey> { key -> CephPoolScreen(key, onBack = back, navigate = navigate) }
-            entry<HelmReleasesKey> { HelmReleasesScreen(onBack = back, navigate = navigate) }
-            entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = back, navigate = navigate) }
-            entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
-            entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
-            entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }
-            entry<EtcdKey> { key -> EtcdScreen(key, onBack = back, navigate = navigate) }
-            entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = back, navigate = navigate) }
-            entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back, navigate = navigate) }
-            entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = back) }
-            entry<TalosFleetTypesKey> { TalosFleetTypesScreen(onBack = back, navigate = navigate) }
-            entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = back, navigate = navigate) }
-          },
-      )
+            entry<LogsKey> { key -> LogsScreen(key, onBack = backFrom(key)) }
+            entry<ShellKey> { key -> ShellScreen(key, onBack = backFrom(key)) }
+            entry<SearchKey> { key -> SearchScreen(key.query, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<AlertsKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<AlertLinkKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key), wanted = key.fingerprint) }
+            entry<AlertKey> { key -> AlertScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<SilencesKey> { key -> SilencesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<SilenceKey> { key -> SilenceScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<ArgoAppsKey> { key -> ArgoAppsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<CephKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<CephClusterKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), wanted = key) }
+            entry<CephPoolKey> { key -> CephPoolScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<HelmReleasesKey> { key -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = backFrom(key)) }
+            entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<EtcdKey> { key -> EtcdScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = backFrom(key)) }
+            entry<TalosFleetTypesKey> { key -> TalosFleetTypesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+          }
+        NavDisplay(
+          backStack = backStack,
+          onBack = back,
+          // View models live as long as their screen is on the stack, so a screen opened again
+          // (Search after a cluster switch, say) starts fresh.
+          entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
+          sceneStrategies = listOf(panes),
+          transitionSpec = { push() },
+          popTransitionSpec = { pop() },
+          predictivePopTransitionSpec = { pop() },
+          entryProvider = { key -> ListDetailSceneStrategy.withPane(key, screens(key)) },
+        )
+      }
     }
     // Over whatever screen is open, under the status bar.
     UpdatePrompt(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp))
