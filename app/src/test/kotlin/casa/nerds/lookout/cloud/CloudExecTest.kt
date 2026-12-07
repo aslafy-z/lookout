@@ -3,6 +3,8 @@ package casa.nerds.lookout.cloud
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.ExecPluginException
 import casa.nerds.lookout.kube.Kubeconfig
+import casa.nerds.lookout.kube.KubeconfigException
+import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -49,6 +51,75 @@ class CloudExecTest {
     val spn = plugin("aks-spn") as CloudPlugin.Aks
     assertTrue(spn.servicePrincipal)
     assertEquals("9a8b7c6d-5e4f-3a2b-1c0d-ef9876543210", spn.clientId)
+  }
+
+  /** Login mode, then whether Lookout signs in the same identity, the sheet's note, the person's client, the principal's client. */
+  private data class Way(val mode: AzureLogin, val elsewhere: Boolean, val note: String?, val personClient: String?, val principalClient: String?)
+
+  private val kubeloginClient = "80faf920-1908-4b52-b5ef-a8e7bedfc67a"
+  private val principal = "9a8b7c6d-5e4f-3a2b-1c0d-ef9876543210"
+  private val asPersonOrPrincipal = "Sign in as a person or a service principal the cluster lets in, or give the phone its own identity."
+
+  private val ways =
+    mapOf(
+      "aks-devicecode" to Way(AzureLogin.DEVICE_CODE, false, null, kubeloginClient, null),
+      "aks-interactive" to Way(AzureLogin.INTERACTIVE, false, "On the computer, kubelogin signs you in through the browser. Lookout signs in the same account with a code.", kubeloginClient, null),
+      "aks-ropc" to Way(AzureLogin.ROPC, false, "On the computer, kubelogin signs you in with your password. Lookout never asks for it: it signs in the same account with a code.", kubeloginClient, null),
+      "aks-azurecli" to Way(AzureLogin.AZURE_CLI, false, "On the computer, kubelogin takes the token of your Azure CLI sign-in (az login). Lookout signs in the same account with a code.", null, null),
+      "aks-spn" to Way(AzureLogin.SPN, false, null, null, principal),
+      "aks-spn-certificate" to
+        Way(AzureLogin.SPN, true, "This service principal signs in with a certificate, which Lookout cannot use. Add a client secret to it in Microsoft Entra ID, sign in as a person the cluster lets in, or give the phone its own identity.", null, principal),
+      "aks-msi" to Way(AzureLogin.MSI, true, "On the computer, kubelogin signs in as the managed identity of the Azure machine it runs on, which a phone does not have. $asPersonOrPrincipal", null, null),
+      "aks-workloadidentity" to
+        Way(
+          AzureLogin.WORKLOAD_IDENTITY,
+          true,
+          "On the computer, kubelogin signs in as the workload identity of the pod it runs in, which a phone does not have. Sign in as a person, as its application with a client secret, or give the phone its own identity.",
+          null,
+          "22222222-3333-4444-5555-666666666666",
+        ),
+    )
+
+  @Test
+  fun eachAzureLoginModeSaysWhatLookoutDoesInstead() {
+    for ((fixture, way) in ways) {
+      val aks = plugin(fixture) as CloudPlugin.Aks
+      assertEquals(fixture, way, Way(aks.mode, aks.identityElsewhere, aks.note?.en(), aks.personClient, aks.principalClient))
+    }
+    // Workload identity names its tenant in the pod's environment.
+    assertEquals("00000000-1111-2222-3333-444444444444", (plugin("aks-workloadidentity") as CloudPlugin.Aks).tenantId)
+    assertTrue((plugin("aks-spn-certificate") as CloudPlugin.Aks).certificate)
+  }
+
+  @Test
+  fun azureLoginModesWithoutAFixture() {
+    fun aks(login: String, env: Map<String, String> = emptyMap()) = CloudExec.parse("kubelogin", listOf("get-token", "--server-id", "s", "-l", login), env, "u", "https://k") as CloudPlugin.Aks
+    assertEquals(
+      Way(AzureLogin.AZD, false, "On the computer, kubelogin takes the token of your Azure Developer CLI sign-in (azd auth login). Lookout signs in the same account with a code.", null, null),
+      aks("azd").let { Way(it.mode, it.identityElsewhere, it.note?.en(), it.personClient, it.principalClient) },
+    )
+    assertEquals(
+      "On the computer, kubelogin signs in as the service connection of an Azure Pipelines job, which a phone does not have. $asPersonOrPrincipal",
+      aks("azurepipelines").note?.en(),
+    )
+    val unknown = aks("newmode")
+    assertEquals(AzureLogin.OTHER, unknown.mode)
+    assertTrue(unknown.identityElsewhere)
+    assertEquals("Lookout does not know kubelogin --login newmode. $asPersonOrPrincipal", unknown.note?.en())
+    // A certificate given through the environment, as kubelogin reads it.
+    assertTrue(aks("spn", mapOf("AAD_SERVICE_PRINCIPAL_CLIENT_CERTIFICATE" to "/sp.pem")).certificate)
+    assertTrue(aks("spn", mapOf("AZURE_CLIENT_CERTIFICATE_PATH" to "/sp.pem")).certificate)
+  }
+
+  @Test
+  fun azureKubeloginWithoutItsServerIdSaysHowToWriteItAgain() {
+    val config = Kubeconfig.parse(javaClass.getResource("/kubeconfig/cloud/aks-no-server-id.yaml")!!.readText())
+    val error = assertThrows(KubeconfigException::class.java) { config.resolve("lab-aks") }
+    assertEquals(
+      "Line 19: User \"clusterUser_lab_lab-aks\" runs Azure's kubelogin without --server-id, the application of the cluster to sign in for",
+      error.what.en(),
+    )
+    assertEquals("Write it again with az aks get-credentials, then kubelogin convert-kubeconfig -l devicecode.", error.fix?.en())
   }
 
   @Test

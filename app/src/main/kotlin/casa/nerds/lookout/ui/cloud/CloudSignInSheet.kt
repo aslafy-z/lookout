@@ -54,6 +54,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.oidc.DeviceCode
+import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
@@ -204,16 +205,19 @@ private fun GkeForm(submit: (CloudInput) -> Unit) {
 private fun AksForm(plugin: CloudPlugin.Aks, submit: (CloudInput) -> Unit) {
   var spn by rememberSaveable { mutableStateOf(plugin.servicePrincipal) }
   var tenant by rememberSaveable { mutableStateOf(plugin.tenantId ?: if (plugin.servicePrincipal) "" else "organizations") }
+  // The way the laptop signs in, when Lookout takes another, and the way out when that is not the same identity.
+  plugin.note?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
+  if (plugin.identityElsewhere) PhoneIdentityLink()
   Choices(listOf(stringResource(R.string.cloud_azure_user), stringResource(R.string.cloud_azure_spn)), if (spn) 1 else 0) { spn = it == 1 }
   if (!spn) {
-    var client by rememberSaveable { mutableStateOf(plugin.clientId?.takeIf { !plugin.servicePrincipal } ?: KUBELOGIN_CLIENT) }
+    var client by rememberSaveable { mutableStateOf(plugin.personClient ?: KUBELOGIN_CLIENT) }
     Text(stringResource(R.string.cloud_azure_user_text), style = MaterialTheme.typography.bodyMedium)
     Field(tenant, { tenant = it }, stringResource(R.string.cloud_field_azure_tenant))
     Field(client, { client = it }, stringResource(R.string.cloud_field_azure_client))
     Kept()
     MainButton(stringResource(R.string.cloud_get_code), enabled = tenant.isNotBlank() && client.isNotBlank()) { submit(CloudInput.AzureUser(tenant.trim(), client.trim())) }
   } else {
-    var client by rememberSaveable { mutableStateOf(plugin.clientId?.takeIf { plugin.servicePrincipal }.orEmpty()) }
+    var client by rememberSaveable { mutableStateOf(plugin.principalClient.orEmpty()) }
     var secret by remember { mutableStateOf("") }
     Text(stringResource(R.string.cloud_azure_spn_text), style = MaterialTheme.typography.bodyMedium)
     Field(tenant, { tenant = it }, stringResource(R.string.cloud_field_azure_tenant))

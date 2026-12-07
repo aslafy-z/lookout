@@ -1,0 +1,34 @@
+# Written by `kubelogin convert-kubeconfig -l workloadidentity` for a pod: the client, the tenant and the federated token file come from its environment.
+apiVersion: v1
+clusters:
+- cluster:
+    server: https://deploy-aks-0a1b2c3d.hcp.eastus.azmk8s.io:443
+  name: deploy-aks
+contexts:
+- context:
+    cluster: deploy-aks
+    user: clusterUser_deploy_deploy-aks
+  name: deploy-aks
+current-context: deploy-aks
+kind: Config
+users:
+- name: clusterUser_deploy_deploy-aks
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args:
+      - get-token
+      - --environment
+      - AzurePublicCloud
+      - --server-id
+      - 6dae42f8-4368-4678-94ff-3960e28e3630
+      - --login
+      - workloadidentity
+      command: kubelogin
+      env:
+      - name: AZURE_CLIENT_ID
+        value: 22222222-3333-4444-5555-666666666666
+      - name: AZURE_TENANT_ID
+        value: 00000000-1111-2222-3333-444444444444
+      - name: AZURE_FEDERATED_TOKEN_FILE
+        value: /var/run/secrets/azure/tokens/azure-identity-token

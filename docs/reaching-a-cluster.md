@@ -266,9 +266,35 @@ there encrypted (see [Cloud sign-in](features.md)):
 |---|---|---|
 | EKS | An access key, or IAM Identity Center (start URL, region, account, role) | The key's user or role needs an access entry or an `aws-auth` mapping, as on the laptop. A role in `--role-arn` is assumed with the key. The laptop's `AWS_PROFILE` is not on the phone: its values are in `~/.aws/config` |
 | GKE | The ID and secret of an OAuth client of the Desktop type in a project of yours | Google takes a loopback redirect from a Desktop client only, and Lookout ships no client of its own. The account signs in in the browser, as with `gcloud auth login` |
-| AKS | An Entra ID account (a code to approve, as `--login devicecode`), or a service principal's secret | `--login azurecli`, `msi` and `workloadidentity` are offered the device code flow: those identities are not on a phone. Local accounts (`az aks get-credentials --admin`) hold a certificate and need none of this |
+| AKS | An Entra ID account (a code to approve, as `--login devicecode`), or a service principal's secret | Each `--login` mode is in [Azure's kubelogin](#azures-kubelogin) below. Local accounts (`az aks get-credentials --admin`) hold a certificate and need none of this |
 | DigitalOcean | An API token that can read Kubernetes | DigitalOcean gives the cluster's own token for it, valid for days |
 | Rancher | An API key | Through Rancher's address, `https://<rancher>/k8s/clusters/<id>`. A kubeconfig Rancher generated with its token (the default) needs nothing |
+
+### Azure's kubelogin
+
+`kubelogin get-token` signs in one of several ways, chosen by `--login`
+(`kubelogin convert-kubeconfig -l <mode>` writes it). Lookout runs two of
+them itself, the device code and a service principal's secret, and offers
+those for the others. The sign-in sheet says which way the kubeconfig takes
+and what Lookout does instead:
+
+| `--login` | Lookout | The sheet says |
+|---|---|---|
+| `devicecode` (the default) | Runs it: a code to approve in a browser, with the kubeconfig's `--client-id` and `--tenant-id` | Nothing more |
+| `interactive` | The device code, for the same account | That the browser sign-in becomes a code |
+| `ropc` | The device code, for the same account. Lookout never asks for a password | That the password sign-in becomes a code |
+| `azurecli`, `azd` | The device code, for the same account, with kubelogin's own client | That the token of `az login` or `azd auth login` is not on the phone |
+| `spn` with a secret | Runs it: the client ID from the kubeconfig, the secret typed once | Nothing more |
+| `spn` with `--client-certificate` | Cannot: the certificate file is on the computer | Add a client secret to the service principal, sign in as a person, or give the phone its own identity, with the link |
+| `msi` | Cannot: the managed identity belongs to an Azure machine | Sign in as a person or a service principal, or give the phone its own identity, with the link |
+| `workloadidentity` | Cannot: the federated token belongs to a pod | The same, with the application's client ID filled in for a secret of its own |
+| `azurepipelines` | Cannot: the service connection belongs to a pipeline job | The same as `msi` |
+| Any other | Offers both ways | That Lookout does not know the mode, then the same as `msi` |
+
+A person who signs in this way gets the rights of that person, not those of
+the machine, pod or pipeline. A kubeconfig without `--server-id` is refused
+with the fix: write it again with `az aks get-credentials`, then
+`kubelogin convert-kubeconfig -l devicecode`.
 
 The cloud still decides who gets in: these are the credentials of a person
 or a robot, and the cluster's RBAC applies to them. For a phone that may be

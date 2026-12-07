@@ -83,6 +83,8 @@ data class Kubeconfig(
     val exec = user.exec
     val provider = user.authProvider
     return when {
+      exec != null && CloudExec.azureWithoutServerId(exec.command, exec.args.orEmpty(), exec.env.orEmpty().associate { it.name to it.value }) ->
+        fail(line("exec", "args"), txt(R.string.kubeconfig_user_azure_no_server, name), txt(R.string.kubeconfig_fix_azure_convert))
       exec != null ->
         CloudExec.parse(exec.command, exec.args.orEmpty(), exec.env.orEmpty().associate { it.name to it.value }, name, server)?.let(Auth::Cloud)
           ?: when (val kubelogin = KubeloginExec.parse(exec.command, exec.args.orEmpty())) {
