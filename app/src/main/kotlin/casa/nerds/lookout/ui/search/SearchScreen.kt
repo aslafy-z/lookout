@@ -230,8 +230,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
       }
       val cluster = stringResource(R.string.search_cluster_wide)
-      // A list of one kind or one namespace offers to create there.
-      val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
+      // A list of one kind or one namespace offers to create there; what an object owns or a pod reads does not.
+      val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (listed != null && state.cluster != null) item(key = "create") { CreateRow(listed) { create(listed) } }
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
