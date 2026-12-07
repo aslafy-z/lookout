@@ -2066,4 +2066,10 @@
     <string name="cloud_what_digitalocean">Getting the cluster credentials from DigitalOcean</string>
     <string name="cloud_what_rancher">The Rancher API key check</string>
     <string name="cloud_digitalocean_no_token">DigitalOcean sent a client certificate for this cluster, not a token. Lookout reads only a token from DigitalOcean.</string>
+    <string name="cloud_renewal_failed">Could not make a new token for this cluster: %1$s</string>
+    <string name="cloud_not_signed_in">No credentials for this cluster yet. Add them from Now or from its page in Settings.</string>
+    <string name="cloud_lapsed">The credentials of this cluster were refused. Sign in again from Now or from its page in Settings.</string>
+    <string name="cloud_sso_ended">The IAM Identity Center sign-in ended</string>
+    <string name="cloud_google_refused">Google refused the sign-in: %1$s</string>
+    <string name="cloud_no_refresh_token">The sign-in gave no refresh token, so it could not be renewed. Try again.</string>
 </resources>
