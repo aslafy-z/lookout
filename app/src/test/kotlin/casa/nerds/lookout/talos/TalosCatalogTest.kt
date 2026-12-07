@@ -149,6 +149,9 @@ class TalosGateTest {
     assertFalse(TalosGate.allows(type(Definitions.machineConfigs)))
     assertFalse(TalosGate.allows(type(Definitions.spec("machineconfigs.config.talos.dev", "config", listOf("mc")))))
     assertFalse(TalosGate.allows(type(Definitions.spec("Anything.runtime.talos.dev", "Secrets", listOf("anything")))))
+    // The control plane's manifests carry the bootstrap token's Secret.
+    assertFalse(TalosGate.allows(type(Definitions.spec("Manifests.kubernetes.talos.dev", "controlplane", listOf("manifest")))))
+    assertTrue(TalosGate.allows(type(Definitions.spec("ManifestStatuses.kubernetes.talos.dev", "controlplane", listOf("manifeststatus")))))
   }
 
   @Test

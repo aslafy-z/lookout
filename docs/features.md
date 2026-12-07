@@ -806,8 +806,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   says so), and the watch is tried again every minute unless the machine
   lacks it or refuses it. A talosconfig is
   usually `os:admin` and the server would hand over secrets, so Lookout
-  refuses them itself: types marked sensitive, the `secrets` namespace and the
-  machine configuration are never requested or listed (one line counts them),
+  refuses them itself: types marked sensitive, the `secrets` namespace, the
+  machine configuration and the control plane's manifests (they hold the
+  bootstrap token's Secret) are never requested or listed (one line counts them),
   and the machine token SideroLink authenticates with is masked until shown:
   its spec says only that it is hidden until Show on its title, and its YAML
   until the Show of its tab.

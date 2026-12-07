@@ -77,7 +77,8 @@ package `casa.nerds.lookout`).
   read less often (its wait doubles after each failure, up to 4 h), and
   one whose sign-in has lapsed is not asked at all.
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
-  namespace and the machine configuration are never requested. Talos files
+  namespace, the machine configuration and the control plane's manifests
+  (the bootstrap token's Secret) are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
   configuration are marked as credentials, and such a file is read, shown,
   downloaded or shared only after the device unlock, each time
