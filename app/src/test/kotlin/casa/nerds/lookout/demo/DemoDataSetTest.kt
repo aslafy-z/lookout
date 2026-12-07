@@ -1,5 +1,7 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
@@ -93,12 +95,35 @@ class DemoDataSetTest {
   fun everySecretHoldsAnObviousFake() {
     val secrets = data.list("v1/secrets").orEmpty()
     assertTrue(secrets.isNotEmpty())
-    for (secret in secrets) {
+    // A release Helm stores is no credential: helmReleasesReadAsTheHelmScreensReadThem checks what it keeps.
+    for (secret in secrets.filter { (it["type"] as? JsonPrimitive)?.content != Helm.SECRET_TYPE }) {
       for ((key, value) in (secret["data"] as? JsonObject).orEmpty()) {
         val decoded = String(Base64.getDecoder().decode((value as JsonPrimitive).content))
         assertTrue("$key: $decoded", decoded.startsWith("demo-fake-"))
       }
     }
+  }
+
+  @Test
+  fun helmReleasesReadAsTheHelmScreensReadThem() = runBlocking {
+    val releases = HelmReads.releases(kube).releases.associateBy { "${it.namespace}/${it.name}" }
+    assertEquals(setOf("gateway/cloudflared", "home/homepage", "monitoring/uptime-kuma"), releases.keys)
+    val homepage = releases.getValue("home/homepage")
+    assertEquals(listOf(4, 3, 2, 1), homepage.history.map { it.revision })
+    assertEquals(Helm.DEPLOYED, homepage.latest.status)
+    assertEquals(Helm.FAILED, releases.getValue("monitoring/uptime-kuma").latest.status)
+    for (release in releases.values) {
+      for (revision in release.history) {
+        val payload = HelmReads.payload(kube, revision)
+        assertEquals(revision.revision, payload.revision)
+        assertTrue(revision.storedAs, payload.chart != null && payload.chartVersion != null && payload.appVersion != null && payload.values.isNotEmpty() && payload.objects.isNotEmpty())
+      }
+    }
+    val rollback = HelmReads.payload(kube, homepage.latest)
+    assertEquals("Rollback to 2", rollback.description)
+    // Values under a key that names a credential are obvious fakes.
+    val cloudflared = HelmReads.payload(kube, releases.getValue("gateway/cloudflared").latest)
+    assertTrue(cloudflared.values, cloudflared.values.lines().filter { "token" in it.lowercase() }.all { "demo-fake-" in it })
   }
 
   @Test

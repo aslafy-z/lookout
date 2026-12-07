@@ -39,7 +39,10 @@ The demo cluster held in the app is this homelab as `mise run dev:demo:capture`
 (`dev/demo/capture.py`) reads it, a few minutes after `dev:demo`: every
 listable kind, the pod table, discovery, the last lines of every container,
 the alerts and silences of the Alertmanager, with Secrets turned to obvious
-fakes and the machine ids, certificates and the warnings about the host's
+fakes (a Helm release keeps its Secret, cut to what the Helm screens read:
+name, revision, status, description, notes and times, the chart's name and
+versions, the values given with credentials faked, and the kind, name and
+labels of each object of its manifest) and the machine ids, certificates and the warnings about the host's
 disk left out. Then `DemoTalosCapture` records what the machines answer
 through the talosconfig: their reads, every resource of every type that
 holds no secrets (all of them on `cp-1` and `worker-1`, the light ones on
@@ -130,13 +133,23 @@ what a homelab runs, healthy overall:
   Assistant, Mosquitto, Zigbee2MQTT, ESPHome), `monitoring`, `databases` (a
   CloudNativePG cluster of three instances), `argocd`, `cert-manager`,
   `gateway` (a Gateway and a route per application) and `rook-ceph` (three
-  monitors, six OSDs): about 95 pods, with requests that fill two thirds of
+  monitors, six OSDs): about 100 pods, with requests that fill two thirds of
   the workers, ConfigMaps, Secrets with made-up values, claims, CronJobs
   and their past runs.
-- Five things for Now, and no more: a pod that crashes on a CUDA error, a
+- Three Helm releases, installed with the `helm` CLI (Helm 3 through mise
+  when it is not on the PATH) by `dev/demo/helm.sh`: `home/homepage` (an
+  install, two upgrades and a rollback to the second revision),
+  `gateway/cloudflared` (an install and an upgrade, a fake tunnel token in
+  its values) and `monitoring/uptime-kuma`, whose upgrade to a chart that
+  changes the selector of its Deployment the API server refuses, so the
+  release is failed. They come from one local chart, `dev/demo/helm/app`,
+  packaged under the name and versions of the real chart at each revision,
+  with the values of `dev/demo/helm/values/`: nothing is pulled.
+- Six things for Now, and no more: a pod that crashes on a CUDA error, a
   pod no machine can take (it asks for a GPU), a backup CronJob whose last
-  run failed, a certificate three days from its end and an Argo CD
-  application out of sync. Two alerts fire, on the first and the fourth.
+  run failed, a certificate three days from its end, an Argo CD
+  application out of sync and the failed Helm release. Two alerts fire, on
+  the first and the fourth.
 
 Every application is one small program, `dev/demo/standin`: a busybox that
 listens on the application's ports, holds some memory, burns some CPU and

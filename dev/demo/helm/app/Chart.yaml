@@ -1,0 +1,8 @@
+# The one chart behind every Helm release of the demo: helm.sh packages it under the name and
+# the versions of the real chart at each revision.
+apiVersion: v2
+name: app
+description: An application of the demo homelab, run by the stand-in
+type: application
+version: 0.0.0
+appVersion: "0.0.0"
