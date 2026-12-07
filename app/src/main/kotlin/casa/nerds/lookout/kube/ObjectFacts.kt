@@ -14,7 +14,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** A status condition as most kinds report them. */
-data class Condition(val type: String, val status: String, val reason: String?, val message: String?) {
+/** [neutral] marks one that is not healthy and needs no look: a pod that succeeded is no longer ready, by design. */
+data class Condition(val type: String, val status: String, val reason: String?, val message: String?, val neutral: Boolean = false) {
   /** Good when True for most (Ready, Available), good when False for those named after a problem. */
   val healthy: Boolean
     get() = if (TROUBLE.containsMatchIn(type)) status != "True" else status == "True"
@@ -48,11 +49,14 @@ object ObjectFacts {
     }
   }
 
-  fun conditions(obj: JsonObject): List<Condition> =
-    (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { c ->
+  fun conditions(obj: JsonObject): List<Condition> {
+    val succeeded = obj.at("kind")?.text() == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"
+    return (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { c ->
       val o = c as? JsonObject ?: return@mapNotNull null
-      Condition(o.at("type")?.text() ?: return@mapNotNull null, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null })
+      val condition = Condition(o.at("type")?.text() ?: return@mapNotNull null, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null })
+      if (succeeded && !condition.healthy) condition.copy(neutral = true) else condition
     }
+  }
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 

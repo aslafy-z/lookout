@@ -174,8 +174,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   sidecars first, one card each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a card
   unfolds the full image, requests, limits and ports. Then its pods under
-  their own title. Every kind also shows age, owner, conditions,
-  labels and annotations; tabs for metrics, events and YAML, swiped between.
+  their own title. Every kind also shows age, owner, conditions (a pod that
+  succeeded is no longer ready by design: its False conditions show
+  neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
   A long press selects what was read from the cluster (the name in the

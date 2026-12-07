@@ -70,4 +70,24 @@ class ObjectFactsTest {
     val node = json("""{"status":{"conditions":[{"type":"KernelDeadlock","status":"False"},{"type":"TalosKubeletProblem","status":"False"},{"type":"Ready","status":"True"},{"type":"ReadonlyFilesystem","status":"True"}]}}""")
     assertEquals(listOf(true, true, true, false), ObjectFacts.conditions(node).map { it.healthy })
   }
+
+  private fun pod(phase: String) =
+    json(
+      """{"kind":"Pod","status":{"phase":"$phase","conditions":[
+      {"type":"PodReadyToStartContainers","status":"False"},{"type":"Initialized","status":"True"},
+      {"type":"Ready","status":"False","reason":"PodCompleted"},{"type":"ContainersReady","status":"False","reason":"PodCompleted"},
+      {"type":"PodScheduled","status":"True"}]}}"""
+    )
+
+  @Test
+  fun aPodThatSucceededIsNotReadyAsExpected() {
+    val conditions = ObjectFacts.conditions(pod("Succeeded"))
+    assertEquals(listOf(true, false, true, true, false), conditions.map { it.neutral })
+    assertEquals(listOf(false, true, false, false, true), conditions.map { it.healthy })
+  }
+
+  @Test
+  fun aRunningOrFailedPodStillWarnsOfWhatIsNotReady() {
+    for (phase in listOf("Running", "Failed")) assertEquals(phase, emptyList<String>(), ObjectFacts.conditions(pod(phase)).filter { it.neutral }.map { it.type })
+  }
 }
