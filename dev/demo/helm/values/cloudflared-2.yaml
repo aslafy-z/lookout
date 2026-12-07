@@ -1,0 +1,8 @@
+image: docker.io/cloudflare/cloudflared:2025.11.1
+port: 2000
+replicas: 2
+# A tunnel token is a credential: the demo's is an obvious fake.
+tunnelToken: demo-fake-tunnel-token
+env:
+  TUNNEL_METRICS: 0.0.0.0:2000
+  TUNNEL_LOGLEVEL: info

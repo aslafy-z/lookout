@@ -1,0 +1,5 @@
+{{ .Chart.Name }} {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }}.
+{{- if .Values.host }}
+
+Open https://{{ .Values.host }} once the Gateway routes it.
+{{- end }}

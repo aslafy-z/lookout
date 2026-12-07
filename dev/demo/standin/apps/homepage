@@ -1,0 +1,12 @@
+PORTS="3000" MEM_MB=12 EVERY=60
+--- log
+  ▲ Next.js 15.4.6
+  - Local:        http://{pod}:3000
+  - Network:      http://0.0.0.0:3000
+ ✓ Starting...
+ ✓ Ready in 412ms
+[{ts}] info: Loaded settings.yaml, services.yaml and widgets.yaml from /config
+--- tick
+[{ts}] info: kubernetes widget: 6 nodes, 3 of 3 control planes ready
+[{ts}] info: GET /api/services/proxy?group=Media&service=Jellyfin 200
+[{ts}] info: GET /api/widgets/kubernetes?type=cluster 200

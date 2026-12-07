@@ -1,0 +1,28 @@
+image: ghcr.io/gethomepage/homepage:v1.4.0
+port: 3000
+host: dash.lab.example.com
+env:
+  HOMEPAGE_ALLOWED_HOSTS: dash.lab.example.com
+config:
+  settings:
+    title: Homelab
+    theme: dark
+    layout:
+      Media: {style: row, columns: 3}
+  services:
+    - Media:
+        - Jellyfin: {href: "https://tv.lab.example.com", icon: jellyfin.png}
+        - Immich: {href: "https://photos.lab.example.com", icon: immich.png}
+        - Sonarr: {href: "https://sonarr.lab.example.com", icon: sonarr.png}
+        - Radarr: {href: "https://radarr.lab.example.com", icon: radarr.png}
+    - Home:
+        - Home Assistant: {href: "https://home.lab.example.com", icon: home-assistant.png}
+    - Operations:
+        - Grafana: {href: "https://grafana.lab.example.com", icon: grafana.png}
+        - Argo CD: {href: "https://argocd.lab.example.com", icon: argo-cd.png}
+        - Uptime Kuma: {href: "https://status.lab.example.com", icon: uptime-kuma.png}
+  widgets:
+    - kubernetes:
+        cluster: {show: true, cpu: true, memory: true}
+        nodes: {show: true, cpu: true, memory: true}
+    - search: {provider: duckduckgo, target: _blank}
