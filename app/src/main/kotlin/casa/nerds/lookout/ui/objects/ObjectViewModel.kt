@@ -314,8 +314,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         pod = p
         containers = KindPages.podContainers(raw, p)
         problem = PodTrouble.of(p, EventFold.about(eventList.await(), uid))
-        val ready = p.status.containerStatuses.count { it.ready }
-        headline = txt(R.string.object_containers_ready, ready, p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size))
+        headline = containersReady(p)
         val w = p.workload
         if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
         p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
@@ -483,6 +482,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
      * than wanted: the headline then says all are, and the rollout block tells new pods from old.
      */
     fun readyOf(ready: Int, want: Int): Txt = txt(R.string.object_ready_of, ready.coerceAtMost(want), want)
+
+    /** A pod's headline: how many of its containers are ready, its sidecars counted as Kubernetes counts them. */
+    fun containersReady(p: KubePod): Txt = p.readyContainers.let { (ready, of) -> txt(R.string.object_containers_ready, ready, of) }
 
     /** The label of the link to the Argo CD app that manages the object. */
     private val APP_LINK = txt(R.string.link_app)

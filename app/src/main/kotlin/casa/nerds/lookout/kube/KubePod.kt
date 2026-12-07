@@ -62,6 +62,20 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
       return WorkloadRef(owner.kind, ns, owner.name)
     }
 
+  /**
+   * The statuses of the containers Kubernetes counts in the pod's readiness: its regular
+   * containers, then its sidecars. A plain init container has ended before the pod can be ready.
+   */
+  private val readinessStatuses: List<ContainerStatus>
+    get() {
+      val sidecars = spec.sidecars.toSet()
+      return status.containerStatuses + status.initContainerStatuses.filter { it.name in sidecars }
+    }
+
+  /** How many of the containers counted in readiness are ready, and of how many; the spec counts those the kubelet has not reported yet. */
+  val readyContainers: Pair<Int, Int>
+    get() = readinessStatuses.let { s -> s.count { it.ready } to s.size.coerceAtLeast(spec.containers.size + spec.sidecars.size) }
+
   /** The containers a command can run in right now. */
   val runningContainers: List<String>
     get() = status.containerStatuses.filter { it.state.running != null }.map { it.name }
@@ -105,7 +119,11 @@ data class PodSpec(
   val resources: ResourceBounds = ResourceBounds(),
   val volumes: List<Volume> = emptyList(),
   val ephemeralContainers: List<EphemeralContainerSpec> = emptyList(),
-)
+) {
+  /** The init containers that keep running next to the others. */
+  val sidecars: List<String>
+    get() = initContainers.filter { it.restartPolicy == "Always" }.map { it.name }
+}
 
 @Serializable data class EphemeralContainerSpec(val name: String = "", val image: String = "", val targetContainerName: String? = null)
 

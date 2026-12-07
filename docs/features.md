@@ -204,7 +204,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   rollout, see "A rollout, live" below), ReplicaSets (pods available, the
   Deployment revision they hold, containers; no strategy, they roll nothing
   out), Pods
-  (containers ready in the headline; under it what is wrong: the reason a
+  (containers ready in the headline, its sidecars counted with them as
+  Kubernetes counts them, "2 of 2 containers ready", and plain init
+  containers left out; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
   scheduler's message or its last warning event, "FailedMount: ..."; a pod
   being deleted says for how long first and, once its grace period is over,
