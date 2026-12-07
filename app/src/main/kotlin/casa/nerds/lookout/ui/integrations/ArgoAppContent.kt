@@ -166,8 +166,9 @@ private fun CopySectionTitle(title: String, copyLabel: String, copy: () -> Strin
 @Composable
 private fun ConditionCard(c: ArgoCondition, now: Instant) {
   val error = Argo.isError(c)
-  Surface(shape = Corners.card, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-    val content = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+  // The glyph tells an error from a warning; the card stays gray, as every card but the one Now puts first.
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    val content = MaterialTheme.colorScheme.onSurface
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

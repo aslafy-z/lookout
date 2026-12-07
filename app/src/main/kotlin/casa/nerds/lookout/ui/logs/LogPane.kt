@@ -202,7 +202,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
   val error = line.isError
   Row(
     Modifier.fillMaxWidth()
-      .background(if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
+      .background(MaterialTheme.colorScheme.surfaceContainerLowest)
       .clickable(enabled = line.fields.isNotEmpty()) { open = !open }
       .padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,7 +211,8 @@ private fun Line(line: LogLine, sources: LogSources?) {
     if (line.source != null && sources != null) {
       Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(48.dp))
     }
-    val ink = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+    // An error line says so in the failing color of its words: a fill would turn a noisy log into a red page.
+    val ink = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Column(Modifier.weight(1f)) {
       if (line.level != null || line.text.isNotEmpty()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,7 +225,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
           line.fieldText,
           fontFamily = Mono,
           style = MaterialTheme.typography.labelSmall,
-          color = if (error) ink else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = if (open) Int.MAX_VALUE else 2,
           overflow = TextOverflow.Ellipsis,
         )

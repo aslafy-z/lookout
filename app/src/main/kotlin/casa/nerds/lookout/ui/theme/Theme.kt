@@ -28,8 +28,6 @@ data class LookoutColors(
   /** An added line in the diff of a change. */
   val healthOkContainer: Color,
   val onHealthOkContainer: Color,
-  val healthWarnContainer: Color,
-  val onHealthWarnContainer: Color,
   val machine: Color,
   val textTertiary: Color,
   val series: List<Color>,
@@ -48,8 +46,6 @@ private fun lookoutColors(p: Palette) =
     usageSoft = p.usageSoft,
     healthOkContainer = p.healthOkContainer,
     onHealthOkContainer = p.onHealthOkContainer,
-    healthWarnContainer = p.healthWarnContainer,
-    onHealthWarnContainer = p.onHealthWarnContainer,
     machine = p.machine,
     textTertiary = p.textTertiary,
     series = p.series,

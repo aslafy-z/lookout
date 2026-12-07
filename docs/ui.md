@@ -87,10 +87,11 @@ The grammar, in the order a screen is checked against it:
    label and the first text color ("2 failing"); what is degraded or
    pending stays in the second.
 6. **Status text is for a sentence that stands alone**: the problem line
-   under a headline, a read or a write that failed, and the words that
-   say a red row is down ("NotReady 5 d", or "Talos API not answering" on
-   a machine still ready), once a row, in the failing color. Nothing
-   amber is written in amber on a row. A failure in the words of a machine
+   under a headline, a read or a write that failed, a line of a log that
+   reports an error (the level of a warning, `WARN`, is amber), and the
+   words that say a red row is down ("NotReady 5 d", or "Talos API not
+   answering" on a machine still ready), once a row, in the failing color.
+   Nothing amber is written in amber on a row. A failure in the words of a machine
    or a network (a dial error, a stack) is told in one place, the page of
    the thing that failed: a row of a list says it in one plain sentence
    ("Talos API not answering") and the machine's page has the error line
@@ -106,7 +107,9 @@ The grammar, in the order a screen is checked against it:
    credentials, only that place says it, and the other sections keep what
    they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner; never for a chip in a row.
+   what Now puts first and for a banner; never for a chip in a row, a card
+   of a page or a line of a log. A status pill (`StatusPill`) is gray in
+   every state: its glyph carries the color.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and

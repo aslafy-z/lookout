@@ -55,18 +55,19 @@ fun ScrollEdge(list: LazyListState) {
   HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (scrolled) 1f else 0f))
 }
 
-/** A rounded label with a health shape, such as "Synced" or "Degraded". */
+/**
+ * A rounded label with a health shape, such as "OutOfSync" or "Degraded". The pill is gray in every
+ * state: its glyph carries the color, so a pill in a row is never a fill.
+ */
 @Composable
 fun StatusPill(text: String, health: Health) {
-  val colors = LookoutTheme.colors
-  val (bg, fg) =
+  val fg =
     when (health) {
-      Health.OK -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
-      Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
-      Health.FAIL -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-      Health.PENDING -> MaterialTheme.colorScheme.surfaceContainerHigh to colors.textTertiary
+      Health.OK -> MaterialTheme.colorScheme.onSurfaceVariant
+      Health.WARN, Health.FAIL -> MaterialTheme.colorScheme.onSurface
+      Health.PENDING -> LookoutTheme.colors.textTertiary
     }
-  Surface(shape = Corners.pill, color = bg) {
+  Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       HealthGlyph(health, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
       Text(text, style = MaterialTheme.typography.labelMedium, color = fg)

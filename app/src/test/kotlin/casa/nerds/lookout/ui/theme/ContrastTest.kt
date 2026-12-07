@@ -47,8 +47,8 @@ class ContrastTest {
 
     check(theme, "OK pill label", s.onSurfaceVariant, s.surfaceContainerHigh, TEXT)
     check(theme, "added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
-    check(theme, "WARN pill label", c.onHealthWarnContainer, c.healthWarnContainer, TEXT)
-    check(theme, "FAIL pill label", s.onErrorContainer, s.errorContainer, TEXT)
+    check(theme, "WARN or FAIL pill label", s.onSurface, s.surfaceContainerHigh, TEXT)
+    check(theme, "text of a failing card or a banner", s.onErrorContainer, s.errorContainer, TEXT)
     check(theme, "PENDING pill label", c.textTertiary, s.surfaceContainerHigh, TEXT)
     check(theme, "onPrimary on primary", s.onPrimary, s.primary, TEXT)
     check(theme, "onPrimaryContainer on primaryContainer", s.onPrimaryContainer, s.primaryContainer, TEXT)
@@ -58,8 +58,7 @@ class ContrastTest {
       check(theme, "$text on a found mark", fg, s.primaryContainer, TEXT)
     }
 
-    check(theme, "WARN glyph on its pill", c.glyphWarn, c.healthWarnContainer, GLYPH)
-    check(theme, "FAIL glyph on its pill", c.glyphFail, s.errorContainer, GLYPH)
+    check(theme, "FAIL glyph on a failing card", c.glyphFail, s.errorContainer, GLYPH)
     // Glyphs sit on the page and on every container level a card or row uses.
     val under =
       mapOf(

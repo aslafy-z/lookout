@@ -38,8 +38,6 @@ internal class Palette(
   val healthOkContainer: Color,
   val onHealthOkContainer: Color,
   // Fill and label of a status pill.
-  val healthWarnContainer: Color,
-  val onHealthWarnContainer: Color,
   val healthFailContainer: Color,
   val onHealthFailContainer: Color,
   /** Tells series apart (pods in merged logs) without borrowing a health meaning. */
@@ -74,8 +72,6 @@ internal val DarkPalette =
     usageSoft = Color(0xFF6B747D),
     healthOkContainer = Color(0xFF13303A),
     onHealthOkContainer = Color(0xFFA8E3F0),
-    healthWarnContainer = Color(0xFF3A2E14),
-    onHealthWarnContainer = Color(0xFFFFE0A3),
     healthFailContainer = Color(0xFF3A2018),
     onHealthFailContainer = Color(0xFFFFD6C5),
     series = listOf(Color(0xFF8AB4FF), Color(0xFFB69CFF), Color(0xFFE6C79C), Color(0xFFF2A0C8), Color(0xFFA8D88A), Color(0xFFC8CED4)),
@@ -109,8 +105,6 @@ internal val LightPalette =
     usageSoft = Color(0xFF7A838C),
     healthOkContainer = Color(0xFFCFEDF4),
     onHealthOkContainer = Color(0xFF07434F),
-    healthWarnContainer = Color(0xFFFAE4B4),
-    onHealthWarnContainer = Color(0xFF523400),
     healthFailContainer = Color(0xFFFFDACB),
     onHealthFailContainer = Color(0xFF5C1A00),
     series = listOf(Color(0xFF1F52C0), Color(0xFF5F3DC4), Color(0xFF7D5A1E), Color(0xFFA62B6E), Color(0xFF33691E), Color(0xFF4F5760)),

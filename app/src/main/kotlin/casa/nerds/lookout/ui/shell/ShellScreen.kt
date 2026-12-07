@@ -28,7 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import casa.nerds.lookout.ui.components.Button
-import androidx.compose.material3.ButtonDefaults
+import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -225,11 +225,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
           }
         }
         if (state.running) {
-          Button(
-            onClick = viewModel::stop,
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-            modifier = Modifier.heightIn(min = 48.dp),
-          ) {
+          FilledTonalButton(onClick = viewModel::stop, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.shell_stop))
           }
         } else {
