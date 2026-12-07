@@ -27,6 +27,19 @@ class SearchTest {
   }
 
   @Test
+  fun everyWordOfASearchMatchesTheNameOrTheNamespace() {
+    val ceph =
+      listOf(
+        IndexedObject("Namespace", null, "rook-ceph"),
+        IndexedObject("Deployment", "rook-ceph", "rook-ceph-operator"),
+        IndexedObject("Deployment", "rook-ceph", "csi-rbdplugin-provisioner"),
+        IndexedObject("ConfigMap", "monitoring", "grafana-dashboard-ceph-cluster"),
+      )
+    assertEquals(listOf("rook-ceph", "rook-ceph-operator", "csi-rbdplugin-provisioner"), Search.search(ceph, Search.parse("rook ceph")).map { it.obj.name })
+    assertEquals(listOf("csi-rbdplugin-provisioner"), Search.search(ceph, Search.parse("ceph rbd")).map { it.obj.name })
+  }
+
+  @Test
   fun parsesFilters() {
     assertEquals(SearchQuery("jelly", "media", "Deployment", mapOf("app" to "x")), Search.parse("ns:media deploy/jelly app=x"))
   }

@@ -160,9 +160,31 @@ object Search {
     return kept.sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.obj.name.length }.thenBy { it.obj.name })
   }
 
+  /**
+   * Several words: the name the words make with dashes (`rook ceph` is `rook-ceph`) ranks as one
+   * word would; otherwise each word has to be in the name or the namespace, and the name counts more.
+   */
+  private fun scoreWords(o: IndexedObject, words: List<String>): Pair<Int, IntRange?>? {
+    score(o, words.joinToString("-"))?.takeIf { it.first >= SUBSTRING }?.let { return it }
+    val namespace = o.namespace.orEmpty().lowercase()
+    var total = 0
+    var range: IntRange? = null
+    for (w in words) {
+      val byName = score(o, w)?.takeIf { it.first >= SUBSTRING }
+      total +=
+        when {
+          byName != null -> byName.first.also { if (range == null) range = byName.second }
+          w in namespace -> SUBSTRING / 2
+          else -> return null
+        }
+    }
+    return (total / words.size).coerceAtMost(SUBSTRING + 299).coerceAtLeast(SUBSTRING) to range
+  }
+
   /** Higher is better: exact, then prefix, then substring, then letters in order. */
   private fun score(o: IndexedObject, text: String): Pair<Int, IntRange?>? {
     if (text.isEmpty()) return 1 to null
+    if (' ' in text) return scoreWords(o, text.split(' '))
     val name = o.name.lowercase()
     val kindBonus = KIND_WEIGHT[o.kind] ?: 0
     if (name == text) return 1000 + kindBonus to name.indices
