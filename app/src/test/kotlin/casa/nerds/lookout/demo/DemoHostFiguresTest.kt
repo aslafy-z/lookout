@@ -15,7 +15,11 @@ import org.junit.Test
 class DemoHostFiguresTest {
 
   private val hostKib = 63_574_064L
-  private val node = NodeShare(cores = 4, memoryKib = 8L * 1024 * 1024, memoryUsedKib = 934_160)
+  private val hostDisk = 982_277_472_256L
+  private val host = HostFacts(cpus = 16, memoryKib = hostKib, diskBytes = setOf(hostDisk), kernel = "6.18.63-3-lts")
+  private val node = NodeShare(cores = 4, memoryKib = 8L * 1024 * 1024, memoryUsedKib = 934_160, diskBytes = 254_986_772_480)
+
+  private fun disk(filesystem: String, on: String) = Machine.MountStat.newBuilder().setFilesystem(filesystem).setMountedOn(on).setSize(hostDisk).setAvailable(60_900_118_528)
 
   private fun cpu(user: Double) = Machine.CPUStat.newBuilder().setUser(user).setIdle(100.0).build()
 
@@ -32,6 +36,9 @@ class DemoHostFiguresTest {
             Machine.Mounts.newBuilder()
               .addStats(Machine.MountStat.newBuilder().setFilesystem("tmpfs").setMountedOn("/etc/cni").setSize(hostKib * 512).setAvailable(hostKib * 512 - 4096))
               .addStats(Machine.MountStat.newBuilder().setFilesystem("shm").setMountedOn("/dev/shm").setSize(67_108_864).setAvailable(67_108_864))
+              .addStats(disk("overlay", "/"))
+              .addStats(disk("/dev/mapper/root", "/system/state"))
+              .addStats(disk("/dev/mapper/root", "/var"))
           )
           .build()
           .toByteArray(),
@@ -95,6 +102,32 @@ class DemoHostFiguresTest {
   }
 
   @Test
+  fun theHostsDiskBecomesTheMachinesOwn() {
+    val stats = Machine.MountsResponse.parseFrom(DemoHostFigures.machine("cp-1", captured, node)["machine.MachineService/Mounts"]).getMessages(0).statsList.drop(2)
+    assertEquals(listOf("overlay", DemoHostFigures.EPHEMERAL, DemoHostFigures.EPHEMERAL), stats.map { it.filesystem })
+    for (s in stats) {
+      assertEquals(node.diskBytes, s.size)
+      assertTrue("${s.available}", s.available.toDouble() / s.size in DemoHostFigures.FREE_LOW..DemoHostFigures.FREE_HIGH)
+    }
+    // Every mount of the disk tells the same, so the Mounts tab tells the disk once.
+    assertEquals(1, stats.map { it.size to it.available }.toSet().size)
+  }
+
+  @Test
+  fun aLeakOfTheHostIsFoundAndTheRewriteLeavesNone() {
+    fun encoded(answers: Map<String, ByteArray>, call: String) = Base64.getEncoder().encodeToString(answers[call])
+    fun dataSet(answers: Map<String, ByteArray>) =
+      Json.parseToJsonElement(
+          """{"nodes":{"10.7.0.11":{"hostname":"cp-1","unary":{${listOf("SystemStat", "Memory", "Mounts").joinToString(",") { "\"machine.MachineService/$it\":{\"message\":\"${encoded(answers, "machine.MachineService/$it")}\"}" }}}}}}"""
+        )
+        .jsonObject
+    val leaks = DemoHostFigures.leaks(dataSet(captured), mapOf("cp-1" to node), host)
+    assertEquals(leaks.toString(), 4, leaks.size)
+    assertEquals(emptyList<String>(), DemoHostFigures.leaks(dataSet(DemoHostFigures.machine("cp-1", captured, node)), mapOf("cp-1" to node), host))
+    assertEquals(1, DemoHostFigures.leaks(Json.parseToJsonElement("""{"nodes":{},"note":"${host.kernel}"}""").jsonObject, emptyMap(), host).size)
+  }
+
+  @Test
   fun otherAnswersPassAsTheyAre() {
     assertArrayEquals(byteArrayOf(1, 2, 3), DemoHostFigures.machine("cp-1", captured, node)["machine.MachineService/Hostname"])
   }
@@ -122,10 +155,10 @@ class DemoHostFiguresTest {
   fun theSharesAreTheAllocatableOfEachNode() {
     val cluster =
       Json.parseToJsonElement(
-          """{"lists":{"v1/nodes":[{"metadata":{"name":"worker-1"},"status":{"capacity":{"cpu":"16","memory":"63574064Ki"},"allocatable":{"cpu":"8","memory":"16Gi"}}}],
+          """{"lists":{"v1/nodes":[{"metadata":{"name":"worker-1"},"status":{"capacity":{"cpu":"16","memory":"63574064Ki"},"allocatable":{"cpu":"8","ephemeral-storage":"511036448768","memory":"16Gi"}}}],
             "metrics.k8s.io/v1beta1/nodes":[{"metadata":{"name":"worker-1"},"usage":{"cpu":"504915554n","memory":"992536Ki"}}]}}"""
         )
         .jsonObject
-    assertEquals(mapOf("worker-1" to NodeShare(8, 16L * 1024 * 1024, 992_536)), DemoHostFigures.shares(cluster))
+    assertEquals(mapOf("worker-1" to NodeShare(8, 16L * 1024 * 1024, 992_536, 511_036_448_768)), DemoHostFigures.shares(cluster))
   }
 }

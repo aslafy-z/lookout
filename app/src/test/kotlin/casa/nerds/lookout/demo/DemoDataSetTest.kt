@@ -21,6 +21,9 @@ import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,6 +64,18 @@ class DemoDataSetTest {
     val text = asset("talos.json").readText()
     val decoded = Regex("\"([A-Za-z0-9+/=]{8,})\"").findAll(text).joinToString("\n") { runCatching { String(Base64.getDecoder().decode(it.groupValues[1]), Charsets.ISO_8859_1) }.getOrDefault("") }
     for (secret in listOf("PRIVATE KEY", "token-secret")) assertTrue(secret, secret !in decoded)
+  }
+
+  @Test
+  fun everyMachineTellsItsOwnFiguresNotTheHosts() {
+    val cluster = kotlinx.serialization.json.Json.parseToJsonElement(asset("cluster.json").readText()).jsonObject
+    for (node in cluster["lists"]!!.jsonObject["v1/nodes"]!!.jsonArray.map { it.jsonObject["status"]!!.jsonObject }) {
+      assertEquals(node["allocatable"], node["capacity"])
+      val info = node["nodeInfo"]!!.jsonObject
+      assertTrue(info.toString(), info["kernelVersion"]!!.jsonPrimitive.content.endsWith("-talos") && "swap" !in info)
+    }
+    val machines = kotlinx.serialization.json.Json.parseToJsonElement(asset("talos.json").readText()).jsonObject
+    assertEquals(emptyList<String>(), DemoHostFigures.leaks(machines, DemoHostFigures.shares(cluster), HostFacts(0, 0, emptySet(), "")))
   }
 
   @Test

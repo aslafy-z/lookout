@@ -104,11 +104,20 @@ class DemoTalosCapture {
     return listOf(File(root, "src/main/assets/demo"), File(root, "app/src/main/assets/demo")).first { it.isDirectory }
   }
 
+  /** The figures of the host this runs on that a machine in Docker reads: processors, memory, the size of its disks, its kernel. */
+  private fun host(): HostFacts {
+    val memory = File("/proc/meminfo").readLines().first { it.startsWith("MemTotal:") }.split(Regex("\\s+"))[1].toLong()
+    val disks = listOf("/", "/var/lib/docker").map { File(it).totalSpace }.filter { it > 0 }.toSet()
+    return HostFacts(Runtime.getRuntime().availableProcessors(), memory, disks, System.getProperty("os.version").orEmpty())
+  }
+
   private fun shares(assets: File) = DemoHostFigures.shares(kotlinx.serialization.json.Json.parseToJsonElement(File(assets, "cluster.json").readText()).jsonObject)
 
   private fun write(assets: File, recorded: JsonObject) {
     val text = recorded.toString()
     check(text)
+    val leaks = DemoHostFigures.leaks(recorded, shares(assets), host())
+    check(leaks.isEmpty()) { "the Talos capture holds figures of this host: ${leaks.joinToString("; ")}" }
     File(assets, "talos.json").writeText(text + "\n")
     println("talos.json: ${text.length / 1024} KiB")
   }

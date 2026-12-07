@@ -43,7 +43,15 @@ fakes (a Helm release keeps its Secret, cut to what the Helm screens read:
 name, revision, status, description, notes and times, the chart's name and
 versions, the values given with credentials faked, and the kind, name and
 labels of each object of its manifest) and the machine ids, certificates and the warnings about the host's
-disk left out. Then `DemoTalosCapture` records what the machines answer
+disk left out. What the kubelet in Docker reads from the host becomes the
+machine's own: a Node's capacity is what it allocates, its disk
+(ephemeral storage) is a drive of its own (256 GB on a control plane, 512 GB
+or 1 TB on a worker, picked by its name, less the GiB of the other Talos
+partitions), its kernel is the one its Talos release ships
+(`TALOS_KERNELS`: a release missing there stops the capture), the host's
+swap is gone, and a Go program that logs `GOMAXPROCS` counts the cores of
+its machine. `dev/demo/capture.py --rewrite` runs that rewrite alone over
+the `cluster.json` held, with no cluster. Then `DemoTalosCapture` records what the machines answer
 through the talosconfig: their reads, every resource of every type that
 holds no secrets (all of them on `cp-1` and `worker-1`, the light ones on
 the others, the software bill of materials on `cp-1` only), a few
@@ -55,7 +63,8 @@ What a machine in Docker reads from the host's kernel is turned to the
 machine's own share, as its Node allocates it (`DemoHostFigures`): the
 CPU count and the CPU counters are its cores, the memory its own with what
 metrics-server saw its pods use, a tmpfs sized from the host's memory is
-sized from the machine's, and the load is a quiet one, 0.1 to 0.4 times
+sized from the machine's, the host's disk under `/var` is the Node's
+(`/dev/nvme0n1p6`, EPHEMERAL, 15 to 45 % of it used), and the load is a quiet one, 0.1 to 0.4 times
 its cores, seeded by its name. `worker-1`, where Jellyfin and the failing
 library backup run, is the one machine whose load is a reason to look: above
 its 8 CPUs, which marks it amber. `CPUStats` and `MemoryStats`, the host's `/proc` and nothing
@@ -63,8 +72,12 @@ of the machine's, are left out. `LOOKOUT_DEMO_TALOS_REWRITE=1 ./gradlew
 :app:testDebugUnitTest --tests casa.nerds.lookout.demo.DemoTalosCapture
 --rerun` runs that rewrite alone over the `talos.json` held, with no
 cluster. Both steps fail when the data names the host or
-the person running it, and the second when it holds a private key or a
-token secret. Run it again and commit `app/src/main/assets/demo/cluster.json`
+the person running it, or holds one of its figures (its kernel, its memory,
+swap or disk size, a `/dev/mapper/` device, its processor count in a Node's
+capacity, a log or a machine's CPUs), and the second when it holds a
+private key or a token secret. `DemoDataSetTest` holds the committed data
+sets to the same: every Node's capacity is what it allocates, and every
+machine's CPUs, memory and disk are its Node's. Run it again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.
 
 `dev:talos` (`dev/talos/up.sh`) needs Docker and `talosctl`, no root. It
@@ -122,7 +135,7 @@ What Lookout shows of Talos on this cluster, checked on the emulator on
 | Metrics of a machine | works | from the VictoriaMetrics of the demo |
 | Kernel log | limited | the kernel is the host's: the same lines on every machine |
 | Load, CPU, memory, processes | limited | the host's numbers: a busy host puts "Load over twice its CPUs" on every machine; the in-app demo turns them to each machine's share |
-| Disks and mounts | limited | no disk is reported; the mounts are the host's file system |
+| Disks and mounts | limited | no disk is reported; the mounts are the host's file system; the in-app demo gives each machine a disk of its own |
 | Reboot | limited | refused: "method is not supported in container mode" |
 | Upgrade, shutdown, etcd hand-off and defragment, network connections | not tested | |
 | A clock out of sync, Talos versions that differ, a staged upgrade | not tested | cannot be staged in containers; `FleetHealthTest` holds their rules |

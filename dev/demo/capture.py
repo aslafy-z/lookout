@@ -8,15 +8,20 @@ pod table, a few log lines per container, and the alerts and silences of the Ale
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
 fake, but the release a Secret of Helm holds: that one keeps what the Helm screens read of it
-(see helm_release). Left out: leases (they change every few seconds), certificate signing
-requests, the schemas of CRDs, the warnings about the disk of the host, and the Services of the
-metric and log stores, whose queries are bound to a time range that canned answers cannot
-follow. The capture fails when it holds the name of this host or of the person running it.
+(see helm_release). What the kubelet of a machine in Docker reads from the host becomes the
+machine's own (see own_node): its capacity, its disk, its kernel and swap, and the processors
+Go programs count in their logs. Left out: leases (they change every few seconds), certificate
+signing requests, the schemas of CRDs, the warnings about the disk of the host, and the Services
+of the metric and log stores, whose queries are bound to a time range that canned answers
+cannot follow. The capture fails when it holds the name of this host or of the person running
+it, or one of the host's figures (see check).
 
-Run from the repository root; KUBECONFIG is never read, only the demo's own kubeconfig.
+Run from the repository root; KUBECONFIG is never read, only the demo's own kubeconfig. With
+--rewrite no cluster is read: the cluster.json held goes through the same rewrite and check.
 """
 import base64
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -51,6 +56,15 @@ HELM_RELEASE = "helm.sh/release.v1"
 CREDENTIAL = re.compile(r"token|password|passwd|secret|credential|key", re.IGNORECASE)
 # Warnings about the disk of the host the machines run on, which a homelab would not show.
 HOST_EVENTS = {"FreeDiskSpaceFailed", "ImageGCFailed"}
+# The kernel each Talos release ships, as `uname -r` gives it on a machine: a machine in Docker
+# reports the host's. A release missing here stops the capture: add it from its release notes.
+TALOS_KERNELS = {"v1.14.6": "6.18.63-talos"}
+# The disk of a machine, in bytes: a control plane has a small NVMe drive, a worker one of
+# these, picked by its name. EPHEMERAL, the filesystem of /var, takes all of it but the GiB of
+# the other partitions of Talos.
+CONTROL_PLANE_DISK = 256_060_514_304
+WORKER_DISKS = (512_110_190_592, 1_000_204_886_016)
+TALOS_PARTITIONS = 1 << 30
 
 
 def proxy():
@@ -184,7 +198,42 @@ def plain_node(obj):
         if key in info:
             info[key] = f"demo-{name}-{key.lower()}"
     obj.get("status", {}).pop("images", None)
+    return own_node(obj)
+
+
+def disk(name):
+    """The size of the EPHEMERAL filesystem of the machine [name], in bytes, the same at every run."""
+    size = CONTROL_PLANE_DISK if name.startswith("cp-") else WORKER_DISKS[hashlib.sha256(name.encode()).digest()[0] % len(WORKER_DISKS)]
+    return (size - TALOS_PARTITIONS) // 4096 * 4096
+
+
+def own_node(obj):
+    """A Node as a machine of its own reports it: its capacity is what it allocates (the kubelet
+    in Docker counts the host's processors and memory), its disk is its own, its kernel the one
+    its Talos ships, and the host's swap is gone. A Node passed twice comes out the same."""
+    status = obj.get("status", {})
+    allocatable = status.get("allocatable", {})
+    allocatable["ephemeral-storage"] = str(disk(obj["metadata"]["name"]))
+    status["capacity"] = {**status.get("capacity", {}), **allocatable}
+    info = status.get("nodeInfo", {})
+    release = re.fullmatch(r"Talos \((v[\d.]+)\)", info.get("osImage", ""))
+    if not release or release.group(1) not in TALOS_KERNELS:
+        sys.exit(f"no kernel known for {info.get('osImage')!r}: add its release to TALOS_KERNELS")
+    info["kernelVersion"] = TALOS_KERNELS[release.group(1)]
+    info.pop("swap", None)
     return obj
+
+
+def own_logs(logs, pods, nodes):
+    """A Go program that logs the processors it uses (GOMAXPROCS) counts those of the machine its pod runs on."""
+    cores = {n["metadata"]["name"]: n["status"]["allocatable"]["cpu"] for n in nodes}
+    node_of = {(p["metadata"]["namespace"], p["metadata"]["name"]): p["spec"].get("nodeName") for p in pods}
+    out = {}
+    for key, text in logs.items():
+        ns, name = key.split("/")[:2]
+        count = cores.get(node_of.get((ns, name)))
+        out[key] = re.sub(r"GOMAXPROCS=\d+", f"GOMAXPROCS={count}", text) if count else text
+    return out
 
 
 def without_schema(obj):
@@ -263,17 +312,54 @@ def logs(base, pods):
     return out
 
 
-def check(text):
-    """Fails on anything that names the machine or the person the capture ran on."""
+def host_figures():
+    """What this host leaks through a machine in Docker: its kernel, and its memory, swap and disk in KiB and bytes."""
+    meminfo = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+    figures = {os.uname().release}
+    for key in ("MemTotal", "SwapTotal"):
+        kib = int(meminfo[key].split()[0])
+        if kib:
+            figures |= {str(kib), str(kib * 1024)}
+    for path in ("/", "/var/lib/docker"):
+        try:
+            stat = os.statvfs(path)
+            figures.add(str(stat.f_blocks * stat.f_frsize))
+        except OSError:
+            pass
+    return figures
+
+
+def check(text, nodes):
+    """Fails on anything that names the machine or the person the capture ran on, or that is one
+    of its figures: a number of its memory or disk, its kernel, a device of its disk, its
+    processors in a Node's capacity or in a log."""
     # The host's own addresses, but those of loopback and of the Docker bridges the machines run on.
     links = subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True, text=True).stdout.splitlines()
     addresses = {line.split()[3].split("/")[0] for line in links if not re.match(r"\d+: (lo|docker\d*|br-\w+) ", line)}
     for word in {os.environ.get("USER", ""), socket.gethostname(), str(Path.home())} - {""} | addresses:
         if len(word) > 2 and word in text:
             sys.exit(f"the capture holds {word!r}: scrub it before committing")
+    for figure in host_figures():
+        if re.search(rf"(?<![\w.]){re.escape(figure)}(?![\w.])", text):
+            sys.exit(f"the capture holds {figure!r}, a figure of this host: turn it to the machine's own")
+    if "/dev/mapper/" in text:
+        sys.exit("the capture holds a device of this host's disk (/dev/mapper/)")
+    for node in nodes:
+        capacity, allocatable = node["status"]["capacity"], node["status"]["allocatable"]
+        if any(capacity.get(k) != allocatable.get(k) for k in ("cpu", "memory", "ephemeral-storage")):
+            sys.exit(f"the capacity of {node['metadata']['name']} is not what it allocates: it is the host's")
+    cpus = str(os.cpu_count())
+    if cpus not in {n["status"]["allocatable"].get("cpu") for n in nodes} and f"GOMAXPROCS={cpus}" in text:
+        sys.exit(f"the capture holds GOMAXPROCS={cpus}, the processors of this host")
 
 
 def main():
+    if "--rewrite" in sys.argv[1:]:
+        data = json.loads(OUT.read_text())
+        data["lists"]["v1/nodes"] = [own_node(n) for n in data["lists"]["v1/nodes"]]
+        data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
+        write(data, [])
+        return
     process, base = proxy()
     try:
         discovery = [get(base, "/api", AGGREGATED), get(base, "/apis", AGGREGATED)]
@@ -285,15 +371,19 @@ def main():
             "podTable": pod_table(base),
         }
         data["lists"], releases = lists(base, discovery)
-        data["logs"] = logs(base, data["lists"]["v1/pods"])
+        data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
         data["services"] = {f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}}
     finally:
         process.kill()
+    write(data, releases)
+
+
+def write(data, releases):
     text = json.dumps(data, separators=(",", ":"), sort_keys=True)
     # The releases are checked as they read, not as they are encoded.
-    check(text + "\n".join(releases))
+    check(text + "\n".join(releases), data["lists"]["v1/nodes"])
     OUT.parent.mkdir(parents=True, exist_ok=True)
     # One line, as compact as JSON gets: the APK compresses its assets, and Git its objects.
     OUT.write_text(text + "\n")
