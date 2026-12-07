@@ -90,7 +90,7 @@ class OidcIssuerTest {
   fun readsEveryAnswerOfADevicePoll() {
     server.enqueue(discovery())
     val issuer = issuer()
-    fun poll(code: Int, body: String): DevicePoll {
+    fun poll(code: Int, body: String): DevicePoll<TokenReply> {
       server.enqueue(MockResponse(code = code, body = body))
       return issuer.pollDevice("dev")
     }

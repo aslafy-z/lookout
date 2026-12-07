@@ -2,12 +2,10 @@ package casa.nerds.lookout.oidc
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
-import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.Txt
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -70,26 +68,11 @@ class SignIn(
   }
 
   private suspend fun FlowCollector<SignInState>.device(grant: DeviceGrant) {
-    var state = DeviceFlow.start(grant, now())
-    emit(SignInState.Device(grant.userCode, grant.verificationUri, grant.verificationUriComplete ?: grant.verificationUri, state.deadline))
-    while (true) {
-      delay((state.pollAt - now()).coerceAtLeast(0) * 1000)
-      val due = DeviceFlow.due(state, now())
-      val next = if (due is DeviceState.Waiting) DeviceFlow.next(due, withContext(io) { issuer.pollDevice(grant.deviceCode) }, now()) else due
-      when (next) {
-        is DeviceState.Waiting -> state = next
-        is DeviceState.Signed -> return done(next.tokens)
-        is DeviceState.Ended ->
-          return emit(
-            SignInState.Failed(
-              when (next.why) {
-                DeviceEnd.EXPIRED -> txt(R.string.oidc_code_expired)
-                DeviceEnd.DENIED -> txt(R.string.oidc_sign_in_refused)
-                DeviceEnd.FAILED -> next.detail?.let(::raw) ?: txt(R.string.oidc_sign_in_failed)
-              }
-            )
-          )
-      }
+    emit(SignInState.Device(grant.userCode, grant.verificationUri, grant.verificationUriComplete ?: grant.verificationUri, DeviceFlow.start(grant, now()).deadline))
+    when (val end = DeviceFlow.await(grant, now) { withContext(io) { issuer.pollDevice(grant.deviceCode) } }) {
+      is DeviceState.Signed -> done(end.tokens)
+      is DeviceState.Ended -> emit(SignInState.Failed(end.txt()))
+      is DeviceState.Waiting -> Unit
     }
   }
 
