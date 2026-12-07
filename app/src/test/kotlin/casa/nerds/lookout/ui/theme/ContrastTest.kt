@@ -52,7 +52,6 @@ class ContrastTest {
     check(theme, "PENDING pill label", c.textTertiary, s.surfaceContainerHigh, TEXT)
     check(theme, "onPrimary on primary", s.onPrimary, s.primary, TEXT)
     check(theme, "onPrimaryContainer on primaryContainer", s.onPrimaryContainer, s.primaryContainer, TEXT)
-    check(theme, "onMachineContainer on machineContainer", c.onMachineContainer, c.machineContainer, TEXT)
     check(theme, "onError on error", s.onError, s.error, TEXT)
     // The colors of YAML, on the fill that marks what a search found in it.
     for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant)) {

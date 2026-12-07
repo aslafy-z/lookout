@@ -17,18 +17,17 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.FilledTonalButton
-import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /**
  * The one way a config gets in, wherever it is offered: a flat row with what it is, then a file
  * the clipboard or a QR code. File is the filled button while the row is the [primary] action of its
- * screen. A talosconfig is [machine]: its title in the Talos color.
+ * screen.
  */
 @Composable
-fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, primary: Boolean = false, machine: Boolean = false, enabled: Boolean = true) {
+fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, primary: Boolean = false, enabled: Boolean = true) {
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
+      Text(title, style = MaterialTheme.typography.titleMedium)
       if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     ConfigWays(onFile, onPaste, onScan, primary, enabled, Modifier)

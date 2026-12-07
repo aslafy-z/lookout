@@ -295,9 +295,8 @@ A container is for what must stand apart from its page:
   open group are flat rows; a failing workload inside its group keeps Logs
   on its row.
 - Elsewhere, a block that is one thing with its own content (an alert's
-  labels, a request about to be sent, a machine, the state
-  of the Talos pairing at the top of the Talos page, in the machine color
-  with every text of it in `onMachineContainer`).
+  labels, a request about to be sent, a machine, the state of the Talos
+  pairing at the top of the Talos page).
 
 The corners of a container come from `Corners`: see Identity, "Corners".
 

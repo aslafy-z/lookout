@@ -31,8 +31,6 @@ data class LookoutColors(
   val healthWarnContainer: Color,
   val onHealthWarnContainer: Color,
   val machine: Color,
-  val machineContainer: Color,
-  val onMachineContainer: Color,
   val textTertiary: Color,
   val series: List<Color>,
 )
@@ -53,8 +51,6 @@ private fun lookoutColors(p: Palette) =
     healthWarnContainer = p.healthWarnContainer,
     onHealthWarnContainer = p.onHealthWarnContainer,
     machine = p.machine,
-    machineContainer = p.machineContainer,
-    onMachineContainer = p.onMachineContainer,
     textTertiary = p.textTertiary,
     series = p.series,
   )
@@ -73,8 +69,9 @@ private fun colorScheme(p: Palette, base: ColorScheme) =
     onSecondaryContainer = p.onKubeContainer,
     tertiary = p.machine,
     onTertiary = p.onMachine,
-    tertiaryContainer = p.machineContainer,
-    onTertiaryContainer = p.onMachineContainer,
+    // No screen fills with the machine hue: what Material would tint with it is a gray container.
+    tertiaryContainer = p.surfaceHigh,
+    onTertiaryContainer = p.textPrimary,
     error = p.healthFail,
     onError = p.onHealthFail,
     errorContainer = p.healthFailContainer,

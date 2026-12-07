@@ -399,7 +399,6 @@ private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: 
       found == null -> stringResource(R.string.settings_integrations_looking)
       else -> stringResource(R.string.talos_not_detected)
     },
-    machine = true,
     onClick = onClick,
   )
 }
