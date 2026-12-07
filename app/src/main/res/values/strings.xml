@@ -1100,12 +1100,11 @@
     <string name="write_cron_suspend_effect">It starts no Job at its schedule until it is resumed. Jobs already running go on.</string>
     <string name="write_cron_resume_effect">It starts Jobs at its schedule again.</string>
     <string name="write_rollback">Roll back</string>
-    <string name="write_rollback_title">Roll back this Deployment?</string>
-    <string name="write_rollback_effect">Puts back the pod template of the previous revision and replaces the pods one at a time.</string>
+    <string name="write_rollback_title">Roll back this workload?</string>
+    <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
     <string name="write_rollback_detail">As kubectl rollout undo does. Replicas and strategy stay the same.</string>
     <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
     <string name="write_rollback_now">Now, revision %1$d</string>
-    <string name="write_rollback_after">After, revision %1$d</string>
     <string name="write_rollback_no_image">no image</string>
 
     <string name="machine_talos">Talos %1$s</string>
@@ -1705,7 +1704,7 @@
     <string name="write_cronjob_no_uid">This CronJob has no uid</string>
     <string name="write_rollback_paused">This Deployment is paused; resume it before rolling back</string>
     <string name="write_rollback_not_owned">This ReplicaSet does not belong to the Deployment</string>
-    <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the Deployment again</string>
+    <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the page again</string>
     <string name="write_rollback_no_template">Revision %1$s has no pod template</string>
     <string name="write_argo_operation_running">Another operation is already in progress on this application</string>
     <string name="write_argo_rollback_auto_sync">Rollback cannot be initiated when auto-sync is enabled</string>
@@ -1926,4 +1925,8 @@
     <string name="rollout_paused">Paused</string>
     <string name="rollout_failed">Rollout failed</string>
     <string name="rollout_complete">Rollout complete</string>
+    <string name="write_rollback_pick">Go back to</string>
+    <string name="write_rollback_revision">Revision %1$d</string>
+    <string name="write_rollback_revision_age">Revision %1$d · %2$s</string>
+    <string name="write_revert_not_owned">This revision does not belong to the workload</string>
 </resources>

@@ -109,12 +109,48 @@ class WorkloadWritesTest {
   }
 
   @Test
-  fun aDeploymentOffersARollbackThatNamesBothRevisionsAndTheirImages() {
-    val sets = listOf(replicaSet("site-1", 1, "nginx:1.26"), replicaSet("site-2", 2, "nginx:1.27"))
+  fun aDeploymentOffersARollbackThatNamesBothRevisionsAndTheirImagesWithItsHistory() {
+    val sets = listOf(replicaSet("site-1", 1, "nginx:1.25"), replicaSet("site-3", 3, "nginx:1.27"), replicaSet("site-2", 2, "nginx:1.26"))
+    val history = listOf(RollbackTarget("site-2", 2, listOf("nginx:1.26")), RollbackTarget("site-1", 1, listOf("nginx:1.25")))
     assertEquals(
-      listOf(WriteAction.Rollback("web", "site", "site-1", from = 2, fromImages = listOf("nginx:1.27"), revision = 1, images = listOf("nginx:1.26"))),
-      WorkloadWrites.actions("apps", "Deployment", deployment(2, "nginx:1.27"), sets),
+      listOf(WriteAction.Rollback("web", "site", "site-2", from = 3, fromImages = listOf("nginx:1.27"), revision = 2, images = listOf("nginx:1.26"), history = history)),
+      WorkloadWrites.actions("apps", "Deployment", deployment(3, "nginx:1.27"), sets),
     )
+  }
+
+  private fun controllerRevision(name: String, revision: Long, image: String, owner: String = "s-1", created: String = "2026-12-0${revision}T10:00:00Z") =
+    json(
+      """{"metadata":{"name":"$name","namespace":"db","creationTimestamp":"$created","ownerReferences":[{"kind":"StatefulSet","name":"pg","uid":"$owner","controller":true}]},"revision":$revision,
+      "data":{"spec":{"template":{"${'$'}patch":"replace","metadata":{"labels":{"app":"pg"}},"spec":{"containers":[{"name":"pg","image":"$image"}]}}}}}"""
+    )
+
+  private val statefulSet = json("""{"metadata":{"name":"pg","namespace":"db","uid":"s-1"},"spec":{"template":{"spec":{"containers":[{"name":"pg","image":"pg:17"}]}}},"status":{"updateRevision":"pg-c"}}""")
+
+  @Test
+  fun aStatefulSetGoesBackToARevisionItsControllerKept() {
+    val revisions = listOf(controllerRevision("pg-a", 1, "pg:15"), controllerRevision("pg-c", 3, "pg:17"), controllerRevision("pg-b", 2, "pg:16"), controllerRevision("other-a", 9, "redis:7", owner = "s-2"))
+    val history = listOf(RollbackTarget("pg-b", 2, listOf("pg:16"), "2026-12-02T10:00:00Z"), RollbackTarget("pg-a", 1, listOf("pg:15"), "2026-12-01T10:00:00Z"))
+    assertEquals(
+      listOf(WriteAction.Rollback("db", "pg", "pg-b", from = 3, fromImages = listOf("pg:17"), revision = 2, images = listOf("pg:16"), kind = "StatefulSet", history = history)),
+      WorkloadWrites.actions("apps", "StatefulSet", statefulSet, revisions),
+    )
+    // A DaemonSet reads the same; one revision alone leaves nothing to go back to.
+    assertEquals(emptyList<WriteAction>(), WorkloadWrites.actions("apps", "DaemonSet", statefulSet, listOf(controllerRevision("pg-c", 3, "pg:17"))))
+  }
+
+  @Test
+  fun revertSendsThePatchTheRevisionHolds() {
+    assertEquals(
+      """{"spec":{"template":{"${'$'}patch":"replace","metadata":{"labels":{"app":"pg"}},"spec":{"containers":[{"name":"pg","image":"pg:16"}]}}}}""",
+      WorkloadWrites.revert(statefulSet, controllerRevision("pg-b", 2, "pg:16"), 2),
+    )
+  }
+
+  @Test
+  fun revertIsRefusedWhenTheRevisionMovedOrIsAnotherWorkloads() {
+    assertEquals("Revision 2 changed since it was read; open the page again", runCatching { WorkloadWrites.revert(statefulSet, controllerRevision("pg-b", 4, "pg:16"), 2) }.exceptionOrNull()?.en())
+    assertEquals("This revision does not belong to the workload", runCatching { WorkloadWrites.revert(statefulSet, controllerRevision("x-a", 2, "redis:7", owner = "s-9"), 2) }.exceptionOrNull()?.en())
+    assertEquals("Revision 2 has no pod template", runCatching { WorkloadWrites.revert(statefulSet, json("""{"metadata":{"ownerReferences":[{"uid":"s-1"}]},"revision":2,"data":{}}"""), 2) }.exceptionOrNull()?.en())
   }
 
   @Test
@@ -135,7 +171,7 @@ class WorkloadWritesTest {
   fun rollbackIsRefusedWhenPausedOrWhenTheRevisionMoved() {
     val set = replicaSet("site-1", 1, "nginx:1.26")
     assertEquals("This Deployment is paused; resume it before rolling back", runCatching { WorkloadWrites.rollback(deployment(2, "nginx:1.27", paused = true), set, 1) }.exceptionOrNull()?.en())
-    assertEquals("Revision 3 changed since it was read; open the Deployment again", runCatching { WorkloadWrites.rollback(deployment(4, "nginx:1.27"), set, 3) }.exceptionOrNull()?.en())
+    assertEquals("Revision 3 changed since it was read; open the page again", runCatching { WorkloadWrites.rollback(deployment(4, "nginx:1.27"), set, 3) }.exceptionOrNull()?.en())
     assertEquals("This ReplicaSet does not belong to the Deployment", runCatching { WorkloadWrites.rollback(deployment(2, "nginx:1.27"), replicaSet("x-1", 1, "redis:7", owner = "d-9"), 1) }.exceptionOrNull()?.en())
   }
 
@@ -193,5 +229,20 @@ class WorkloadWritesTest {
     assertEquals("/apis/apps/v1/namespaces/web/deployments/site?fieldManager=lookout", r.target)
     assertEquals("application/json-patch+json; charset=utf-8", r.headers["Content-Type"])
     assertTrue(r.body!!.utf8().startsWith("""[{"op":"replace","path":"/spec/template","value":"""))
+  }
+
+  @Test
+  fun rollbackOfAStatefulSetReadsItsControllerRevisionThenSendsItsPatch() = runTest {
+    server.enqueue(MockResponse(body = controllerRevision("pg-b", 2, "pg:16").toString()))
+    server.enqueue(MockResponse(body = statefulSet.toString()))
+    server.enqueue(MockResponse(body = "{}"))
+    val sent = writes().apply(WriteAction.Rollback("db", "pg", "pg-b", 3, listOf("pg:17"), 2, listOf("pg:16"), kind = "StatefulSet"), dryRun = true)
+    assertEquals("/apis/apps/v1/namespaces/db/controllerrevisions/pg-b", server.takeRequest().target)
+    assertEquals("/apis/apps/v1/namespaces/db/statefulsets/pg", server.takeRequest().target)
+    val r = server.takeRequest()
+    assertEquals("PATCH", r.method)
+    assertEquals("/apis/apps/v1/namespaces/db/statefulsets/pg?fieldManager=lookout&dryRun=All", r.target)
+    assertEquals("application/strategic-merge-patch+json; charset=utf-8", r.headers["Content-Type"])
+    assertEquals(sent.body, r.body!!.utf8())
   }
 }

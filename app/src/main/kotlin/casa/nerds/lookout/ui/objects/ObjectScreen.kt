@@ -227,7 +227,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             val replicas = d.replicas
             val ask =
               @Composable { action: WriteAction, primary: Boolean ->
-                PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly) {
+                PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly, menu = inMenu(action)) {
                   // The Job is named after the second it was asked for, so the dry run and the request name the same one.
                   pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
                 }

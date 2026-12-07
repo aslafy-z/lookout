@@ -130,15 +130,12 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-              Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(stringResource(R.string.write_rollback_now, a.from) to a.fromImages, stringResource(R.string.write_rollback_after, a.revision) to a.images).forEach { (label, images) ->
-                  Column {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Selectable { Text(images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                  }
-                }
+              Column(Modifier.padding(12.dp)) {
+                Text(stringResource(R.string.write_rollback_now, a.from), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Selectable { Text(a.fromImages.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
               }
             }
+            RollbackHistory(a) { picked -> action = a.copy(holder = picked.holder, revision = picked.revision, images = picked.images) }
           }
           else -> Unit
         }
@@ -253,6 +250,9 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
     is WriteAction.Edit, is WriteAction.Replace -> R.string.edit
   }
+
+/** Whether [a] is seldom needed on its page: it stays in the menu of the action bar. */
+fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback
 
 /** Where the button that starts [a] sits among a page's actions. */
 fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.DeletePod || a is WriteAction.DeleteNodeShell) ActionRole.DESTRUCTIVE else ActionRole.CHANGE

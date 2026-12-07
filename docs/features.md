@@ -717,7 +717,7 @@ Writes are few and guarded: restart, scale (Deployment, StatefulSet),
 deleting a pod (recreated by its controller, or gone for good when
 nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
-CronJob and a Deployment, edits shown as a diff (one field, or the whole
+CronJob and a workload's rollout, edits shown as a diff (one field, or the whole
 object as YAML), and what each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
@@ -749,11 +749,20 @@ object as YAML), and what each integration's own tool does:
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
   is created, the bar offers to open the new Job.
 - CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
-- Deployments: Roll back to the previous revision, as `kubectl rollout undo`
-  (the pod template of the ReplicaSet it owns with the highest revision below
-  the current one, less the `pod-template-hash` label). The sheet names both
-  revisions and their images. A Deployment without an earlier revision has no
-  such action.
+- Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
+  `kubectl rollout undo --to-revision`. The sheet names the revision the
+  workload is at with its images, and lists the earlier ones, newest first,
+  each with its age and images: the previous one is picked, a tap picks
+  another, and the dry run and the request follow the pick. A Deployment's
+  revisions are the ReplicaSets it owns, by
+  `deployment.kubernetes.io/revision`; the request is a JSON patch that
+  replaces its pod template with that ReplicaSet's, less the
+  `pod-template-hash` label, refused while the Deployment is paused, as
+  kubectl does. A StatefulSet's and a DaemonSet's are their
+  ControllerRevisions; the request is the strategic merge patch the revision
+  holds (`.data`), which replaces the pod template. Either is refused when the
+  revision moved since the page read it. A workload without an earlier
+  revision has no such action. It stays in the menu of the action bar.
 - Any object: Edit, the first change in the bar. It opens the list of the
   edits its kind takes, one line each, with Edit YAML last. A quick edit is a
   short form prefilled from the object, with a back arrow to the list: a

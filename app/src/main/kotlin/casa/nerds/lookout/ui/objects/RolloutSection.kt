@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,21 +20,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.RollbackTarget
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RolloutSide
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
 
 /**
  * The rollout of a workload, one block at the top of its Overview while there is one to tell:
@@ -67,6 +74,36 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
       rollout.said?.let { said ->
         Selectable(Modifier.padding(horizontal = 12.dp)) {
           Text(said.text(), style = MaterialTheme.typography.bodySmall, color = if (rollout.phase == RolloutPhase.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    }
+  }
+}
+
+/**
+ * The revisions [action] can go back to, newest first, each with its age and its images, and the
+ * one it goes to marked: a tap on another has [onPick] take it.
+ */
+@Composable
+internal fun RollbackHistory(action: WriteAction.Rollback, onPick: (RollbackTarget) -> Unit) {
+  val now = Instant.now()
+  Column {
+    Text(stringResource(R.string.write_rollback_pick), style = MaterialTheme.typography.labelLarge)
+    action.history.ifEmpty { listOf(RollbackTarget(action.holder, action.revision, action.images)) }.forEach { target ->
+      val picked = target.revision == action.revision
+      Row(
+        Modifier.fillMaxWidth().clip(Corners.inset).selectable(selected = picked, role = Role.RadioButton) { onPick(target) }.heightIn(min = 56.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        RadioButton(selected = picked, onClick = null)
+        Column(Modifier.weight(1f)) {
+          val created = target.created?.let { runCatching { Instant.parse(it) }.getOrNull() }
+          Text(
+            if (created != null) stringResource(R.string.write_rollback_revision_age, target.revision, agoPhrase(created, now)) else stringResource(R.string.write_rollback_revision, target.revision),
+            style = MaterialTheme.typography.titleMedium,
+          )
+          Text(target.images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
     }

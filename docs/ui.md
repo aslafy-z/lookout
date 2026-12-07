@@ -257,7 +257,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   Forward port is a read, like Shell: it changes no object. It is seldom
   needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
   On an object's page Edit is the first change, so it keeps a button where
-  the row is short and the other changes go to the menu.
+  the row is short and the other changes go to the menu. Roll back is
+  seldom needed and stays in the menu (`PageAction.menu`); Restart keeps
+  its button.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The

@@ -245,6 +245,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
     val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets") }.getOrNull() else null }
+    val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions") }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
     val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull() else null }
@@ -360,6 +361,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       }
     }
+    val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     // The banner names the owner either way; the link needs the Argo CD screens.
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
 
@@ -382,7 +384,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpoints = endpoints,
       page = page,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
-      actions = WorkloadWrites.actions(type.group, key.kind, raw, replicaSets) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
+      actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
       edits = raw.path("metadata", "resourceVersion")?.str()?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
     )
   }
