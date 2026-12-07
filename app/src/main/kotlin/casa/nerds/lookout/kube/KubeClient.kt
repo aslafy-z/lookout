@@ -236,7 +236,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null): Flow<String> = callbackFlow {
     val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
     val call = watchHttp.newCall(request(path))
-    launch(Dispatchers.IO) {
+    launch(STREAMS) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -274,7 +274,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         if (resourceVersion != null) append("&resourceVersion=").append(resourceVersion)
       }
       val call = watchHttp.newCall(request(url))
-      launch(Dispatchers.IO) {
+      launch(STREAMS) {
         try {
           call.execute().use { response ->
             if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -303,6 +303,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
+    /**
+     * Where an open stream (a followed log, a watch) blocks on its next line, one thread each for
+     * as long as it is open. A view of Dispatchers.IO beyond its 64 threads, so streams never
+     * hold the threads every read needs; the screens that open streams cap how many they open.
+     */
+    private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {
       ignoreUnknownKeys = true
