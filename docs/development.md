@@ -410,6 +410,14 @@ measured), and more where a run allocates a lot, since its garbage
 collector is slower too. A log holds 2000 lines in the app, a fifth of the
 benchmark's.
 
+### Numbers of 2026-12-07
+
+One run on the same laptop after the Now rules added on 2026-12-06 (pods
+that do not start, workloads not ready, Argo errors and long syncs, Talos
+fleet health): "Now: items from pods and nodes" went from 0.17 to 0.35 ms
+(91 items, 327 KiB), far under its 100 ms budget. Every other row stayed
+within the noise of the table below.
+
 ### Numbers of 2026-12-06
 
 JVM 17 on the development laptop, median of three runs of the benchmark,
