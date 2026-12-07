@@ -23,8 +23,11 @@ sealed interface WriteAction {
 
   data class Scale(val kind: String, override val namespace: String, override val name: String, val from: Int, val to: Int) : WriteAction
 
-  /** Deleting a pod its controller recreates: a restart of one pod. */
-  data class DeletePod(override val namespace: String, override val name: String) : WriteAction
+  /**
+   * Deleting a pod: a restart of one pod when a controller [owned] it and recreates it, for good
+   * when nothing does.
+   */
+  data class DeletePod(override val namespace: String, override val name: String, val owned: Boolean = true) : WriteAction
 
   /** Deleting a node shell pod Lookout created; any other pod is refused, see [KubeNodeShell.deleteOptions]. */
   data class DeleteNodeShell(override val namespace: String, override val name: String) : WriteAction

@@ -677,6 +677,7 @@
     <string name="write_restart_effect">Replaces its pods one at a time, as kubectl rollout restart does.</string>
     <string name="write_scale_effect">Changes how many pods run.</string>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
+    <string name="write_delete_pod_effect_bare">Nothing owns this pod: it is gone for good, not replaced. Data on emptyDir volumes is lost.</string>
     <string name="write_target">%1$s · cluster %2$s</string>
     <string name="write_replicas">%1$d → %2$d replicas</string>
     <string name="write_gitops">%1$s manages this object; it may undo a change Git does not hold.</string>

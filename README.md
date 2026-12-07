@@ -146,7 +146,8 @@ The full description of every screen is in
 - A short list of writes: restart, scale, roll back a Deployment to its
   previous revision, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
-  one label or annotation), delete a pod its controller recreates, cordon,
+  one label or annotation), delete a pod (its controller recreates it; a
+  pod nothing owns is gone for good, as the confirmation says), cordon,
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD

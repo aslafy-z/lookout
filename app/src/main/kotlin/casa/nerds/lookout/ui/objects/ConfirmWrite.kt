@@ -305,7 +305,7 @@ private fun effectOf(a: WriteAction) =
   when (a) {
     is WriteAction.Restart -> R.string.write_restart_effect
     is WriteAction.Scale -> R.string.write_scale_effect
-    is WriteAction.DeletePod -> R.string.write_delete_pod_effect
+    is WriteAction.DeletePod -> if (a.owned) R.string.write_delete_pod_effect else R.string.write_delete_pod_effect_bare
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_effect
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
     is WriteAction.ArgoSync -> R.string.write_argo_sync_effect

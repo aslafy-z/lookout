@@ -247,7 +247,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
                 if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
                 if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
-                if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
+                d.pod?.let { pod -> ns?.let { ask(WriteAction.DeletePod(it, key.name, owned = pod.metadata.ownerReferences.isNotEmpty()), false) } },
               ) +
                 // On a page without logs, bringing a Flux object up to date is what it is opened for.
                 d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }

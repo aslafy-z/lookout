@@ -619,7 +619,8 @@ Alertmanager receiver.
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet),
-deleting a pod its controller recreates, what kubectl does to a node (drain
+deleting a pod (recreated by its controller, or gone for good when
+nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
 CronJob and a Deployment, edits shown as a diff (one field, or the whole
 object as YAML), and what each integration's own tool does:
