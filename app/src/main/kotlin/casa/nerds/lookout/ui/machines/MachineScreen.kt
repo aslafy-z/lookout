@@ -260,9 +260,18 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // Tabs follow a swipe, and a tap on a tab slides to it.
         val pager = rememberPagerState(initialPage = tabs.indexOf(tab).coerceAtLeast(0)) { tabs.size }
         val tabScope = rememberCoroutineScope()
-        // A tab that comes or goes (Talos found, a Node read) leaves the one shown in place.
-        LaunchedEffect(tabs) { tabs.indexOf(tab).takeIf { it >= 0 && it != pager.currentPage }?.let { pager.scrollToPage(it) } }
-        LaunchedEffect(pager.currentPage, tabs) { tabs.getOrNull(pager.currentPage)?.let { tab = it } }
+        // Back on the page, the tab left may come later (System once Talos answers): until it is there,
+        // or until the person picks another, the page position does not replace it.
+        var restoring by remember { mutableStateOf(true) }
+        LaunchedEffect(tabs) {
+          val i = tabs.indexOf(tab)
+          if (i >= 0) {
+            if (i != pager.currentPage) pager.scrollToPage(i)
+            restoring = false
+          }
+        }
+        LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
+        LaunchedEffect(pager.currentPage, tabs) { if (!restoring) tabs.getOrNull(pager.currentPage)?.let { tab = it } }
         PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex), edgePadding = 8.dp) {
           tabs.forEachIndexed { i, t ->
             val label =
@@ -274,7 +283,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 MachineTab.EVENTS -> stringResource(R.string.object_events, detail?.events?.size ?: 0)
                 MachineTab.YAML -> stringResource(R.string.object_yaml)
               }
-            Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false) })
+            Tab(
+              selected = pager.currentPage == i,
+              onClick = {
+                restoring = false
+                tabScope.launch { pager.animateScrollToPage(i) }
+              },
+              text = { Text(label, maxLines = 1, softWrap = false) },
+            )
           }
         }
         // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
