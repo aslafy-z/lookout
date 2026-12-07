@@ -93,6 +93,15 @@ talosctl --talosconfig $D/talosconfig -n 10.5.0.2 patch mc --patch @mirror.yaml
 small image with the Nix layout the `HOST_NS` profile needs; it holds `sh`
 only, so give `sh` as the argument.
 
+`mise run dev:helm` installs the Helm fixtures with the `helm` CLI from the
+chart in `dev/fixtures/helm/demo`, in the namespace `helm-demo`: `shop`
+(three revisions, labelled as a Flux HelmRelease that is created with it),
+`cache` (deployed), `broken` (failed: an object in a namespace that does not
+exist), `stuck` (pending-install: Helm is killed while it waits for a hook,
+and the revision is dated 15 min back) and `legacy` (kept in a ConfigMap).
+It leaves the releases that exist as they are. `dev:fixtures` runs it too
+when `helm` is installed.
+
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus

@@ -1,0 +1,4 @@
+{{ .Release.Name }} says {{ .Values.greeting }} from {{ .Release.Namespace }}.
+
+Reach it with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Release.Name }} 8080:80
