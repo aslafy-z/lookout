@@ -878,7 +878,8 @@ nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
 CronJob and a workload's rollout, edits shown as a diff (one field, one key
 of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
-what changed), and what each integration's own tool does:
+what changed), new objects created from YAML, and what each integration's
+own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
@@ -1057,6 +1058,52 @@ what changed), and what each integration's own tool does:
   the cluster by itself. Closing an editor with unsent text asks first. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
+- New objects: Create from YAML, one object or several in one text
+  (documents separated by `---`), any kind the cluster serves and lists,
+  custom resources included. It starts from three places: a row at the end
+  of Search's browse page (an empty text), a row over a list of one kind or
+  one namespace in Search (`kind:deploy`, `ns:shop`: a skeleton of that kind
+  with an empty name, in that namespace), and the menu of an object's page:
+  Create in this namespace on a Namespace, Duplicate as new on any other
+  object but a Secret. A duplicate is the object without what the API
+  server and its controllers wrote: the fields Edit YAML leaves out, its
+  owners, the `kubectl apply` copy and the annotations of the deployment,
+  volume and binding controllers, a Service's cluster IPs and node ports, a
+  claim's `volumeName`, a pod's node and the hash labels of its workload, a
+  Job's generated selector and labels (unless `manualSelector`); it is
+  named `<name>-copy`, or keeps its `generateName` for the API server to
+  make a new name. The text opens in the YAML editor of Edit YAML, find
+  included, and is read as it is typed: each document must be an object
+  with `apiVersion`, `kind` and a name (or `generateName`), of a kind the
+  cluster serves in that group (Lookout's own kinds, then API discovery),
+  and not the same kind, namespace and name as an earlier document; the
+  first that is not is pointed at by its line. A namespaced object without
+  a namespace goes to the one of the screen it was started from, else
+  `default`, and its body says so; a namespace written on a kind of the
+  whole cluster is dropped, as kubectl does. Fields the API server owns are
+  dropped, as in Edit YAML.
+
+  Review opens one confirmation for all documents. Each is a `POST` to the
+  collection of its kind, in the version its `apiVersion` names (`POST
+  /apis/apps/v1/namespaces/shop/deployments`), with the object as JSON and
+  `fieldValidation=Strict`, as kubectl creates. Every document is checked
+  with a server-side dry run first, one after the other, each with its line
+  (accepted, or refused in the API server's words) and its request (the
+  body under Details when there are several); Confirm stays off until all of
+  them pass. One screen lock, then the requests go in the order of the
+  text, each with its result: created (with the name the API server gave,
+  and Open), failed with the API server's words, or not sent. The first
+  that fails stops the rest, and nothing created is deleted again: the
+  sheet says how many were created and which document failed, and Back to
+  the text returns to the editor, the created documents still in it. Once
+  something was sent the sheet closes with its button only. Lookout
+  creates, it does not apply: an object that exists already is refused
+  (AlreadyExists) and left as it is. All dry runs come before any request,
+  so a document that needs an earlier one to exist (a Namespace and the
+  objects in it) fails its dry run: create that one first. A Secret can be
+  created; the request on the confirmation shows `••••••••` in place of
+  each value of `data` and `stringData`, and `<hidden>` for the
+  `kubectl apply` copy. Nothing is created on Talos.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options),

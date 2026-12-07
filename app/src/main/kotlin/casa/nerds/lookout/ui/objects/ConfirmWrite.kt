@@ -250,6 +250,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause else R.string.write_rollout_resume
     is WriteAction.Edit, is WriteAction.EditYaml -> R.string.edit
+    is WriteAction.Create -> R.string.create_yaml
   }
 
 /** Whether [a] is seldom needed on its page: it stays in the menu of the action bar. */
@@ -280,6 +281,7 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.Rollback -> R.string.write_rollback_title
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_title else R.string.write_rollout_resume_title
     is WriteAction.EditYaml -> R.string.write_yaml_title
+    is WriteAction.Create -> R.string.create_title
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Image -> R.string.write_edit_image_title
@@ -327,6 +329,7 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.Rollback -> R.string.write_rollback_effect
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
     is WriteAction.EditYaml -> R.string.write_yaml_effect
+    is WriteAction.Create -> R.string.create_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect

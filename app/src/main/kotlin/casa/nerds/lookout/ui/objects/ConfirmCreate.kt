@@ -1,0 +1,183 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.NewObject
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.kube.YamlCreate
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.FilledTonalButton
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.launch
+
+/**
+ * The confirmation of a creation: every document of the text with its dry run and the exact
+ * request, then one screen lock for all, then each request in order with its result. Nothing is
+ * sent unless every dry run passed, and the first request that fails stops the rest; what was
+ * created stays. Before anything is sent, leaving goes back to the text ([onBack]); after, the
+ * sheet closes with its button only ([onDone]), and a created object opens with [onOpen].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfirmCreate(objects: List<NewObject>, cluster: String, write: suspend (WriteAction, dryRun: Boolean) -> Sent, onBack: () -> Unit, onOpen: (ObjectKey) -> Unit, onDone: () -> Unit) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val batch = remember(objects) { CreateBatch(objects) }
+  var busy by remember { mutableStateOf(false) }
+  var error by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(batch) { batch.check(write) }
+  val count = objects.size
+  val title = if (count == 1) stringResource(R.string.create_title) else pluralStringResource(R.plurals.create_title_many, count, count)
+
+  // Once something was sent the sheet closes with its button only: a swipe would hide what was created and what was not.
+  val pinned by rememberUpdatedState(busy || batch.started)
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })
+  ModalBottomSheet(onDismissRequest = { if (!pinned) onBack() }, sheetState = sheet) {
+    // The buttons stay in view under the part that scrolls: a long request never hides them.
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Box(Modifier.weight(1f, fill = false)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text(title, style = MaterialTheme.typography.headlineSmall)
+          Text(stringResource(R.string.write_target_cluster, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
+          Details(listOf(stringResource(R.string.create_detail)))
+          objects.forEachIndexed { i, o -> DocumentBlock(o, batch.steps[i], batch.said[i], batch.requests[i], batch.created[i], count > 1) { batch.key(i)?.let(onOpen) } }
+        }
+      }
+      val status =
+        when {
+          !batch.checked -> pluralStringResource(R.plurals.create_status_checking, count, count)
+          !batch.started && batch.accepted -> pluralStringResource(R.plurals.create_status_accepted, count, count)
+          !batch.started -> batch.steps.count { it == CreateStep.REFUSED }.let { pluralStringResource(R.plurals.create_status_refused, it, it) }
+          !batch.done -> stringResource(R.string.create_status_sending)
+          batch.failed == null -> pluralStringResource(R.plurals.create_status_done, count, count)
+          else -> stringResource(R.string.create_status_partial, batch.createdCount, count, batch.failed!!)
+        }
+      val refused = batch.checked && !batch.accepted
+      Selectable(enabled = refused || batch.failed != null) {
+        Text(status, style = MaterialTheme.typography.bodySmall, color = if (refused || batch.failed != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      if (!batch.started) {
+        Button(
+          enabled = !busy && batch.accepted,
+          onClick = {
+            busy = true
+            error = null
+            scope.launch {
+              try {
+                requireUnlock(context, title, cluster)
+                batch.send(write)
+              } catch (e: Exception) {
+                error = e.message
+              } finally {
+                busy = false
+              }
+            }
+          },
+          modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+          Text(stringResource(R.string.write_confirm))
+        }
+        TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
+      } else if (batch.done) {
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
+        // After a failure the text is still there to fix; the documents created are in it too.
+        if (batch.failed != null) TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
+      }
+    }
+  }
+}
+
+/** One document: what it creates and where, how far it is, and the request, its body folded when there are several. */
+@Composable
+private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request: Sent?, created: String?, several: Boolean, onOpen: () -> Unit) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HealthGlyph(
+          when (step) {
+            CreateStep.ACCEPTED, CreateStep.CREATED -> Health.OK
+            CreateStep.REFUSED, CreateStep.FAILED -> Health.FAIL
+            CreateStep.NOT_SENT -> Health.WARN
+            else -> Health.PENDING
+          }
+        )
+        Column(Modifier.weight(1f)) {
+          Selectable { Text(listOfNotNull(o.namespace, o.name).joinToString("/"), fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+          Text(if (several) "${o.type.kind} · " + stringResource(R.string.create_document, o.document, o.line) else o.type.kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (step == CreateStep.CREATED) FilledTonalButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_open)) }
+      }
+      val failing = step == CreateStep.REFUSED || step == CreateStep.FAILED
+      Selectable(enabled = failing) {
+        Text(
+          when (step) {
+            CreateStep.CHECKING -> stringResource(R.string.create_step_checking)
+            CreateStep.ACCEPTED -> stringResource(R.string.create_step_accepted)
+            CreateStep.REFUSED -> stringResource(R.string.create_step_refused, said.orEmpty())
+            CreateStep.WAITING -> stringResource(R.string.create_step_waiting)
+            CreateStep.SENDING -> stringResource(R.string.create_step_sending)
+            CreateStep.CREATED -> stringResource(R.string.create_step_created, created ?: o.name)
+            CreateStep.FAILED -> stringResource(R.string.create_step_failed, said.orEmpty())
+            CreateStep.NOT_SENT -> stringResource(R.string.create_step_not_sent)
+          },
+          style = MaterialTheme.typography.bodySmall,
+          color = if (failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      // The request as the dry run checked it, else as it will be sent: the same method, path and body.
+      val shown = request ?: Sent("POST", o.path, YamlCreate.shown(o.obj))
+      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Selectable { Text("${shown.method} ${shown.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          shown.body?.let { body ->
+            val text = @Composable { Selectable { Text(body, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+            if (several) Details { text() } else text()
+          }
+        }
+      }
+    }
+  }
+}

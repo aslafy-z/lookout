@@ -148,6 +148,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var forwarding by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
+  var creating by rememberSaveable { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
   LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
@@ -257,6 +258,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
                 // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
                 d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
+                createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
                 if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
                 if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
                 d.pod?.let { pod -> ns?.let { ask(WriteAction.DeletePod(it, key.name, owned = pod.metadata.ownerReferences.isNotEmpty()), false) } },
@@ -331,6 +333,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
+            if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
             d.edits?.takeIf { editing }?.let { source ->
               EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
                 editing = false
