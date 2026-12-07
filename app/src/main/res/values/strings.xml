@@ -78,6 +78,11 @@
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
+    <string name="now_volume_detail">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
+    <string name="now_volume_inodes">inodes %1$d %% used</string>
+    <string name="now_volume_pods">Mounted by %1$s</string>
+    <string name="now_group_volumes">%1$d claims filling up</string>
+    <string name="now_group_volumes_full">%1$d claims nearly full</string>
     <string name="now_flux_detail">Flux %1$s · %2$s · %3$s</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>

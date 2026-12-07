@@ -94,6 +94,8 @@ sealed interface NowUiState {
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
     val claims: List<AttentionItem> = emptyList(),
+    /** Claims whose volume is nearly full, as the kubelets measure them. */
+    val volumes: List<AttentionItem> = emptyList(),
     val flux: List<AttentionItem> = emptyList(),
     /** Whether Helm is in use, which has a tile, and its releases that failed or stopped half way. */
     val helmOn: Boolean = false,
@@ -113,7 +115,7 @@ sealed interface NowUiState {
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes) }
   }
 }
 
@@ -265,6 +267,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       }
     }
     launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
+    // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
+    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use)) } } }
     launch {
       // Before the first answer nothing is known; a failed read keeps the last answer.
       data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)) } }

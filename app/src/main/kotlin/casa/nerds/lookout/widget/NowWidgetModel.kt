@@ -152,6 +152,7 @@ object NowWidgetModels {
         if (item.pods.size == 1) obj("Pod", item.workload.namespace, item.pods.first()) else obj(item.workload.kind, item.workload.namespace, item.workload.name)
       is AttentionItem.ShortWorkload -> obj(item.workload.kind, item.workload.namespace, item.workload.name)
       is AttentionItem.PendingClaim -> obj("PersistentVolumeClaim", item.namespace, item.name)
+      is AttentionItem.VolumeFilling -> obj("PersistentVolumeClaim", item.namespace, item.name)
       is AttentionItem.NodeNotReady -> LinkTarget.Machine(item.node.metadata.name)
       is AttentionItem.NodePressure -> LinkTarget.Machine(item.node)
       is AttentionItem.NodeCordoned -> LinkTarget.Machine(item.node)

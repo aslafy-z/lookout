@@ -64,6 +64,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.settings.SettingsGear
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
@@ -97,6 +98,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.breakable
 import casa.nerds.lookout.ui.settings.ClusterPickRow
@@ -523,6 +525,14 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
       }
     }
+    is AttentionItem.VolumeFilling -> {
+      val fill = stringResource(R.string.now_volume_detail, item.namespace, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
+      val inodes = item.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { stringResource(R.string.now_volume_inodes, it) }
+      val pods = item.pods.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_volume_pods, it.joinToString()) }
+      SimpleRow(health, nested, item.name, listOfNotNull(listOfNotNull(fill, inodes).joinToString(" · "), pods).joinToString("\n"), note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
+      }
+    }
     is AttentionItem.TalosServices ->
       SimpleRow(health, nested, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), note = note, onSnooze = onSnooze) {
         navigate(MachineKey(item.node, item.machine))
@@ -613,6 +623,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
     ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
+    ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)

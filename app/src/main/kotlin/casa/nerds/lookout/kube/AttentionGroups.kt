@@ -21,6 +21,7 @@ object ReasonClass {
   const val PODS_NOT_READY = "pods-not-ready"
   const val SHORT = "short"
   const val CLAIM = "claim"
+  const val VOLUME = "volume"
   const val FLUX = "flux"
   const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
@@ -52,6 +53,8 @@ object Reason {
   const val BLIND = "blind"
   const val HEALTH_UNKNOWN = "health-unknown"
   const val PROGRESSING = "progressing"
+  const val FILLING = "filling"
+  const val FULL = "full"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -79,6 +82,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NotReadyWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.PODS_NOT_READY)
       is AttentionItem.ShortWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.SHORT)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.VolumeFilling -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.VOLUME)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
       is AttentionItem.TalosServices -> ItemId("Machine", "", machine, ReasonClass.TALOS_SERVICE)
       is AttentionItem.TalosTime -> ItemId("Machine", "", machine, ReasonClass.TALOS_TIME)
@@ -114,6 +118,8 @@ val AttentionItem.trouble: String
       // None available and some missing are told apart by the severity, which a snooze watches too.
       is AttentionItem.ShortWorkload -> ReasonClass.SHORT
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
+      // Volumes about to refuse writes are grouped apart from the ones filling up.
+      is AttentionItem.VolumeFilling -> if (severity == Severity.FAIL) Reason.FULL else Reason.FILLING
       is AttentionItem.Alert -> Reason.FIRING
       // Machines with the same services down go together, and one more service down is a change.
       is AttentionItem.TalosServices -> services.joinToString("+")
