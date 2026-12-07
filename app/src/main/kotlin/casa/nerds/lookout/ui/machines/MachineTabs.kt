@@ -108,11 +108,11 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
     }
     if (detail.labels.isNotEmpty()) {
       item(key = "labels-title") { SectionTitle(stringResource(R.string.object_labels)) }
-      item(key = "labels") { ValueRows(detail.labels.map { (k, v) -> KeyValue(k, v) }) }
+      item(key = "labels") { ValueRows(detail.labels.map { (k, v) -> KeyValue(k, v) }, "labels") }
     }
     if (detail.annotations.isNotEmpty()) {
       item(key = "annotations-title") { SectionTitle(stringResource(R.string.object_annotations)) }
-      item(key = "annotations") { ValueRows(detail.annotations.map { (k, v) -> KeyValue(k, v) }) }
+      item(key = "annotations") { ValueRows(detail.annotations.map { (k, v) -> KeyValue(k, v) }, "annotations") }
     }
   }
 }
