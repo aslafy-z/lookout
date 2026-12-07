@@ -73,6 +73,7 @@ import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
@@ -371,19 +372,17 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      // A kind too long for the column (a custom one, PersistentVolume) goes in full under the name.
-      val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN }
-      if (showKind) Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp))
-      Column(Modifier.weight(1f)) {
-        Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-        val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
-        val where = listOfNotNull(kind.takeIf { showKind && short == null }, namespace, node, hit?.via).joinToString(" · ")
-        if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      hit?.obj?.problem?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-    }
+  // A kind too long for the column (a custom one, PersistentVolume) goes in full under the name.
+  val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN }
+  ListRow(
+    onClick,
+    leading = if (showKind) { { Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp)) } } else null,
+    trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
+  ) {
+    Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
+    val where = listOfNotNull(kind.takeIf { showKind && short == null }, namespace, node, hit?.via).joinToString(" · ")
+    if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

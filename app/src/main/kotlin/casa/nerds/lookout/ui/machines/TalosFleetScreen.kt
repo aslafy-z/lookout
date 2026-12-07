@@ -137,7 +137,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
     ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(key.type) { key.type } }
     ScrollEdge(listState)
     PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.weight(1f)) {
-      LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         when {
           data == null -> item { Note(stringResource(R.string.load_no_cluster)) }
           // The catalog is still being read, could not be, or does not hold this type.
@@ -179,7 +179,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
 /** A machine's name and address, both copyable; a tap opens the machine. */
 @Composable
 private fun MachineHeader(m: FleetMachine, onOpen: () -> Unit) {
-  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  Row(Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     Text(m.address.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     CopyMenu(m.name, listOf(stringResource(R.string.copy_name) to { m.name }, stringResource(R.string.copy_address) to { m.address.orEmpty() }))
