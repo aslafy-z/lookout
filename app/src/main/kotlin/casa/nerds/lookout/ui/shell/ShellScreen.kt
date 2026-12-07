@@ -29,6 +29,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +71,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
+import casa.nerds.lookout.kube.KubeDebug
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.NotSelectable
@@ -154,6 +157,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
       TextButton(onClick = { copyToClipboard(context, session, state.blocks.joinToString("\n\n") { textOf(context, it) }) }, enabled = state.blocks.isNotEmpty()) {
         Text(stringResource(R.string.shell_copy_all))
       }
+      ShellMenu(key, state.container) { debugSheet = true }
     }
     Text(stringResource(R.string.shell_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
@@ -238,6 +242,28 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
     DebugContainerSheet(ExecTarget(key.namespace, key.pod, key.container)) { name ->
       debugSheet = false
       name?.let(viewModel::useDebugContainer)
+    }
+  }
+}
+
+/**
+ * The menu of a pod's shell screen: a debug container next to [key]'s container, even when it has
+ * a shell. Nothing for a node shell, a Talos debug shell, or a shell already in a debug container.
+ */
+@Composable
+internal fun ShellMenu(key: ShellKey, container: String, onDebug: () -> Unit) {
+  if (key.node != null || key.talos != null || container.startsWith(KubeDebug.NAME_PREFIX)) return
+  var open by remember { mutableStateOf(false) }
+  Box {
+    IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.actions_more)) }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.debug_title)) },
+        onClick = {
+          open = false
+          onDebug()
+        },
+      )
     }
   }
 }

@@ -74,6 +74,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
       IconButton(onClick = { terminal.copyAll() }, modifier = Modifier.semantics { contentDescription = copyAll }) {
         Icon(painterResource(R.drawable.ic_copy), contentDescription = null)
       }
+      ShellMenu(key, state.container) { debugSheet = true }
     }
     terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
     if (state.live) {

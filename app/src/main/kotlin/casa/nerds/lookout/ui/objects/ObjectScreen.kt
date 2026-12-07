@@ -86,7 +86,9 @@ import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
+import casa.nerds.lookout.ui.shell.debugLabel
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
@@ -123,6 +125,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
+  var debugging by remember { mutableStateOf<ShellAsk?>(null) }
   var forwarding by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
@@ -200,6 +203,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
+            // A debug container is added to the pod, so it is a change, seldom needed: in the menu.
+            d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
             createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
             if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
             if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
@@ -253,7 +258,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
           },
-          top = { kindOverview(d, rollout, navigate, readOnly, browse) { container -> shell = ShellAsk(shellPods, container) } },
+          top = { kindOverview(d, rollout, navigate, readOnly, browse, onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } }) { container -> shell = ShellAsk(shellPods, container) } },
           metrics =
             if (!metrics) null
             else {
@@ -269,6 +274,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
               shell = null
+              opened?.let(navigate)
+            }
+          }
+          debugging?.let { ask ->
+            DebugContainerFlow(ask.pods.single(), ask.container) { opened ->
+              debugging = null
               opened?.let(navigate)
             }
           }
@@ -303,7 +314,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 private fun ObjectDetail.listed(): Set<NavKey> =
   (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
-/** A shell asked for from this page: the pods to pick from, and the container tapped if one was. */
+/** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
 @Composable
@@ -327,7 +338,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
  * has: a rollout that runs, the tiles, the rows and list of its kind, its containers, its pods,
  * the endpoints of a Service.
  */
-private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> Unit, readOnly: Boolean, browse: (String) -> Unit, onShell: (container: String) -> Unit) {
+private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> Unit, readOnly: Boolean, browse: (String) -> Unit, onDebug: (container: String) -> Unit, onShell: (container: String) -> Unit) {
   rollout?.let { item(key = "rollout") { RolloutSection(it, navigate) } }
   d.page?.let { page ->
     // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
@@ -342,9 +353,10 @@ private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navig
   }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
-    // The shell sheet opens in the containers and sidecars that run; a plain init container offers none.
+    // The shell sheet opens in the containers and sidecars that run, and a debug container goes next to one; a plain init container offers neither.
     val shells = d.pod?.runningContainers.orEmpty().toSet()
-    rowList("container-rows", d.containers) { c -> ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }) }
+    val debug = d.pod?.let(::debugLabel) ?: R.string.debug_action
+    rowList("container-rows", d.containers) { c -> ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug) }
   }
   if (d.pods.isNotEmpty()) {
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size)) }

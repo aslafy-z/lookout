@@ -1009,6 +1009,8 @@
     <string name="shell_no_shell">No shell in this image</string>
     <string name="debug_title">Add a debug container</string>
     <string name="debug_title_running">Open the debug container</string>
+    <string name="debug_action">Debug container</string>
+    <string name="debug_pick">Next to which container? The debug container sees its processes.</string>
     <string name="debug_next_to">Next to container %1$s, sharing its processes</string>
     <string name="debug_warning">Adds a container to this pod. It cannot be removed; it stops after 1 hour and stays listed until the pod is replaced.</string>
     <string name="debug_image">Image</string>

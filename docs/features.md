@@ -1457,6 +1457,15 @@ instead of adding another, and the connect sheet offers it next to the pod's
 containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
 container's processes but not all of their files.
 
+A debug container is also there when the image has a shell, from three
+places: Debug container in the menu of a Pod's page (it asks next to which
+running container or sidecar when the pod runs more than one), Debug
+container on a running container's unfolded row, next to Open a shell, and
+Add a debug container in the menu of a pod's shell screen. When one already
+runs in the pod, the page's action and the rows read Open the debug
+container and open it again with one unlock. Adding one is a change: a
+read-only cluster and the demo cluster refuse it.
+
 A Talos machine's page opens a debug shell on the machine, from Debug shell
 in its bar, as `talosctl debug` does: a container the Talos API runs
 (`machine.DebugService/ContainerRun`) in Talos's own containerd, the one that
