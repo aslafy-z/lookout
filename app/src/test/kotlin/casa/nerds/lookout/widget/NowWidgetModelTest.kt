@@ -30,18 +30,19 @@ class NowWidgetModelTest {
   private fun snapshot(core: List<AttentionItem>, alerts: List<AttentionItem> = emptyList(), summary: NowSummary = NowSummary()) =
     NowSnapshot(core = core, gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = summary, savedAt = SAVED, alerts = alerts)
 
-  private fun saved(model: NowWidgetModel) = model as NowWidgetModel.Saved
+  private fun one(snapshot: NowSnapshot?, snoozes: Map<String, Snooze>, namesHidden: Boolean, stored: List<StoredCluster> = listOf(cluster)) =
+    NowWidgetModels.of(listOf(NowWidgetModels.report(cluster, snapshot, snoozes, namesHidden, NOW, stored)), namesHidden) as NowWidgetModel.Report
 
   @Test
   fun countsWhatNeedsYouWorstFirst() {
     val alert = AttentionItem.Alert("NodeDown", listOf(AlertInstance("fp1")))
-    val model = saved(NowWidgetModels.of(cluster, snapshot(listOf(cordoned("w1"), failing("api")), alerts = listOf(alert)), emptyMap(), namesHidden = false, now = NOW))
+    val model = one(snapshot(listOf(cordoned("w1"), failing("api")), alerts = listOf(alert)), emptyMap(), namesHidden = false)
     assertEquals(3, model.count)
     assertEquals(2, model.failing)
     assertEquals(listOf(Severity.FAIL, Severity.FAIL, Severity.WARN), model.items.map { it.severity })
     assertEquals(listOf("api", "NodeDown", "w1"), model.items.map { it.name.en() })
     assertEquals("Deployment · media", model.items[0].where)
-    assertEquals("admin@lab", model.cluster)
+    assertEquals("admin@lab", model.single!!.cluster)
     assertEquals(SAVED, model.savedAt)
   }
 
@@ -49,7 +50,7 @@ class NowWidgetModelTest {
   fun leavesSnoozedItemsOutAsNowDoes() {
     val snoozed = cordoned("w1")
     val snoozes = mapOf(snoozed.id.key to Snooze(until = NOW + 60_000))
-    val model = saved(NowWidgetModels.of(cluster, snapshot(listOf(snoozed, failing("api"))), snoozes, namesHidden = false, now = NOW))
+    val model = one(snapshot(listOf(snoozed, failing("api"))), snoozes, namesHidden = false)
     assertEquals(1, model.count)
     assertEquals(listOf("api"), model.items.map { it.name.en() })
   }
@@ -57,13 +58,13 @@ class NowWidgetModelTest {
   @Test
   fun aSnoozeThatEndedCountsAgain() {
     val item = cordoned("w1")
-    val model = saved(NowWidgetModels.of(cluster, snapshot(listOf(item)), mapOf(item.id.key to Snooze(until = NOW - 1)), namesHidden = false, now = NOW))
+    val model = one(snapshot(listOf(item)), mapOf(item.id.key to Snooze(until = NOW - 1)), namesHidden = false)
     assertEquals(1, model.count)
   }
 
   @Test
   fun rowsShowTheWorstThatFit() {
-    val model = saved(NowWidgetModels.of(cluster, snapshot((1..4).map { cordoned("w$it") } + failing("api")), emptyMap(), namesHidden = false, now = NOW))
+    val model = one(snapshot((1..4).map { cordoned("w$it") } + failing("api")), emptyMap(), namesHidden = false)
     assertEquals(listOf("api", "w1", "w2"), model.rows(3).map { it.name.en() })
     assertEquals(5, model.rows(8).size)
     assertEquals(5, model.count)
@@ -72,21 +73,21 @@ class NowWidgetModelTest {
   @Test
   fun lockedShowsCountsAndTheClusterButNoName() {
     val summary = NowSummary(nodesReady = 2, nodes = 3, podsRunning = 40, pods = 42, firingAlerts = 1)
-    val model = saved(NowWidgetModels.of(cluster, snapshot(listOf(cordoned("worker-secret"), failing("payments-api")), summary = summary), emptyMap(), namesHidden = true, now = NOW))
+    val model = one(snapshot(listOf(cordoned("worker-secret"), failing("payments-api")), summary = summary), emptyMap(), namesHidden = true)
     assertTrue(model.namesHidden)
     assertEquals(2, model.count)
     assertEquals(1, model.failing)
     assertTrue(model.items.isEmpty())
     assertTrue(model.rows(5).isEmpty())
-    assertEquals(summary, model.summary)
-    assertEquals("admin@lab", model.cluster)
+    assertEquals(summary, model.single!!.summary)
+    assertEquals("admin@lab", model.single!!.cluster)
     // Nothing the model holds names an object, whatever a layout later reads from it.
     listOf("worker-secret", "payments-api", "media").forEach { assertFalse(it, it in model.toString()) }
   }
 
   @Test
   fun quietWhenNothingNeedsYou() {
-    val model = saved(NowWidgetModels.of(cluster, snapshot(emptyList()), emptyMap(), namesHidden = false, now = NOW))
+    val model = one(snapshot(emptyList()), emptyMap(), namesHidden = false)
     assertEquals(0, model.count)
     assertEquals(0, model.failing)
     assertTrue(model.items.isEmpty())
@@ -94,20 +95,22 @@ class NowWidgetModelTest {
 
   @Test
   fun withoutAClusterOrASnapshotSaysSo() {
-    assertEquals(NowWidgetModel.NoCluster, NowWidgetModels.of(null, null, emptyMap(), namesHidden = false, now = NOW))
-    assertEquals(NowWidgetModel.NotRead("admin@lab", "lookout://now?cluster=admin@lab"), NowWidgetModels.of(cluster, null, emptyMap(), namesHidden = false, now = NOW))
+    assertEquals(NowWidgetModel.NoCluster, NowWidgetModels.of(emptyList(), namesHidden = false))
+    val notRead = one(null, emptyMap(), namesHidden = false)
+    assertFalse(notRead.read)
+    assertEquals(ClusterReport("admin@lab", "lookout://now?cluster=admin@lab", null, 0, 0, emptyList(), null), notRead.single)
   }
 
   @Test
   fun aTapOpensNowOfTheWidgetsCluster() {
-    val model = saved(NowWidgetModels.of(cluster, snapshot(emptyList()), emptyMap(), namesHidden = true, now = NOW))
+    val model = one(snapshot(emptyList()), emptyMap(), namesHidden = true)
     assertEquals("lookout://now?cluster=admin@lab", model.link)
   }
 
   @Test
   fun aLinkNamesTheClusterByItsServerWhenAnotherHasItsContext() {
     val twin = StoredCluster("f2", "admin@lab", "https://10.0.0.2:6443", null)
-    val model = saved(NowWidgetModels.of(cluster, snapshot(listOf(cordoned("w1"))), emptyMap(), namesHidden = false, now = NOW, stored = listOf(twin, cluster)))
+    val model = one(snapshot(listOf(cordoned("w1"))), emptyMap(), namesHidden = false, stored = listOf(twin, cluster))
     assertEquals("lookout://now?cluster=10.0.0.1:6443", model.link)
     assertEquals("lookout://machine/w1?cluster=10.0.0.1:6443", model.items.single().link)
     // Another user of the same server is told apart by its context.
@@ -149,9 +152,62 @@ class NowWidgetModelTest {
 
   @Test
   fun anItemWithoutAnObjectGoesByNowsTitle() {
-    val model = saved(NowWidgetModels.of(cluster, snapshot(emptyList()).copy(storage = listOf(AttentionItem.Storage("HEALTH_WARN", "1 osd down"))), emptyMap(), namesHidden = false, now = NOW))
+    val model = one(snapshot(emptyList()).copy(storage = listOf(AttentionItem.Storage("HEALTH_WARN", "1 osd down"))), emptyMap(), namesHidden = false)
     assertEquals("Ceph HEALTH_WARN", model.items.single().name.en())
     assertEquals("CephCluster", model.items.single().where)
+  }
+
+  private val prod = StoredCluster("f2", "prod", "https://10.0.0.2:6443", null)
+
+  private fun several(vararg parts: Pair<StoredCluster, NowSnapshot?>, namesHidden: Boolean = false, troubles: Map<String, ReadTrouble> = emptyMap()) =
+    NowWidgetModels.of(parts.map { (c, snap) -> NowWidgetModels.report(c, snap, emptyMap(), namesHidden, NOW, listOf(cluster, prod), troubles[c.key], tagged = true) }, namesHidden) as NowWidgetModel.Report
+
+  @Test
+  fun severalClustersMixWorstFirstTakingTurns() {
+    val lab = snapshot(listOf(failing("a1"), failing("a2"), failing("a3"), cordoned("n1")))
+    val other = snapshot(listOf(failing("b1"), cordoned("m1"), cordoned("m2")))
+    val model = several(cluster to lab, prod to other)
+    assertEquals(listOf("a1", "b1", "a2", "a3", "n1", "m1", "m2"), model.items.map { it.name.en() })
+    assertEquals(listOf("admin@lab", "prod", "admin@lab"), model.rows(3).map { it.cluster })
+    assertEquals(7, model.count)
+    assertEquals(4, model.failing)
+    assertEquals(null, model.single)
+  }
+
+  @Test
+  fun eachItemOfSeveralOpensOnItsOwnCluster() {
+    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to snapshot(listOf(cordoned("m1"))))
+    assertEquals(listOf("lookout://machine/n1?cluster=admin@lab", "lookout://machine/m1?cluster=prod"), model.items.map { it.link })
+    // A tap elsewhere opens Now on the cluster in use.
+    assertEquals("lookout://now", model.link)
+  }
+
+  @Test
+  fun anUnreachableClusterKeepsItsLastGoodState() {
+    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to snapshot(emptyList()).copy(savedAt = SAVED - 7_200_000), troubles = mapOf(prod.key to ReadTrouble.UNREACHABLE))
+    val down = model.clusters.single { it.cluster == "prod" }
+    assertEquals(ReadTrouble.UNREACHABLE, down.trouble)
+    assertEquals(SAVED - 7_200_000, down.savedAt)
+    assertEquals(null, model.clusters.single { it.cluster == "admin@lab" }.trouble)
+    // The widget is as of its oldest cluster.
+    assertEquals(SAVED - 7_200_000, model.savedAt)
+  }
+
+  @Test
+  fun aClusterNeverReadCountsNothingAndSaysWhy() {
+    val model = several(cluster to snapshot(listOf(cordoned("n1"))), prod to null, troubles = mapOf(prod.key to ReadTrouble.SIGN_IN))
+    assertTrue(model.read)
+    assertEquals(1, model.count)
+    assertEquals(SAVED, model.savedAt)
+    assertEquals(ClusterReport("prod", "lookout://now?cluster=prod", null, 0, 0, emptyList(), null, ReadTrouble.SIGN_IN), model.clusters[1])
+  }
+
+  @Test
+  fun lockedSeveralShowCountsPerClusterOnly() {
+    val model = several(cluster to snapshot(listOf(failing("payments-api"))), prod to snapshot(listOf(cordoned("worker-secret"))), namesHidden = true)
+    assertEquals(listOf(1, 1), model.clusters.map { it.count })
+    assertTrue(model.items.isEmpty())
+    listOf("worker-secret", "payments-api").forEach { assertFalse(it, it in model.toString()) }
   }
 
   private companion object {

@@ -19,32 +19,61 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
-/** One item on the widget: its glyph, what it goes by, its kind and namespace, and the link a tap follows. */
-data class WidgetItem(val severity: Severity, val name: Txt, val where: String, val link: String)
+/**
+ * One item on the widget: its glyph, what it goes by, its kind and namespace, the link a tap
+ * follows, and [cluster], the name of its cluster when the widget reports on several.
+ */
+data class WidgetItem(val severity: Severity, val name: Txt, val where: String, val link: String, val cluster: String? = null)
+
+/**
+ * One cluster on the widget: what Now last saved for it at [savedAt] (null: never read), [count]
+ * items that need a person, [failing] of them failing, those [items] worst first (empty when the
+ * names are hidden), and the [trouble] of the last background read when it failed: the rest is
+ * then its last good state. [link] opens Now on it.
+ */
+data class ClusterReport(
+  val cluster: String,
+  val link: String,
+  val savedAt: Long?,
+  val count: Int,
+  val failing: Int,
+  val items: List<WidgetItem>,
+  val summary: NowSummary?,
+  val trouble: ReadTrouble? = null,
+)
 
 /** What a widget shows. */
 sealed interface NowWidgetModel {
-  /** No cluster: none is stored, or the one the widget was set to is gone. */
+  /** No cluster: none is stored, or none the widget was set to is left. */
   data object NoCluster : NowWidgetModel
 
-  /** [cluster] has no saved Now yet; [link] opens Now on it. */
-  data class NotRead(val cluster: String, val link: String) : NowWidgetModel
-
   /**
-   * What Now last saved for [cluster] at [savedAt]: [count] items need a person, [failing] of
-   * them fail. [items] are those items worst first, and empty when [namesHidden]: then nothing
-   * here names an object. [link] opens Now on the cluster.
+   * The [clusters] the widget reports on, in the order it names them. With several, their
+   * items are mixed worst first; with [namesHidden] (the app lock is on) nothing here names an
+   * object. [link] opens Now: on the one cluster, or on the cluster in use.
    */
-  data class Saved(
-    val cluster: String,
-    val savedAt: Long,
-    val count: Int,
-    val failing: Int,
-    val items: List<WidgetItem>,
-    val namesHidden: Boolean,
-    val summary: NowSummary,
-    val link: String,
-  ) : NowWidgetModel {
+  data class Report(val clusters: List<ClusterReport>, val namesHidden: Boolean, val link: String) : NowWidgetModel {
+    val single: ClusterReport?
+      get() = clusters.singleOrNull()
+
+    val count: Int
+      get() = clusters.sumOf { it.count }
+
+    val failing: Int
+      get() = clusters.sumOf { it.failing }
+
+    /** Whether any cluster was ever read. */
+    val read: Boolean
+      get() = clusters.any { it.savedAt != null }
+
+    /** When the least recent of the clusters read was saved: what the widget is as of. */
+    val savedAt: Long?
+      get() = clusters.mapNotNull { it.savedAt }.minOrNull()
+
+    /** Worst first across the clusters: within a severity, one of each cluster in turn. */
+    val items: List<WidgetItem>
+      get() = NowWidgetModels.mixed(clusters.map { it.items })
+
     /** The [limit] worst items, for a widget that has room for that many; the headline counts them all. */
     fun rows(limit: Int): List<WidgetItem> = items.take(limit)
   }
@@ -52,15 +81,24 @@ sealed interface NowWidgetModel {
 
 object NowWidgetModels {
   /**
-   * The widget of [cluster] from its saved [snapshot]: Now's list as Now shows it, [snoozes]
-   * set aside. With [namesHidden] (the app lock is on) only the counts and the cluster remain.
-   * [stored] are the clusters on the phone, which the links must tell [cluster] apart from.
+   * [cluster] on the widget from its saved [snapshot]: Now's list as Now shows it, [snoozes]
+   * set aside. With [namesHidden] (the app lock is on) only the counts remain. [stored] are the
+   * clusters on the phone, which the links must tell [cluster] apart from; [tagged] marks each
+   * item with the cluster, for a widget that reports on several.
    */
-  fun of(cluster: StoredCluster?, snapshot: NowSnapshot?, snoozes: Map<String, Snooze>, namesHidden: Boolean, now: Long, stored: List<StoredCluster> = listOfNotNull(cluster)): NowWidgetModel {
-    cluster ?: return NowWidgetModel.NoCluster
+  fun report(
+    cluster: StoredCluster,
+    snapshot: NowSnapshot?,
+    snoozes: Map<String, Snooze>,
+    namesHidden: Boolean,
+    now: Long,
+    stored: List<StoredCluster> = listOf(cluster),
+    trouble: ReadTrouble? = null,
+    tagged: Boolean = false,
+  ): ClusterReport {
     val named = linkName(cluster, stored)
     val link = Links.text(LinkTarget.Now, named)
-    snapshot ?: return NowWidgetModel.NotRead(cluster.context, link)
+    snapshot ?: return ClusterReport(cluster.context, link, null, 0, 0, emptyList(), null, trouble)
     val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, etcd, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims) }
     val shown =
       Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
@@ -69,9 +107,25 @@ object NowWidgetModels {
           is AttentionEntry.Group -> it.items
         }
       }
-    val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, named)) }
-    return NowWidgetModel.Saved(cluster.context, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, namesHidden, snapshot.summary, link)
+    val tag = cluster.context.takeIf { tagged }
+    val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, named), tag) }
+    return ClusterReport(cluster.context, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble)
   }
+
+  /** The widget of [reports]. One of several clusters opens Now on the cluster in use. */
+  fun of(reports: List<ClusterReport>, namesHidden: Boolean): NowWidgetModel =
+    if (reports.isEmpty()) NowWidgetModel.NoCluster else NowWidgetModel.Report(reports, namesHidden, reports.singleOrNull()?.link ?: Links.text(LinkTarget.Now))
+
+  /**
+   * The items of several clusters as one list, worst first. Within a severity the clusters take
+   * turns, each in Now's order, so one cluster in trouble does not push the others off a small
+   * widget.
+   */
+  fun mixed(lists: List<List<WidgetItem>>): List<WidgetItem> =
+    Severity.entries.flatMap { severity ->
+      val each = lists.map { l -> l.filter { it.severity == severity } }
+      (0 until (each.maxOfOrNull { it.size } ?: 0)).flatMap { i -> each.mapNotNull { it.getOrNull(i) } }
+    }
 
   /**
    * How a link names [cluster]: its context, or its server where another stored cluster has the

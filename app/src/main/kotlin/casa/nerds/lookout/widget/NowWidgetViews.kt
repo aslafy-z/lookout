@@ -56,6 +56,8 @@ object NowWidgetViews {
   private val TILES =
     listOf(R.id.widget_tile_value_1 to R.id.widget_tile_label_1, R.id.widget_tile_value_2 to R.id.widget_tile_label_2, R.id.widget_tile_value_3 to R.id.widget_tile_label_3)
 
+  private val TILE_BOXES = listOf(R.id.widget_tile_1, R.id.widget_tile_2, R.id.widget_tile_3)
+
   private data class Row(val row: Int, val glyph: Int, val name: Int, val where: Int)
 
   /** Android 12 and later pick the layout as the widget is resized; before, the one of the size the launcher gave is sent. */
@@ -69,8 +71,9 @@ object NowWidgetViews {
     // The launcher may apply these views onto the ones it drew before from the same layout, so
     // every part that comes and goes is set: a row of names must not outlive the app lock.
     listOf(R.id.widget_cluster, R.id.widget_age).forEach { views.setViewVisibility(it, View.VISIBLE) }
-    listOf(R.id.widget_caption, R.id.widget_fail_row, R.id.widget_warn_row).forEach { views.setViewVisibility(it, View.GONE) }
+    listOf(R.id.widget_caption, R.id.widget_per_cluster, R.id.widget_fail_row, R.id.widget_warn_row).forEach { views.setViewVisibility(it, View.GONE) }
     ROWS.take(size.layoutRows).forEach { views.setViewVisibility(it.row, View.GONE) }
+    if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.VISIBLE) }
     when (model) {
       NowWidgetModel.NoCluster -> {
         views.setViewVisibility(R.id.widget_cluster, View.GONE)
@@ -79,40 +82,78 @@ object NowWidgetViews {
         views.caption(res.getString(R.string.now_no_cluster))
         views.open(context, android.R.id.background, Links.text(LinkTarget.Now))
       }
-      is NowWidgetModel.NotRead -> {
-        views.setTextViewText(R.id.widget_cluster, model.cluster)
-        views.setViewVisibility(R.id.widget_age, View.GONE)
-        views.setTextViewText(R.id.widget_headline, res.getString(R.string.widget_not_read))
-        views.open(context, android.R.id.background, model.link)
-      }
-      is NowWidgetModel.Saved -> saved(context, views, model, size)
+      is NowWidgetModel.Report -> report(context, views, model, size)
     }
     return views
   }
 
-  private fun saved(context: Context, views: RemoteViews, model: NowWidgetModel.Saved, size: WidgetSize) {
+  private fun report(context: Context, views: RemoteViews, model: NowWidgetModel.Report, size: WidgetSize) {
     val res = context.resources
-    views.setTextViewText(R.id.widget_cluster, model.cluster)
-    views.setTextViewText(R.id.widget_age, res.getString(R.string.widget_as_of, asOf(model.savedAt)))
-    views.setTextViewText(R.id.widget_headline, if (model.count == 0) res.getString(R.string.now_quiet) else res.getQuantityString(R.plurals.now_need_you, model.count, model.count))
+    val single = model.single
+    views.setTextViewText(R.id.widget_cluster, single?.cluster ?: res.getQuantityString(R.plurals.widget_clusters, model.clusters.size, model.clusters.size))
     views.open(context, android.R.id.background, model.link)
-    if (size == WidgetSize.LARGE) tiles(res, views, model.summary)
+    val savedAt = model.savedAt
+    if (savedAt == null) views.setViewVisibility(R.id.widget_age, View.GONE) else views.setTextViewText(R.id.widget_age, res.getString(asOfText(single?.trouble), asOf(savedAt)))
+    // Several clusters say each one's count, or why it was not read, under the headline.
+    if (single == null) {
+      views.setViewVisibility(R.id.widget_per_cluster, View.VISIBLE)
+      views.setTextViewText(R.id.widget_per_cluster, model.clusters.joinToString(" · ") { clusterLine(res, it) })
+    }
+    if (!model.read) {
+      views.setTextViewText(R.id.widget_headline, res.getString(R.string.widget_not_read))
+      single?.trouble?.let { views.caption(res.getString(if (it == ReadTrouble.SIGN_IN) R.string.widget_never_sign_in else R.string.widget_never_unreachable)) }
+      if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
+      return
+    }
+    views.setTextViewText(R.id.widget_headline, if (model.count == 0) res.getString(R.string.now_quiet) else res.getQuantityString(R.plurals.now_need_you, model.count, model.count))
+    if (size == WidgetSize.LARGE) {
+      if (single != null) tiles(res, views, single.summary ?: NowSummary()) else clusterTiles(res, views, model.clusters)
+    }
     if (model.namesHidden) {
       val warn = model.count - model.failing
       if (model.failing > 0) views.count(R.id.widget_fail, res.getQuantityString(R.plurals.widget_failing, model.failing, model.failing))
       if (warn > 0) views.count(R.id.widget_warn, res.getQuantityString(R.plurals.widget_to_look_at, warn, warn))
-      if (model.count > 0) views.caption(res.getString(R.string.widget_names_hidden))
+      // A small widget of several clusters has room for their counts or this line, not both.
+      if (model.count > 0 && (single != null || size != WidgetSize.SMALL)) views.caption(res.getString(R.string.widget_names_hidden))
       return
     }
-    model.rows(size.rows).zip(ROWS).forEach { (item, row) ->
+    // The line of several clusters takes the room of one row.
+    val limit = if (single == null && (size == WidgetSize.MEDIUM || size == WidgetSize.TALL)) size.rows - 1 else size.rows
+    model.rows(limit).zip(ROWS).forEach { (item, row) ->
       val fail = item.severity == Severity.FAIL
       views.setViewVisibility(row.row, View.VISIBLE)
       views.setImageViewResource(row.glyph, if (fail) R.drawable.widget_glyph_fail else R.drawable.widget_glyph_warn)
       views.setContentDescription(row.glyph, res.getString(if (fail) R.string.health_fail else R.string.health_warn))
       views.setTextViewText(row.name, item.name.resolve(res))
       // The small widget names its worst item and nothing more.
-      if (size != WidgetSize.SMALL) views.setTextViewText(row.where, item.where)
+      if (size != WidgetSize.SMALL) views.setTextViewText(row.where, listOfNotNull(item.cluster, item.where.takeIf { it.isNotEmpty() }).joinToString(" · "))
       views.open(context, row.row, item.link)
+    }
+  }
+
+  /** The age of what a widget shows, with why its one cluster was not read since. */
+  private fun asOfText(trouble: ReadTrouble?): Int =
+    when (trouble) {
+      null -> R.string.widget_as_of
+      ReadTrouble.UNREACHABLE -> R.string.widget_as_of_unreachable
+      ReadTrouble.SIGN_IN -> R.string.widget_as_of_sign_in
+    }
+
+  /** One cluster of several: its count, or why it was not read. */
+  private fun clusterLine(res: Resources, c: ClusterReport): String =
+    when {
+      c.trouble == ReadTrouble.SIGN_IN -> res.getString(R.string.widget_cluster_sign_in, c.cluster)
+      c.trouble == ReadTrouble.UNREACHABLE -> res.getString(R.string.widget_cluster_unreachable, c.cluster)
+      c.savedAt == null -> res.getString(R.string.widget_cluster_not_read, c.cluster)
+      else -> res.getString(R.string.widget_cluster_count, c.cluster, c.count)
+    }
+
+  /** One tile per cluster, the first three: what needs a person there, under its name. */
+  private fun clusterTiles(res: Resources, views: RemoteViews, clusters: List<ClusterReport>) {
+    TILES.zip(TILE_BOXES).forEachIndexed { i, (ids, box) ->
+      val c = clusters.getOrNull(i) ?: return@forEachIndexed views.setViewVisibility(box, View.INVISIBLE)
+      views.setTextViewText(ids.first, if (c.savedAt == null) PENDING else "${c.count}")
+      views.setTextViewText(ids.second, if (c.trouble == null) c.cluster else clusterLine(res, c))
     }
   }
 

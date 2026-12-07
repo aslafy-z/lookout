@@ -38,6 +38,16 @@
         android:maxLines="1"
         android:layout_marginTop="8dp" />
 
+    <TextView
+        android:id="@+id/widget_per_cluster"
+        style="@style/Widget.Lookout.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/widget_fail_row"
         android:layout_width="match_parent"

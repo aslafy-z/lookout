@@ -14,15 +14,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The home-screen widgets of Now. They show the snapshot Now saved, decrypted only to draw them,
- * and are drawn again when the app changes what they show: never on a timer, and never by
- * reading a cluster.
+ * The home-screen widgets of Now. They show the snapshots Now saved, decrypted only to draw
+ * them; they are drawn again whenever one of those changes, and when what they show does (a
+ * snooze, the app lock).
  */
 object NowWidgets {
   /** Lets a burst of changes (a snapshot and a snooze) settle into one drawing. */
   private const val SETTLE = 300L
 
-  private fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NowWidgetReceiver::class.java))
+  fun ids(context: Context): IntArray = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, NowWidgetReceiver::class.java))
 
   /** Draws [ids], every widget by default, from what is stored on the phone. An id that is not one of these widgets is left alone. */
   suspend fun draw(app: LookoutApplication, ids: IntArray = ids(app)) {
@@ -31,16 +31,23 @@ object NowWidgets {
     app.clusters.awaitLoaded()
     val manager = AppWidgetManager.getInstance(app)
     val settings = WidgetSettings(app)
-    for (id in ids.filter { it in mine }) manager.updateAppWidget(id, NowWidgetViews.of(app, model(app, settings, id), manager.getAppWidgetOptions(id)))
+    val statuses = ReadStatuses(app)
+    for (id in ids.filter { it in mine }) manager.updateAppWidget(id, NowWidgetViews.of(app, model(app, settings, statuses, id), manager.getAppWidgetOptions(id)))
   }
 
-  private suspend fun model(app: LookoutApplication, settings: WidgetSettings, id: Int): NowWidgetModel {
-    val chosen = settings.cluster(id)
-    val cluster = if (chosen == null) app.clusters.selected.value else app.clusters.clusters.value.firstOrNull { it.key == chosen }
-    val snapshot = cluster?.let { app.nowSnapshots.read(it.key) }
+  private suspend fun model(app: LookoutApplication, settings: WidgetSettings, statuses: ReadStatuses, id: Int): NowWidgetModel {
+    val stored = app.clusters.clusters.value
+    val clusters = settings.clusters(id).resolve(stored, app.clusters.selected.value)
     val hidden = app.lock.enabled.value && !settings.namesWhenLocked(id)
-    val snoozes = cluster?.let { app.snoozes.all.value[it.key] }.orEmpty()
-    return withContext(Dispatchers.Default) { NowWidgetModels.of(cluster, snapshot, snoozes, hidden, System.currentTimeMillis(), app.clusters.clusters.value) }
+    val now = System.currentTimeMillis()
+    val reports =
+      clusters.map { cluster ->
+        val snapshot = app.nowSnapshots.read(cluster.key)
+        val snoozes = app.snoozes.all.value[cluster.key].orEmpty()
+        val trouble = statuses[cluster.key]?.trouble
+        withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1) }
+      }
+    return NowWidgetModels.of(reports, hidden)
   }
 
   /** Draws the widgets again whenever Now saves, a snooze changes, a cluster is put in use or removed, or the app lock turns. */

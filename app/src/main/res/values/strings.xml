@@ -2050,7 +2050,7 @@
     <string name="helm_link_stored">stored in</string>
 
     <string name="widget_label">Now</string>
-    <string name="widget_description">What needs you, as Now last saw it</string>
+    <string name="widget_description">What needs you in your clusters, as Now last saw it</string>
     <string name="widget_as_of">As of %1$s</string>
     <plurals name="widget_failing">
         <item quantity="one">%1$d failing</item>
@@ -2061,9 +2061,23 @@
         <item quantity="other">%1$d to look at</item>
     </plurals>
     <string name="widget_names_hidden">Names hidden while the app lock is on</string>
+    <string name="widget_as_of_unreachable">As of %1$s · unreachable</string>
+    <string name="widget_as_of_sign_in">As of %1$s · sign in needed</string>
+    <string name="widget_never_unreachable">The cluster did not answer.</string>
+    <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
+    <plurals name="widget_clusters">
+        <item quantity="one">%1$d cluster</item>
+        <item quantity="other">%1$d clusters</item>
+    </plurals>
+    <string name="widget_cluster_count">%1$s %2$d</string>
+    <string name="widget_cluster_unreachable">%1$s unreachable</string>
+    <string name="widget_cluster_sign_in">%1$s: sign in</string>
+    <string name="widget_cluster_not_read">%1$s not read</string>
     <string name="widget_not_read">Not read yet</string>
     <string name="widget_setup_title">Widget</string>
-    <string name="widget_setup_cluster">Cluster</string>
+    <string name="widget_setup_cluster">Clusters</string>
+    <string name="widget_setup_all">Every cluster</string>
+    <string name="widget_setup_chosen">These clusters</string>
     <string name="widget_setup_in_use">The cluster in use</string>
     <string name="widget_setup_names">Names on the home screen</string>
     <string name="widget_setup_names_lock_off">Shown: the app lock is off.</string>

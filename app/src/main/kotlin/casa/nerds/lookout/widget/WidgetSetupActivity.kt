@@ -17,13 +17,16 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,15 +51,15 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.authenticate
-import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
 /**
- * The setup of one widget: which cluster it shows, and whether names show on the home screen
- * while the app lock is on. A FragmentActivity because turning names on asks for the unlock.
+ * The setup of one widget: which clusters it reports on, and whether names show on the home
+ * screen while the app lock is on. A FragmentActivity because turning names on asks for the
+ * unlock.
  */
 class WidgetSetupActivity : FragmentActivity() {
   private val app
@@ -93,7 +96,17 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val inUse by app.clusters.selected.collectAsStateWithLifecycle()
   val lockOn by app.lock.enabled.collectAsStateWithLifecycle()
-  var cluster by rememberSaveable { mutableStateOf(settings.cluster(id)) }
+  val initial = remember { settings.clusters(id) }
+  var mode by rememberSaveable {
+    mutableIntStateOf(
+      when (initial) {
+        WidgetClusters.InUse -> IN_USE
+        WidgetClusters.All -> ALL
+        is WidgetClusters.Chosen -> CHOSEN
+      }
+    )
+  }
+  var chosen by rememberSaveable { mutableStateOf((initial as? WidgetClusters.Chosen)?.keys.orEmpty().toList()) }
   var names by rememberSaveable { mutableStateOf(settings.namesWhenLocked(id)) }
   val scope = rememberCoroutineScope()
   val confirm = stringResource(R.string.lock_confirm)
@@ -101,8 +114,10 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
     ScreenHeader(stringResource(R.string.widget_setup_title), null, onBack)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
       SectionTitle(stringResource(R.string.widget_setup_cluster), Modifier.padding(horizontal = 4.dp))
-      InUseRow(inUse, cluster == null) { cluster = null }
-      clusters.forEach { c -> ClusterPickRow(c, cluster == c.key) { cluster = c.key } }
+      ChoiceRow(stringResource(R.string.widget_setup_in_use), inUse?.context, mode == IN_USE) { mode = IN_USE }
+      ChoiceRow(stringResource(R.string.widget_setup_all), null, mode == ALL) { mode = ALL }
+      ChoiceRow(stringResource(R.string.widget_setup_chosen), null, mode == CHOSEN) { mode = CHOSEN }
+      if (mode == CHOSEN) clusters.forEach { c -> ClusterCheckRow(c, c.key in chosen) { on -> chosen = if (on) chosen + c.key else chosen - c.key } }
       SectionTitle(stringResource(R.string.lock_section), Modifier.padding(horizontal = 4.dp))
       // Names on a home screen are seen without the unlock: turning them on asks for it.
       SwitchRow(
@@ -122,8 +137,14 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
     }
     ActionBar(
       listOf(
-        PageAction(stringResource(R.string.widget_setup_done), ActionRole.CHANGE, primary = true) {
-          settings.set(id, cluster, names)
+        PageAction(stringResource(R.string.widget_setup_done), ActionRole.CHANGE, primary = true, enabled = mode != CHOSEN || chosen.isNotEmpty()) {
+          val picked =
+            when (mode) {
+              ALL -> WidgetClusters.All
+              CHOSEN -> WidgetClusters.Chosen(chosen.toSet())
+              else -> WidgetClusters.InUse
+            }
+          settings.set(id, picked, names)
           // Drawn by the app: the launcher sends no first update to a widget it set up through here.
           app.appScope.launch { NowWidgets.draw(app, intArrayOf(id)) }
           onDone()
@@ -133,17 +154,36 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
   }
 }
 
-/** Follows the cluster put in use in the app, whichever it is: [inUse] now. */
+private const val IN_USE = 0
+private const val ALL = 1
+private const val CHOSEN = 2
+
+/** One choice of clusters, with [detail] under it when it has one. */
 @Composable
-private fun InUseRow(inUse: StoredCluster?, selected: Boolean, onSelect: () -> Unit) {
+private fun ChoiceRow(title: String, detail: String?, selected: Boolean, onSelect: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().clip(Corners.inset).selectable(selected = selected, role = Role.RadioButton, onClick = onSelect).heightIn(min = 56.dp).padding(end = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
     Column(Modifier.weight(1f)) {
-      Text(stringResource(R.string.widget_setup_in_use), style = MaterialTheme.typography.titleMedium)
-      if (inUse != null) Text(inUse.context, style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(title, style = MaterialTheme.typography.titleMedium)
+      if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+/** A stored cluster the widget reports on or not, set in under [ChoiceRow]. */
+@Composable
+private fun ClusterCheckRow(cluster: StoredCluster, checked: Boolean, onChange: (Boolean) -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().clip(Corners.inset).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 56.dp).padding(start = 24.dp, end = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
+    Column(Modifier.weight(1f)) {
+      Text(cluster.context, style = MaterialTheme.typography.titleMedium)
+      cluster.server?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
   }
 }

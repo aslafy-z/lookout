@@ -37,6 +37,7 @@
         android:orientation="horizontal">
 
         <LinearLayout
+            android:id="@+id/widget_tile_1"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -61,6 +62,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/widget_tile_2"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -86,6 +88,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/widget_tile_3"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -119,6 +122,16 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:layout_marginTop="12dp" />
+
+    <TextView
+        android:id="@+id/widget_per_cluster"
+        style="@style/Widget.Lookout.Caption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/widget_fail_row"
