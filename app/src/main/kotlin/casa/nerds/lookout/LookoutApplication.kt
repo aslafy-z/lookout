@@ -24,6 +24,7 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.navigation.LinkInbox
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
@@ -116,7 +117,7 @@ class LookoutApplication : Application() {
   val screenShown = MutableStateFlow(false)
 
   /** The `lookout://` link that came in and waits to be opened, once the app is unlocked. */
-  val pendingLink = MutableStateFlow<String?>(null)
+  val links = LinkInbox()
 
   /** The config another app shared or a scan read, which waits for its owner to confirm it, and the scan that runs. */
   val intake = ConfigIntake()

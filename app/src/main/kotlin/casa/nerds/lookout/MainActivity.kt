@@ -99,8 +99,7 @@ class MainActivity : FragmentActivity() {
   private fun open(intent: Intent) {
     if (intent.action == Updater.ACTION_INSTALL) installUpdate()
     if (intent.action == PortForwardService.ACTION_LIST) ForwardsList.open.value = true
-    // Any app can send one: it waits, as text, for the unlocked app to read it.
-    if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let { app.pendingLink.value = it }
+    if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(app.links::send)
     // Screenshots (`mise run shots`) hold the demo's clock still; a release build ignores it.
     if (BuildConfig.DEBUG) intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
   }
