@@ -61,7 +61,7 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
-  /** Pods of one workload asked to go that are still there; [since] is when the first of them should have been gone. */
+  /** Pods of one workload asked to go that are still there; [since] is when the first of them was asked to go. */
   @Serializable
   data class StuckDeletion(val workload: WorkloadRef, val pods: List<String>, val since: String) : AttentionItem {
     override val severity: Severity
@@ -362,11 +362,10 @@ object Attention {
       .sortedBy { it.since }
   }
 
-  /** The pods still there [DELETION_GRACE] after the end of their grace period, by workload, the longest stuck first. */
+  /** The pods stuck terminating ([PodDeletion.stuck]), by workload, the longest terminating first. */
   private fun stuckDeletions(pods: List<KubePod>, now: Instant): List<AttentionItem> {
-    val limit = now.minus(DELETION_GRACE)
     return pods
-      .mapNotNull { p -> p.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit }?.let { p to it } }
+      .mapNotNull { p -> PodDeletion.asked(p)?.takeIf { PodDeletion.stuck(p, now) }?.let { p to it } }
       .groupBy { it.first.workload }
       .map { (workload, stuck) -> AttentionItem.StuckDeletion(workload, stuck.sortedBy { it.second }.map { it.first.metadata.name }, stuck.minOf { it.second }.toString()) }
       .sortedBy { it.since }

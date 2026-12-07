@@ -167,7 +167,7 @@ fun LookoutApp() {
     backStack.addAll(route.stack)
     tabs.requestScrollToPage(route.tab.ordinal)
   }
-  val pendingLink by app.pendingLink.collectAsStateWithLifecycle()
+  val pendingLink by app.links.pending.collectAsStateWithLifecycle()
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
   // What Now says about the last link, when it could not be followed.
   var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
@@ -183,7 +183,8 @@ fun LookoutApp() {
   }
   // A link waits behind the lock and the first-run steps, and is read once the stored clusters are.
   LaunchedEffect(pendingLink, locked, onboarding) {
-    val link = pendingLink ?: return@LaunchedEffect
+    val incoming = pendingLink ?: return@LaunchedEffect
+    val link = incoming.text
     if (locked || onboarding != false) return@LaunchedEffect
     app.clusters.awaitLoaded()
     linkAsk = null
@@ -200,7 +201,7 @@ fun LookoutApp() {
         linkNote = app.getString(R.string.link_no_cluster, plan.name)
       }
     }
-    app.pendingLink.compareAndSet(link, null)
+    app.links.done(incoming)
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     NavigationSuiteScaffold(

@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -57,6 +60,8 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -123,7 +128,9 @@ fun PageBody(
           if (model.headline != null || model.problem != null) {
             Selectable {
               Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                model.headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+                model.headline?.let { headline ->
+                  if (model.needsLook) Headline(headline.text()) else Text(headline.text(), style = MaterialTheme.typography.headlineSmall)
+                }
                 model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
               }
             }
@@ -135,6 +142,16 @@ fun PageBody(
       }
     }
   if (onPull == null) Column(modifier) { body() } else PullToRefreshBox(isRefreshing = pulling, onRefresh = onPull, modifier = modifier) { body() }
+}
+
+/** A headline that needs a look: the amber glyph in the height of its first line, the words in the first text color. */
+@Composable
+private fun Headline(text: String) {
+  val line = with(LocalDensity.current) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() }
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.height(line), contentAlignment = Alignment.Center) { HealthGlyph(Health.WARN, size = 16.dp) }
+    Text(text, style = MaterialTheme.typography.headlineSmall)
+  }
 }
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */

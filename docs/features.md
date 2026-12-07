@@ -247,8 +247,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   containers left out; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
   scheduler's message or its last warning event, "FailedMount: ..."; a pod
-  being deleted says for how long first and, once its grace period is over,
-  which finalizers hold it; its containers, init containers and sidecars
+  being deleted says in its headline for how long, counted from the
+  request as on Now, and, once its grace period is over, which finalizers
+  hold it, with the amber glyph once Now lists it as stuck, and no line
+  under it; its containers, init containers and sidecars
   first, one row each with its state, restarts and how its last run ended,
   a tap unfolding the full image, requests, limits and ports, and Open a
   shell on a running container or sidecar, never on a plain init container;

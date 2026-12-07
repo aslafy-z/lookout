@@ -46,7 +46,7 @@ class LookoutAppTest {
     rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription(settings).fetchSemanticsNodes().isNotEmpty() }
     rule.onNodeWithContentDescription(settings).performClick()
     rule.waitUntil(5_000) { rule.onAllNodesWithText(settings).fetchSemanticsNodes().isNotEmpty() }
-    (rule.activity.application as LookoutApplication).pendingLink.value = "lookout://object/Pod/default/missing"
+    (rule.activity.application as LookoutApplication).links.send("lookout://object/Pod/default/missing")
     rule.waitUntil(5_000) { rule.onAllNodesWithText(settings).fetchSemanticsNodes().isEmpty() }
   }
 

@@ -3,7 +3,9 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PodTroubleTest {
@@ -75,22 +77,35 @@ class PodTroubleTest {
   fun aPodPastItsGraceNamesTheFinalizersThatHoldIt() {
     val now = Instant.parse("2026-12-04T14:00:00Z")
     val one = pod(phase = "Running", waiting = null, running = true, deleted = "2026-12-04T13:48:30Z", grace = 30, finalizers = listOf("lookout.test/hold"))
-    assertEquals("Terminating for 12 min, held by the finalizer lookout.test/hold", PodTrouble.of(one, emptyList(), now)?.en())
+    assertEquals("Terminating for 12 min, held by the finalizer lookout.test/hold", PodDeletion.said(one, now)?.en())
     val two = one.copy(metadata = one.metadata.copy(finalizers = listOf("lookout.test/hold", "example.com/backup")))
-    assertEquals("Terminating for 12 min, held by the finalizers lookout.test/hold, example.com/backup", PodTrouble.of(two, emptyList(), now)?.en())
-    assertEquals("Terminating for 12 min", PodTrouble.of(pod(deleted = "2026-12-04T13:48:30Z", grace = 30), emptyList(), now)?.en())
+    assertEquals("Terminating for 12 min, held by the finalizers lookout.test/hold, example.com/backup", PodDeletion.said(two, now)?.en())
+    assertEquals("Terminating for 12 min", PodDeletion.said(pod(deleted = "2026-12-04T13:48:30Z", grace = 30), now)?.en())
   }
 
   @Test
   fun aPodWithinItsGraceIsOnlyTerminating() {
     val now = Instant.parse("2026-12-04T14:00:00Z")
     val stopping = pod(phase = "Running", waiting = null, running = true, deleted = "2026-12-04T14:00:20Z", grace = 30, finalizers = listOf("lookout.test/hold"))
-    assertEquals("Terminating for 10 s", PodTrouble.of(stopping, emptyList(), now)?.en())
+    assertEquals("Terminating for 10 s", PodDeletion.said(stopping, now)?.en())
+    assertFalse(PodDeletion.stuck(stopping, now))
+    assertNull(PodDeletion.said(pod(), now))
   }
 
   @Test
-  fun terminatingComesBeforeWhatItsContainersSay() {
+  fun aPodIsStuckTenMinutesPastItsGraceAsNowSays() {
+    val held = pod(phase = "Running", waiting = null, running = true, deleted = "2026-12-04T13:50:00Z", grace = 30, finalizers = listOf("lookout.test/hold"))
+    assertFalse(PodDeletion.stuck(held, Instant.parse("2026-12-04T13:59:59Z")))
+    assertTrue(PodDeletion.stuck(held, Instant.parse("2026-12-04T14:00:01Z")))
+    val now = Instant.parse("2026-12-04T14:00:01Z")
+    val listed = Attention.items(listOf(held), emptyList(), now).single() as AttentionItem.StuckDeletion
+    // Now and the page count from the same instant: the request, not the end of the grace period.
+    assertEquals(PodDeletion.asked(held).toString(), listed.since)
+  }
+
+  @Test
+  fun aPodAskedToGoHasNoProblemLine() {
     val killed = pod(phase = "Running", waiting = "CrashLoopBackOff", deleted = "2026-12-04T13:59:00Z", grace = 0)
-    assertEquals("Terminating for 1 min", PodTrouble.of(killed, listOf(mount), Instant.parse("2026-12-04T14:00:00Z"))?.en())
+    assertNull(PodTrouble.of(killed, listOf(mount)))
   }
 }
