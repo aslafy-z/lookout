@@ -55,12 +55,18 @@ data class Kubeconfig(
       throw KubeconfigException(txt(R.string.kubeconfig_cluster_ca_file, context.cluster))
     }
 
+    val proxy =
+      cluster.proxyUrl?.takeIf { it.isNotBlank() }?.let {
+        ProxyConfig.parse(it) ?: throw KubeconfigException(txt(R.string.kubeconfig_cluster_proxy, context.cluster))
+      }
+
     return ResolvedContext(
       name = contextName,
       server = cluster.server.trimEnd('/'),
       caPem = cluster.certificateAuthorityData?.let(::decodePem),
       insecureSkipTlsVerify = cluster.insecureSkipTlsVerify,
       tlsServerName = cluster.tlsServerName?.trim()?.takeIf { it.isNotEmpty() },
+      proxy = proxy,
       namespace = context.namespace,
       auth = auth,
     )
@@ -94,7 +100,10 @@ data class Cluster(
   @SerialName("certificate-authority") val certificateAuthority: String? = null,
   @SerialName("insecure-skip-tls-verify") val insecureSkipTlsVerify: Boolean = false,
   @SerialName("tls-server-name") val tlsServerName: String? = null,
-)
+  @SerialName("proxy-url") val proxyUrl: String? = null,
+) {
+  override fun toString() = "Cluster(server=$server, <rest redacted>)"
+}
 
 @Serializable data class NamedUser(val name: String, val user: User)
 
@@ -127,6 +136,8 @@ data class ResolvedContext(
   val auth: Auth,
   /** The name the API server's certificate is checked against and that TLS asks for (SNI), when it is not the host of [server]. */
   val tlsServerName: String? = null,
+  /** The proxy every connection to [server] goes through. */
+  val proxy: ProxyConfig? = null,
 )
 
 sealed interface Auth {

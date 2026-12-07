@@ -604,9 +604,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server and which kubeconfig fields are read). Importing a file with
   the same contexts replaces it. The `tls-server-name` of a cluster is the
-  name asked of the API server and checked in its certificate. Each cluster
-  has its own page: under Connection, that server name when the kubeconfig
-  sets it; its versions (Kubernetes, and
+  name asked of the API server and checked in its certificate, and its
+  `proxy-url` (`http://`, `https://`, `socks5://`, with a user and a
+  password) carries every connection to that API server: lists, watches,
+  logs, shells and port-forwards. Each cluster has its own page: under
+  Connection, that server name and that proxy when the kubeconfig sets them,
+  the proxy's password masked; its versions (Kubernetes, and
   Talos when a talosconfig reaches a control plane), its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops

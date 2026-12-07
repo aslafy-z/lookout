@@ -6,6 +6,7 @@ import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
 import java.io.StringReader
+import java.net.Proxy
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.SecureRandom
@@ -58,6 +59,14 @@ object KubeTls {
       .sslSocketFactory(sockets, trustManager)
       .apply { serverVerifier(context)?.let(::hostnameVerifier) }
       .apply {
+        // The proxy of the kubeconfig stands in for the one of the system, as with kubectl and its environment.
+        context.proxy?.let {
+          proxy(Proxy.NO_PROXY)
+          dns(ProxyResolves)
+          socketFactory(ProxySocketFactory(it, if (it.scheme == ProxyScheme.HTTPS) proxyTls(context) else null))
+        }
+      }
+      .apply {
         val auth = context.auth
         if (auth is Auth.Token) {
           addInterceptor { chain ->
@@ -93,6 +102,22 @@ object KubeTls {
       context.tlsServerName != null -> HostnameVerifier { _, session -> OkHostnameVerifier.verify(context.tlsServerName, session) }
       else -> null
     }
+
+  /**
+   * TLS to an `https://` proxy: its certificate is checked against its own host, with the CA
+   * of the cluster and the CAs of the system, and not at all with `insecure-skip-tls-verify`.
+   * The client certificate of the user is never shown to the proxy.
+   */
+  private fun proxyTls(context: ResolvedContext): ProxyTls {
+    val trustManager =
+      when {
+        context.insecureSkipTlsVerify -> TrustEverything
+        context.caPem != null -> EitherTrust(trustManagerFor(parseCertificates(context.caPem)), systemTrustManager())
+        else -> systemTrustManager()
+      }
+    val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustManager), SecureRandom()) }
+    return ProxyTls(ssl.socketFactory, if (context.insecureSkipTlsVerify) HostnameVerifier { _, _ -> true } else OkHostnameVerifier)
+  }
 
   /** An HTTP client for the issuer of [config]: the system CAs, and the CA the kubeconfig gives for it. */
   fun issuerClient(config: OidcConfig, base: OkHttpClient = OkHttpClient()): OkHttpClient {

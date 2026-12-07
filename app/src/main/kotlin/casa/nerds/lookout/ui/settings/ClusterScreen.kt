@@ -104,7 +104,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       cluster.problem?.let { item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } } }
-      if (cluster.tlsServerName != null) item { ConnectionFacts(cluster) }
+      if (cluster.tlsServerName != null || cluster.proxy != null) item { ConnectionFacts(cluster) }
       if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
       if (inUse) {
         item { AccessSection(app, cluster) }
@@ -234,7 +234,7 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
   }
 }
 
-/** What the kubeconfig sets about the way to the API server: the name asked of it. */
+/** What the kubeconfig sets about the way to the API server: the name asked of it, and the proxy. A proxy password is masked. */
 @Composable
 private fun ConnectionFacts(cluster: StoredCluster) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -242,6 +242,7 @@ private fun ConnectionFacts(cluster: StoredCluster) {
     FlatRows(
       listOfNotNull(
         cluster.tlsServerName?.let { FactRow(stringResource(if (cluster.skipsTlsVerify) R.string.cluster_tls_server_name_unchecked else R.string.cluster_tls_server_name), it, mono = true) },
+        cluster.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
       )
     ) {
       Fact(it)
