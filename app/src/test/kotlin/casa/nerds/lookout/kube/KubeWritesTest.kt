@@ -150,43 +150,43 @@ class KubeWritesTest {
       """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"site","namespace":"web","uid":"u-1","resourceVersion":"$version","managedFields":[{"manager":"kubectl"}]},"data":{"greeting":"$greeting"},"status":{"observed":$observed}}"""
     ) as JsonObject
 
-  private fun replace(base: JsonObject, greeting: String) =
-    WriteAction.Replace(mapPath, "web", "site", YamlEdit.clean(base), YamlEdit.clean(site("0", greeting)))
+  private fun yaml(base: JsonObject, greeting: String) =
+    WriteAction.EditYaml(mapPath, "web", "site", YamlEdit.clean(base), YamlEdit.clean(site("0", greeting)))
 
   @Test
-  fun aYamlEditReadsTheObjectPutsItWholeAndDiffsTheAnswer() = runTest {
+  fun aYamlEditReadsTheObjectPatchesWhatChangedAndDiffsTheAnswer() = runTest {
     server.enqueue(MockResponse(body = site("41", "hello").toString()))
     server.enqueue(MockResponse(body = site("41", "bonjour").toString()))
-    val sent = writes().apply(replace(site("41", "hello"), "bonjour"), dryRun = true)
+    val sent = writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = true)
     assertEquals(mapPath, server.takeRequest().target)
-    val put = server.takeRequest()
-    assertEquals("PUT", put.method)
-    assertEquals("$mapPath?fieldManager=lookout&dryRun=All&fieldValidation=Strict", put.target)
-    assertEquals("application/json; charset=utf-8", put.headers["Content-Type"])
-    assertEquals(sent.body, put.body!!.utf8())
+    val patch = server.takeRequest()
+    assertEquals("PATCH", patch.method)
+    assertEquals("$mapPath?fieldManager=lookout&dryRun=All&fieldValidation=Strict", patch.target)
+    assertEquals("application/json-patch+json; charset=utf-8", patch.headers["Content-Type"])
+    assertEquals(sent.body, patch.body!!.utf8())
     assertEquals(
-      KubeClient.json.parseToJsonElement("""{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"site","namespace":"web","resourceVersion":"41"},"data":{"greeting":"bonjour"},"status":{"observed":1}}"""),
+      KubeClient.json.parseToJsonElement("""[{"op":"test","path":"/metadata/resourceVersion","value":"41"},{"op":"replace","path":"/data/greeting","value":"bonjour"}]"""),
       KubeClient.json.parseToJsonElement(sent.body!!),
     )
-    assertEquals("PUT", sent.method)
+    assertEquals("PATCH", sent.method)
     assertEquals(listOf(DiffLine(DiffMark.REMOVED, "  greeting: hello"), DiffLine(DiffMark.ADDED, "  greeting: bonjour")), sent.diff!!.filter { it.mark == DiffMark.REMOVED || it.mark == DiffMark.ADDED })
   }
 
   @Test
-  fun aYamlEditFollowsAStatusThatMovedAndSendsTheVersionItRead() = runTest {
+  fun aYamlEditFollowsAStatusThatMovedAndTestsTheVersionItRead() = runTest {
     server.enqueue(MockResponse(body = site("57", "hello", observed = 2).toString()))
     server.enqueue(MockResponse(body = site("58", "bonjour", observed = 2).toString()))
-    val sent = writes().apply(replace(site("41", "hello"), "bonjour"), dryRun = false)
+    val sent = writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = false)
     server.takeRequest()
     assertEquals("$mapPath?fieldManager=lookout&fieldValidation=Strict", server.takeRequest().target)
-    assertTrue(sent.body!!.contains(""""resourceVersion": "57""""))
-    assertTrue(sent.body!!.contains(""""observed": 2"""))
+    assertTrue(sent.body!!.contains("""{"op":"test","path":"/metadata/resourceVersion","value":"57"}"""))
+    assertTrue(!sent.body!!.contains("observed"))
   }
 
   @Test
   fun aYamlEditOfAnObjectEditedMeanwhileSendsNothing() = runTest {
     server.enqueue(MockResponse(body = site("42", "hola").toString()))
-    val error = runCatching { writes().apply(replace(site("41", "hello"), "bonjour"), dryRun = true) }.exceptionOrNull()
+    val error = runCatching { writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = true) }.exceptionOrNull()
     assertTrue(error is ObjectChangedException)
     assertEquals(1, server.requestCount)
   }
@@ -195,7 +195,16 @@ class KubeWritesTest {
   fun aConflictTheServerFindsOnAYamlEditReadsTheSame() = runTest {
     server.enqueue(MockResponse(body = site("41", "hello").toString()))
     server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","message":"Operation cannot be fulfilled on configmaps \"site\": the object has been modified"}"""))
-    val error = runCatching { writes().apply(replace(site("41", "hello"), "bonjour"), dryRun = false) }.exceptionOrNull()
+    val error = runCatching { writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = false) }.exceptionOrNull()
+    assertTrue(error is ObjectChangedException)
+  }
+
+  @Test
+  fun aPatchWhoseTestFailsReadsAsAChangedObject() = runTest {
+    server.enqueue(MockResponse(body = site("41", "hello").toString()))
+    server.enqueue(MockResponse(code = 422, body = """{"kind":"Status","message":"the server rejected our request due to an error in our request","reason":"Invalid","code":422}"""))
+    server.enqueue(MockResponse(body = site("42", "hello", observed = 2).toString()))
+    val error = runCatching { writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = false) }.exceptionOrNull()
     assertTrue(error is ObjectChangedException)
   }
 
@@ -203,7 +212,8 @@ class KubeWritesTest {
   fun aYamlEditTheServerRefusesSaysWhy() = runTest {
     server.enqueue(MockResponse(body = site("41", "hello").toString()))
     server.enqueue(MockResponse(code = 422, body = """{"kind":"Status","message":"ConfigMap \"site\" is invalid: data[bad key]: Invalid value"}"""))
-    val error = runCatching { writes().apply(replace(site("41", "hello"), "bonjour"), dryRun = true) }.exceptionOrNull() as KubeApiException
+    server.enqueue(MockResponse(body = site("41", "hello").toString()))
+    val error = runCatching { writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = true) }.exceptionOrNull() as KubeApiException
     assertEquals(422, error.code)
     assertTrue(error.message!!.contains("is invalid"))
   }

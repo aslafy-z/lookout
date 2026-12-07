@@ -1,0 +1,11 @@
+MEM_MB=21 CPU_MILLI=10 EVERY=60
+--- log
+{ts} I | rookcmd: starting Rook v1.19.0 with arguments '/usr/local/bin/rook ceph operator'
+{ts} I | cephcmd: starting Rook-Ceph operator
+{ts} I | operator: watching all namespaces for Ceph CRs
+{ts} I | ceph-cluster-controller: successfully started
+--- tick
+{ts} I | ceph-cluster-controller: reconciling ceph cluster in namespace "rook-ceph"
+{ts} I | op-mon: mons running: [a b c]
+{ts} I | op-osd: 6/6 node(s) completed osd provisioning
+{ts} I | ceph-cluster-controller: done reconciling ceph cluster in namespace "rook-ceph"

@@ -109,6 +109,8 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit) {
       follow = state.follow,
       onFollow = vm::toggleFollow,
       modifier = Modifier.weight(1f),
+      // Kernel messages have no service: the file says what they are, as talosctl names them.
+      exportName = listOf(key.machine, key.service ?: "dmesg"),
     )
   }
 }

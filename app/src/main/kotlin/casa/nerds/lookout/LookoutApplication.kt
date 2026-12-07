@@ -20,6 +20,7 @@ import casa.nerds.lookout.oidc.SignIns
 import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
+import casa.nerds.lookout.store.HelmSnapshot
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.store.OidcTokenStore
@@ -70,7 +71,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value })
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value })
     }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
@@ -82,6 +83,9 @@ class LookoutApplication : Application() {
   val nowSnapshots by lazy { Snapshots(this, "now", NowSnapshot.serializer()) }
 
   val eventSnapshots by lazy { Snapshots(this, "events", EventsSnapshot.serializer()) }
+
+  /** The chart of each revision of the Helm releases, and nothing else of what a release stores. */
+  val helmSnapshots by lazy { Snapshots(this, "helm", HelmSnapshot.serializer()) }
 
   /** What the owner set for the shell. */
   val shellSettings by lazy { ShellSettings(this) }
@@ -199,6 +203,7 @@ class LookoutApplication : Application() {
     val one = listOf(cluster.key)
     nowSnapshots.forget(one)
     eventSnapshots.forget(one)
+    helmSnapshots.forget(one)
     integrations.forgetFound(cluster.key)
     val data = data(cluster)
     data.clearCache()
@@ -216,6 +221,7 @@ class LookoutApplication : Application() {
     talos.forget(gone)
     nowSnapshots.forget(gone)
     eventSnapshots.forget(gone)
+    helmSnapshots.forget(gone)
     shellSettings.forget(gone)
     signIns.forget(gone)
     oidcTokens.forget(gone)

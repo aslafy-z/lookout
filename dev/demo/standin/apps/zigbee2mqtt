@@ -1,0 +1,17 @@
+PORTS="8080" MEM_MB=21 CPU_MILLI=10 EVERY=30
+--- log
+[{ts}] info: 	z2m: Starting Zigbee2MQTT version 2.6.3 (commit #unknown)
+[{ts}] info: 	z2m: Starting zigbee-herdsman (6.1.2)
+[{ts}] info: 	zh:ember: ======== Ember Adapter Starting ========
+[{ts}] info: 	z2m: zigbee-herdsman started (resumed)
+[{ts}] info: 	z2m: Coordinator firmware version: '{"meta":{"build":397,"ezsp":13,"major":7,"minor":4,"patch":4},"type":"EmberZNet"}'
+[{ts}] info: 	z2m: Currently 31 devices are joined.
+[{ts}] info: 	z2m: Connected to MQTT server
+[{ts}] info: 	z2m: Zigbee2MQTT started!
+--- tick
+[{ts}] info: 	z2m:mqtt: MQTT publish: topic 'zigbee2mqtt/office_th', payload '{"battery":87,"humidity":44.1,"linkquality":164,"temperature":20.6}'
+[{ts}] info: 	z2m:mqtt: MQTT publish: topic 'zigbee2mqtt/hallway_motion', payload '{"battery":100,"illuminance":12,"linkquality":98,"occupancy":true}'
+[{ts}] info: 	z2m:mqtt: MQTT publish: topic 'zigbee2mqtt/kitchen_plug', payload '{"energy":41.32,"linkquality":211,"power":3,"state":"ON"}'
+[{ts}] warning: 	z2m: Failed to ping 'garage_door' (attempt 1/1, ZCL command 0x00158d0004a1b2c3/1 genBasic.read(["zclVersion"]) failed (Delivery failed))
+[{ts}] info: 	z2m:mqtt: MQTT publish: topic 'zigbee2mqtt/hallway_motion', payload '{"battery":100,"illuminance":9,"linkquality":101,"occupancy":false}'
+[{ts}] info: 	z2m:mqtt: MQTT publish: topic 'zigbee2mqtt/living_room_blind', payload '{"linkquality":142,"position":65,"state":"STOP"}'

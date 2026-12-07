@@ -161,6 +161,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   copyable), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  A published host opens in the browser from a control on its row: each host
+  and path of an Ingress (https when a TLS section of the Ingress covers the
+  host, else http; a path written as a pattern is left out), each hostname
+  of an HTTPRoute (on the scheme and port of the Gateway listener it
+  attaches to, an HTTPS one first; https when the Gateway cannot be read or
+  no listener serves the name), and each address of a LoadBalancer Service
+  on its first port when that port is TCP (http unless the port is 443). A
+  wildcard host (`*.example.com`) and an Ingress rule without a host have no
+  such control. The host stays text to select and copy.
   A Node has no object page: it opens on the page of its machine (see
   "Machine page").
   Kinds of integrations that have no screen get one too, told apart by API
@@ -179,6 +188,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
+  The YAML tab has a field that finds text in it, whatever the case: every
+  occurrence on screen is marked, the one in hand is outlined and counted
+  among all ("3 of 14"), and the two arrows, or the Search key of the
+  keyboard, step to the one before or after, round both ends, and bring it
+  into view. A new search starts at the first occurrence on screen or under
+  it. The text is searched off the main thread once typing pauses, and the
+  marks are drawn behind the text, so a ConfigMap of thousands of lines is
+  not laid out again at each letter. A Node's YAML tab has the same field.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
@@ -255,12 +272,19 @@ opens on it, marked with the time it was read, while fresh data loads.
   message of another day carries its date, the buffer going back to the
   boot), one chip row
   (previous run, pods, containers, errors only, Structured) and a filter with
-  Copy. Structured reads JSON and logfmt lines into level and message, the
-  fields folded to two lines until tapped. Pods: current or previous run, and a
-  workload's pods merged by time, each tagged and filterable. When the
-  kubelet answers that it has no log for a previous run, it is asked once
-  more 2 s later before the page says the log is gone: seconds after a
-  restart it often has it by then.
+  Copy and Share. Copy, Share and Save to… take the lines on screen, as
+  filtered, each with its time as shown, the pod of merged lines, and the
+  level of a structured line. Share hands a plain text file
+  (`<pod>-<container>-<yyyyMMdd-HHmmss>.log`, or `<machine>-<service>` for a
+  Talos log) to the app picked in the share sheet, from the cache, and deletes
+  it once the sheet returns; Save to… writes it where the system file picker
+  says. Nothing leaves the phone until a target is picked. Structured reads
+  JSON and logfmt lines into level and message, the fields folded to two
+  lines until tapped. Pods: current or previous run, and a workload's pods
+  merged by time, each tagged and filterable. When the kubelet answers that
+  it has no log for a previous run, it is asked once more 2 s later before
+  the page says the log is gone: seconds after a restart it often has it by
+  then.
   - **History**: with a log store (VictoriaLogs or Loki), the History chip
     next to the live chips reads what the store kept instead of what the
     kubelet still has: over the last hour, 6 hours, day (at first) or week,
@@ -448,13 +472,26 @@ opens on it, marked with the time it was read, while fresh data loads.
     deployment, description (the reason, in red, for a failed release), the
     objects the manifest names, the notes and the values. An object opens
     its page where the cluster serves its kind, and is plain text where it
-    does not. "Chart versions" on the history reads the payload of the
-    other revisions, for the chart each ran.
+    does not.
+  - **The history** fills in by itself with the chart and chart version each
+    revision ran. Once the latest revision is read, the older ones are read
+    one at a time from the newest, behind every read a screen or a person
+    asked for. Helm writes one object per revision and never rewrites its
+    chart, so an older revision is read once: its summary (chart name, chart
+    version, app version, status) is kept for as long as the cluster's data
+    is, and in an encrypted snapshot keyed by the name and uid of the object
+    that stores it, so the page shows it at once when opened again or after
+    a restart, without a read. Only the latest revision is read again, every
+    5 min while its page is shown. A revision that cannot be read says why
+    in its row and is tried again when the page is opened again. Summaries
+    of revisions the cluster no longer lists are dropped, and "Clear cache"
+    drops them all.
   - **Values** are the ones given at install or upgrade (`helm get values`),
     as YAML. They may hold credentials, so they follow the rule of a
     Secret's values: masked until Show, with nothing to select before, and
-    copied as sensitive content. A payload is kept in memory only, never in
-    a snapshot or on disk, and the manifest, which may hold rendered
+    copied as sensitive content. A payload is kept in memory only: nothing
+    of it goes to a snapshot or to disk but the summary of the history
+    (values, notes and manifest never do), and the manifest, which may hold rendered
     Secrets, is never shown: only the kind, namespace and name of its
     objects are kept.
   - **Access**: credentials that may list Secrets but not read them still
@@ -639,7 +676,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
   on or off asks too. While it is on, Recents shows no picture of the app
-  (Android 13 and later).
+  (Android 13 and later), whatever the time chosen: Android takes that
+  picture when the app leaves and never again while it is away, so one kept
+  for a short absence would show the last screen before the lock after a
+  long one. On return the system shows an empty page in the app's own
+  background until the app has drawn, the screen within the time chosen,
+  the lock after it.
   Theme: Auto (the default) follows the phone, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.
@@ -674,7 +716,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   `--insecure-skip-tls-verify`, `--grant-type` and `--listen-address` from
   its arguments and does the flow itself. Any other exec plugin, and a
   kubelogin without an issuer or a client ID, cannot be used, and its
-  cluster says why.
+  cluster says why. For a plugin not named kubelogin it says too that a
+  token or a client certificate embedded in the kubeconfig works, and the
+  cluster's page and the introduction link to the recipe for an identity of
+  the phone's own, opened in the browser
+  ([An identity for the phone](reaching-a-cluster.md#an-identity-for-the-phone)).
   - **Device grant** when the issuer's discovery document has a
     `device_authorization_endpoint`: the sheet shows the code and the
     address, both copyable, opens the address in a Custom Tab on request,
@@ -799,8 +845,9 @@ ReplicaSet no Deployment owns),
 deleting a pod (recreated by its controller, or gone for good when
 nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
-CronJob and a workload's rollout, edits shown as a diff (one field, or the whole
-object as YAML), and what each integration's own tool does:
+CronJob and a workload's rollout, edits shown as a diff (one field, one key
+of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
+what changed), and what each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
@@ -874,10 +921,49 @@ object as YAML), and what each integration's own tool does:
     are refused: Kubernetes and its components own them. The recommended
     labels (`app.kubernetes.io/name`) and node roles
     (`node-role.kubernetes.io/worker`) are meant for people and stay editable.
+  - Data key (ConfigMap, Secret): the value of one key of `data`, in a field
+    of several lines; pick a key of the object, or type a new one to add
+    it, or remove one. A Secret's value is decoded for the form and sent
+    back in base64 by Lookout. It follows the rule of the Secret's page:
+    what is there and what is typed show as dots until Show is tapped, a
+    field of dots offers no copy or cut, the keyboard is asked for a
+    password (so it keeps and suggests nothing), and the value is kept out
+    of the state Android saves of the screen. The request on the
+    confirmation shows `••••••••` in place of each value, and the diff
+    says `<hidden>` for a value that stays and `<hidden, new value>` for
+    one that changes. The copy of the manifest that `kubectl apply` keeps in
+    the `kubectl.kubernetes.io/last-applied-configuration` annotation, which
+    holds a Secret's values in clear, reads `<hidden>` too, in the diff and
+    on the YAML tab, and the Annotation form does not offer it. A value that is not text (a Secret's bytes, a
+    ConfigMap's `binaryData`) is refused, and so is any change to an
+    object marked `immutable`.
+  - Spec field (custom resources, and every built-in kind outside the core
+    group): one plain field directly under `spec`, with the input its
+    schema asks for: a switch for a boolean, a number field for an integer
+    (held to the schema's `minimum` and `maximum`), the list of values of
+    an `enum`, a text field for any other string (a duration such as
+    `interval`, checked against the schema's `pattern`). The schema's
+    description is the help under the input (its first paragraph), with
+    the default when the field is not set, and a field the schema does not
+    require can be removed. The schema is read when the list of edits
+    opens, from the OpenAPI v3 document the API server publishes for the
+    group (`/openapi/v3/apis/<group>/<version>`), which needs no right on
+    CustomResourceDefinitions, or from the CRD itself where that document
+    is not served; it is kept for the session. The form offers at most 16
+    fields: the ones the object sets first, then switches, choices, numbers
+    and text. It leaves out objects, lists and `status` (Edit YAML has
+    them), fields the schema marks as set once (a `self == oldSelf` rule, a
+    description saying immutable or deprecated), and what an action of the
+    page already changes: `suspend` of a Flux object or a CronJob,
+    `replicas` and `paused` of a workload. While the schema is read, or
+    when it has no such field (a CRD that only preserves unknown fields),
+    the line says so and stays off.
 
   Pod template edits are strategic merge patches that name one container
   and one field; labels and annotations are JSON merge patches, which custom
-  resources take too. Each body carries the `resourceVersion` the page read:
+  resources take too; a data key and a spec field are the JSON Patch of the
+  YAML editor below (a `test` of the version, then one operation on the one
+  path). Each body carries the `resourceVersion` the page read:
   an object that changed since is refused, by the app before it sends and by
   the API server if it changes in between, and the sheet says so in plain
   words. The sheet shows a diff of the object as the dry run returned it
@@ -899,35 +985,47 @@ object as YAML), and what each integration's own tool does:
   deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), undo, redo and Review. The text is parsed on the phone as it
-  is typed: a syntax error, a document that is not an object, or a changed
+  is typed: a syntax error, a character YAML does not allow (a control
+  character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the
   reason, a tap on the reason goes to the line, and Review stays off until
   the text reads and differs from the object. A plain `yes`, `no`, `on` or
-  `off` is a string, as YAML 1.2 has it.
+  `off` is a string, as YAML 1.2 has it. Find, in the header, opens the
+  same search field as the YAML tab over the text being edited: the marks
+  follow what is typed, a step scrolls sideways too when the line is longer
+  than the screen, and the cursor and the selection stay where they were.
 
   Review opens the same confirmation as every write: dry run, diff, exact
-  request, screen lock. The request is a `PUT` of the object as written,
-  with `fieldValidation=Strict`, so a field the kind does not have is
-  refused (as kubectl does) and not dropped. Its body carries the
-  `resourceVersion` read right before it and the `status` read with it: the
-  API server ignores that status where the kind keeps it behind a
-  subresource, and a custom resource without one keeps it. A replace was
-  chosen over server-side apply because the text is the whole object: a
-  field or a list item taken out of it is removed, where an apply by the
-  manager `lookout` would only release what that manager owned, and an
-  apply either stops on every field another manager owns or takes them all
-  by force. The diff is the dry run's answer against the object now, in the
-  YAML of the editor.
+  request, screen lock. The request is a `PATCH` that carries only what the
+  text changed: a JSON Patch (RFC 6902) worked out on the phone from the
+  object as read and the object as written, one operation per field that
+  differs (`replace`, `add`, `remove` at its JSON Pointer, `/` and `~` in a
+  key escaped), an item of a list by its index. Its first operation is a
+  `test` of `metadata.resourceVersion` against the version read right
+  before, so an object that changed in between is refused whole. `status`
+  and the metadata the API server owns are compared on neither side and are
+  in no operation. It goes with `fieldValidation=Strict`, so a field the
+  kind does not have is refused (as kubectl does) and not dropped. A JSON
+  Patch was chosen over a JSON merge patch, which custom resources take
+  too: a merge patch sends a list whole to change one item of it and
+  cannot set a field to `null`, which it reads as a removal. A strategic
+  merge patch is not an option, custom resources do not take it, and a
+  server-side apply by the manager `lookout` would only release what that
+  manager owned when a field is taken out of the text. The diff is the dry
+  run's answer against the object now, in the YAML of the editor.
 
   An object whose status alone moved since the editor opened is not a
   conflict: the request takes the newer version. One whose editable part
-  changed is refused before anything is sent, and by the API server (409) if
-  it changes between the read and the replace. The confirmation says so and
+  changed is refused before anything is sent, and by the API server if it
+  changes between the read and the patch (a `test` that fails is answered
+  422 without a reason, so Lookout reads the object again to tell a changed
+  object from an edit the API server finds invalid). The confirmation says so and
   goes back to the editor, which keeps the text and offers Keep my text (the
   next diff then shows what the text would undo of the other change) or
   Start over from the object as it is now. An editor nobody typed in follows
   the cluster by itself. Closing an editor with unsent text asks first. A
-  Secret is not opened as YAML: the text would show its values.
+  Secret is not opened as YAML: the text would show its values. Its keys are
+  edited one at a time, with Data key.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options),

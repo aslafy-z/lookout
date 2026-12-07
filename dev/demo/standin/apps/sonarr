@@ -1,0 +1,14 @@
+PORTS="8989" MEM_MB=24 CPU_MILLI=15 EVERY=75
+--- log
+[Info] Bootstrap: Starting Sonarr - /app/bin/Sonarr - Version 6.0.4.10291
+[Info] AppFolderInfo: Data directory is being overridden to [/config]
+[Info] MigrationController: *** Migrating data source=/config/sonarr.db ***
+[Info] Microsoft.Hosting.Lifetime: Now listening on: http://[::]:8989
+[Info] ManagedHttpDispatcher: IPv4 is available: True, IPv6 will be enabled
+--- tick
+[Info] RssSyncService: Starting RSS Sync
+[Info] DownloadDecisionMaker: Processing 213 releases
+[Info] RssSyncService: RSS Sync Completed. Reports found: 213, Reports grabbed: 0
+[Info] DownloadedEpisodesImportService: Import succeeded: Severance - S02E07 - Chikhai Bardo
+[Warn] HttpClient: HTTP Error - Res: HTTP/2.0 [GET] https://indexer.example.com/api: 429.TooManyRequests (0 bytes)
+[Info] DiskScanService: Completed scanning disk for Severance

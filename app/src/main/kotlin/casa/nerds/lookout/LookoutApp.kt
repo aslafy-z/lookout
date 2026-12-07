@@ -137,8 +137,11 @@ fun LookoutApp() {
   val back: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
   // Opening a tab closes the screens pushed over the tabs first.
   val open: (TopLevel) -> Unit = { tab ->
+    val covered = backStack.size > 1
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-    scope.launch { tabs.animateScrollToPage(tab.ordinal) }
+    // Under a pushed screen the pager is not laid out, so an animated scroll does nothing: the
+    // page is requested instead and taken when the pager comes back.
+    if (covered) tabs.requestScrollToPage(tab.ordinal) else scope.launch { tabs.animateScrollToPage(tab.ordinal) }
   }
   // Back from another tab returns to Now; Back from Now leaves the app.
   BackHandler(enabled = backStack.size == 1 && tabs.targetPage != TopLevel.NOW.ordinal) { open(TopLevel.NOW) }
@@ -153,7 +156,7 @@ fun LookoutApp() {
     clusterSheet = false
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     backStack.addAll(route.stack)
-    scope.launch { tabs.scrollToPage(route.tab.ordinal) }
+    tabs.requestScrollToPage(route.tab.ordinal)
   }
   val pendingLink by app.pendingLink.collectAsStateWithLifecycle()
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }

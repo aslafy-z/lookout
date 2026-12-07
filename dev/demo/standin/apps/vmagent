@@ -1,0 +1,11 @@
+PORTS="8429" MEM_MB=21 CPU_MILLI=40 EVERY=60
+--- log
+{ts}	info	VictoriaMetrics/lib/logger/flag.go:12	build version: vmagent-20261118-101523-tags-v1.139.0-0-g1f0e7c3
+{ts}	info	VictoriaMetrics/app/vmagent/remotewrite/remotewrite.go:228	initializing remote write to http://vmsingle-lookout.monitoring.svc:8429/api/v1/write
+{ts}	info	VictoriaMetrics/lib/promscrape/scraper.go:147	reading scrape configs from "/etc/vmagent/config_out/vmagent.env.yaml"
+{ts}	info	VictoriaMetrics/lib/promscrape/config.go:138	started service discovery routines in 0.012 seconds
+{ts}	info	VictoriaMetrics/lib/httpserver/httpserver.go:143	started server at http://0.0.0.0:8429/
+--- tick
+{ts}	info	VictoriaMetrics/lib/promscrape/scraper.go:432	kubernetes_sd_configs: added targets: 3, removed targets: 3; total targets: 187
+{ts}	warn	VictoriaMetrics/lib/promscrape/scrapework.go:383	cannot scrape target "http://10.244.4.31:3003/metrics" ({job="media/immich-machine-learning"}) 1 out of 1 times during -promscrape.suppressScrapeErrorsDelay=0s; the last error: dial tcp 10.244.4.31:3003: connect: connection refused
+{ts}	info	VictoriaMetrics/lib/promscrape/scraper.go:432	kubernetes_sd_configs: added targets: 0, removed targets: 0; total targets: 187

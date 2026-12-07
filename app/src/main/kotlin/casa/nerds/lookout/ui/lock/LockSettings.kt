@@ -2,19 +2,16 @@ package casa.nerds.lookout.ui.lock
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -24,6 +21,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.store.AppLock
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
 import kotlinx.coroutines.launch
@@ -47,24 +45,16 @@ fun LockSettings() {
   val delay by app.lock.delayMs.collectAsStateWithLifecycle()
   val possible = canUnlock(context)
   val toggle = rememberLockToggle()
-  Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.lock_setting), style = MaterialTheme.typography.titleMedium)
-        Text(
-          stringResource(if (possible) R.string.lock_setting_text else R.string.lock_needs_screen_lock),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-      Switch(checked = enabled, onCheckedChange = toggle, enabled = possible || enabled)
-    }
+  Column(Modifier.fillMaxWidth()) {
+    SwitchRow(stringResource(R.string.lock_setting), enabled, toggle, supporting = stringResource(if (possible) R.string.lock_setting_text else R.string.lock_needs_screen_lock), enabled = possible || enabled)
     if (enabled) {
-      Text(stringResource(R.string.lock_after), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      val labels = listOf(R.string.lock_now, R.string.lock_1m, R.string.lock_5m, R.string.lock_15m)
-      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        AppLock.DELAYS.forEachIndexed { i, ms ->
-          SegmentedButton(selected = delay == ms, onClick = { app.lock.setDelay(ms) }, shape = SegmentedButtonDefaults.itemShape(i, AppLock.DELAYS.size, Corners.inset)) { Text(stringResource(labels[i])) }
+      Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.lock_after), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val labels = listOf(R.string.lock_now, R.string.lock_1m, R.string.lock_5m, R.string.lock_15m)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+          AppLock.DELAYS.forEachIndexed { i, ms ->
+            SegmentedButton(selected = delay == ms, onClick = { app.lock.setDelay(ms) }, shape = SegmentedButtonDefaults.itemShape(i, AppLock.DELAYS.size, Corners.inset)) { Text(stringResource(labels[i])) }
+          }
         }
       }
     }

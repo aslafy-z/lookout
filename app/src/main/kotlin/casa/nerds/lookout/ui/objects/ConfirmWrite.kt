@@ -184,7 +184,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         Text(stringResource(R.string.write_confirm))
       }
       // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
-      val edit = action is WriteAction.Edit || action is WriteAction.Replace
+      val edit = action is WriteAction.Edit || action is WriteAction.EditYaml
       TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (edit) R.string.write_back else R.string.write_cancel)) }
     }
   }
@@ -249,7 +249,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause else R.string.write_rollout_resume
-    is WriteAction.Edit, is WriteAction.Replace -> R.string.edit
+    is WriteAction.Edit, is WriteAction.EditYaml -> R.string.edit
   }
 
 /** Whether [a] is seldom needed on its page: it stays in the menu of the action bar. */
@@ -279,12 +279,14 @@ private fun titleOf(a: WriteAction) =
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
     is WriteAction.Rollback -> R.string.write_rollback_title
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_title else R.string.write_rollout_resume_title
-    is WriteAction.Replace -> R.string.write_replace_title
+    is WriteAction.EditYaml -> R.string.write_yaml_title
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Image -> R.string.write_edit_image_title
         is ObjectEdit.Env -> if (e.value == null) R.string.write_edit_env_remove_title else R.string.write_edit_env_title
         is ObjectEdit.Resources -> if (e.quantity == null) R.string.write_edit_resources_remove_title else R.string.write_edit_resources_title
+        is ObjectEdit.Data -> if (e.value == null) R.string.write_edit_data_remove_title else R.string.write_edit_data_title
+        is ObjectEdit.Field -> if (e.value == null) R.string.write_edit_field_remove_title else R.string.write_edit_field_title
         is ObjectEdit.Meta ->
           when {
             e.annotation -> if (e.value == null) R.string.write_edit_annotation_remove_title else R.string.write_edit_annotation_title
@@ -324,10 +326,12 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
     is WriteAction.Rollback -> R.string.write_rollback_effect
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
-    is WriteAction.Replace -> R.string.write_replace_effect
+    is WriteAction.EditYaml -> R.string.write_yaml_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect
-        else -> R.string.write_edit_template_effect
+        is ObjectEdit.Data -> R.string.write_edit_data_effect
+        is ObjectEdit.Field -> R.string.write_edit_field_effect
+        is ObjectEdit.Image, is ObjectEdit.Env, is ObjectEdit.Resources -> R.string.write_edit_template_effect
       }
   }

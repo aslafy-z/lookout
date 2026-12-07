@@ -44,8 +44,8 @@ object IntegrationPages {
   /** A Flux object suspended for less than this is a change under way. */
   val SUSPEND_GRACE: Duration = Duration.ofHours(24)
 
-  /** The page of [kind] in [group], or null when Lookout has none for it. */
-  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now()): KindPage? =
+  /** The page of [kind] in [group], or null when Lookout has none for it. [gateways] are the Gateways an HTTPRoute names as parents. */
+  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateways: List<JsonObject> = emptyList()): KindPage? =
     when (group) {
       CERT_MANAGER ->
         when (kind) {
@@ -64,7 +64,7 @@ object IntegrationPages {
         when (kind) {
           "Gateway" -> gateway(obj)
           "GatewayClass" -> gatewayClass(obj)
-          "HTTPRoute" -> httpRoute(obj)
+          "HTTPRoute" -> httpRoute(obj, gateways)
           else -> null
         }
       VICTORIA_METRICS ->
@@ -486,10 +486,15 @@ object IntegrationPages {
     )
   }
 
-  /** An HTTPRoute: hostnames, what each gateway said about it, and each rule to its backends. */
-  fun httpRoute(obj: JsonObject): KindPage {
+  /**
+   * An HTTPRoute: hostnames, what each gateway said about it, and each rule to its backends.
+   * A hostname opens in a browser on the scheme and port of the listener it attaches to, read
+   * from [gateways], the Gateways it names as parents that could be read.
+   */
+  fun httpRoute(obj: JsonObject, gateways: List<JsonObject> = emptyList()): KindPage {
     val ns = obj.namespace()
     val hostnames = obj.list("spec", "hostnames").mapNotNull { it.text() }
+    val listeners = obj.list("spec", "parentRefs").flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } }
     // Each parent as its name, what it reported in words, and whether that is all good.
     val parents =
       obj.list("status", "parents").map { p ->
@@ -515,7 +520,7 @@ object IntegrationPages {
     val refused = parents.firstOrNull { !it.ok }
     return KindPage(
       listOf(stat("${entries.size}", R.string.stat_backends), stat("${parents.count { it.ok }}/${parents.size.coerceAtLeast(asked.size)}", R.string.stat_gateways_ok, refused != null || parents.size < asked.size)),
-      listOfNotNull(hostnames.takeIf { it.isNotEmpty() }?.let { row(R.string.label_hostnames, it.joinToString()) }) + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + it.said) },
+      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + it.said) },
       txt(R.string.list_rules),
       entries,
       headline =
@@ -538,7 +543,24 @@ object IntegrationPages {
           // An empty group is the core API (a Service as parent, in a mesh).
           txt(R.string.link_gateway) to Ref(r.at("kind")?.text() ?: "Gateway", r.at("namespace")?.text() ?: ns, name, (r.at("group")?.text() ?: GATEWAY).ifEmpty { null })
         },
+      urls = hostnames.mapNotNull { h -> HostUrl.route(h, listeners)?.let { raw(h) to it } }.toMap(),
     )
+  }
+
+  /** The HTTP and HTTPS listeners of [gateway] a route attaches to with the parent reference [ref]: the one it names by section or port, else all. */
+  private fun attached(ref: JsonElement, gateway: JsonObject): List<GatewayListener> {
+    val section = ref.at("sectionName")?.text()
+    val port = ref.int("port")
+    return gateway.list("spec", "listeners").mapNotNull { l ->
+      if (section != null && l.at("name")?.text() != section || port != null && l.int("port") != port) return@mapNotNull null
+      val https =
+        when (l.at("protocol")?.text()) {
+          "HTTPS" -> true
+          "HTTP" -> false
+          else -> return@mapNotNull null
+        }
+      GatewayListener(l.int("port"), https, l.at("hostname")?.text())
+    }
   }
 
   /** A gateway an HTTPRoute attaches to: what it [said] of the route, whether all of it is good, and whether it [accepted] the route. */

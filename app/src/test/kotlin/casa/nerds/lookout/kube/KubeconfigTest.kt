@@ -123,8 +123,8 @@ class KubeconfigTest {
   @Test
   fun explainsExecPlugins() {
     val error = runCatching { Kubeconfig.parse(text).resolve("work") }.exceptionOrNull()
-    assertTrue(error is KubeconfigException)
-    assertTrue(error!!.en().contains("exec plugin \"aws\""))
+    assertTrue(error is ExecPluginException)
+    assertEquals("User \"eks\" signs in with the exec plugin \"aws\", which a phone cannot run. A token or a client certificate embedded in the kubeconfig works.", error!!.en())
   }
 
   @Test

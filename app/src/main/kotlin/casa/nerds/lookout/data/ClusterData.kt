@@ -43,11 +43,14 @@ import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.SchemaField
+import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
+import casa.nerds.lookout.store.HelmSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
@@ -73,6 +76,7 @@ import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -121,6 +125,7 @@ class ClusterData(
   private val queue: FetchQueue,
   key: String,
   eventSnapshots: Snapshots<EventsSnapshot>,
+  helmSnapshots: Snapshots<HelmSnapshot>,
   private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
@@ -224,6 +229,8 @@ class ClusterData(
   suspend fun clearCache() {
     reconnect()
     events.clear()
+    helmHistory.clear()
+    schemas.clear()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
   }
 
@@ -307,17 +314,27 @@ class ClusterData(
 
   /**
    * The Helm releases, from the names and labels of the objects that store them: no payload is
-   * read. One revision is one object, so the list is read seldom.
+   * read. One revision is one object, so the list is read seldom. What [helmHistory] keeps of
+   * revisions the list no longer holds is forgotten.
    */
-  val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()) }
+  val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()).also { helmHistory.keep(it.releases) } }
 
   /**
    * What [revision] of a release stores beyond its labels (chart, notes, objects, values), read
    * when a page asks for it and kept in memory only, like any keyed read: values may hold
-   * credentials. Every read of a release payload goes through here.
+   * credentials. Its chart goes to [helmHistory]. Every read of a release payload goes through
+   * here or through [helmHistory].
    */
   fun helmPayload(revision: HelmRevision): Resource<HelmPayload> =
-    read("helm|${revision.storage}|${revision.namespace}|${revision.name}|${revision.revision}", SLOW_POLL) { HelmReads.payload(kube(), revision) }
+    read("helm|${revision.storage}|${revision.namespace}|${revision.name}|${revision.revision}", SLOW_POLL) { HelmReads.payload(kube(), revision).also { helmHistory.learned(revision, it) } }
+
+  /**
+   * The chart of every revision of the releases, for their histories: the older revisions of a
+   * release are read once, behind every other read, and only their chart is kept, in memory and
+   * in the cluster's Helm snapshot.
+   */
+  val helmHistory =
+    HelmHistory(queue, load = { helmSnapshots.read(key)?.charts }, save = { helmSnapshots.write(key, HelmSnapshot(it)) }, read = { HelmReads.payload(kube(), it) })
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
@@ -460,6 +477,25 @@ class ClusterData(
 
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
   val catalog: Resource<ApiCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
+
+  private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
+
+  /**
+   * The plain fields of `spec` of the kind [type], for the form that edits one: from the OpenAPI
+   * document the API server publishes for its group, which anyone signed in may read, or from
+   * its CustomResourceDefinition where that document is not served. Read when a form asks and
+   * kept: a schema changes with an upgrade of what defines it.
+   */
+  suspend fun schemaFields(type: ResourceType): List<SchemaField> =
+    schemas.getOrPut("${type.group}/${type.version}/${type.kind}") {
+      call(Priority.USER) { kube ->
+        try {
+          SchemaFields.fromOpenApi(kube.raw(SchemaFields.openApiPath(type.group, type.version)), type.group, type.version, type.kind)
+        } catch (e: KubeApiException) {
+          SchemaFields.fromCrd(kube.raw("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${type.plural}.${type.group}"), type.version)
+        }
+      }
+    }
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
   suspend fun kindOf(kind: String, group: String?): ApiKind? {

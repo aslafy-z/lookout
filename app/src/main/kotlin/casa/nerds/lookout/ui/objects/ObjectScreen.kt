@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
@@ -101,6 +102,7 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.highlightedYaml
+import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
@@ -124,7 +126,8 @@ import casa.nerds.lookout.ui.theme.Corners
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
+  val activity = LocalContext.current
+  val app = activity.applicationContext as LookoutApplication
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val pulling by viewModel.pulling.collectAsStateWithLifecycle()
@@ -315,7 +318,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   }
                 }
                 stringResource(R.string.object_yaml) -> Yaml(d.yaml)
-                stringResource(R.string.object_overview) -> Overview(d, rollout, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
+                stringResource(R.string.object_overview) ->
+                  Overview(d, rollout, navigate, readOnly, browse = { url -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }) { container -> shell = ShellAsk(shellPods, container) }
                 else -> Events(d)
               }
             }
@@ -328,7 +332,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
             if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
             d.edits?.takeIf { editing }?.let { source ->
-              EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.refresh() }) { message ->
+              EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
                 editing = false
                 if (message != null) {
                   notice = message
@@ -387,7 +391,7 @@ private fun FactRow(label: String, value: String, selectable: Boolean) {
 }
 
 @Composable
-private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> Unit, readOnly: Boolean, onShell: (container: String) -> Unit) {
+private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> Unit, readOnly: Boolean, browse: (String) -> Unit, onShell: (container: String) -> Unit) {
   val list = rememberLazyListState()
   // A list resting at its top keeps its first row in place when a block comes above it: the rollout block is brought into view.
   LaunchedEffect(rollout != null) { if (rollout != null && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
@@ -397,10 +401,10 @@ private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> U
       // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
       val stats = page.stats.filterNot { it.value == d.headline }
       if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
-      if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows) }
+      if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
       if (page.entries.isNotEmpty()) {
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-        itemsIndexed(page.entries, key = { i, _ -> "entry-$i" }) { _, e -> EntryRow(e, navigate) }
+        itemsIndexed(page.entries, key = { i, _ -> "entry-$i" }) { _, e -> EntryRow(e, navigate, browse) }
       }
     }
     d.pod?.let { pod ->
@@ -411,7 +415,7 @@ private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> U
         Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
+              HealthGlyph(if (c.ready || c.completed) Health.OK else if (c.failing) Health.FAIL else Health.PENDING)
               Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
               // The reason the page gives under its headline is not told again on the card of the container it comes from.
               val state = if (raw(reason) == d.problem) pluralStringResource(R.plurals.container_restarts, c.restartCount, c.restartCount) else pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount)
@@ -430,7 +434,7 @@ private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> U
     items(d.pods, key = { "p-" + it.metadata.name }) { p ->
       Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready }) Health.OK else Health.PENDING)
+          HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING)
           Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
           Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -454,7 +458,7 @@ private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> U
     }
     if (d.facts.isNotEmpty()) {
       item { SectionTitle(stringResource(R.string.object_details)) }
-      item { Facts(d.facts) }
+      item { Facts(d.facts, urls = d.urls, browse = browse) }
     }
     if (d.conditions.isNotEmpty()) {
       item { SectionTitle(stringResource(R.string.object_conditions)) }
@@ -506,10 +510,11 @@ internal fun Stats(stats: List<Stat>) {
 /**
  * A line of a kind's own list. One naming an object opens it. A key with a value (ConfigMap,
  * Secret) reads `key: value`, a multi-line value in a box under it; a Secret's value is masked
- * until shown. The copy menu copies the value, the key, or both as `key=value`.
+ * until shown. The copy menu copies the value, the key, or both as `key=value`. One with the
+ * address of a published host has a control that hands it to [browse].
  */
 @Composable
-private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
+private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
   var shown by rememberSaveable(e.title) { mutableStateOf(!e.hidden) }
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
@@ -525,10 +530,11 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
     color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (value != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (value != null || e.url != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
-        Selectable(Modifier.weight(1f).padding(vertical = if (value != null) 0.dp else 4.dp), enabled = target == null) {
+        // A published host is data to take away, on a row that opens its Service too.
+        Selectable(Modifier.weight(1f).padding(vertical = if (value != null) 0.dp else 4.dp), enabled = target == null || e.url != null) {
           Text(
             buildAnnotatedString {
               withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(e.title) }
@@ -554,6 +560,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
             sensitive = e.hidden,
           )
         }
+        e.url?.let { OpenInBrowser(it, browse) }
       }
       // A value on the key's line says enough; size and line count are for the longer ones.
       if (!oneLine) e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
@@ -588,19 +595,31 @@ private const val INLINE_CHARS = 120
 private const val PREVIEW_LINES = 12
 
 
+/** The control of a published host's row: hands [url], its address, to [browse], which opens it in the browser. */
+@Composable
+private fun OpenInBrowser(url: String, browse: (String) -> Unit) {
+  IconButton(onClick = { browse(url) }) {
+    Icon(painterResource(R.drawable.ic_open), contentDescription = stringResource(R.string.host_open_browser, url), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+  }
+}
+
 /**
  * Key and value rows, values in mono. With [keysAreData] (labels, annotations) the card selects
  * as one block, keys included. Otherwise the keys are field labels and each value selects alone.
+ * A value that is a published host has in [urls] the address its row hands to [browse].
  */
 @Composable
-internal fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false) {
+internal fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false, urls: Map<Txt, String> = emptyMap(), browse: (String) -> Unit = {}) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Selectable(Modifier.padding(12.dp), enabled = keysAreData) {
+    Selectable(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp), enabled = keysAreData) {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         rows.forEach { (k, v) ->
-          Column {
-            Text(k.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable(enabled = !keysAreData) { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(k.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Selectable(enabled = !keysAreData) { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+            }
+            urls[v]?.let { OpenInBrowser(it, browse) }
           }
         }
       }
@@ -628,13 +647,36 @@ internal fun Events(d: ObjectDetail) {
   }
 }
 
+/**
+ * An object as YAML to read, under a field that finds text in it: the occurrences are marked,
+ * and the one in hand is brought into view when it is not on screen.
+ */
 @Composable
 internal fun Yaml(yaml: String) {
-  LazyColumn(contentPadding = PaddingValues(16.dp)) {
-    item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
-    item {
-      // Long lines wrap: a sideways drag in a tab always means the next tab.
-      Selectable { Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+  val find = rememberYamlFind(yaml)
+  val list = rememberLazyListState()
+  LaunchedEffect(find) {
+    find.visible = {
+      val info = list.layoutInfo
+      // The text is the second item; scrolled away, it has no place and nothing of it is drawn.
+      val top = info.visibleItemsInfo.firstOrNull { it.index == 1 }?.offset
+      if (top == null) 0f..0f else (info.viewportStartOffset - top).toFloat()..(info.viewportEndOffset - top).toFloat()
+    }
+  }
+  LaunchedEffect(find.jump) {
+    val at = find.place() ?: return@LaunchedEffect
+    val part = find.visible()
+    // Brought to the upper third, clear of the keyboard.
+    if (at.top < part.start || at.bottom > part.start + (part.endInclusive - part.start) / 2) list.scrollToItem(1, (at.top - (part.endInclusive - part.start) / 3).toInt().coerceAtLeast(0))
+  }
+  Column {
+    YamlFindField(find)
+    LazyColumn(state = list, contentPadding = PaddingValues(16.dp), modifier = Modifier.weight(1f)) {
+      item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
+      item {
+        // Long lines wrap: a sideways drag in a tab always means the next tab.
+        Selectable { Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, onTextLayout = { find.layout = it }, modifier = Modifier.yamlFindMarks(find)) }
+      }
     }
   }
 }

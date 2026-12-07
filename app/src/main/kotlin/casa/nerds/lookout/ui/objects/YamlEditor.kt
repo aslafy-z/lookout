@@ -187,6 +187,8 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
   // Nothing typed yet: the editor follows the cluster.
   LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
   val close = { if (draft.untouched) onClose() else leaving = true }
+  val find = rememberYamlFind(text)
+  var finding by remember { mutableStateOf(false) }
 
   Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val background = MaterialTheme.colorScheme.surface
@@ -203,11 +205,20 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
     }
     Surface(color = background, modifier = Modifier.fillMaxSize()) {
       Column(Modifier.systemBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = close) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
           Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.edit_yaml), style = MaterialTheme.typography.titleMedium)
             Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+          }
+          IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
+        }
+        if (finding) {
+          val field = remember { FocusRequester() }
+          LaunchedEffect(Unit) { field.requestFocus() }
+          YamlFindField(find, focus = field) {
+            finding = false
+            find.query = ""
           }
         }
         if (changed && !draft.untouched) {
@@ -223,15 +234,25 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val focus = remember { FocusRequester() }
-        Editor(draft.value, draft::type, bad?.line, focus, Modifier.weight(1f))
+        Editor(draft.value, draft::type, bad?.line, focus, find, Modifier.weight(1f))
         bad?.let { b ->
           val message =
             when (val p = b.problem) {
-              is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line, p.message)
-              YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line)
-              is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line, p.field, p.expected)
+              is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line ?: 1, p.message)
+              is YamlProblem.Character -> stringResource(R.string.yaml_bad_character, b.line ?: 1, "%04X".format(p.codePoint))
+              is YamlProblem.Unreadable -> stringResource(R.string.yaml_bad_unreadable, p.message)
+              YamlProblem.TooDeep -> stringResource(R.string.yaml_bad_too_deep)
+              YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line ?: 1)
+              is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line ?: 1, p.field, p.expected)
             }
           // A tap puts the cursor on the line, which scrolls it into view.
+          val goTo =
+            b.line?.let { line ->
+              Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
+                draft.goTo(line)
+                runCatching { focus.requestFocus() }
+              }
+            } ?: Modifier
           Text(
             message,
             style = MaterialTheme.typography.bodySmall,
@@ -239,10 +260,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
             modifier =
               Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.errorContainer)
-                .clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
-                  draft.goTo(b.line)
-                  runCatching { focus.requestFocus() }
-                }
+                .then(goTo)
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
           )
@@ -272,7 +290,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
 
 /** The text with its line numbers. Both scroll up and down together; the text alone scrolls sideways, so the numbers stay. */
 @Composable
-private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, badLine: Int?, focus: FocusRequester, modifier: Modifier) {
+private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, badLine: Int?, focus: FocusRequester, find: YamlFind, modifier: Modifier) {
   val scheme = MaterialTheme.colorScheme
   val colors = LookoutTheme.colors
   val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 20.sp, color = scheme.onSurface)
@@ -281,27 +299,31 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
   val numbers = remember(count) { (1..count).joinToString("\n") }
   val highlight = remember(scheme, colors) { VisualTransformation { TransformedText(highlightYaml(it.text, scheme, colors), OffsetMapping.Identity) } }
   val pad = 8.dp
+  val vertical = rememberScrollState()
+  val sideways = rememberScrollState()
+  YamlFindScroll(find, vertical, sideways, with(LocalDensity.current) { pad.toPx() })
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val width = maxWidth
     Row(
       Modifier.fillMaxSize()
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(vertical)
         .drawBehind {
           // The line a problem is on, marked across the whole width.
           if (badLine != null) drawRect(scheme.errorContainer, Offset(0f, pad.toPx() + (badLine - 1) * lineHeight), Size(size.width, lineHeight))
         }
     ) {
       Text(numbers, style = style.copy(color = scheme.onSurfaceVariant, textAlign = TextAlign.End), modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = pad, bottom = pad))
-      Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+      Box(Modifier.weight(1f).horizontalScroll(sideways)) {
         BasicTextField(
           value = value,
           onValueChange = onChange,
           textStyle = style,
           cursorBrush = SolidColor(scheme.primary),
           visualTransformation = highlight,
+          onTextLayout = { find.layout = it },
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
           // At least as wide as the screen, so a tap right of a short line lands in the field.
-          modifier = Modifier.widthIn(min = width).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad),
+          modifier = Modifier.widthIn(min = width).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
         )
       }
     }

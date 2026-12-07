@@ -379,6 +379,28 @@ status:
     - {type: Accepted, status: "True", reason: Accepted, message: Accepted HTTPRoute}
     - {type: ResolvedRefs, status: "False", reason: BackendNotFound, message: "services \"immich-server\" not found"}
 ---
+# An Ingress whose hosts open in a browser: one behind TLS, one plain with a path, and a wildcard that opens nothing.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: tv, namespace: media}
+spec:
+  ingressClassName: nginx
+  tls:
+  - {hosts: [tv.lab.example.com], secretName: tv-tls}
+  rules:
+  - host: tv.lab.example.com
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: jellyfin, port: {number: 8096}}}}
+  - host: photos.lab.example.com
+    http:
+      paths:
+      - {path: /api, pathType: Prefix, backend: {service: {name: jellyfin, port: {number: 8096}}}}
+  - host: "*.apps.lab.example.com"
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: jellyfin, port: {number: 8096}}}}
+---
 # VictoriaMetrics operator. The VMSingle matches the vmsingle-lookout Deployment of metrics.yaml.
 apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMSingle

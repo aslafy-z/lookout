@@ -204,6 +204,17 @@ A container is for what must stand apart from its page:
 
 The corners of a container come from `Corners`: see Identity, "Corners".
 
+### Switch rows
+
+A setting turned on and off is a `SwitchRow` (`ui/components/Rows.kt`):
+its title, an optional line under it, the switch at the end. The whole row
+is the switch, so a tap on its title or its line turns it, and a screen
+reader reads one switch named by the row's text. A row that also opens a
+page (an integration with its view) opens it on a tap, behind a chevron,
+and its switch keeps its own tap target. A screen never puts a `Switch`
+next to a label itself: a switch that alone takes the tap misses the
+person who taps its words.
+
 ### Sheets
 
 - A sheet has the 16 dp gutter of a page, its title in the Title slot, and
@@ -269,8 +280,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   in the menu (`PageAction.menu`). Without Talos, Node shell has a button
   too.
 - **One Edit.** The quick edits (image, environment variable, requests
-  and limits, label, annotation) and Edit YAML share one action, Edit, the
-  first change of an object's page. Its sheet (`EditSheet`) lists the ones
+  and limits, data key, spec field, label, annotation) and Edit YAML share
+  one action, Edit, the first change of an object's page. Its sheet (`EditSheet`) lists the ones
   the kind takes, one line each; they never get a button each. A form goes
   back to that list with the arrow next to its title.
 - **Look.**
@@ -319,8 +330,10 @@ What stays out of the bar:
   port-forward of the Port forwards sheet). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
-  Retry on a pod a drain could not evict, Chart versions on the history of a
-  Helm release, and every copy button, which sits next to what it copies.
+  Retry on a pod a drain could not evict, Open in the browser on a published
+  host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
+  every copy button, which sits next to what it copies (the log view's Share,
+  with Share and Save to…, sits next to its Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin),
@@ -334,6 +347,10 @@ What stays out of the bar:
   container, cluster, command, or the profile and image of a Talos debug
   shell) has the width of the screen to itself under them, on two lines at
   most.
+- **Find in YAML** (`YamlFindField` in `ui/objects/YamlFind.kt`) is a search
+  field over the text it searches, as a filter is: always there on a YAML
+  tab, opened by Find in the header of the YAML editor. Its count and its
+  two steps show once something is typed.
 - **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
@@ -426,7 +443,9 @@ turns selection on; there is no app-wide selection.
   and sheets, the action bar and its notice.
 - **Rows and cards that open something** (Now items, Search rows, list rows,
   event cards on Events, alert rows, a pod of a workload) are tap targets
-  and select nothing: their data is selectable on the page they open.
+  and select nothing: their data is selectable on the page they open. One
+  exception: the host of an Ingress rule, on a row that opens its Service,
+  selects on a long press, since no other page shows it.
 - **A labelled value** wraps the value alone, so a long press on the label
   does nothing. A block that is data throughout (a log, YAML, a label with
   its value, a condition with its message) shares one `Selectable`, and a

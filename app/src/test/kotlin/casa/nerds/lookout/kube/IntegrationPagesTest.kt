@@ -260,6 +260,35 @@ class IntegrationPagesTest {
       page.links,
     )
     assertEquals(Entry("/", "→ jellyfin:8096", target = Ref("Service", "media", "jellyfin")), page.entries.single())
+    // No Gateway was read: the hostname opens on https.
+    assertEquals(mapOf("tv.lab" to "https://tv.lab"), page.urls)
+  }
+
+  @Test
+  fun anHttpRouteHostnameOpensOnTheSchemeOfItsListener() {
+    val gateway =
+      json(
+        """{"metadata":{"namespace":"edge","name":"main"},"spec":{"listeners":[
+        {"name":"http","port":80,"protocol":"HTTP"},
+        {"name":"https","port":443,"protocol":"HTTPS","hostname":"*.lab.example.com"},
+        {"name":"admin","port":8443,"protocol":"HTTPS","hostname":"admin.lab.example.com"},
+        {"name":"tcp","port":5432,"protocol":"TCP"}]}}"""
+      )
+    fun route(parent: String) =
+      IntegrationPages.httpRoute(
+        json("""{"metadata":{"namespace":"media"},"spec":{"hostnames":["tv.lab.example.com","admin.lab.example.com","*.lab.example.com","tv.example.org"],"parentRefs":[$parent]}}"""),
+        listOf(gateway),
+      ).en()
+    val any = route("""{"name":"main","namespace":"edge"}""")
+    assertEquals(listOf("Hostname" to "tv.lab.example.com", "Hostname" to "admin.lab.example.com", "Hostname" to "*.lab.example.com", "Hostname" to "tv.example.org"), any.rows)
+    assertEquals(
+      mapOf("tv.lab.example.com" to "https://tv.lab.example.com", "admin.lab.example.com" to "https://admin.lab.example.com", "tv.example.org" to "http://tv.example.org"),
+      any.urls,
+    )
+    assertEquals("http://tv.lab.example.com", route("""{"name":"main","namespace":"edge","sectionName":"http"}""").urls["tv.lab.example.com"])
+    assertEquals("https://admin.lab.example.com:8443", route("""{"name":"main","namespace":"edge","port":8443}""").urls["admin.lab.example.com"])
+    // A Gateway of the route's own namespace is another one: nothing is known of the parent.
+    assertEquals("https://tv.example.org", route("""{"name":"main"}""").urls["tv.example.org"])
   }
 
   @Test

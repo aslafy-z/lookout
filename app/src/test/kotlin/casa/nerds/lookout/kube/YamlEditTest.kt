@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -135,6 +136,46 @@ class YamlEditTest {
   }
 
   @Test
+  fun aCharacterYamlCannotHoldIsRefusedOnItsLineWhereverItIs() {
+    val refused =
+      listOf(0x00, 0x01, 0x08, 0x0B, 0x0C, 0x1B, 0x1F) + // C0 controls but tab, line feed and carriage return
+        listOf(0x7F) + // DEL
+        listOf(0x80, 0x81, 0x9F) + // C1 controls but NEL
+        listOf(0xD800, 0xDBFF, 0xDC00, 0xDFFF) + // a surrogate alone
+        listOf(0xFFFE, 0xFFFF) // noncharacters
+    val places = listOf("data:\n  greeting: h%sllo\n", "data:\n  greeting: \"h%sllo\"\n", "data:\n  greeting: |\n    h%sllo\n", "data: {}\n# h%sllo\n", "data:\n  h%sllo: x\n", "data:\n  😀: 😀%s\n")
+    for (c in refused) {
+      val s = c.toChar().toString()
+      for (place in places) {
+        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\n" + place.replace("%s", s)
+        val expected = 6 + place.substringBefore("%s").count { it == '\n' }
+        val read = runCatching { YamlEdit.read(text, base) }.getOrElse { throw AssertionError("U+%04X in %s escaped as %s".format(c, place, it), it) }
+        assertEquals("U+%04X in %s".format(c, place), YamlRead.Bad(expected, YamlProblem.Character(c)), read)
+      }
+    }
+  }
+
+  @Test
+  fun lineBreaksAndSpacesYamlAllowsReadBackUnchanged() {
+    for (c in listOf(0x85, 0xA0, 0x2028, 0x2029, 0xFEFF, 0x1F600)) {
+      val s = String(Character.toChars(c))
+      val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\ndata:\n  greeting: \"h${s}llo\"\n"
+      assertEquals("U+%04X".format(c), JsonPrimitive("h${s}llo"), ok(text)["data"]!!.jsonObject["greeting"])
+    }
+  }
+
+  @Test
+  fun whatTheParserRefusesWithoutALineIsRefusedToo() {
+    // A YAML version the parser does not read, a text past its size limit, lists nested past the stack.
+    val version = YamlEdit.read("%YAML 2.0\n---\napiVersion: v1\n", base) as YamlRead.Bad
+    assertNull(version.line)
+    assertTrue(version.problem is YamlProblem.Unreadable)
+    val big = YamlEdit.read("data:\n  a: |\n" + "    x\n".repeat(800_000), base) as YamlRead.Bad
+    assertTrue(big.problem is YamlProblem.Unreadable)
+    assertEquals(YamlRead.Bad(null, YamlProblem.TooDeep), YamlEdit.read("data: " + "[".repeat(20_000) + "]".repeat(20_000) + "\n", base))
+  }
+
+  @Test
   fun aDocumentThatIsNotAnObjectIsRefused() {
     assertEquals(YamlRead.Bad(1, YamlProblem.NotAnObject), YamlEdit.read("- a\n- b\n", base))
     assertEquals(YamlRead.Bad(1, YamlProblem.NotAnObject), YamlEdit.read("just text\n", base))
@@ -152,28 +193,52 @@ class YamlEditTest {
   }
 
   @Test
-  fun theBodyCarriesTheVersionReadAndTheStatus() {
-    val edited = ok(YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour"))
-    val body = YamlEdit.body(configMap, base, edited)
-    assertEquals(JsonPrimitive("41"), body["metadata"]!!.jsonObject["resourceVersion"])
-    assertEquals(configMap["status"], body["status"])
-    assertEquals(JsonPrimitive("bonjour"), body["data"]!!.jsonObject["greeting"])
-    assertNull(body["metadata"]!!.jsonObject["managedFields"])
-    assertNull(body["metadata"]!!.jsonObject["uid"])
+  fun thePatchHoldsTheVersionReadAndTouchesOnlyWhatTheTextChanged() {
+    val edited = ok(YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour").replace("    note: kept\n", "    note: kept\n    example.com/owner: me\n"))
+    val patch = YamlEdit.patch(configMap, base, edited)
+    assertTrue(patch.json)
+    assertEquals(
+      """
+      [
+        {"op":"test","path":"/metadata/resourceVersion","value":"41"},
+        {"op":"add","path":"/metadata/annotations/example.com~1owner","value":"me"},
+        {"op":"replace","path":"/data/greeting","value":"bonjour"}
+      ]
+      """.trimIndent(),
+      patch.body,
+    )
+    assertEquals(patch.body, patch.shown)
   }
 
   @Test
-  fun aStatusThatMovedIsNotAChangeAndItsVersionIsTheOneSent() {
+  fun whatTheServerOwnsIsNeverSent() {
+    // Pasted back in or taken out of the text, the status and the server's metadata are in no operation.
+    val text = YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour").replace("kind: ConfigMap\n", "kind: ConfigMap\nstatus:\n  observed: 7\n")
+    val pasted = text.replace("metadata:\n  name: site\n", "metadata:\n  name: site\n  uid: other\n  resourceVersion: \"1\"\n  generation: 9\n  creationTimestamp: null\n  managedFields: []\n")
+    assertEquals(YamlRead.Ok(base), YamlEdit.read(pasted.replace("bonjour", "hello"), base))
+    val edited = ok(pasted)
+    val body = YamlEdit.patch(configMap, base, edited).body
+    assertEquals(4, body.lines().size)
+    assertTrue(body.contains("""{"op":"replace","path":"/data/greeting","value":"bonjour"}"""))
+  }
+
+  @Test
+  fun aTextThatChangesNothingIsRefused() {
+    val e = assertThrows(IllegalStateException::class.java) { YamlEdit.patch(configMap, base, base) }
+    assertEquals("Nothing differs from the object as it is now: there is nothing to send.", e.en())
+  }
+
+  @Test
+  fun aStatusThatMovedIsNotAChangeAndItsVersionIsTheOneTested() {
     val later = JsonObject(configMap + ("status" to obj("""{"observed":2}""")) + ("metadata" to JsonObject(configMap["metadata"]!!.jsonObject + ("resourceVersion" to JsonPrimitive("57")) + ("generation" to JsonPrimitive(4)))))
-    val body = YamlEdit.body(later, base, base)
-    assertEquals(JsonPrimitive("57"), body["metadata"]!!.jsonObject["resourceVersion"])
-    assertEquals(later["status"], body["status"])
+    val edited = ok(YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour"))
+    assertEquals("""  {"op":"test","path":"/metadata/resourceVersion","value":"57"},""", YamlEdit.patch(later, base, edited).body.lines()[1])
   }
 
   @Test
   fun anObjectEditedMeanwhileIsRefused() {
     val later = JsonObject(configMap + ("data" to obj("""{"greeting":"hola"}""")))
-    assertThrows(ObjectChangedException::class.java) { YamlEdit.body(later, base, base) }
+    assertThrows(ObjectChangedException::class.java) { YamlEdit.patch(later, base, base) }
   }
 
   @Test
@@ -182,7 +247,7 @@ class YamlEditTest {
     assertTrue(YamlEdit.editable("", "ConfigMap"))
     assertTrue(YamlEdit.editable("external-secrets.io", "Secret"))
     val secret = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s","resourceVersion":"1"},"data":{"k":"dg=="}}""")
-    assertThrows(IllegalStateException::class.java) { YamlEdit.body(secret, YamlEdit.clean(secret), YamlEdit.clean(secret)) }
+    assertThrows(IllegalStateException::class.java) { YamlEdit.patch(secret, YamlEdit.clean(secret), YamlEdit.clean(secret)) }
   }
 
   @Test

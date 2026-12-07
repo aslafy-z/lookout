@@ -26,6 +26,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -46,11 +47,15 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.SchemaField
+import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -58,18 +63,23 @@ import casa.nerds.lookout.ui.theme.Mono
 /**
  * The edits of an object: first the ones its kind takes and the whole object as YAML ([onYaml];
  * [yaml] says whether this kind is opened as YAML), then the few fields of the one picked,
- * prefilled from the object. An edit that would be refused says why under the field it is
+ * prefilled from the object. [schema] holds the plain fields of `spec` for the form that edits
+ * one of them. A value of a Secret is typed and shown as dots until Show is tapped, and is kept
+ * out of what the system saves of the screen. An edit that would be refused says why under the field it is
  * about, before any request. [onReview] gets the edit to check and confirm in [ConfirmWrite];
  * the Done key of the keyboard sends it there too.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, onCancel: () -> Unit, onYaml: () -> Unit, onReview: (ObjectEdit) -> Unit) {
+fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onCancel: () -> Unit, onYaml: () -> Unit, onReview: (ObjectEdit) -> Unit) {
   var kind by rememberSaveable { mutableStateOf<ObjectEdits.Kind?>(null) }
   val containers = remember(source.obj) { ObjectEdits.containers(source.obj) }
   var container by rememberSaveable { mutableStateOf(containers.firstOrNull()?.name.orEmpty()) }
   var name by rememberSaveable { mutableStateOf("") }
-  var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+  val secret = remember(source.obj) { ObjectEdits.secret(source.obj) }
+  var value by if (secret) remember { mutableStateOf(TextFieldValue("")) } else rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+  var revealed by remember { mutableStateOf(false) }
+  val offered = remember(source.obj, schema) { (schema as? SchemaRead.Ready)?.let { SchemaFields.offered(it.fields, source.obj, source.taken) }.orEmpty() }
   var remove by rememberSaveable { mutableStateOf(false) }
   var slot by rememberSaveable { mutableIntStateOf(0) }
   // A form says nothing against what it was opened with: only what the person typed or picked is judged aloud.
@@ -92,6 +102,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, onCancel: () -> Unit, o
     remove = false
     slot = at
     touched = false
+    revealed = false
   }
 
   ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -102,7 +113,14 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, onCancel: () -> Unit, o
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(stringResource(R.string.edit), style = MaterialTheme.typography.headlineSmall)
           source.kinds.forEach { k ->
-            Choice(stringResource(titleOf(k))) {
+            val reason =
+              when {
+                k != ObjectEdits.Kind.FIELD || offered.isNotEmpty() -> null
+                schema is SchemaRead.Reading -> R.string.edit_field_reading
+                schema is SchemaRead.Failed -> R.string.edit_field_failed
+                else -> R.string.edit_field_none
+              }
+            Choice(stringResource(titleOf(k)), enabled = reason == null, reason = reason?.let { stringResource(it) }) {
               start(k, picked)
               kind = k
             }
@@ -110,20 +128,23 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, onCancel: () -> Unit, o
           Choice(stringResource(R.string.edit_yaml), enabled = yaml, reason = if (yaml) null else stringResource(R.string.edit_yaml_secret), onClick = onYaml)
         }
       } else {
-        val edit: ObjectEdit =
+        val field = offered.firstOrNull { it.name == name }
+        val edit: ObjectEdit? =
           when (form) {
+            ObjectEdits.Kind.DATA -> ObjectEdit.Data(name.trim(), value.text.takeIf { !remove })
+            ObjectEdits.Kind.FIELD -> field?.let { ObjectEdit.Field(it, value.text.takeIf { !remove }) }
             ObjectEdits.Kind.IMAGE -> ObjectEdit.Image(container, value.text.trim())
             ObjectEdits.Kind.ENV -> ObjectEdit.Env(container, name.trim(), value.text.takeIf { !remove })
             ObjectEdits.Kind.LABEL, ObjectEdits.Kind.ANNOTATION -> ObjectEdit.Meta(form == ObjectEdits.Kind.ANNOTATION, name.trim(), value.text.takeIf { !remove })
             ObjectEdits.Kind.RESOURCES -> ObjectEdit.Resources(container, SLOTS[slot].resource, SLOTS[slot].limit, value.text.trim().takeIf { !remove })
           }
-        val refusal = remember(source.obj, edit) { ObjectEdits.refusal(source.obj, edit) }
+        val refusal = remember(source.obj, edit) { edit?.let { ObjectEdits.refusal(source.obj, it) } }
         // A refusal is about the name or key when another value would be refused too; it shows under that field.
-        val onName = remember(source.obj, edit, refusal) { refusal != null && aboutName(source.obj, edit) }
+        val onName = remember(source.obj, edit, refusal) { edit != null && refusal != null && aboutName(source.obj, edit) }
         val shown = refusal?.takeIf { touched }?.text()
         val review = {
           touched = true
-          if (refusal == null) onReview(edit)
+          if (edit != null && refusal == null) onReview(edit)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,6 +195,59 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, onCancel: () -> Unit, o
               if (!remove) Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = !annotation, onDone = review) { value = it; touched = true }
               if (name in now) RemoveChip(remove) { remove = !remove; touched = true }
             }
+            ObjectEdits.Kind.DATA -> {
+              val now = remember(source.obj) { ObjectEdits.data(source.obj) }
+              if (now.isNotEmpty()) {
+                Label(R.string.edit_existing)
+                Chips(now.keys.toList(), selected = name) { chosen ->
+                  name = chosen
+                  put(now[chosen].orEmpty())
+                  revealed = false
+                  // Picking a key changes nothing yet; one whose value is not text says so at once.
+                  touched = now[chosen] == null
+                }
+              }
+              NameField(R.string.edit_field_key, name, shown.takeIf { onName }, onDone = review.takeIf { remove }) { name = it; touched = true }
+              // The value of a key is often a file: its Enter key is a line break.
+              if (!remove) {
+                if (secret) SecretField(value, revealed, shown.takeIf { !onName }, onReveal = { revealed = !revealed }) { value = it; touched = true }
+                else Field(R.string.edit_field_value, value, shown.takeIf { !onName }, singleLine = false, onDone = review) { value = it; touched = true }
+              }
+              if (name in now) RemoveChip(remove) { remove = !remove; touched = true }
+            }
+            ObjectEdits.Kind.FIELD -> {
+              Label(R.string.edit_field_pick)
+              Chips(offered.map { it.name }, selected = name) { chosen ->
+                val f = offered.first { it.name == chosen }
+                name = chosen
+                // A switch nobody set and the schema gives no default for starts off.
+                put(SchemaFields.value(source.obj, f) ?: f.default ?: if (f.type == SchemaField.Type.BOOLEAN) "false" else "")
+                remove = false
+                touched = false
+              }
+              if (field != null) {
+                val now = remember(source.obj, field) { SchemaFields.value(source.obj, field) }
+                if (!remove) {
+                  when (field.type) {
+                    SchemaField.Type.BOOLEAN ->
+                      SwitchRow(field.name, value.text == "true", { put(it.toString()); touched = true }, titleStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono), inset = false)
+                    SchemaField.Type.CHOICE -> {
+                      Label(R.string.edit_field_value)
+                      Chips(field.choices, selected = value.text) { put(it); touched = true }
+                    }
+                    SchemaField.Type.INTEGER -> Field(R.string.edit_field_value, value, shown, keyboard = KeyboardType.Number, onDone = review) { value = it; touched = true }
+                    SchemaField.Type.TEXT -> Field(R.string.edit_field_value, value, shown, onDone = review) { value = it; touched = true }
+                  }
+                }
+                // A switch and a list of choices have no field to say a refusal under.
+                if (remove || field.type == SchemaField.Type.BOOLEAN || field.type == SchemaField.Type.CHOICE) shown?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                if (now == null) {
+                  Text(field.default?.let { stringResource(R.string.edit_field_unset_default, it) } ?: stringResource(R.string.edit_field_unset), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (field.help.isNotEmpty()) Text(field.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (now != null && !field.required) RemoveChip(remove) { remove = !remove; touched = true }
+              }
+            }
             ObjectEdits.Kind.RESOURCES -> {
               val now = picked?.resources?.get(SLOTS[slot].key)
               FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,7 +266,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, onCancel: () -> Unit, o
             }
           }
         }
-        Button(enabled = refusal == null, onClick = review, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.edit_review)) }
+        Button(enabled = edit != null && refusal == null, onClick = review, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.edit_review)) }
       }
       TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
@@ -238,7 +312,16 @@ private fun RemoveChip(on: Boolean, toggle: () -> Unit) {
  * and calls [onDone].
  */
 @Composable
-private fun Field(label: Int, value: TextFieldValue, error: String?, modifier: Modifier = Modifier, singleLine: Boolean = true, onDone: () -> Unit, onChange: (TextFieldValue) -> Unit) {
+private fun Field(
+  label: Int,
+  value: TextFieldValue,
+  error: String?,
+  modifier: Modifier = Modifier,
+  singleLine: Boolean = true,
+  keyboard: KeyboardType = KeyboardType.Ascii,
+  onDone: () -> Unit,
+  onChange: (TextFieldValue) -> Unit,
+) {
   OutlinedTextField(
     value = value,
     onValueChange = onChange,
@@ -247,10 +330,33 @@ private fun Field(label: Int, value: TextFieldValue, error: String?, modifier: M
     isError = error != null,
     supportingText = error?.let { { Text(it) } },
     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = if (singleLine) ImeAction.Done else ImeAction.Default),
+    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = keyboard, imeAction = if (singleLine) ImeAction.Done else ImeAction.Default),
     keyboardActions = KeyboardActions(onDone = { onDone() }),
     modifier = modifier.fillMaxWidth(),
   )
+}
+
+/**
+ * The value of a key of a Secret, of several lines. Until [revealed] it shows as dots, what is
+ * there and what is typed alike, and a field of dots offers no copy or cut. The keyboard is
+ * asked for a password, so it keeps and suggests nothing of it.
+ */
+@Composable
+private fun SecretField(value: TextFieldValue, revealed: Boolean, error: String?, onReveal: () -> Unit, onChange: (TextFieldValue) -> Unit) {
+  Row(verticalAlignment = Alignment.Top) {
+    OutlinedTextField(
+      value = value,
+      onValueChange = onChange,
+      label = { Text(stringResource(R.string.edit_field_value)) },
+      isError = error != null,
+      supportingText = error?.let { { Text(it) } },
+      textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
+      visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+      keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+      modifier = Modifier.weight(1f),
+    )
+    TextButton(onClick = onReveal, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) }
+  }
 }
 
 /** The name or key an edit is about. Its action key goes to the value under it, or is Done ([onDone]) when the edit has no value. */
@@ -275,7 +381,8 @@ private fun aboutName(obj: kotlinx.serialization.json.JsonObject, edit: ObjectEd
   when (edit) {
     is ObjectEdit.Env -> edit.value == null || ObjectEdits.refusal(obj, edit.copy(value = PROBE)) != null
     is ObjectEdit.Meta -> edit.value == null || ObjectEdits.refusal(obj, edit.copy(value = PROBE)) != null
-    is ObjectEdit.Image, is ObjectEdit.Resources -> false
+    is ObjectEdit.Data -> edit.value == null || ObjectEdits.refusal(obj, edit.copy(value = PROBE)) != null
+    is ObjectEdit.Image, is ObjectEdit.Resources, is ObjectEdit.Field -> false
   }
 
 /** One of the four numbers of a container's resources. */
@@ -301,6 +408,8 @@ private fun titleOf(kind: ObjectEdits.Kind) =
     ObjectEdits.Kind.IMAGE -> R.string.edit_image
     ObjectEdits.Kind.ENV -> R.string.edit_env
     ObjectEdits.Kind.RESOURCES -> R.string.edit_resources
+    ObjectEdits.Kind.DATA -> R.string.edit_data
+    ObjectEdits.Kind.FIELD -> R.string.edit_field
     ObjectEdits.Kind.LABEL -> R.string.edit_label
     ObjectEdits.Kind.ANNOTATION -> R.string.edit_annotation
   }

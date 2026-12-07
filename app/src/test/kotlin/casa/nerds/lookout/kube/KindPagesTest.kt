@@ -83,8 +83,24 @@ class KindPagesTest {
           "rules":[{"host":"tv.lab","http":{"paths":[{"path":"/","backend":{"service":{"name":"jellyfin","port":{"number":8096}}}}]}}]}}"""
         )
       ).en()
-    assertEquals(Entry("tv.lab/", "→ jellyfin:8096", target = Ref("Service", "media", "jellyfin")), page.entries.single())
+    assertEquals(Entry("tv.lab/", "→ jellyfin:8096", target = Ref("Service", "media", "jellyfin"), url = "https://tv.lab"), page.entries.single())
     assertEquals("nginx", page.rows.first { it.first == "Class" }.second)
+  }
+
+  @Test
+  fun anIngressHostOpensWhereItIsPublished() {
+    val page =
+      KindPages.ingress(
+        json(
+          """{"metadata":{"namespace":"media"},"spec":{"tls":[{"hosts":["tv.lab"]}],"rules":[
+          {"host":"tv.lab","http":{"paths":[{"path":"/web","backend":{"service":{"name":"jellyfin","port":{"number":8096}}}}]}},
+          {"host":"photos.lab","http":{"paths":[{"backend":{"service":{"name":"immich","port":{"name":"http"}}}}]}},
+          {"host":"*.apps.lab","http":{"paths":[{"path":"/","backend":{"service":{"name":"apps"}}}]}},
+          {"http":{"paths":[{"path":"/","backend":{"service":{"name":"fallback"}}}]}}]}}"""
+        )
+      ).en()
+    assertEquals(listOf("https://tv.lab/web", "http://photos.lab", null, null), page.entries.map { it.url })
+    assertEquals(listOf("tv.lab/web", "photos.lab/", "*.apps.lab/", "*/"), page.entries.map { it.title })
   }
 
   @Test

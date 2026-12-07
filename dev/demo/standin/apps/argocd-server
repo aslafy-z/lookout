@@ -1,0 +1,9 @@
+PORTS="8080" MEM_MB=21 CPU_MILLI=10 EVERY=70
+--- log
+time="{ts}" level=info msg="ArgoCD Server is starting" built="2026-11-04T16:21:08Z" commit=8c4a0f1e port=8080 version=v3.2.1
+time="{ts}" level=info msg="Loading TLS configuration from secret argocd/argocd-server-tls"
+time="{ts}" level=info msg="Starting configmap/secret informers"
+time="{ts}" level=info msg="Configmap/secret informer synced"
+--- tick
+time="{ts}" level=info msg="finished unary call with code OK" grpc.code=OK grpc.method=List grpc.service=application.ApplicationService grpc.time_ms=12.4 span.kind=server system=grpc
+time="{ts}" level=info msg="finished unary call with code OK" grpc.code=OK grpc.method=Get grpc.service=session.SessionService grpc.time_ms=0.3 span.kind=server system=grpc

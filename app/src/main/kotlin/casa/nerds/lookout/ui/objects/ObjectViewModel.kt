@@ -20,6 +20,8 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.SchemaField
+import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
@@ -104,6 +106,8 @@ data class ObjectDetail(
   val endpoints: List<Endpoint>? = null,
   /** The designed top of the overview for kinds Lookout knows. */
   val page: KindPage? = null,
+  /** For the value of a row of [facts] that is a published address, what a browser opens. */
+  val urls: Map<Txt, String> = emptyMap(),
   /** What can be done to an object of an integration, each a button. */
   val actions: List<WriteAction> = emptyList(),
   /** What the targeted edits start from; null when the object has no version to hold them to. */
@@ -144,6 +148,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   val readOnly: StateFlow<Boolean> =
     combine(app.clusters.readOnly, app.clusters.selected) { keys, selected -> selected?.key in keys }
       .stateIn(viewModelScope, SharingStarted.Eagerly, app.clusters.selected.value?.key in app.clusters.readOnly.value)
+
+  /** The plain fields of `spec` a form may offer for the object of [source], from the schema of its kind. */
+  suspend fun schemaFields(source: ObjectEdits.Source): List<SchemaField> =
+    source.type?.let { (data ?: throw TxtException(txt(R.string.error_no_cluster))).schemaFields(it) }.orEmpty()
 
   /** Sends [action] to the cluster this object was read from, or checks it with a dry run. */
   suspend fun write(action: WriteAction, dryRun: Boolean) = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun)
@@ -286,6 +294,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var endpoints: List<Endpoint>? = null
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
+    var urls: Map<Txt, String> = emptyMap()
 
     when (key.kind) {
       "Pod" -> {
@@ -364,6 +373,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       "Service" -> {
         facts = ObjectFacts.service(raw)
+        urls = ObjectFacts.serviceUrls(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
         endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
         val eps = endpoints.orEmpty()
@@ -380,7 +390,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        IntegrationPages.of(type.group, key.kind, raw)?.let { designed ->
+        IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))?.let { designed ->
           page = designed
           designed.headline?.let {
             headline = it
@@ -398,6 +408,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
     if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
 
+    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name))
     ObjectDetail(
       key = key,
       headline = headline,
@@ -416,11 +427,29 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
       page = page,
+      urls = urls,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
       managedBy = managedBy,
-      actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
-      edits = raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
+      actions = actions,
+      edits =
+        raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind))
+        },
     )
+  }
+
+  /** The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on. One that cannot be read is left out. */
+  private suspend fun gateways(client: KubeClient, type: ResourceType, route: JsonObject): List<JsonObject> = coroutineScope {
+    if (type.group != IntegrationPages.GATEWAY || key.kind != "HTTPRoute") return@coroutineScope emptyList()
+    // A Gateway is served in the version its routes are.
+    val gateway = type.copy(kind = "Gateway", plural = "gateways")
+    (route.path("spec", "parentRefs") as? kotlinx.serialization.json.JsonArray).orEmpty()
+      .mapNotNull { it as? JsonObject }
+      .filter { (it.path("kind")?.str() ?: "Gateway") == "Gateway" && (it.path("group")?.str() ?: IntegrationPages.GATEWAY) == IntegrationPages.GATEWAY }
+      .mapNotNull { ref -> ref.path("name")?.str()?.let { (ref.path("namespace")?.str() ?: key.namespace) to it } }
+      .distinct()
+      .map { (namespace, name) -> async { runCatching { client.raw(gateway.path(namespace, name)) }.getOrNull() } }
+      .mapNotNull { it.await() }
   }
 
   companion object {

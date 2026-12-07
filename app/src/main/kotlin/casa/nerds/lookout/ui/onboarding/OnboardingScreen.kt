@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,11 +39,13 @@ import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Mark
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.settings.AddConfigRow
 import casa.nerds.lookout.ui.settings.ClusterPickRow
+import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.ImportNotice
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
@@ -113,6 +114,8 @@ private fun ColumnScope.ClusterStep() {
   if (clusters.isNotEmpty()) {
     SectionTitle(stringResource(R.string.onboarding_pick), Modifier.padding(horizontal = 4.dp))
     FlatRows(clusters) { c -> ClusterPickRow(c, c == selected) { app.clusters.select(c) } }
+    // Its rows open no page here: the way past an exec plugin shows under them.
+    if (clusters.any { it.execPlugin }) PhoneIdentityLink()
     Hairline()
     selected?.let { SignInCard(it, Modifier.padding(vertical = 12.dp)) }
   }
@@ -154,13 +157,7 @@ private fun ColumnScope.PhoneStep() {
   if (channel != null) {
     val enabled by app.updates.enabled.collectAsStateWithLifecycle()
     val toggle = rememberUpdatesToggle()
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.updates_setting), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(if (channel == Channel.EDGE) R.string.onboarding_updates_edge else R.string.onboarding_updates_stable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      Switch(checked = enabled, onCheckedChange = toggle)
-    }
+    SwitchRow(stringResource(R.string.updates_setting), enabled, toggle, supporting = stringResource(if (channel == Channel.EDGE) R.string.onboarding_updates_edge else R.string.onboarding_updates_stable))
     Hairline()
   }
 }

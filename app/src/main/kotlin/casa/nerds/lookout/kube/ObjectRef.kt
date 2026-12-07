@@ -48,11 +48,15 @@ object ResourceTypes {
   val searchable: List<ResourceType> = builtIn.filter { it.kind != "ReplicaSet" && it.kind != "ServiceAccount" && it.kind != "PersistentVolume" }
 }
 
-/** Renders JSON as YAML for reading. Secret values are replaced, never shown. */
+/**
+ * Renders JSON as YAML for reading. Secret values are replaced, never shown: its data, and the
+ * copy of it `kubectl apply` leaves in an annotation.
+ */
 object YamlView {
 
-  fun render(obj: JsonObject): String {
-    val shown = if ((obj["kind"] as? JsonPrimitive)?.contentOrNull == "Secret") redactSecret(obj) else obj
+  /** [redact] is off only for a Secret whose values the caller replaced already. */
+  fun render(obj: JsonObject, redact: Boolean = true): String {
+    val shown = if (redact && (obj["kind"] as? JsonPrimitive)?.contentOrNull == "Secret") redactSecret(obj) else obj
     return buildString { block(shown, 0) }.trimEnd() + "\n"
   }
 
@@ -61,10 +65,20 @@ object YamlView {
 
   private fun redactSecret(obj: JsonObject) =
     JsonObject(
-      obj.mapValues { (key, value) ->
-        if ((key == "data" || key == "stringData") && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive("<hidden>") }) else value
+      withoutApplied(obj).mapValues { (key, value) ->
+        if ((key == "data" || key == "stringData") && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(HIDDEN) }) else value
       }
     )
+
+  /** [obj] with the manifest `kubectl apply` last sent, kept in an annotation, replaced by a word: a Secret's holds its values in clear. */
+  fun withoutApplied(obj: JsonObject): JsonObject {
+    val metadata = obj["metadata"] as? JsonObject ?: return obj
+    val annotations = (metadata["annotations"] as? JsonObject)?.takeIf { LAST_APPLIED in it } ?: return obj
+    return JsonObject(obj + ("metadata" to JsonObject(metadata + ("annotations" to JsonObject(annotations + (LAST_APPLIED to JsonPrimitive(HIDDEN)))))))
+  }
+
+  const val HIDDEN = "<hidden>"
+  const val LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
 
   private fun StringBuilder.block(element: JsonObject, indent: Int, everyKey: Boolean = false) {
     for ((key, value) in element) {

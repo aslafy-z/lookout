@@ -423,6 +423,11 @@
     <string name="logs_lines">log lines</string>
     <string name="copy_what">Copy %1$s</string>
     <string name="logs_structured">Structured</string>
+    <string name="logs_export">Share or save log lines</string>
+    <string name="logs_share">Share…</string>
+    <string name="logs_save">Save to…</string>
+    <string name="logs_saved">Log saved</string>
+    <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>
     <plurals name="logs_pods">
@@ -780,6 +785,14 @@
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>
     <string name="edit_resources">Requests and limits</string>
+    <string name="edit_data">Data key</string>
+    <string name="edit_field">Spec field</string>
+    <string name="edit_field_reading">Reading the schema of this kind.</string>
+    <string name="edit_field_none">The schema of this kind describes no plain field under spec. Use Edit YAML.</string>
+    <string name="edit_field_failed">The schema of this kind could not be read. Use Edit YAML.</string>
+    <string name="edit_field_pick">Field</string>
+    <string name="edit_field_unset">Not set now.</string>
+    <string name="edit_field_unset_default">Not set now. The schema\'s default is %1$s.</string>
     <string name="edit_label">Label</string>
     <string name="edit_annotation">Annotation</string>
     <string name="edit_container">Container</string>
@@ -799,12 +812,21 @@
     <string name="edit_back">Back to the list of edits</string>
     <string name="edit_yaml">Edit YAML</string>
     <string name="edit_yaml_secret">Not for a Secret: its values stay hidden.</string>
+    <string name="find_placeholder">Find in YAML</string>
+    <string name="find_position">%1$d of %2$d</string>
+    <string name="find_none">No match</string>
+    <string name="find_next">Next match</string>
+    <string name="find_previous">Previous match</string>
+    <string name="find_close">Close the search</string>
     <string name="yaml_close">Close the editor</string>
     <string name="yaml_review">Review</string>
     <string name="yaml_changed">This object changed on the cluster since you opened it.</string>
     <string name="yaml_keep_text">Keep my text</string>
     <string name="yaml_start_over">Start over</string>
     <string name="yaml_bad_syntax">Line %1$d: %2$s</string>
+    <string name="yaml_bad_character">Line %1$d: YAML does not allow the character U+%2$s.</string>
+    <string name="yaml_bad_unreadable">Not readable as YAML: %1$s</string>
+    <string name="yaml_bad_too_deep">Not readable as YAML: lists or objects nest too deep.</string>
     <string name="yaml_bad_root">Line %1$d: an object is written as fields, not as a list or a single value.</string>
     <string name="yaml_bad_identity">Line %1$d: %2$s stays %3$s. An edit does not rename or move an object.</string>
     <string name="yaml_go_to_line">Go to the line</string>
@@ -817,8 +839,8 @@
     <string name="yaml_leave_stay">Keep editing</string>
     <string name="yaml_conflict">This object changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
     <string name="write_back">Back to the edit</string>
-    <string name="write_replace_title">Replace this object?</string>
-    <string name="write_replace_effect">Replaces the whole object with your YAML. It is refused if the object changes before it lands.</string>
+    <string name="write_yaml_title">Change this object?</string>
+    <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
     <string name="write_edit_image_title">Change this image?</string>
     <string name="write_edit_env_title">Set this variable?</string>
     <string name="write_edit_env_remove_title">Remove this variable?</string>
@@ -828,6 +850,12 @@
     <string name="write_edit_label_remove_title">Remove this label?</string>
     <string name="write_edit_annotation_title">Set this annotation?</string>
     <string name="write_edit_annotation_remove_title">Remove this annotation?</string>
+    <string name="write_edit_data_title">Set this key?</string>
+    <string name="write_edit_data_remove_title">Remove this key?</string>
+    <string name="write_edit_data_effect">Changes one key of the data. A pod that mounts it as a file sees the change within a minute or so; one that reads it into an environment variable keeps the old value until it restarts.</string>
+    <string name="write_edit_field_title">Change this field?</string>
+    <string name="write_edit_field_remove_title">Remove this field?</string>
+    <string name="write_edit_field_effect">Changes one field of the spec. What reconciles this kind acts on it.</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
@@ -878,6 +906,7 @@
     <string name="forwards_connections">%1$s · %2$d since the start</string>
     <string name="forwards_problem">Last failure: %1$s</string>
     <string name="forwards_open_browser">Open in browser</string>
+    <string name="host_open_browser">Open %1$s in the browser</string>
     <string name="forwards_copy_url">Copy URL</string>
     <string name="forwards_stop">Stop</string>
     <string name="forwards_notify_title">%1$s → %2$s</string>
@@ -1547,7 +1576,7 @@
     <string name="label_description">Description</string>
     <string name="label_parameters">Parameters</string>
     <string name="label_gateway_api_version">Gateway API version</string>
-    <string name="label_hostnames">Hostnames</string>
+    <string name="label_hostname">Hostname</string>
     <string name="label_gateway">Gateway</string>
     <string name="label_version">Version</string>
     <string name="label_shards">Shards</string>
@@ -1700,6 +1729,7 @@
 
     <!-- Why an edit or a change is refused before anything is sent (kube/ObjectEdits.kt and the writes) -->
     <string name="edit_conflict">This object changed since the page read it, so nothing was sent. Close this, look at it again, then redo the edit.</string>
+    <string name="edit_refused_no_change">Nothing differs from the object as it is now: there is nothing to send.</string>
     <string name="edit_refused_no_container">This object has no container %1$s any more.</string>
     <string name="edit_refused_image_blank">Type the image to run.</string>
     <string name="edit_refused_image_space">An image reference has no space in it.</string>
@@ -1716,6 +1746,20 @@
     <string name="edit_refused_label_absent">This object has no label %1$s to remove.</string>
     <string name="edit_refused_annotation_absent">This object has no annotation %1$s to remove.</string>
     <string name="edit_refused_label_value">A label value is at most 63 letters, digits, - _ or . that start and end with a letter or digit.</string>
+    <string name="edit_refused_immutable">This object is immutable: its data cannot be changed. Create another one and point what reads it there.</string>
+    <string name="edit_refused_data_key_blank">Type the key.</string>
+    <string name="edit_refused_data_key_invalid">%1$s is not a valid key: at most 253 letters, digits, - _ or .</string>
+    <string name="edit_refused_data_binary">%1$s holds binary data. Lookout edits text only.</string>
+    <string name="edit_refused_data_absent">This object has no key %1$s to remove.</string>
+    <string name="edit_refused_field_absent">%1$s is not set: there is nothing to remove.</string>
+    <string name="edit_refused_field_required">The schema requires %1$s: it cannot be removed.</string>
+    <string name="edit_refused_field_boolean">%1$s is true or false.</string>
+    <string name="edit_refused_field_choice">Pick one of the values the schema allows for %1$s.</string>
+    <string name="edit_refused_field_integer">Type a whole number.</string>
+    <string name="edit_refused_field_minimum">%1$s is at least %2$d.</string>
+    <string name="edit_refused_field_maximum">%1$s is at most %2$d.</string>
+    <string name="edit_refused_field_blank">Type a value, or remove the field.</string>
+    <string name="edit_refused_field_pattern">%1$s must match %2$s, as the schema says.</string>
     <string name="edit_refused_resource">Only cpu and memory are edited here.</string>
     <string name="edit_refused_limit_absent">%1$s has no %2$s limit to remove.</string>
     <string name="edit_refused_request_absent">%1$s has no %2$s request to remove.</string>
@@ -1750,7 +1794,8 @@
     <string name="kubeconfig_missing_cluster">Context \"%1$s\" names a missing cluster \"%2$s\"</string>
     <string name="kubeconfig_missing_user">Context \"%1$s\" names a missing user \"%2$s\"</string>
     <string name="kubeconfig_user_unusable">User \"%1$s\" %2$s</string>
-    <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which cannot run on a phone</string>
+    <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which a phone cannot run. A token or a client certificate embedded in the kubeconfig works.</string>
+    <string name="cluster_phone_identity">Give the phone its own identity</string>
     <string name="kubeconfig_user_auth_provider">User \"%1$s\" uses an auth provider, which is not supported</string>
     <string name="kubeconfig_user_files">User \"%1$s\" points at files on disk; embed them with kubectl config view --flatten --raw</string>
     <string name="kubeconfig_user_no_credentials">User \"%1$s\" has no credentials Lookout can use</string>
@@ -2020,7 +2065,6 @@
     <string name="helm_section_history">History</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
-    <string name="helm_history_charts">Chart versions</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
     <string name="helm_objects_none">The manifest names no object.</string>
     <string name="helm_link_flux">flux</string>

@@ -1,0 +1,13 @@
+PORTS="3000" MEM_MB=31 CPU_MILLI=15 EVERY=60
+--- log
+logger=settings t={ts} level=info msg="Starting Grafana" version=12.3.0 commit=a1c0e4f branch=HEAD compiled={ts}
+logger=settings t={ts} level=info msg="Config loaded from" file=/etc/grafana/grafana.ini
+logger=sqlstore t={ts} level=info msg="Connecting to DB" dbtype=postgres
+logger=migrator t={ts} level=info msg="migrations completed" performed=0 skipped=672 duration=412.6ms
+logger=provisioning.datasources t={ts} level=info msg="inserting datasource from configuration" name=VictoriaMetrics uid=vm
+logger=http.server t={ts} level=info msg="HTTP Server Listen" address=[::]:3000 protocol=http subUrl= socket=
+--- tick
+logger=context userId=2 orgId=1 uname=lea t={ts} level=info msg="Request Completed" method=POST path=/api/ds/query status=200 remote_addr=10.244.3.4 time_ms=41 size=18233
+logger=ngalert.scheduler t={ts} level=info msg="Alert rules fetched" count=14
+logger=cleanup t={ts} level=info msg="Completed cleanup jobs" duration=11.2ms
+logger=context userId=1 orgId=1 uname=admin t={ts} level=info msg="Request Completed" method=GET path=/api/dashboards/uid/k8s-nodes status=200 remote_addr=10.244.3.4 time_ms=8 size=40211

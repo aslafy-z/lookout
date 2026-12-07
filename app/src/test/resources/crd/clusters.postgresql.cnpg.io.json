@@ -1,0 +1,351 @@
+{
+ "apiVersion": "apiextensions.k8s.io/v1",
+ "kind": "CustomResourceDefinition",
+ "metadata": {
+  "name": "clusters.postgresql.cnpg.io"
+ },
+ "spec": {
+  "group": "postgresql.cnpg.io",
+  "names": {
+   "kind": "Cluster",
+   "listKind": "ClusterList",
+   "plural": "clusters",
+   "singular": "cluster"
+  },
+  "scope": "Namespaced",
+  "versions": [
+   {
+    "name": "v1",
+    "served": true,
+    "storage": true,
+    "schema": {
+     "openAPIV3Schema": {
+      "description": "Cluster defines the API schema for a highly available PostgreSQL database cluster\nmanaged by CloudNativePG.",
+      "properties": {
+       "apiVersion": {
+        "description": "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+        "type": "string"
+       },
+       "kind": {
+        "description": "Kind is a string value representing the REST resource this object represents.\nServers may infer this from the endpoint the client submits requests to.\nCannot be updated.\nIn CamelCase.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+        "type": "string"
+       },
+       "metadata": {
+        "type": "object"
+       },
+       "spec": {
+        "description": "Specification of the desired behavior of the cluster.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#spec-and-status",
+        "properties": {
+         "affinity": {
+          "description": "Affinity/Anti-affinity rules for Pods",
+          "type": "object"
+         },
+         "backup": {
+          "description": "The configuration to be used for backups",
+          "type": "object"
+         },
+         "bootstrap": {
+          "description": "Instructions to bootstrap this cluster",
+          "type": "object"
+         },
+         "certificates": {
+          "description": "The configuration for the CA and related certificates",
+          "type": "object"
+         },
+         "description": {
+          "description": "Description of this PostgreSQL cluster",
+          "type": "string"
+         },
+         "enablePDB": {
+          "default": true,
+          "description": "Manage the `PodDisruptionBudget` resources within the cluster. When\nconfigured as `true` (default setting), the pod disruption budgets\nwill safeguard the primary node from being terminated. Conversely,\nsetting it to `false` will result in the absence of any\n`PodDisruptionBudget` resource, permitting the shutdown of all nodes\nhosting the PostgreSQL cluster. This latter configuration is\nadvisable for any PostgreSQL cluster employed for\ndevelopment/staging purposes.",
+          "type": "boolean"
+         },
+         "enableSuperuserAccess": {
+          "default": false,
+          "description": "When this option is enabled, the operator will use the `SuperuserSecret`\nto update the `postgres` user password (if the secret is\nnot present, the operator will automatically create one). When this\noption is disabled, the operator will ignore the `SuperuserSecret` content, delete\nit when automatically created, and then blank the password of the `postgres`\nuser by setting it to `NULL`. Disabled by default.",
+          "type": "boolean"
+         },
+         "env": {
+          "description": "Env follows the Env format to pass environment variables\nto the pods created in the cluster",
+          "type": "array"
+         },
+         "envFrom": {
+          "description": "EnvFrom follows the EnvFrom format to pass environment variables\nsources to the pods to be used by Env",
+          "type": "array"
+         },
+         "ephemeralVolumeSource": {
+          "description": "EphemeralVolumeSource allows the user to configure the source of ephemeral volumes.",
+          "type": "object"
+         },
+         "ephemeralVolumesSizeLimit": {
+          "description": "EphemeralVolumesSizeLimit allows the user to set the limits for the ephemeral\nvolumes",
+          "type": "object"
+         },
+         "externalClusters": {
+          "description": "The list of external clusters which are used in the configuration",
+          "type": "array"
+         },
+         "failoverDelay": {
+          "default": 0,
+          "description": "The amount of time (in seconds) to wait before triggering a failover\nafter the primary PostgreSQL instance in the cluster was detected\nto be unhealthy",
+          "format": "int32",
+          "type": "integer"
+         },
+         "imageCatalogRef": {
+          "description": "Defines the major PostgreSQL version we want to use within an ImageCatalog",
+          "type": "object",
+          "x-kubernetes-map-type": "atomic",
+          "x-kubernetes-validations": [
+           {
+            "message": "Only image catalogs are supported",
+            "rule": "self.kind == 'ImageCatalog' || self.kind == 'ClusterImageCatalog'"
+           },
+           {
+            "message": "Only image catalogs are supported",
+            "rule": "self.apiGroup == 'postgresql.cnpg.io'"
+           }
+          ]
+         },
+         "imageName": {
+          "description": "Name of the container image, supporting both tags (`<image>:<tag>`)\nand digests for deterministic and repeatable deployments\n(`<image>:<tag>@sha256:<digestValue>`)",
+          "type": "string"
+         },
+         "imagePullPolicy": {
+          "description": "Image pull policy.\nOne of `Always`, `Never` or `IfNotPresent`.\nIf not defined, it defaults to `IfNotPresent`.\nCannot be updated.\nMore info: https://kubernetes.io/docs/concepts/containers/images#updating-images",
+          "type": "string"
+         },
+         "imagePullSecrets": {
+          "description": "The list of pull secrets to be used to pull the images",
+          "type": "array"
+         },
+         "inheritedMetadata": {
+          "description": "Metadata that will be inherited by all objects related to the Cluster",
+          "type": "object"
+         },
+         "instances": {
+          "default": 1,
+          "description": "Number of instances required in the cluster",
+          "minimum": 1,
+          "type": "integer"
+         },
+         "livenessProbeTimeout": {
+          "description": "LivenessProbeTimeout is the time (in seconds) that is allowed for a PostgreSQL instance\nto successfully respond to the liveness probe (default 30).\nThe Liveness probe failure threshold is derived from this value using the formula:\nceiling(livenessProbe / 10).",
+          "format": "int32",
+          "type": "integer"
+         },
+         "logLevel": {
+          "default": "info",
+          "description": "The instances' log level, one of the following values: error, warning, info (default), debug, trace",
+          "enum": [
+           "error",
+           "warning",
+           "info",
+           "debug",
+           "trace"
+          ],
+          "type": "string"
+         },
+         "managed": {
+          "description": "The configuration that is used by the portions of PostgreSQL that are managed by the instance manager",
+          "type": "object"
+         },
+         "maxSyncReplicas": {
+          "default": 0,
+          "description": "The target value for the synchronous replication quorum, that can be\ndecreased if the number of ready standbys is lower than this.\nUndefined or 0 disable synchronous replication.",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "minSyncReplicas": {
+          "default": 0,
+          "description": "Minimum number of instances required in synchronous replication with the\nprimary. Undefined or 0 allow writes to complete when no standby is\navailable.",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "monitoring": {
+          "description": "The configuration of the monitoring infrastructure of this cluster",
+          "type": "object"
+         },
+         "nodeMaintenanceWindow": {
+          "description": "Define a maintenance window for the Kubernetes nodes",
+          "type": "object"
+         },
+         "plugins": {
+          "description": "The plugins configuration, containing\nany plugin to be loaded with the corresponding configuration",
+          "type": "array"
+         },
+         "podSecurityContext": {
+          "description": "Override the PodSecurityContext applied to every Pod of the cluster.\nWhen set, this overrides the operator's default PodSecurityContext for the cluster.\nIf omitted, the operator defaults are used.\nThis field doesn't have any effect if SecurityContextConstraints are present.",
+          "type": "object"
+         },
+         "podSelectorRefs": {
+          "description": "PodSelectorRefs defines named pod label selectors that can be referenced\nin pg_hba rules using the ${podselector:NAME} syntax in the address field.\nThe operator resolves matching pod IPs and the instance manager expands\npg_hba lines accordingly. Only pods in the Cluster's own namespace are considered.",
+          "type": "array",
+          "x-kubernetes-list-map-keys": [
+           "name"
+          ],
+          "x-kubernetes-list-type": "map"
+         },
+         "postgresGID": {
+          "default": 26,
+          "description": "The GID of the `postgres` user inside the image, defaults to `26`",
+          "format": "int64",
+          "type": "integer"
+         },
+         "postgresUID": {
+          "default": 26,
+          "description": "The UID of the `postgres` user inside the image, defaults to `26`",
+          "format": "int64",
+          "type": "integer"
+         },
+         "postgresql": {
+          "description": "Configuration of the PostgreSQL server",
+          "type": "object"
+         },
+         "primaryLease": {
+          "description": "Configuration of the Kubernetes `Lease` used to coordinate safe primary\nelection within the cluster. When omitted, the operator applies built-in\ndefaults; tune these values only if you understand the consequences for\nfailover timing.",
+          "type": "object"
+         },
+         "primaryUpdateMethod": {
+          "default": "restart",
+          "description": "Method to follow to upgrade the primary server during a rolling\nupdate procedure, after all replicas have been successfully updated:\nit can be with a switchover (`switchover`) or in-place (`restart` - default).\nNote: when using `switchover`, the operator will reject updates that change both\nthe image name and PostgreSQL configuration parameters simultaneously to avoid\nconfiguration mismatches during the switchover process.",
+          "enum": [
+           "switchover",
+           "restart"
+          ],
+          "type": "string"
+         },
+         "primaryUpdateStrategy": {
+          "default": "unsupervised",
+          "description": "Deployment strategy to follow to upgrade the primary server during a rolling\nupdate procedure, after all replicas have been successfully updated:\nit can be automated (`unsupervised` - default) or manual (`supervised`)",
+          "enum": [
+           "unsupervised",
+           "supervised"
+          ],
+          "type": "string"
+         },
+         "priorityClassName": {
+          "description": "Name of the priority class which will be used in every generated Pod, if the PriorityClass\nspecified does not exist, the pod will not be able to schedule.  Please refer to\nhttps://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/#priorityclass\nfor more information",
+          "type": "string"
+         },
+         "probes": {
+          "description": "The configuration of the probes to be injected\nin the PostgreSQL Pods.",
+          "type": "object"
+         },
+         "projectedVolumeTemplate": {
+          "description": "Template to be used to define projected volumes, projected volumes will be mounted\nunder `/projected` base folder",
+          "type": "object"
+         },
+         "replica": {
+          "description": "Replica cluster configuration",
+          "type": "object"
+         },
+         "replicationSlots": {
+          "default": {
+           "highAvailability": {
+            "enabled": true
+           }
+          },
+          "description": "Replication slots management configuration",
+          "type": "object"
+         },
+         "resources": {
+          "description": "Resources requirements of every generated Pod. Please refer to\nhttps://kubernetes.io/docs/concepts/configuration/manage-resources-containers/\nfor more information.",
+          "type": "object"
+         },
+         "schedulerName": {
+          "description": "If specified, the pod will be dispatched by specified Kubernetes\nscheduler. If not specified, the pod will be dispatched by the default\nscheduler. More info:\nhttps://kubernetes.io/docs/concepts/scheduling-eviction/kube-scheduler/",
+          "type": "string"
+         },
+         "seccompProfile": {
+          "description": "The SeccompProfile applied to every Pod and Container.\nDefaults to: `RuntimeDefault`",
+          "type": "object"
+         },
+         "securityContext": {
+          "description": "Override the SecurityContext applied to every Container in the Pod of the cluster.\nWhen set, this overrides the operator's default Container SecurityContext.\nIf omitted, the operator defaults are used.",
+          "type": "object"
+         },
+         "serviceAccountName": {
+          "description": "Name of an existing ServiceAccount in the same namespace to use for the cluster.\nWhen specified, the operator will not create a new ServiceAccount\nbut will use the provided one. This is useful for sharing a single\nServiceAccount across multiple clusters (e.g., for cloud IAM configurations).\nIf not specified, a ServiceAccount will be created with the cluster name.\nMutually exclusive with ServiceAccountTemplate.",
+          "maxLength": 253,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "type": "string",
+          "x-kubernetes-validations": [
+           {
+            "message": "serviceAccountName is immutable",
+            "rule": "self == oldSelf"
+           }
+          ]
+         },
+         "serviceAccountTemplate": {
+          "description": "Configure the generation of the service account",
+          "type": "object"
+         },
+         "smartShutdownTimeout": {
+          "default": 180,
+          "description": "The time in seconds that controls the window of time reserved for the smart shutdown of Postgres to complete.\nMake sure you reserve enough time for the operator to request a fast shutdown of Postgres\n(that is: `stopDelay` - `smartShutdownTimeout`). Default is 180 seconds.",
+          "format": "int32",
+          "type": "integer"
+         },
+         "startDelay": {
+          "default": 3600,
+          "description": "The time in seconds that is allowed for a PostgreSQL instance to\nsuccessfully start up (default 3600).\nThe startup probe failure threshold is derived from this value using the formula:\nceiling(startDelay / 10).",
+          "format": "int32",
+          "type": "integer"
+         },
+         "stopDelay": {
+          "default": 1800,
+          "description": "The time in seconds that is allowed for a PostgreSQL instance to\ngracefully shutdown (default 1800)",
+          "format": "int32",
+          "type": "integer"
+         },
+         "storage": {
+          "description": "Configuration of the storage of the instances",
+          "type": "object"
+         },
+         "superuserSecret": {
+          "description": "The secret containing the superuser password. If not defined a new\nsecret will be created with a randomly generated password",
+          "type": "object"
+         },
+         "switchoverDelay": {
+          "default": 3600,
+          "description": "The time in seconds that is allowed for a primary PostgreSQL instance\nto gracefully shutdown during a switchover.\nDefault value is 3600 seconds (1 hour).",
+          "format": "int32",
+          "type": "integer"
+         },
+         "tablespaces": {
+          "description": "The tablespaces configuration",
+          "type": "array"
+         },
+         "topologySpreadConstraints": {
+          "description": "TopologySpreadConstraints specifies how to spread matching pods among the given topology.\nMore info:\nhttps://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/",
+          "type": "array"
+         },
+         "walStorage": {
+          "description": "Configuration of the storage for PostgreSQL WAL (Write-Ahead Log)",
+          "type": "object"
+         }
+        },
+        "required": [
+         "instances"
+        ],
+        "type": "object",
+        "x-kubernetes-validations": [
+         {
+          "message": "imageName and imageCatalogRef are mutually exclusive",
+          "rule": "!(has(self.imageCatalogRef) && has(self.imageName))"
+         }
+        ]
+       }
+      },
+      "required": [
+       "metadata",
+       "spec"
+      ],
+      "type": "object"
+     }
+    }
+   }
+  ]
+ }
+}

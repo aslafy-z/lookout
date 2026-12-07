@@ -1,0 +1,11 @@
+EXIT=1 EXIT_AFTER=3
+--- log
+[{py}] INFO     Starting gunicorn 23.0.0
+[{py}] INFO     Listening at: http://[::]:3003 (8)
+[{py}] INFO     Using worker: immich_ml.config.CustomUvicornWorker
+[{py}] INFO     Loading visual model 'ViT-B-32__openai' to memory
+[{py}] INFO     Setting execution providers to ['CUDAExecutionProvider', 'CPUExecutionProvider'], in descending order of preference
+[{py}] ERROR    Exception in ASGI application
+onnxruntime.capi.onnxruntime_pybind11_state.RuntimeException: [ONNXRuntimeError] : 6 : RUNTIME_EXCEPTION : CUDA failure 209: cudaErrorNoKernelImageForDevice
+CUDA error: no kernel image is available for execution on the device
+--- tick

@@ -1,0 +1,67 @@
+# The monitoring namespace: what Grafana reads, and the objects of the VictoriaMetrics
+# operator a real install would hold. The VMSingle is the vmsingle-lookout of
+# dev/fixtures/metrics.yaml. Every value of a Secret here is made up.
+apiVersion: v1
+kind: Secret
+metadata: {name: grafana-admin, namespace: monitoring}
+stringData: {GF_SECURITY_ADMIN_USER: admin, GF_SECURITY_ADMIN_PASSWORD: demo-not-a-secret}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-datasources, namespace: monitoring}
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+    - {name: VictoriaMetrics, uid: vm, type: prometheus, url: "http://vmsingle-lookout.monitoring.svc:8429", isDefault: true}
+    - {name: VictoriaLogs, uid: vl, type: victoriametrics-logs-datasource, url: "http://vlsingle-lookout.logging.svc:9428"}
+    - {name: Alertmanager, uid: am, type: alertmanager, url: "http://alertmanager-operated.monitoring.svc:9093"}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMSingle
+metadata: {name: lookout, namespace: monitoring}
+spec:
+  retentionPeriod: 1d
+  image: {tag: v1.102.1}
+  storage: {resources: {requests: {storage: 1Gi}}, storageClassName: ceph-block}
+status: {updateStatus: operational}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAgent
+metadata: {name: homelab, namespace: monitoring}
+spec:
+  scrapeInterval: 30s
+  externalLabels: {cluster: lookout-demo}
+  remoteWrite:
+  - {url: "http://vmsingle-lookout.monitoring.svc:8429/api/v1/write"}
+status: {updateStatus: operational}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAlertmanager
+metadata: {name: main, namespace: monitoring}
+spec: {replicaCount: 1}
+status: {updateStatus: operational}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata: {name: kubernetes-apps, namespace: monitoring}
+spec:
+  groups:
+  - name: kubernetes-apps
+    interval: 30s
+    rules:
+    - {alert: KubePodCrashLooping, expr: "max_over_time(kube_pod_container_status_waiting_reason{reason=\"CrashLoopBackOff\"}[5m]) >= 1", for: 15m, labels: {severity: warning}}
+    - {alert: KubePodNotReady, expr: "kube_pod_status_phase{phase=~\"Pending|Unknown\"} > 0", for: 15m, labels: {severity: warning}}
+    - {alert: KubeDeploymentReplicasMismatch, expr: "kube_deployment_spec_replicas > kube_deployment_status_replicas_available", for: 15m, labels: {severity: critical}}
+status: {updateStatus: operational}
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata: {name: cert-manager, namespace: monitoring}
+spec:
+  groups:
+  - name: cert-manager
+    rules:
+    - {alert: CertManagerCertExpirySoon, expr: "certmanager_certificate_expiration_timestamp_seconds - time() < 7 * 24 * 3600", for: 1h, labels: {severity: warning}}
+    - {alert: CertManagerCertNotReady, expr: "certmanager_certificate_ready_status{condition=\"False\"} == 1", for: 10m, labels: {severity: critical}}
+status: {updateStatus: operational}

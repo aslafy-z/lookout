@@ -35,10 +35,14 @@ package `casa.nerds.lookout`).
   every shell on a cluster set read-only, before anything is sent. An edit
   of an object is one more `WriteAction` on that path, from
   `ui/objects/EditFlow.kt`: `Edit`, a patch of one field
-  (`kube/ObjectEdits.kt`), or `Replace`, a `PUT` of the whole object written
-  as YAML (`kube/YamlEdit.kt`: the text without server-owned fields, its
-  parsing with the line of an error, the body held to the `resourceVersion`
-  read, the diff). A change
+  (`kube/ObjectEdits.kt`), or `EditYaml`, the whole object written as YAML
+  (`kube/YamlEdit.kt`: the text without server-owned fields, its parsing
+  with the line of an error, the diff) and sent as a JSON Patch of the
+  fields that differ (`kube/JsonPatch.kt`), held to the `resourceVersion`
+  read by a `test` operation. A key of the data of a ConfigMap or a Secret
+  and a plain field of `spec` (`kube/SchemaFields.kt`, from the schema read
+  by `ClusterData.schemaFields`) are `Edit`s sent as that same JSON Patch.
+  A change
   to an Alertmanager (a silence, its expiry) goes through
   `ClusterData.alertWrite`, behind the same gate and the same unlock;
   Alertmanager has no dry run, so its request is only built to be shown.

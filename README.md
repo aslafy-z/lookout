@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a failing pod, Now with 13 things that need a person, and an Argo CD application that failed to sync.">
+    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 5 things that need a person, and an Argo CD application out of sync.">
   </picture>
 </p>
 
@@ -94,7 +94,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens-dark.png">
-    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Search: browse kinds and namespaces, or type. Machines: nodes with pods and capacity. A cluster's page: the integrations found, each opening its view.">
+    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Search: browse kinds and namespaces, or type. Machines: six Talos machines with pods and capacity. A cluster's page: the integrations found, each opening its view.">
   </picture>
 </p>
 
@@ -104,8 +104,9 @@
   <b>Cluster</b>: the integrations found, each opening its view.
 </p>
 
-Every screenshot shows sample data from a local test cluster. Each screen
-exists in both themes in [`docs/screenshots/`](docs/screenshots).
+Every screenshot shows the demo homelab of a local Talos cluster
+(`mise run dev:demo`). Each screen exists in both themes in
+[`docs/screenshots/`](docs/screenshots).
 
 ## Install
 
@@ -286,7 +287,8 @@ Each line opens on its detail. The full description of every screen is in
   StatefulSet or DaemonSet to a revision picked from its history, pause and
   resume a Deployment's rollout, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
-  one label or annotation), delete a pod (its controller recreates it; a
+  one key of a ConfigMap or a Secret, one plain field of a custom
+  resource's spec, one label or annotation), delete a pod (its controller recreates it; a
   pod nothing owns is gone for good, as the confirmation says), cordon,
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
@@ -395,13 +397,17 @@ emulator) and [mise](https://mise.jdx.dev). `mise tasks` lists the tasks:
 mise run emulator      # start the medium_phone emulator
 mise run run           # build, install and launch
 mise run test          # JVM unit tests
+mise run dev:talos     # a six-machine Talos cluster in Docker
+mise run dev:demo      # a homelab on it: the data of the screenshots
 mise run dev:fixtures  # load sample objects into a local kind cluster
 mise run dev:rollout   # start a slow rollout on its rollout fixtures
 ```
 
-Testing uses local clusters only: a `kind` cluster filled by
-`mise run dev:fixtures` with sample objects for every integration, and a
-local Talos cluster in Docker for the Talos API.
+Testing uses local clusters only: a Talos cluster in Docker
+(`mise run dev:talos`, three control planes and three workers) that
+`mise run dev:demo` fills with a homelab, for the Talos API and the
+screenshots, and a `kind` cluster filled by `mise run dev:fixtures` with
+sample objects of every integration in every state.
 
 | Read | For |
 |---|---|

@@ -1,0 +1,9 @@
+PORTS="18000 19001" MEM_MB=18 EVERY=120
+--- log
+{ts}	INFO	cmd/server.go:64	Start runners
+{ts}	INFO	provider	kubernetes/kubernetes.go:91	Starting EventSource	{"runner": "provider", "controller": "gatewayclass", "source": "kind source: *v1.GatewayClass"}
+{ts}	INFO	gateway-api	runner/runner.go:171	received an update	{"runner": "gateway-api"}
+{ts}	INFO	xds-server	runner/runner.go:132	started	{"runner": "xds-server"}
+--- tick
+{ts}	INFO	provider	kubernetes/controller.go:259	reconciling gateways	{"runner": "provider"}
+{ts}	INFO	infrastructure	runner/runner.go:97	received an update	{"runner": "infrastructure", "key": "gateway/main"}

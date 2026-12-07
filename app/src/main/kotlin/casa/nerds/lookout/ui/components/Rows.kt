@@ -1,10 +1,30 @@
 package casa.nerds.lookout.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.theme.Corners
 
 /** The line between two rows of a flat list. */
 @Composable
@@ -22,6 +42,68 @@ fun <T> FlatRows(items: List<T>, modifier: Modifier = Modifier, row: @Composable
     items.forEachIndexed { i, item ->
       if (i > 0) Hairline()
       row(item)
+    }
+  }
+}
+
+/** A [SwitchRow] whose second line is the plain sentence [supporting]. */
+@Composable
+fun SwitchRow(
+  title: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  supporting: String? = null,
+  enabled: Boolean = true,
+  titleStyle: TextStyle = MaterialTheme.typography.titleMedium,
+  inset: Boolean = true,
+) {
+  SwitchRow(title, checked, onCheckedChange, modifier, enabled, titleStyle, inset, supportingContent = supporting?.let { { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } })
+}
+
+/**
+ * A setting turned on and off: [title], an optional second line, and a switch at the end.
+ *
+ * The whole row is the switch, so a tap on its title or its line turns it too, and a screen
+ * reader reads it as one switch named by its text. A row that also opens a page passes [onOpen]:
+ * a tap on the row opens it, behind a chevron, and the switch keeps its own tap target, named
+ * [title].
+ *
+ * [inset] keeps 4 dp at each side for the pressed shape, on a page whose rows pad 12; a row in a
+ * sheet passes false to line up with the sheet's gutter.
+ */
+@Composable
+fun SwitchRow(
+  title: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  titleStyle: TextStyle = MaterialTheme.typography.titleMedium,
+  inset: Boolean = true,
+  onOpen: (() -> Unit)? = null,
+  openLabel: String? = null,
+  supportingContent: (@Composable () -> Unit)?,
+) {
+  val target =
+    if (onOpen != null) Modifier.clickable(onClickLabel = openLabel, onClick = onOpen)
+    else Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+  // A switch of its own takes a 48 dp target: less padding keeps the row as high as the others.
+  Row(
+    modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Corners.inset).then(target).padding(horizontal = if (inset) 4.dp else 0.dp, vertical = if (onOpen != null) 4.dp else 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(title, style = titleStyle)
+      supportingContent?.invoke()
+    }
+    if (onOpen != null) {
+      // Before the switch, so the switches of a list stay in one column.
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+      Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = Modifier.semantics { contentDescription = title })
+    } else {
+      Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
   }
 }

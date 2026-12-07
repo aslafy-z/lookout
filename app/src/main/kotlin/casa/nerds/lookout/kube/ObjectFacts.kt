@@ -72,7 +72,7 @@ object ObjectFacts {
     val outside =
       (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { i -> i.at("ip")?.text() ?: i.at("hostname")?.text() } } +
         (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }
-    if (outside.isNotEmpty()) add(row(R.string.label_external, outside.joinToString()))
+    outside.forEach { add(row(R.string.label_external, it)) }
     spec.at("externalName")?.text()?.let { add(row(R.string.label_external_name, it)) }
     (spec.at("ports") as? JsonArray).orEmpty().forEach { p ->
       val o = p as? JsonObject ?: return@forEach
@@ -84,6 +84,20 @@ object ObjectFacts {
     }
     strings(spec.at("selector")).takeIf { it.isNotEmpty() }?.let { add(row(R.string.label_selector, it.entries.joinToString(", ") { (k, v) -> "$k=$v" })) }
     spec.at("sessionAffinity")?.text()?.takeIf { it != "None" }?.let { add(row(R.string.label_session_affinity, it)) }
+  }
+
+  /**
+   * For each address a LoadBalancer Service was given, as its row shows it, what a browser opens:
+   * the address on the Service's first port, when that port is TCP.
+   */
+  fun serviceUrls(obj: JsonObject): Map<Txt, String> {
+    if (obj.at("spec", "type")?.text() != "LoadBalancer") return emptyMap()
+    val first = (obj.at("spec", "ports") as? JsonArray)?.firstOrNull()
+    if (first != null && (first.jsonAt("protocol") ?: "TCP") != "TCP") return emptyMap()
+    val port = first?.jsonAt("port")?.toIntOrNull()
+    return (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty()
+      .mapNotNull { i -> (i.jsonAt("ip") ?: i.jsonAt("hostname"))?.let { address -> HostUrl.loadBalancer(address, port)?.let { raw(address) to it } } }
+      .toMap()
   }
 
   /** The addresses of a Service from its EndpointSlices list. */
