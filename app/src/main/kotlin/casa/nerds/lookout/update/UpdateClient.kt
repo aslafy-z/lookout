@@ -6,6 +6,7 @@ import casa.nerds.lookout.text.Txt
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -19,6 +20,7 @@ class UpdateClient(
   private val http: OkHttpClient,
   private val downloads: String = "https://github.com/aslafy-z/lookout/releases/download",
   private val api: String = "https://api.github.com/repos/aslafy-z/lookout",
+  private val wait: suspend (Long) -> Unit = { delay(it) },
 ) {
   /** The newest release of [channel], or null when the channel has none yet. */
   suspend fun latest(channel: Channel): ReleaseManifest? =
@@ -28,8 +30,18 @@ class UpdateClient(
           Channel.EDGE -> "edge"
           Channel.STABLE -> fetch("$api/releases?per_page=100", txt(R.string.update_what_list))?.let(::newestStableTag) ?: return@withContext null
         }
-      val text = fetch("$downloads/$tag/version.json", txt(R.string.update_what_manifest, tag)) ?: throw UpdateException(txt(R.string.update_no_manifest, tag))
-      ReleaseManifest.parse(text, channel)
+      val read = { fetch("$downloads/$tag/version.json", txt(R.string.update_what_manifest, tag)) }
+      var text = read()
+      // Each push to main deletes the edge release and creates it again: a check in between
+      // tries again within seconds. Only a 404 is retried, a few times, then the check fails.
+      if (channel == Channel.EDGE) {
+        for (pause in EDGE_RETRIES) {
+          if (text != null) break
+          wait(pause)
+          text = read()
+        }
+      }
+      ReleaseManifest.parse(text ?: throw UpdateException(txt(R.string.update_no_manifest, tag)), channel)
     }
 
   /**
@@ -78,4 +90,9 @@ class UpdateClient(
     } catch (e: IOException) {
       throw UpdateException(txt(R.string.update_read_failed, what, e.message ?: e::class.simpleName.orEmpty()))
     }
+
+  companion object {
+    /** The pauses between tries while edge has no version.json: long enough for the release workflow to publish it again. */
+    val EDGE_RETRIES = listOf(5_000L, 15_000L, 30_000L)
+  }
 }

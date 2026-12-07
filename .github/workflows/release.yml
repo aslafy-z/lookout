@@ -1,9 +1,9 @@
 # Builds the release APK (R8, baseline profiles) and publishes it on one of two
 # channels, which the app's updater follows (app/src/main/kotlin/.../update):
 #
-# - edge: each push to main, or a manual run on main, updates the "edge"
-#   release in place. A manual run on another branch builds and publishes
-#   nothing.
+# - edge: each push to main, or a manual run on main, replaces the "edge"
+#   release, dated by that build. A manual run on another branch builds and
+#   publishes nothing.
 # - stable: a tag vX.Y.Z creates the release of that tag, versionName X.Y.Z.
 #
 # Both channels are built here so they share one counter: the versionCode is
@@ -127,22 +127,13 @@ jobs:
           title="Edge ($LOOKOUT_VERSION_NAME)"
           if [ -n "${RELEASE_KEY:-}" ]; then key="the release key"; else key="the repository's public debug key"; fi
           notes="Built from $GITHUB_SHA on main. Release build (R8, baseline profiles) signed with $key, certificate SHA-256 \`$SIGNER\`: it installs over any earlier build signed with the same key (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest."
-          if ! gh release view edge >/dev/null 2>&1; then
-            gh release create edge dist/* "$latest" --target "$GITHUB_SHA" --title "$title" --notes "$notes"
-            exit 0
-          fi
-          # The release is updated in place, never deleted, so a download in progress always finds
-          # it. The versioned APK goes first under its new name, version.json last, so the in-app
-          # updater never reads a version whose APK is not there yet.
+          # The release is deleted and created again, so its date is this build's. gh publishes it
+          # only once every asset is uploaded; until then the in-app updater finds no version.json
+          # and checks again later.
+          gh release delete edge --yes || true
           git tag -f edge "$GITHUB_SHA"
           git push -f origin refs/tags/edge
-          apk="lookout-$LOOKOUT_VERSION_NAME.apk"
-          gh release upload edge "dist/$apk"
-          gh release upload edge dist/lookout-edge.apk dist/SHA256SUMS --clobber
-          gh release upload edge dist/version.json --clobber
-          gh release edit edge "$latest" --title "$title" --notes "$notes"
-          # Only the newest versioned APK stays.
-          gh release view edge --json assets --jq '.assets[].name' | grep -E '^lookout-edge-[0-9]+-[0-9a-f]+\.apk$' | grep -vxF "$apk" | while read -r old; do gh release delete-asset edge "$old" --yes; done
+          gh release create edge dist/* "$latest" --verify-tag --title "$title" --notes "$notes"
 
       - name: Publish the tagged release
         if: env.CHANNEL == 'stable'
