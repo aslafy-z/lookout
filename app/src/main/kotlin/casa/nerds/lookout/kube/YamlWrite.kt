@@ -64,7 +64,7 @@ object YamlWrite {
 
   /** Whether [s] reads back as the same string without quotes around it. */
   private fun plain(s: String): Boolean {
-    if (s.isEmpty() || s.trim() != s || NUMBER_LIKE.matches(s) || s.lowercase() in WORDS) return false
+    if (s.isEmpty() || s.trim() != s || NUMBER_LIKE.matches(s) || DATE_LIKE.matches(s) || s.lowercase() in WORDS) return false
     val first = s[0]
     val starts = first.isLetterOrDigit() || first in "_/." || (first == '-' && s.length > 1 && (s[1].isLetter() || s[1] == '-') && !s.startsWith("---"))
     return starts && s.none(::shapeless) &&": " !in s && " #" !in s && !s.endsWith(':')
@@ -102,8 +102,25 @@ object YamlWrite {
    */
   private fun shapeless(c: Char): Boolean = c < ' ' || c in '\u007f'..'\u009f' || c == '\u2028' || c == '\u2029' || c == '\ufeff'
 
-  /** Strings a YAML reader could take for a number: written in quotes. */
-  private val NUMBER_LIKE = Regex("[-+]?\\.?[0-9][0-9_,.:xXoOa-fA-FeE+-]*|[-+]?\\.(inf|Inf|INF)|\\.(nan|NaN|NAN)")
+  /**
+   * Strings a YAML reader takes for a number, written in quotes: with a fraction or an exponent,
+   * in another base (`0x1F`, `0o17`, `017`, `0b101`), in base 60 (`1:30`), with separators
+   * (`1_000`), infinite or not a number. YAML 1.1 readers, kubectl among them, know more of these
+   * forms than YAML 1.2. An id, a version or an address (`08b6-4c1d`, `7.6.0`, `10.0.0.1`) is
+   * none of them.
+   */
+  private val NUMBER_LIKE =
+    Regex(
+      "[-+]?(" +
+        "0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|" +
+        "(\\.[0-9_]+|[0-9][0-9_,]*(\\.[0-9_]*)?)([eE][-+]?[0-9]+)?|" +
+        "[0-9][0-9_]*(:[0-9]+)+(\\.[0-9_]*)?|" +
+        "\\.(inf|Inf|INF)" +
+        ")|\\.(nan|NaN|NAN)"
+    )
+
+  /** Strings a YAML 1.1 reader takes for a date or a time (`2026-12-07`, `2026-12-07T06:07:46Z`): written in quotes, as kubectl writes them. */
+  private val DATE_LIKE = Regex("[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}([Tt \\t].*)?")
 
   /** Strings YAML 1.1 readers, kubectl among them, take for a boolean or a null: written in quotes. */
   private val WORDS = setOf("true", "false", "null", "yes", "no", "on", "off", "y", "n")
