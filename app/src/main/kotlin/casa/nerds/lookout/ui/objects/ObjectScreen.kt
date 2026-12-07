@@ -415,7 +415,7 @@ private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> U
         Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
+              HealthGlyph(if (c.ready || c.completed) Health.OK else if (c.failing) Health.FAIL else Health.PENDING)
               Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
               // The reason the page gives under its headline is not told again on the card of the container it comes from.
               val state = if (raw(reason) == d.problem) pluralStringResource(R.plurals.container_restarts, c.restartCount, c.restartCount) else pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount)
@@ -434,7 +434,7 @@ private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> U
     items(d.pods, key = { "p-" + it.metadata.name }) { p ->
       Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready }) Health.OK else Health.PENDING)
+          HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING)
           Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
           Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
