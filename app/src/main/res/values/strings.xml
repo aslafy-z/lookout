@@ -356,10 +356,11 @@
     <string name="talos_certificate_today">expires today</string>
     <string name="talos_certificate_over">expired on %1$s</string>
     <string name="talos_guide">How to reach Talos from a phone</string>
-    <string name="talos_remove_title">Remove this talosconfig?</string>
-    <plurals name="talos_remove_text">
-        <item quantity="one">Deletes this talosconfig from the phone (%2$s). A cluster paired with it goes back to its Kubernetes nodes only.</item>
-        <item quantity="other">Deletes this talosconfig file from the phone, all %1$d contexts in it (%2$s). A cluster paired with one goes back to its Kubernetes nodes only.</item>
+    <string name="talos_remove_one">Deletes this context from the phone. Its talosconfig file stays, with %1$s.</string>
+    <string name="talos_remove_last">Deletes this context from the phone, and its talosconfig file with it: it holds no other context.</string>
+    <plurals name="talos_remove_paired">
+        <item quantity="one">%1$s goes back to its Kubernetes nodes only.</item>
+        <item quantity="other">%1$s go back to their Kubernetes nodes only.</item>
     </plurals>
     <string name="fleet_talos_paired">Talos API: %1$s</string>
     <plurals name="fleet_talos_imported">

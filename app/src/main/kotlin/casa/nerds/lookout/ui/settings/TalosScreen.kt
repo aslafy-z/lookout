@@ -83,18 +83,18 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val cluster by app.clusters.selected.collectAsStateWithLifecycle()
+  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val pairs by app.talos.pairs.collectAsStateWithLifecycle()
   val configs by app.talos.configs.collectAsStateWithLifecycle()
   val views = rememberViews().filter { it.kind == IntegrationKind.TALOS }
   val scope = rememberCoroutineScope()
   var notice by remember { mutableStateOf<String?>(null) }
-  var removing by remember { mutableStateOf<String?>(null) }
+  var removing by remember { mutableStateOf<StoredTalos?>(null) }
   val imports = rememberConfigImports { notice = it }
   val key = cluster?.key
   val paired = configs.firstOrNull { it.key == pairs[key] }
   val detected = found?.firstOrNull { it.kind == IntegrationKind.TALOS }
-  val files = remember(configs) { configs.groupBy { it.fileId }.toList() }
   // A context without endpoints is reached where the cluster's API server is.
   val apiHost = remember(cluster?.server) { cluster?.server?.let { runCatching { URI(it).host?.trim('[', ']') }.getOrNull() } }
   val now = remember { System.currentTimeMillis() / 1000 }
@@ -122,23 +122,19 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
         }
       }
 
-      if (files.isNotEmpty()) {
+      if (configs.isNotEmpty()) {
         item(key = "contexts") {
           Column {
             Section(stringResource(R.string.talos_on_phone))
             Text(stringResource(R.string.talos_pick), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp))
           }
         }
-        itemsIndexed(files, key = { _, file -> file.first }) { i, (fileId, contexts) ->
+        itemsIndexed(configs, key = { _, t -> t.key }) { i, t ->
           Column {
             if (i > 0) Hairline()
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                contexts.forEach { t ->
-                  ContextRow(t, selected = t.key == paired?.key, enabled = key != null && t.problem == null, apiHost = apiHost, now = now) { app.talos.pair(key!!, t.key) }
-                }
-              }
-              TextButton(onClick = { removing = fileId }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              ContextRow(t, selected = t.key == paired?.key, enabled = key != null && t.problem == null, apiHost = apiHost, now = now, modifier = Modifier.weight(1f)) { app.talos.pair(key!!, t.key) }
+              TextButton(onClick = { removing = t }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
           }
         }
@@ -161,7 +157,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
             onPaste = { imports.paste(key) },
             onScan = { imports.scan(key) },
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
-            primary = files.isEmpty(),
+            primary = configs.isEmpty(),
             enabled = key != null,
           )
           notice?.let { ImportNotice(it) }
@@ -172,16 +168,20 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
     }
   }
 
-  removing?.let { fileId ->
-    val contexts = configs.filter { it.fileId == fileId }.map { it.context }
+  removing?.let { t ->
+    // What goes with it: its file when it holds no other context, and the pairing of the clusters that use it.
+    val others = configs.filter { it.fileId == t.fileId && it.context != t.context }.map { it.context }
+    val users = clusters.filter { pairs[it.key] == t.key }.map { it.context }
+    val goes = if (others.isEmpty()) stringResource(R.string.talos_remove_last) else stringResource(R.string.talos_remove_one, others.joinToString())
+    val falls = if (users.isEmpty()) null else pluralStringResource(R.plurals.talos_remove_paired, users.size, users.joinToString())
     AlertDialog(
       onDismissRequest = { removing = null },
-      title = { Text(stringResource(R.string.talos_remove_title)) },
-      text = { Text(pluralStringResource(R.plurals.talos_remove_text, contexts.size, contexts.size, contexts.joinToString())) },
+      title = { Text(stringResource(R.string.fleet_remove_title, t.context)) },
+      text = { Text(listOfNotNull(goes, falls).joinToString(" ")) },
       confirmButton = {
         TextButton(onClick = {
           removing = null
-          scope.launch { app.talos.remove(fileId) }
+          scope.launch { app.talos.remove(t) }
         }) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.error) }
       },
       dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.write_cancel)) } },
@@ -194,9 +194,9 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
  * its text picks it and a screen reader reads one choice.
  */
 @Composable
-private fun ChoiceRow(selected: Boolean, enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ChoiceRow(selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Corners.inset).selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+    modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Corners.inset).selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -210,8 +210,8 @@ private fun ChoiceRow(selected: Boolean, enabled: Boolean, onClick: () -> Unit, 
  * certificate says, the roles it carries and how long it lasts. One that cannot be used says why.
  */
 @Composable
-private fun ContextRow(t: StoredTalos, selected: Boolean, enabled: Boolean, apiHost: String?, now: Long, onPick: () -> Unit) {
-  ChoiceRow(selected, enabled, onPick) {
+private fun ContextRow(t: StoredTalos, selected: Boolean, enabled: Boolean, apiHost: String?, now: Long, modifier: Modifier = Modifier, onPick: () -> Unit) {
+  ChoiceRow(selected, enabled, onPick, modifier) {
     Text(t.context, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
     if (t.problem != null) {
       Text(t.problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

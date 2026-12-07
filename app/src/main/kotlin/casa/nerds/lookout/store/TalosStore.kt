@@ -87,11 +87,25 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
     _pairs.value = _pairs.value - clusters.toSet()
   }
 
-  suspend fun remove(fileId: String) =
+  /**
+   * Removes the context [talos] from the phone: its file is stored again without it, at its
+   * place in the list, or deleted when that was its last context. A cluster paired with it is
+   * told to use none.
+   */
+  suspend fun remove(talos: StoredTalos) =
     withContext(Dispatchers.IO) {
-      File(dir, "$fileId.enc").delete()
-      val gone = _pairs.value.filterValues { it.startsWith("$fileId/") }.keys
-      forget(gone)
+      val file = File(dir, "${talos.fileId}.enc")
+      val left = runCatching { Talosconfig.parse(open(talos.fileId)).without(talos.context) }.getOrNull()
+      if (left == null) {
+        file.delete()
+      } else {
+        // The list is in the order the files came in, told by this time.
+        val stored = file.lastModified()
+        file.writeBytes(box.seal(left.toByteArray()))
+        file.setLastModified(stored)
+      }
+      val pairs = unpaired(_pairs.value, talos.key)
+      prefs.edit().apply { pairs.forEach { (cluster, choice) -> putString(cluster, choice) } }.apply()
       refresh()
     }
 
@@ -115,6 +129,9 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
   companion object {
     /** The pairing of a cluster whose owner picked no talosconfig. */
     const val NONE = ""
+
+    /** [pairs] once the context [gone] has left the phone: a cluster that used it uses none, the others keep theirs. */
+    fun unpaired(pairs: Map<String, String>, gone: String): Map<String, String> = pairs.mapValues { (_, choice) -> if (choice == gone) NONE else choice }
   }
 
   private fun open(fileId: String): String = box.open(File(dir, "$fileId.enc").readBytes()).decodeToString()

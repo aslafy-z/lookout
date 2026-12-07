@@ -631,8 +631,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     with or without a talosconfig) and, not paired, what a talosconfig adds.
     Paired, chips under it open what the pairing gives, by name: Machines,
     etcd and the Talos resources of every machine;
-  - "Talosconfigs on this phone": one row per context, flat, the contexts
-    of one file together with its Remove. A row is a radio button, and the
+  - "Talosconfigs on this phone": one row per context, flat, each with its
+    own Remove at its end. A row is a radio button, and the
     one the cluster uses is the one picked; "None" at the end leaves the
     cluster with its Kubernetes nodes only, and that choice is kept: a
     context named like the cluster is not paired in its place. A row has
@@ -642,7 +642,11 @@ opens on it, marked with the time it was read, while fresh data loads.
     Talos roles (`os:admin`, `os:operator`, `os:reader`) and the day it
     ends, flagged as a warning in its last 30 days and as a failure once it
     is over. A context that cannot be used says why and cannot be picked.
-    Remove asks first, naming the contexts that go with the file;
+    Remove takes that context alone off the phone: its talosconfig is stored
+    again without it (the contexts left, with what Lookout reads of them),
+    and the file goes with its last context. It asks first, naming the
+    context, the contexts that stay in its file or that the file goes too,
+    and the clusters paired with it, which then use none;
   - "Add a talosconfig": File, Paste and Scan side by side, File filled
     while the phone holds no talosconfig, and a link to the Talos part of
     `docs/reaching-a-cluster.md`.

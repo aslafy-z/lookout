@@ -407,7 +407,7 @@ What stays out of the bar:
 - **Row controls** stay in their row: a switch, a radio button (the Talos
   page pairs and unpairs with one: a row per talosconfig context and "None",
   the whole row being the radio button), Show or Hide
-  on a masked value, Remove on one stored file, Restart on a Talos service,
+  on a masked value, Remove on one stored file or one talosconfig context, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
   every copy button, which sits next to what it copies (the log view's Share,

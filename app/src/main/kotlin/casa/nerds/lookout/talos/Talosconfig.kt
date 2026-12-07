@@ -5,6 +5,7 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.ConfigYaml
+import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
 import kotlinx.serialization.Serializable
@@ -34,6 +35,17 @@ data class Talosconfig(
       certificatePem = pem(c.crt, "crt", ConfigYaml.Pem.CERTIFICATE),
       keyPem = pem(c.key, "key", ConfigYaml.Pem.KEY),
     )
+  }
+
+  /**
+   * This file without the context [name], as the text to store in its place: the contexts left
+   * with what Lookout reads of them, and `context:` when it named another one. Null when [name]
+   * was its last context, so nothing is left to store.
+   */
+  fun without(name: String): String? {
+    val left = contexts - name
+    if (left.isEmpty()) return null
+    return Yaml.default.encodeToString(serializer(), Talosconfig(context.takeIf { it != name }, left))
   }
 
   companion object {
