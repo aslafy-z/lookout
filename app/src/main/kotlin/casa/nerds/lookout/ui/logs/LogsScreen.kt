@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +41,7 @@ import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -148,7 +148,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
             FilterChip(
               selected = state.onlyPod == pod,
               onClick = { viewModel.onlyPod(if (state.onlyPod == pod) null else pod) },
-              leadingIcon = { Box(Modifier.size(8.dp).background(podColor(pods.indexOf(pod)), CircleShape)) },
+              leadingIcon = { Box(Modifier.size(8.dp).background(podColor(pods.indexOf(pod)), Corners.pill)) },
               label = { Text(shortPod(pod), fontFamily = Mono) },
             )
           }

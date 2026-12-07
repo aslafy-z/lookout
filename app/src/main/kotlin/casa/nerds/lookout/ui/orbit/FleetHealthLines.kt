@@ -3,9 +3,9 @@ package casa.nerds.lookout.ui.orbit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +35,7 @@ fun FindingLines(findings: List<FleetFinding>, modifier: Modifier = Modifier, se
       findings.forEach { finding ->
         val warn = finding.level == FindingLevel.WARN
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (warn) HealthGlyph(Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp) else Spacer(Modifier.width(10.dp))
+          if (warn) HealthGlyph(Health.WARN, Modifier.padding(top = 2.dp)) else Box(Modifier.size(12.dp))
           Text(
             finding.line(now).text(),
             style = MaterialTheme.typography.bodySmall,

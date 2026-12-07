@@ -289,12 +289,14 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         }
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
-            Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
-            listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
-            Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
-            Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
-            Button(enabled = canReview, onClick = onReview, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+              Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
+              Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
+              listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
+              Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
+              Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
+            }
+            Button(enabled = canReview, onClick = onReview, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
           }
         }
       }
@@ -370,7 +372,7 @@ private fun RowScope.Key(label: String, name: String, enabled: Boolean = true, p
   Box(
     Modifier.weight(1f)
       .height(48.dp)
-      .padding(horizontal = 1.dp, vertical = 4.dp)
+      .padding(vertical = 4.dp)
       .clip(Corners.inset)
       .background(MaterialTheme.colorScheme.surfaceContainerHighest)
       .semantics {

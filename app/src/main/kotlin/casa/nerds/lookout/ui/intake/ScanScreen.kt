@@ -213,7 +213,7 @@ private const val QR_COMMAND = "curl -fsSL https://raw.githubusercontent.com/asl
 /** One box per code of the file, over the camera's picture: filled and ticked once read. The line under the picture says it in words. */
 @Composable
 private fun Parts(state: QrRead.Partial, modifier: Modifier = Modifier) {
-  Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+  Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     for (part in 1..state.count) {
       val done = part in state.have
       Box(

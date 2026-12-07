@@ -57,7 +57,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -435,7 +434,7 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
     return@buildAnnotatedString
   }
   append(name.substring(0, r.first))
-  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append(name.substring(r.first, r.last + 1)) }
+  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)) { append(name.substring(r.first, r.last + 1)) }
   append(name.substring(r.last + 1))
 }
 

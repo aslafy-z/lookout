@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -32,7 +33,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -55,7 +55,7 @@ internal fun TerminalKeysRow(ctrl: Boolean, onCtrl: () -> Unit, onSend: (String)
   val cursor by rememberUpdatedState(onCursor)
   val paste by rememberUpdatedState(onPaste)
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(horizontal = 2.dp)) {
+    Row(Modifier.padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
       TerminalKeys.ROW.forEach { key ->
         when (key) {
           is ExtraKey.Send -> {
@@ -130,7 +130,7 @@ private fun RowScope.Key(label: String, name: String, hint: String?, wide: Boole
   Box(
     Modifier.weight(if (wide) WIDE else 1f)
       .height(48.dp)
-      .padding(horizontal = 1.dp, vertical = 4.dp)
+      .padding(vertical = 4.dp)
       .clip(Corners.inset)
       .background(if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
       .semantics {
@@ -146,7 +146,7 @@ private fun RowScope.Key(label: String, name: String, hint: String?, wide: Boole
   ) {
     Text(label, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
     if (hint != null) {
-      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 3.dp))
+      Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
     }
   }
 }
