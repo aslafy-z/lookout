@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -100,7 +101,7 @@ class FleetTest {
     val up = Fleet.machine(node("jupiter", "space"), now)
     assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)
     // Its Node may still say Ready while its Talos API is silent.
-    assertEquals(MachineRank.DOWN, up.copy(talosError = "no answer in 10 s").rank)
+    assertEquals(MachineRank.DOWN, up.copy(talosError = raw("no answer in 10 s")).rank)
     assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, flagged = true, load = LoadLevel.OVERLOADED, failing = 4, degraded = 2, pending = 1))
   }
 
@@ -128,7 +129,7 @@ class FleetTest {
   @Test
   fun machinesThatAreDownComeBeforeThoseToLookAt() {
     val loaded = Fleet.machine(node("alpha", "space", cp = true), now).copy(load1 = 96.7, cpus = 24, failing = 2, cordoned = true)
-    val silent = Fleet.machine(node("polaris", "space"), now).copy(talosError = "no answer in 10 s")
+    val silent = Fleet.machine(node("polaris", "space"), now).copy(talosError = raw("no answer in 10 s"))
     val gone = Fleet.machine(node("wasabi", "space", ready = false), now)
     val fine = Fleet.machine(node("beta", "space", cp = true), now)
     assertEquals(listOf("wasabi", "polaris", "alpha", "beta"), Fleet.sites(listOf(fine, loaded, gone, silent)).single().machines.map { it.name })

@@ -1,0 +1,205 @@
+package casa.nerds.lookout.data
+
+import androidx.annotation.StringRes
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.talos.GrpcException
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.txt
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
+import java.security.cert.CertificateExpiredException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.TimeoutCancellationException
+
+/** What stopped a read, in the kinds a person acts on differently; [OTHER] is told in the words of the failure. */
+enum class FailureKind(@param:StringRes val sentence: Int?) {
+  /** The phone has no network. */
+  OFFLINE(R.string.read_offline),
+
+  /** The server's name does not resolve: most often a VPN that is off. */
+  NO_NAME(R.string.read_no_name),
+
+  /** Nothing listens at the server's address. */
+  REFUSED(R.string.read_refused),
+
+  /** No answer in time, or no route to the server. */
+  NO_ANSWER(R.string.read_no_answer),
+
+  /** The server's certificate is not signed by an authority the config trusts. */
+  UNTRUSTED(R.string.read_untrusted),
+
+  /** The server's certificate is for another name. */
+  WRONG_NAME(R.string.read_wrong_name),
+
+  /** The server's certificate has expired. */
+  SERVER_EXPIRED(R.string.read_server_expired),
+
+  /** The handshake failed for another reason. */
+  TLS(R.string.read_tls),
+
+  /** The server refused the client certificate during the handshake. */
+  CLIENT_REFUSED(R.string.read_client_refused),
+
+  /** The kubeconfig's client certificate has ended: what makes the API server answer 401, or refuse the handshake. */
+  CERTIFICATE_ENDED(R.string.read_certificate_ended),
+
+  /** A 401 from a cluster that signs people in. */
+  SIGN_IN(R.string.read_sign_in),
+
+  /** A 401 for the credentials written in the kubeconfig. */
+  CREDENTIALS(R.string.read_credentials),
+
+  /** Talos refused the certificate of the talosconfig. */
+  TALOS_CREDENTIALS(R.string.read_talos_credentials),
+
+  /** Allowed to connect, not to read this. */
+  FORBIDDEN(R.string.read_forbidden),
+
+  /** The API server answered 5xx. */
+  SERVER(R.string.read_server),
+
+  OTHER(null);
+
+  /** Whether the failure is about the way to the server or the credentials, the same for every read, as opposed to the thing read. */
+  val connection: Boolean
+    get() = this != OTHER && this != FORBIDDEN
+}
+
+/**
+ * Why a read failed: its [kind], [sentence], the one plain sentence that says it with the next
+ * step, and [said], the failure in its own words, kept for the page of the thing that failed.
+ */
+data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) {
+  companion object {
+    private const val GRPC_DEADLINE_EXCEEDED = 4
+    private const val GRPC_PERMISSION_DENIED = 7
+    private const val GRPC_UNAVAILABLE = 14
+    private const val GRPC_UNAUTHENTICATED = 16
+
+    /**
+     * [e] put in its kind. [online] is false when the phone has no network; [signIn] when the
+     * cluster signs people in (OpenID Connect, a cloud) rather than using the credentials of the
+     * kubeconfig; [certificateEnded] when the kubeconfig's client certificate has ended.
+     */
+    fun of(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false): ReadFailure {
+      val chain = generateSequence(e) { it.cause }.take(MAX_CAUSES).toList()
+      chain.firstNotNullOfOrNull { (it as? ReadFailedException)?.failure }?.let { return it }
+      val said = e.txt()
+      var kind = kindOf(chain)
+      if (!online && kind in WAY) kind = FailureKind.OFFLINE
+      if (kind == FailureKind.CREDENTIALS && signIn) kind = FailureKind.SIGN_IN
+      if (certificateEnded && (kind == FailureKind.CREDENTIALS || kind == FailureKind.CLIENT_REFUSED)) kind = FailureKind.CERTIFICATE_ENDED
+      val talosRefused = kind == FailureKind.FORBIDDEN && chain.any { it is GrpcException }
+      val sentence =
+        when {
+          // Lookout's own words for this way to the server already say what to do.
+          e is SaysNextStep -> said
+          talosRefused -> txt(R.string.talos_api_role)
+          else -> kind.sentence?.let(::txt) ?: said
+        }
+      return ReadFailure(kind, sentence, said)
+    }
+
+    /** The kinds a phone without a network gives, whatever the server. */
+    private val WAY = setOf(FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER, FailureKind.TLS)
+
+    private const val MAX_CAUSES = 12
+
+    private const val ANONYMOUS = "\"system:anonymous\""
+
+    private fun kindOf(chain: List<Throwable>): FailureKind {
+      for (c in chain) {
+        when (c) {
+          is KubeApiException ->
+            return when {
+              c.code == 401 -> FailureKind.CREDENTIALS
+              // No credentials reached the API server: it read the request as anonymous.
+              c.code == 403 && ANONYMOUS in c.message.orEmpty() -> FailureKind.CREDENTIALS
+              c.code == 403 -> FailureKind.FORBIDDEN
+              // A service behind the API server's proxy answers its own 5xx: that is the service, not the API server.
+              c.code in 500..599 && !c.proxied -> FailureKind.SERVER
+              else -> FailureKind.OTHER
+            }
+          is GrpcException ->
+            when (c.code) {
+              GRPC_UNAUTHENTICATED -> return FailureKind.TALOS_CREDENTIALS
+              GRPC_PERMISSION_DENIED -> return FailureKind.FORBIDDEN
+              GRPC_DEADLINE_EXCEEDED -> return FailureKind.NO_ANSWER
+              // apid's dial to another machine: its words say how it failed.
+              GRPC_UNAVAILABLE -> return dialWords(c.message.orEmpty()) ?: FailureKind.NO_ANSWER
+              // A transport failure carries its cause further down the chain.
+              -1 -> Unit
+              else -> return FailureKind.OTHER
+            }
+          is UnknownHostException -> return FailureKind.NO_NAME
+          is NoRouteToHostException -> return FailureKind.NO_ANSWER
+          is ConnectException -> {
+            val rest = chain.dropWhile { it !== c }
+            // OkHttp wraps the socket's own failure: a timeout or no route under it is no answer, not a refusal.
+            if (rest.any { it is InterruptedIOException || it is NoRouteToHostException }) return FailureKind.NO_ANSWER
+            return dialWords(words(rest)) ?: FailureKind.REFUSED
+          }
+          // A connect, read or call timeout of OkHttp, and a deadline of a coroutine.
+          is InterruptedIOException -> if (c.message?.contains("cancel", ignoreCase = true) != true) return FailureKind.NO_ANSWER
+          is TimeoutCancellationException -> return FailureKind.NO_ANSWER
+          // OkHttp's hostname check, after a handshake that passed.
+          is SSLPeerUnverifiedException -> return if (c.message.orEmpty().startsWith("Hostname")) FailureKind.WRONG_NAME else FailureKind.UNTRUSTED
+          is SSLException -> return tlsKind(chain.dropWhile { it !== c })
+        }
+      }
+      return FailureKind.OTHER
+    }
+
+    /** A handshake that failed: on the server's certificate, or on the client's, which the server refused with an alert. */
+    private fun tlsKind(chain: List<Throwable>): FailureKind {
+      val said = words(chain).uppercase()
+      return when {
+        chain.any { it is CertificateExpiredException } -> FailureKind.SERVER_EXPIRED
+        // The phone's own check of the server's certificate failed.
+        chain.any { it is CertificateException } -> FailureKind.UNTRUSTED
+        // The alerts a server sends about the client's certificate, as BoringSSL (Android) and the JDK name them.
+        CLIENT_ALERTS.any { it in said } -> FailureKind.CLIENT_REFUSED
+        else -> FailureKind.TLS
+      }
+    }
+
+    private val CLIENT_ALERTS = listOf("CERTIFICATE_EXPIRED", "BAD_CERTIFICATE", "UNKNOWN_CA", "CERTIFICATE_REQUIRED", "CERTIFICATE_REVOKED", "CERTIFICATE_UNKNOWN")
+
+    /** What a failed dial's words say: refused, or no route or no answer; null when they say neither. */
+    private fun dialWords(said: String): FailureKind? {
+      val s = said.lowercase()
+      return when {
+        "refused" in s -> FailureKind.REFUSED
+        "no such host" in s -> FailureKind.NO_NAME
+        listOf("unreachable", "no route", "timed out", "timeout").any { it in s } -> FailureKind.NO_ANSWER
+        else -> null
+      }
+    }
+
+    private fun words(chain: List<Throwable>): String = chain.joinToString(" ") { it.message.orEmpty() }
+  }
+}
+
+/** A failure whose words already say what to do next: a read that fails with it keeps them as its sentence, and takes its kind from its cause. */
+interface SaysNextStep
+
+/** A failure already put in its kind, carried through code that throws: [ReadFailure.of] gives it back as it is. */
+class ReadFailedException(val failure: ReadFailure) : TxtException(failure.sentence)
+
+/**
+ * How the reads of a scope put their failures in kinds: [of] knows the phone's network and the
+ * credentials of the cluster the scope reads. A scope without one uses [ReadFailure.of] alone.
+ */
+class ReadDiagnosis(private val diagnose: (Throwable) -> ReadFailure) : AbstractCoroutineContextElement(ReadDiagnosis) {
+  companion object Key : CoroutineContext.Key<ReadDiagnosis>
+
+  fun of(e: Throwable): ReadFailure = diagnose(e)
+}

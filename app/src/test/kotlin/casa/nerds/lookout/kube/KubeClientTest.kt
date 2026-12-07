@@ -2,10 +2,20 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,6 +83,27 @@ class KubeClientTest {
       "/api/v1/namespaces/media/pods/web-1/log?timestamps=true&sinceTime=2026-12-04T10%3A00%3A05Z&container=app&follow=true",
       server.takeRequest().target,
     )
+  }
+
+  @Test
+  fun followedLogsLeaveReadsTheirThreads(): Unit = runBlocking {
+    // More streams than the 64 threads of Dispatchers.IO, each waiting on its next line.
+    val streams = 72
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse =
+          if ("follow=true" in request.target) MockResponse.Builder().body("2026-12-04T10:00:00Z start\n".repeat(100)).throttleBody(1, 1, TimeUnit.SECONDS).build()
+          else MockResponse(body = """{"resourceVersion":"7"}""")
+      }
+    val client = client()
+    val followers = CoroutineScope(Dispatchers.Default)
+    try {
+      repeat(streams) { i -> followers.launch { client.followLogs("media", "web-$i", "app", tailLines = 0).collect {} } }
+      withTimeout(20_000) { while (server.requestCount < streams) delay(50) }
+      assertEquals("7", withTimeout(5_000) { client.get("/api/v1/namespaces", ListMeta.serializer()) }.resourceVersion)
+    } finally {
+      followers.cancel()
+    }
   }
 
   @Test

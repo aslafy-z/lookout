@@ -3,7 +3,10 @@ package casa.nerds.lookout.ui.orbit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
@@ -14,6 +17,7 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +48,7 @@ sealed interface FleetUiState {
     val machines: List<FleetMachine>? = null,
     /** The pods by the machine they run on, for rows painted after the pod list arrived. */
     val podsByMachine: Map<String, List<PodSummary>>? = null,
-    val problem: String? = null,
+    val problem: ReadFailure? = null,
     /** Whether a talosconfig is paired: Talos rows and links show. */
     val talos: Boolean = false,
     /** Where machine usage was read, shown once under the list. */
@@ -187,7 +191,8 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             node.state.collect { l ->
               val info = l.value
               when {
-                l.error != null -> change(update, m.name) { it.copy(talosError = l.error) }
+                // Silent, or answering and refusing (a certificate, a role): the row says which.
+                l.error != null -> change(update, m.name) { it.copy(talosError = if (l.error.kind in SILENT) txt(R.string.fleet_talos_silent) else l.error.sentence) }
                 info != null -> change(update, m.name) { it.copy(talosVersion = info.version, unhealthyServices = info.unhealthyServices, talosError = null, load1 = info.load1, cpus = info.cpus) }
               }
             }
@@ -200,3 +205,6 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   private fun change(update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit, name: String, f: (FleetMachine) -> FleetMachine) =
     update { s -> s.copy(machines = s.machines?.map { if (it.name == name) f(it) else it }) }
 }
+
+/** The kinds of failure where the Talos API is silent, as a machine's row says it; in the others it answered and refused. */
+private val SILENT = setOf(FailureKind.OFFLINE, FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER, FailureKind.SERVER, FailureKind.OTHER)

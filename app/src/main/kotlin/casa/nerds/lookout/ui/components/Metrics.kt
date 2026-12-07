@@ -10,6 +10,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.data.ReadFailure
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -271,7 +272,7 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
  * What one read of the metrics last answered, and the one line that tells its state. While the
  * store is [down] the panel tells it once for every chart: a chart says nothing of its own.
  */
-private class MetricState<T : Any>(val answer: T?, private val error: String?, private val refreshing: Boolean, private val down: Boolean, private val source: String) {
+private class MetricState<T : Any>(val answer: T?, private val error: ReadFailure?, private val noCluster: Boolean, private val refreshing: Boolean, private val down: Boolean, private val source: String) {
   /** A chart with nothing to draw while the panel already says why. */
   val hidden: Boolean
     get() = answer == null && down
@@ -281,9 +282,10 @@ private class MetricState<T : Any>(val answer: T?, private val error: String?, p
   fun Status() {
     when {
       down -> Unit
-      answer == null && error != null && !refreshing -> MetricsStatus(stringResource(R.string.metrics_unreachable, error), problem = true)
+      answer == null && noCluster -> MetricsStatus(stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)), problem = true)
+      answer == null && error != null && !refreshing -> MetricsStatus(error.line(R.string.metrics_unreachable), problem = true)
       answer == null -> MetricsStatus(stringResource(R.string.metrics_reading, source), problem = false)
-      error != null -> MetricsStatus(stringResource(R.string.metrics_stale, error), problem = true)
+      error != null -> MetricsStatus(stringResource(R.string.metrics_stale, error.line()), problem = true)
     }
   }
 }
@@ -315,7 +317,7 @@ private fun <T : Any> rememberMetric(key: String, fetch: suspend (Prom) -> T): M
     }
   }
   val loaded = read?.state?.collectAsStateWithLifecycle()?.value
-  return MetricState(loaded?.value, loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null, loaded?.refreshing == true, LocalStoreDown.current, name)
+  return MetricState(loaded?.value, loaded?.error, read == null, loaded?.refreshing == true, LocalStoreDown.current, name)
 }
 
 /**

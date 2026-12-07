@@ -101,7 +101,7 @@ object NowWidgetViews {
     }
     if (!model.read) {
       views.setTextViewText(R.id.widget_headline, res.getString(R.string.widget_not_read))
-      single?.trouble?.let { views.caption(res.getString(if (it == ReadTrouble.SIGN_IN) R.string.widget_never_sign_in else R.string.widget_never_unreachable)) }
+      single?.trouble?.let { views.caption(res.getString(neverText(it))) }
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
     }
@@ -135,15 +135,39 @@ object NowWidgetViews {
       null -> R.string.widget_as_of
       ReadTrouble.UNREACHABLE -> R.string.widget_as_of_unreachable
       ReadTrouble.SIGN_IN -> R.string.widget_as_of_sign_in
+      ReadTrouble.OFFLINE -> R.string.widget_as_of_offline
+      ReadTrouble.CREDENTIALS -> R.string.widget_as_of_credentials
+      ReadTrouble.CERTIFICATE -> R.string.widget_as_of_certificate
+      ReadTrouble.FORBIDDEN -> R.string.widget_as_of_forbidden
+    }
+
+  /** Why the one cluster of a widget was never read, as the caption under "not read". */
+  private fun neverText(trouble: ReadTrouble): Int =
+    when (trouble) {
+      ReadTrouble.UNREACHABLE -> R.string.widget_never_unreachable
+      ReadTrouble.SIGN_IN -> R.string.widget_never_sign_in
+      ReadTrouble.OFFLINE -> R.string.read_offline
+      ReadTrouble.CREDENTIALS -> R.string.widget_never_credentials
+      ReadTrouble.CERTIFICATE -> R.string.widget_never_certificate
+      ReadTrouble.FORBIDDEN -> R.string.read_forbidden
     }
 
   /** One cluster of several: its count, or why it was not read. */
   private fun clusterLine(res: Resources, c: ClusterReport): String =
     when {
-      c.trouble == ReadTrouble.SIGN_IN -> res.getString(R.string.widget_cluster_sign_in, c.cluster)
-      c.trouble == ReadTrouble.UNREACHABLE -> res.getString(R.string.widget_cluster_unreachable, c.cluster)
+      c.trouble != null -> res.getString(clusterTroubleText(c.trouble), c.cluster)
       c.savedAt == null -> res.getString(R.string.widget_cluster_not_read, c.cluster)
       else -> res.getString(R.string.widget_cluster_count, c.cluster, c.count)
+    }
+
+  private fun clusterTroubleText(trouble: ReadTrouble): Int =
+    when (trouble) {
+      ReadTrouble.UNREACHABLE -> R.string.widget_cluster_unreachable
+      ReadTrouble.SIGN_IN -> R.string.widget_cluster_sign_in
+      ReadTrouble.OFFLINE -> R.string.widget_cluster_offline
+      ReadTrouble.CREDENTIALS -> R.string.widget_cluster_credentials
+      ReadTrouble.CERTIFICATE -> R.string.widget_cluster_certificate
+      ReadTrouble.FORBIDDEN -> R.string.widget_cluster_forbidden
     }
 
   /** One tile per cluster, the first three: what needs a person there, under its name. */

@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import android.content.Context
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.text.checkTxt
@@ -26,10 +27,13 @@ class Integrations(context: Context) {
   private val seenPrefs = context.getSharedPreferences("discovery", Context.MODE_PRIVATE)
   private val _found = MutableStateFlow<List<Integration>?>(null)
   val found: StateFlow<List<Integration>?> = _found.asStateFlow()
-  private val _problem = MutableStateFlow<String?>(null)
+  private val _problem = MutableStateFlow<ReadFailure?>(null)
 
-  /** Why the last discovery could not read the API groups or the services. */
-  val problem: StateFlow<String?> = _problem.asStateFlow()
+  /** Why the last discovery could not read the API groups or the services, put in its kind. */
+  val problem: StateFlow<ReadFailure?> = _problem.asStateFlow()
+
+  /** Puts a failure of discovery in its kind as the reads of the cluster in use do; set by the application. */
+  @Volatile var diagnose: (Throwable) -> ReadFailure = { ReadFailure.of(it) }
   @Volatile private var seen = Seen()
   private val _disabled = MutableStateFlow<Set<String>>(emptySet())
   val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
@@ -47,7 +51,7 @@ class Integrations(context: Context) {
   val known: StateFlow<Known> = _known.asStateFlow()
 
   /** What is known of the integrations of [cluster], the one in use. */
-  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: String?)
+  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: ReadFailure?)
 
   private fun publish() {
     _known.value = Known(cluster, _found.value, _disabled.value, _problem.value)
@@ -146,7 +150,7 @@ class Integrations(context: Context) {
     // before the first cluster was put in use (null) can only be about that one.
     checkTxt(target == null || cluster == target) { txt(R.string.integrations_cluster_changed) }
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull() ?: h.exceptionOrNull()
-    _problem.value = failure?.let { it.message ?: it::class.simpleName }
+    _problem.value = failure?.let(diagnose)
     publish()
     seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs, h.getOrNull() ?: seen.helm)
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!

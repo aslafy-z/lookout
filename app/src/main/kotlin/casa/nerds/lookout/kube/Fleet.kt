@@ -39,7 +39,8 @@ data class FleetMachine(
   /** KubeSpan link state from the machine answering the Talos API ("up", "down"), with its handshake. */
   val link: String? = null,
   val linkHandshake: Instant? = null,
-  val talosError: String? = null,
+  /** Why the Talos API did not answer, in one sentence for the machine's row; null while it answers. */
+  val talosError: Txt? = null,
   /** The 1 minute load and the CPUs that share it, from the Talos API; null and 0 until read. */
   val load1: Double? = null,
   val cpus: Int = 0,

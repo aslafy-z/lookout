@@ -4,7 +4,7 @@ import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.MachineEvent
 import casa.nerds.lookout.talos.TalosEvent
 import casa.nerds.lookout.talos.grpcFailure
-import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.text.Txt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +23,7 @@ data class TalosEventsState(
   /** Null until a machine answered or failed. */
   val events: List<MachineEvent>? = null,
   /** Why the stream of a machine is down, by the machine's name. */
-  val problems: Map<String, String> = emptyMap(),
+  val problems: Map<String, Txt> = emptyMap(),
   /** How many machines run Talos, and how many of them are followed. */
   val machines: Int = 0,
   val followed: Int = 0,
@@ -53,7 +53,7 @@ class TalosEventsFeed(
         val all = machines()
         val followed = all.take(MAX_MACHINES)
         kept.keys.retainAll(followed.map { it.first }.toSet())
-        val problems = HashMap<String, String>()
+        val problems = HashMap<String, Txt>()
         var answered = kept.isNotEmpty()
         fun publish() {
           trySend(TalosEventsState(if (answered) kept.values.flatten() else null, problems.toMap(), all.size, followed.size))
@@ -83,7 +83,9 @@ class TalosEventsFeed(
               } catch (e: Exception) {
                 // The machine may no longer keep the event to resume after: its tail is asked for again.
                 if (after != null) kept.remove(name)
-                problems[name] = (e as? GrpcException)?.let { Words.say(grpcFailure(it.code, it.message.orEmpty())) } ?: e.message ?: e::class.simpleName.orEmpty()
+                // One sentence a machine: its kind's, else what Talos said, in the few words of its calls.
+                val failure = ReadFailure.of(e)
+                problems[name] = if (failure.kind == FailureKind.OTHER && e is GrpcException) grpcFailure(e.code, e.message.orEmpty()) else failure.sentence
                 answered = true
                 publish()
                 delay(backoff)

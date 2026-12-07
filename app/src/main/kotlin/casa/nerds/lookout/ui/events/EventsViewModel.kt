@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.TalosEventsState
 import casa.nerds.lookout.kube.EventChips
 import casa.nerds.lookout.kube.EventFold
@@ -58,7 +59,7 @@ sealed interface EventsUiState {
     /** The chips and the text [rows] were narrowed by. */
     val query: EventQuery,
     val connected: Boolean,
-    val problem: String?,
+    val problem: ReadFailure?,
     /** Shown from the last visit while the list is read again. */
     val stale: Boolean = false,
     /** When the events shown were read, while they are [stale] (epoch milliseconds). */
@@ -69,7 +70,7 @@ sealed interface EventsUiState {
     val talos: TalosEventsState? = null,
   ) : EventsUiState
 
-  data class Failed(val cluster: String, val message: String) : EventsUiState
+  data class Failed(val cluster: String, val problem: ReadFailure) : EventsUiState
 }
 
 /** The selected cluster's events from the shared feed, folded and filtered off the main thread. */

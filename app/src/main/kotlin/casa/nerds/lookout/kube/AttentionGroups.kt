@@ -34,6 +34,7 @@ object ReasonClass {
   const val CERTIFICATE = "certificate"
   const val DATABASE = "database"
   const val ALERT_RULES = "alert-rules"
+  const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -92,6 +93,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
       is AttentionItem.Database -> ItemId("Cluster", namespace, name, ReasonClass.DATABASE)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
+      is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
     }
 
 /**
@@ -142,6 +144,8 @@ val AttentionItem.trouble: String
       is AttentionItem.Database -> if (failing) Reason.FAILING else Reason.DEGRADED
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
+      // An end that comes is snoozed until it has come.
+      is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

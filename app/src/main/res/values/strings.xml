@@ -10,6 +10,7 @@
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
     <string name="now_saved_at">As of %1$s · refreshing…</string>
     <string name="now_checking">Checking…</string>
+    <string name="now_not_read">Cluster not read</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -198,7 +199,30 @@
     <string name="talos_title">Talos</string>
     <string name="metrics_none">No metrics found, or they are turned off</string>
     <string name="metrics_source_generic">metrics</string>
-    <string name="events_failed">Cannot reach the cluster: %1$s</string>
+    <string name="events_failed">Cannot read the cluster: %1$s</string>
+    <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
+    <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
+    <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
+    <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
+    <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
+    <string name="read_server_expired">The server\'s certificate has expired: it has to be renewed on the cluster.</string>
+    <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
+    <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
+    <string name="read_certificate_ended">The kubeconfig\'s client certificate has ended, so the cluster refuses it: import a new kubeconfig.</string>
+    <string name="read_sign_in">The cluster refused the sign-in: sign in again on the cluster page.</string>
+    <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
+    <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
+    <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
+    <string name="now_problem_open">Open the cluster page</string>
+    <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
+    <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
+    <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
+    <plurals name="now_kubeconfig_certificate_soon">
+        <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
+        <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
+    </plurals>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
@@ -292,6 +316,8 @@
     <string name="cluster_tls_server_name">TLS server name</string>
     <string name="cluster_tls_server_name_unchecked">TLS server name, certificate not checked</string>
     <string name="cluster_proxy">Proxy</string>
+    <string name="cluster_certificate">Client certificate</string>
+    <string name="cluster_not_read">Not read</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
@@ -352,13 +378,13 @@
     <string name="talos_none">None</string>
     <string name="talos_none_text">Kubernetes nodes only.</string>
     <string name="talos_reached_api_server">The address of this cluster\'s API server.</string>
-    <string name="talos_certificate_until">valid until %1$s</string>
-    <plurals name="talos_certificate_soon">
+    <string name="certificate_until">valid until %1$s</string>
+    <plurals name="certificate_soon">
         <item quantity="one">expires in %1$d day</item>
         <item quantity="other">expires in %1$d days</item>
     </plurals>
-    <string name="talos_certificate_today">expires today</string>
-    <string name="talos_certificate_over">expired on %1$s</string>
+    <string name="certificate_today">expires today</string>
+    <string name="certificate_over">expired on %1$s</string>
     <string name="talos_guide">How to reach Talos from a phone</string>
     <string name="talos_remove_one">Deletes this context from the phone. Its talosconfig file stays, with %1$s.</string>
     <string name="talos_remove_last">Deletes this context from the phone, and its talosconfig file with it: it holds no other context.</string>
@@ -469,6 +495,7 @@
         <item quantity="other">%1$s, %2$d pods</item>
     </plurals>
     <string name="logs_follow">Follow</string>
+    <string name="logs_following_some">Following %1$d of %2$d pods, failing and newest first. Tap another pod to follow it.</string>
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
@@ -1605,6 +1632,7 @@
     <!-- Kind pages: the title of a kind's own list -->
     <string name="container_init">init</string>
     <string name="container_sidecar">sidecar</string>
+    <string name="container_debug">debug</string>
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
@@ -2301,8 +2329,14 @@
     </plurals>
     <string name="widget_as_of_unreachable">As of %1$s · unreachable</string>
     <string name="widget_as_of_sign_in">As of %1$s · sign in needed</string>
+    <string name="widget_as_of_offline">As of %1$s · offline</string>
+    <string name="widget_as_of_credentials">As of %1$s · credentials refused</string>
+    <string name="widget_as_of_certificate">As of %1$s · certificate problem</string>
+    <string name="widget_as_of_forbidden">As of %1$s · not allowed</string>
     <string name="widget_never_unreachable">The cluster did not answer.</string>
     <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
+    <string name="widget_never_credentials">The cluster refused the credentials. Open Lookout to see why.</string>
+    <string name="widget_never_certificate">The server\'s certificate was refused. Open Lookout to see why.</string>
     <plurals name="widget_clusters">
         <item quantity="one">%1$d cluster</item>
         <item quantity="other">%1$d clusters</item>
@@ -2311,6 +2345,10 @@
     <string name="widget_cluster_unreachable">%1$s unreachable</string>
     <string name="widget_cluster_sign_in">%1$s: sign in</string>
     <string name="widget_cluster_not_read">%1$s not read</string>
+    <string name="widget_cluster_offline">%1$s offline</string>
+    <string name="widget_cluster_credentials">%1$s: credentials refused</string>
+    <string name="widget_cluster_certificate">%1$s: certificate problem</string>
+    <string name="widget_cluster_forbidden">%1$s: not allowed</string>
     <string name="widget_not_read">Not read yet</string>
     <string name="widget_setup_title">Widget</string>
     <string name="widget_setup_cluster">Clusters</string>

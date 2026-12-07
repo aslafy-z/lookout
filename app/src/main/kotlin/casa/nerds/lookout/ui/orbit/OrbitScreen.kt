@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.USAGE_WARN
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -52,6 +53,7 @@ import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.integrations.rememberViews
@@ -88,7 +90,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!s.noNodeAccess) item(key = "summary") { Summary(s) }
         if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, selectable = true) }
-        s.problem?.let { item(key = "problem") { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
+        s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
         if (links.isNotEmpty() || s.talos) item(key = "links") { Links(links, s.talos, navigate) }
         if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
         val machines = s.machines
@@ -201,7 +203,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
         overflow = TextOverflow.Ellipsis,
       )
       // A machine that is not ready already says so in red: one status sentence a row.
-      if (m.talosError != null) TalosSilent(standsAlone = m.ready)
+      m.talosError?.let { TalosSilent(it, standsAlone = m.ready) }
       FindingLines(m.findings)
       if (m.unhealthyServices.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -220,13 +222,13 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
 }
 
 /**
- * The Talos API of a machine did not answer: one plain line. What the call said is on the
- * machine's own page, in the sections that read Talos. The line is the status sentence of the
+ * The Talos API of a machine did not answer, or answered and refused: one plain line, [why].
+ * What the call said is on the machine's own page, in the sections that read Talos. The line is the status sentence of the
  * row when it [standsAlone], on a machine whose Node is still ready.
  */
 @Composable
-private fun TalosSilent(standsAlone: Boolean) {
-  Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall, color = if (standsAlone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+private fun TalosSilent(why: Txt, standsAlone: Boolean) {
+  Text(why.text(), style = MaterialTheme.typography.bodySmall, color = if (standsAlone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
 }
 
 /** CPU and memory in use against what the machine offers; the line stands out from [USAGE_WARN]. */

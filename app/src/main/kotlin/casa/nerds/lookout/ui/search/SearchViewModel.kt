@@ -17,6 +17,7 @@ import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.talos.TalosType
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -69,7 +70,8 @@ data class SearchUiState(
   val kindChoices: List<KindChoice> = emptyList(),
   /** What `of:` or `uses:` names when the cluster has no such object, as the query wrote it. */
   val notFound: String? = null,
-  val problem: String? = null,
+  /** Why a read the results need failed, in one plain sentence. */
+  val problem: Txt? = null,
 )
 
 /** A kind to pick while typing `kind:`, and the token that selects it. */
@@ -79,13 +81,13 @@ data class KindChoice(val token: String, val kind: String, val group: String, va
 data class TalosTypeHit(val type: String, val name: String, val group: String, val locked: Txt? = null)
 
 /** The Talos resource types of the cluster's machines once read, or why they could not be. */
-internal class TalosTypes(val catalog: TalosCatalog?, val error: String?)
+internal class TalosTypes(val catalog: TalosCatalog?, val error: Txt?)
 
 /** A custom kind the query asks for, and its objects once read. */
-internal class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, val error: String?)
+internal class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, val error: Txt?)
 
 /** The pods (`namespace/name`) that read what `uses:` names once read, or why they could not be. */
-internal class UsesRead(val users: Set<String>?, val error: String?)
+internal class UsesRead(val users: Set<String>?, val error: Txt?)
 
 enum class Grouping {
   NAMESPACE,
@@ -109,14 +111,14 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       .distinctUntilChanged()
 
   /** The index, null until both lists answered once, and why a list could not be read. */
-  private val index: Flow<Pair<List<IndexedObject>?, String?>> =
+  private val index: Flow<Pair<List<IndexedObject>?, Txt?>> =
     clusterData
       .flatMapLatest { data ->
-        if (data == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to app.getString(R.string.error_no_cluster))
+        if (data == null) return@flatMapLatest flowOf(emptyList<IndexedObject>() to txt(R.string.error_no_cluster))
         // A list that failed before it ever answered counts as empty, so the other still searches.
         val pods = data.pods.state.map { it.value ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
         val others = data.metadata.state.map { it.value?.objects ?: if (it.error != null) emptyList() else null }.distinctUntilChanged { a, b -> a === b }
-        val problem = combine(data.pods.state, data.metadata.state) { p, m -> m.error ?: p.error }.distinctUntilChanged()
+        val problem = combine(data.pods.state, data.metadata.state) { p, m -> (m.error ?: p.error)?.sentence }.distinctUntilChanged()
         // Node addresses come with the shared node list, so an IP finds its machine.
         val nodeAddresses = data.nodes.state.map { l -> l.value?.associate { n -> n.metadata.name to n.status.addresses.map { it.address } }.orEmpty() }.distinctUntilChanged()
         // Helm releases are no API kind: they join the index from their own list while Helm is found and on.
@@ -141,7 +143,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       .map { (data, cat, word) -> data to word?.let { cat?.resolve(it) }?.takeIf { !it.builtIn } }
       .distinctUntilChanged()
       .flatMapLatest { (data, kind) ->
-        if (data == null || kind == null) flowOf(null) else data.objectsOf(kind).state.map { CustomList(kind, it.value, it.error) }
+        if (data == null || kind == null) flowOf(null) else data.objectsOf(kind).state.map { CustomList(kind, it.value, it.error?.sentence) }
       }
       .flowOn(Dispatchers.Default)
 
@@ -162,7 +164,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
             if (namespaces.isEmpty()) flowOf(null)
             else
               combine(namespaces.map { ns -> data.podRefs(ns).state.map { ns to it } }) { reads ->
-                val error = reads.firstNotNullOfOrNull { it.second.error }
+                val error = reads.firstNotNullOfOrNull { it.second.error }?.sentence
                 val refs = reads.associate { (ns, l) -> ns to l.value }
                 UsesRead(if (refs.values.any { it == null }) null else Search.users(refs.mapValues { it.value.orEmpty() }, named), error)
               }
@@ -179,7 +181,7 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
   private val talosTypes: Flow<TalosTypes?> =
     combine(clusterData, talos, query.map { talosWord(it) != null }.distinctUntilChanged()) { data, paired, wanted -> data.takeIf { paired && wanted } }
       .distinctUntilChanged()
-      .flatMapLatest { data -> data?.talosCatalog?.state?.map { TalosTypes(it.value, it.error) } ?: flowOf(null) }
+      .flatMapLatest { data -> data?.talosCatalog?.state?.map { TalosTypes(it.value, it.error?.sentence) } ?: flowOf(null) }
 
   private val extras = combine(catalog, custom, talos, talosTypes, uses) { c, l, t, types, u -> Extras(c, l, t, types, u) }
 
@@ -244,7 +246,7 @@ private const val BAR = 8
  * up to [limit], the completions of an unfinished `ns:`, `on:`, `kind:`, `of:` or `uses:`, and
  * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names.
  */
-internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: String?, q: String, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean, talosTypes: TalosTypes? = null, uses: UsesRead? = null): SearchUiState {
+internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?, q: String, limit: Int, cat: ApiCatalog?, customList: CustomList?, talos: Boolean, talosTypes: TalosTypes? = null, uses: UsesRead? = null): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
   val talosScope = parsed.talos != null

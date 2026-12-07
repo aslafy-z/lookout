@@ -236,7 +236,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null): Flow<String> = callbackFlow {
     val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
     val call = watchHttp.newCall(request(path))
-    launch(Dispatchers.IO) {
+    launch(STREAMS) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -274,7 +274,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         if (resourceVersion != null) append("&resourceVersion=").append(resourceVersion)
       }
       val call = watchHttp.newCall(request(url))
-      launch(Dispatchers.IO) {
+      launch(STREAMS) {
         try {
           call.execute().use { response ->
             if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -303,6 +303,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
+    /**
+     * Where an open stream (a followed log, a watch) blocks on its next line, one thread each for
+     * as long as it is open. A view of Dispatchers.IO beyond its 64 threads, so streams never
+     * hold the threads every read needs; the screens that open streams cap how many they open.
+     */
+    private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {
       ignoreUnknownKeys = true
@@ -363,7 +370,8 @@ sealed interface WatchEvent<out T> {
   data class Error(val code: Int, val message: Txt) : WatchEvent<Nothing>
 }
 
-class KubeApiException(val code: Int, message: String) : IOException(message) {
+/** [proxied]: the answer came through the API server's proxy, from a service or a pod behind it. */
+class KubeApiException(val code: Int, message: String, val proxied: Boolean = false) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
@@ -373,7 +381,7 @@ class KubeApiException(val code: Int, message: String) : IOException(message) {
         runCatching { KubeClient.json.decodeFromString(ServiceError.serializer(), body).error }.getOrNull()
           ?: body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(300)
       val message = status ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
-      return KubeApiException(response.code, message)
+      return KubeApiException(response.code, message, proxied = "/proxy" in response.request.url.encodedPath)
     }
   }
 }
