@@ -85,7 +85,7 @@ import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
-import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
@@ -518,6 +518,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         navigate(if (n == 1) ObjectKey("Pod", item.workload.namespace, item.pods.first()) else ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
     }
+    is AttentionItem.ShortWorkload -> {
+      val detail = stringResource(R.string.now_short_detail, item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
+      SimpleRow(health, nested, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
+      }
+    }
     is AttentionItem.PendingClaim -> {
       val why =
         when {
@@ -630,6 +636,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
+    ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
@@ -766,7 +773,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(
-          onClick = { navigate(LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.restarts > 0)) },
+          onClick = { navigate(podLogs(pod, preferPrevious = true)) },
           colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         ) {
           Text(stringResource(R.string.now_logs))
@@ -800,7 +807,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
-    TextButton(onClick = { navigate(LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.restarts > 0)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
+    TextButton(onClick = { navigate(podLogs(pod, preferPrevious = true)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }

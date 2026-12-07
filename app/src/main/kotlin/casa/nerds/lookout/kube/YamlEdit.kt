@@ -173,8 +173,9 @@ object YamlEdit {
   /**
    * The line and code point of the first character of [text] outside YAML's printable set
    * (YAML 1.2, 5.1): the parser throws on most of them and turns a surrogate alone into `?`.
+   * Imported configs are checked with it too ([ConfigYaml.read]).
    */
-  private fun refused(text: String): Pair<Int, Int>? {
+  internal fun refused(text: String): Pair<Int, Int>? {
     var line = 1
     var i = 0
     while (i < text.length) {

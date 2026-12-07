@@ -312,14 +312,16 @@ object KindPages {
 
   /**
    * The containers of a Pod, init containers and sidecars first as its spec lists them, each with
-   * its status; one the kubelet reports and the spec does not name comes last.
+   * its status and whether the pod's deletion stopped it ([PodDeletion.stoppedBy]); one the
+   * kubelet reports and the spec does not name comes last.
    */
   fun podContainers(obj: JsonObject, pod: KubePod): List<PodContainer> {
     val statuses = (pod.status.initContainerStatuses + pod.status.containerStatuses).associateBy { it.name }
     val entries = containers(obj.at("spec"))
     val named = entries.mapTo(HashSet()) { it.title }
-    return entries.map { PodContainer(it, statuses[it.title]) } +
-      statuses.values.filter { it.name !in named }.map { PodContainer(Entry(it.name, it.image.takeIf { i -> i.isNotBlank() }?.let { i -> raw(shortImage(i)) }), it) }
+    fun row(spec: Entry, status: ContainerStatus?) = PodContainer(spec, status, stopped = status != null && PodDeletion.stoppedBy(pod, status))
+    return entries.map { row(it, statuses[it.title]) } +
+      statuses.values.filter { it.name !in named }.map { row(Entry(it.name, it.image.takeIf { i -> i.isNotBlank() }?.let { i -> raw(shortImage(i)) }), it) }
   }
 
   /**
@@ -412,13 +414,18 @@ private const val NO_BREAK = "\u00A0"
 
 /**
  * A container of a pod: what its spec says ([spec], as the page of a workload lists it: its
- * role, its image and what folds under it) and how it runs ([status], null until the kubelet
- * reports it).
+ * role, its image and what folds under it), how it runs ([status], null until the kubelet
+ * reports it), and whether it ended because its pod was asked to go ([stopped]).
  */
-data class PodContainer(val spec: Entry, val status: ContainerStatus?) {
-  /** What it does now in a word: the reason the kubelet gives, else Running or Waiting. */
+data class PodContainer(val spec: Entry, val status: ContainerStatus?, val stopped: Boolean = false) {
+  /** Cannot start, or ended in failure; an end the pod's deletion brought is none. */
+  val failing: Boolean
+    get() = status?.failing == true && !stopped
+
+  /** What it does now in a word: the reason the kubelet gives, else Running or Waiting; Stopped when the pod's deletion ended it. */
   val state: Txt
     get() {
+      if (stopped) return txt(R.string.container_stopped)
       val s = status?.state ?: return txt(R.string.container_waiting)
       val reason = s.waiting?.reason ?: s.terminated?.let { it.reason ?: if (it.failed) "Error" else "Completed" }
       return reason?.let(::raw) ?: txt(if (s.running != null) R.string.container_running else R.string.container_waiting)

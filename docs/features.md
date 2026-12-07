@@ -62,6 +62,18 @@ opens on it, marked with the time it was read, while fresh data loads.
     of them (a failed readiness probe, say);
   - pods still there 10 min after the end of their grace period (stuck
     Terminating, a finalizer or a dead node), one item per workload;
+  - Deployments, StatefulSets and DaemonSets short of available pods while
+    none of their pods is in trouble (failing, waiting, not ready, being
+    deleted: such a pod has its own item), with what the cluster says keeps
+    them short, in one line: a Deployment whose ReplicaSet fails to create
+    pods (ReplicaFailure: a quota exceeded, an admission webhook that
+    denies, a missing ServiceAccount) for over 5 min or whose rollout is
+    past its deadline (ProgressDeadlineExceeded), a StatefulSet or a
+    DaemonSet by its last warning event, begun over 5 min ago and seen in
+    the last 30 min. None available is red, fewer than wanted amber; the
+    item opens the workload. The counts come from the Table view of the
+    three kinds, read every 2 min while Now shows, and the conditions of a
+    short Deployment from the Deployment itself;
   - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
     they ask for and whether the cluster has it. A claim of a class that
     binds at the first consumer is listed only once a pod that mounts it
@@ -251,8 +263,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   request as on Now, and, once its grace period is over, which finalizers
   hold it, with the amber glyph once Now lists it as stuck, and no line
   under it; its containers, init containers and sidecars
-  first, one row each with its state, restarts and how its last run ended,
-  a tap unfolding the full image, requests, limits and ports, and Open a
+  first, one row each with its state, restarts and how its last run ended
+  (a container that ended in error because its pod was asked to go reads
+  Stopped, in gray: the deletion stopped it, whatever its exit code; one of
+  a pod that never restarts its containers counts only when it ended within
+  a minute of the deletion),
+  a tap unfolding the full image, requests, limits and ports, Logs on any
+  container that ran (the run that ended when it waits to start again),
+  init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
@@ -400,7 +418,20 @@ opens on it, marked with the time it was read, while fresh data loads.
   says. Nothing leaves the phone until a target is picked. Structured reads
   JSON and logfmt lines into level and message, the fields folded to two
   lines until tapped. Pods: current or previous run, and a workload's pods
-  merged by time, each tagged and filterable. When the kubelet answers that
+  merged by time, each tagged and filterable. A workload's pods are listed
+  by its label selector, and at most 20 of them are read and followed, the
+  failing ones first, then those that restarted or are not ready, the
+  newest first within each; a line under the title says "Following 20 of
+  N pods", and the chip of a pod not followed swaps it in for the last
+  one and shows it alone. Containers: every container
+  of the pod has a chip, init containers, sidecars and debug containers
+  included, each marked by what it is (init, sidecar, debug); the previous
+  run of an init container that restarted reads like any other. The log
+  opens on the container that needs a look: an init container that fails
+  (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
+  the init container the pod waits on, else the one that restarted most,
+  else the first regular one. Logs on a pod's page, on a failing workload
+  of Now and on a container row open on that container. When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
@@ -907,7 +938,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   can also share a kubeconfig or a talosconfig with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each
-  leads or what keeps it from working (the field, its line, the fix), says when
+  leads or what keeps it from working (the field, its line, the fix; a file
+  that is not YAML, or holds a character YAML does not allow, such as a
+  pasted control character, is refused with its line), says when
   it replaces a stored file and which cluster a talosconfig is paired with,
   and stores it on **Add** only. A talosconfig replaces the stored contexts
   of its names, one by one, wherever they are stored: a context that comes

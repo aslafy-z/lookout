@@ -109,6 +109,23 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /**
+   * Every Deployment, StatefulSet or DaemonSet ([kind]), or those of [namespace], by how many
+   * pods it wants and has available: its Table line, without its spec.
+   */
+  suspend fun replicaCounts(kind: String, namespace: String? = null): List<ReplicaCount> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url(server + collection("/apis/apps/v1", Replicas.PLURALS.getValue(kind), namespace) + "?includeObject=Metadata&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        Replicas.parse(kind, response.body.string())
+      }
+    }
+
+  /** The conditions of the Deployment, StatefulSet or DaemonSet [kind] named [name]. */
+  suspend fun workloadConditions(kind: String, namespace: String, name: String): List<WorkloadCondition> =
+    get("/apis/apps/v1/namespaces/${enc(namespace)}/${Replicas.PLURALS.getValue(kind)}/${enc(name)}", WorkloadConditions.serializer()).status.conditions
+
+  /**
    * Names and labels of every object of [type], or of those of [namespace], without their spec
    * or status: the API answers with PartialObjectMetadata, which keeps the search index small.
    */
@@ -219,7 +236,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null): Flow<String> = callbackFlow {
     val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
     val call = watchHttp.newCall(request(path))
-    launch(Dispatchers.IO) {
+    launch(STREAMS) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -257,7 +274,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         if (resourceVersion != null) append("&resourceVersion=").append(resourceVersion)
       }
       val call = watchHttp.newCall(request(url))
-      launch(Dispatchers.IO) {
+      launch(STREAMS) {
         try {
           call.execute().use { response ->
             if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -286,6 +303,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
+    /**
+     * Where an open stream (a followed log, a watch) blocks on its next line, one thread each for
+     * as long as it is open. A view of Dispatchers.IO beyond its 64 threads, so streams never
+     * hold the threads every read needs; the screens that open streams cap how many they open.
+     */
+    private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {
       ignoreUnknownKeys = true

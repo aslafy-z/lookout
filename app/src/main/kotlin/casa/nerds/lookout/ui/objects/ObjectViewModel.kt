@@ -22,6 +22,7 @@ import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
@@ -180,6 +181,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** When the last read of the page started. */
   private var readAt = 0L
 
+  /**
+   * The label selector of the workload shown, as the first read found it (it does not change):
+   * the reads after it ask for the workload's pods, ReplicaSets and revisions along with the object.
+   */
+  @Volatile private var knownSelector: Selector? = null
+
+  /** A label selector as a query, null when it narrows nothing. */
+  private data class Selector(val query: String?)
+
   /** The last read found a rollout that runs. */
   private val rolling = MutableStateFlow(false)
 
@@ -281,8 +291,23 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
     val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
-    val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets") }.getOrNull() else null }
-    val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions") }.getOrNull() else null }
+    val objectRead = async { client.raw(type.path(key.namespace, key.name)) }
+    // A workload's pods, ReplicaSets and revisions carry the labels its selector picks: asked by
+    // it, the answers hold the workload's own, not the whole namespace's. Its first read waits
+    // for the object to know the selector; the next ones go out with it.
+    val known = knownSelector
+    val selector =
+      async {
+        when {
+          key.kind !in SELECTED -> null
+          known != null -> known.query
+          else -> LabelSelectors.query(objectRead.await().path("spec", "selector")).also { knownSelector = Selector(it) }
+        }
+      }
+    val bySelector: suspend () -> String = { selector.await()?.let { "?labelSelector=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() }
+    val workloadPods = async { if (ns != null && key.kind in SELECTED) selector.await()?.let { client.listPods(ns, it).items } else null }
+    val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
+    val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
     val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull() else null }
@@ -292,7 +317,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           runCatching { client.raw("/apis/discovery.k8s.io/v1/namespaces/$ns/endpointslices?labelSelector=" + java.net.URLEncoder.encode("kubernetes.io/service-name=${key.name}", "UTF-8")) }.getOrNull()
         else null
       }
-    val raw = client.raw(type.path(key.namespace, key.name))
+    val raw = objectRead.await()
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
@@ -329,9 +354,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links += services(serviceList.await(), ns, p.metadata.labels)
       }
       "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
-        val selector = raw.path("spec", "selector", "matchLabels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-        if (selector.isNotEmpty() && ns != null) {
-          pods = ObjectLists.pods(client.listPods(ns, selector.entries.joinToString(",") { "${it.key}=${it.value}" }).items)
+        val selected = workloadPods.await()
+        if (selected != null && ns != null) {
+          pods = ObjectLists.pods(selected)
           pods.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
           links += services(serviceList.await(), ns, templateLabels)
@@ -481,6 +506,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
+    /** The kinds whose page lists the pods their label selector picks. */
+    private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")

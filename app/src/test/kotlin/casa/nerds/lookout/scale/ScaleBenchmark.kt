@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.EventIndex
 import casa.nerds.lookout.kube.EventList
 import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.PodTable
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.Snooze
@@ -183,6 +184,7 @@ class ScaleBenchmark {
         followed.view(window, "", raw = false, errorsOnly = false)
       },
       Case("Logs: key `error` in the filter", KEY) { typed.view(lines, "error", raw = false, errorsOnly = false) },
+      Case("Logs: ${PodLogs.MAX_FOLLOWED} of ${many.size} pods of a workload picked to follow, and their containers", REFRESH) { PodLogs.followed(many) to PodLogs.containers(many) },
     )
   }
 

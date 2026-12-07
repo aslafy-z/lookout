@@ -1,0 +1,210 @@
+{
+ "kind": "Table",
+ "apiVersion": "meta.k8s.io/v1",
+ "metadata": {
+  "resourceVersion": "95525"
+ },
+ "columnDefinitions": [
+  {
+   "name": "Name",
+   "type": "string",
+   "format": "name",
+   "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primarily intended for creation idempotence and configuration definition. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#names",
+   "priority": 0
+  },
+  {
+   "name": "Desired",
+   "type": "integer",
+   "format": "",
+   "description": "The total number of nodes that should be running the daemon pod (including nodes correctly running the daemon pod). More info: https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/",
+   "priority": 0
+  },
+  {
+   "name": "Current",
+   "type": "integer",
+   "format": "",
+   "description": "The number of nodes that are running at least 1 daemon pod and are supposed to run the daemon pod. More info: https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/",
+   "priority": 0
+  },
+  {
+   "name": "Ready",
+   "type": "integer",
+   "format": "",
+   "description": "numberReady is the number of nodes that should be running the daemon pod and have one or more of the daemon pod running with a Ready Condition.",
+   "priority": 0
+  },
+  {
+   "name": "Up-to-date",
+   "type": "integer",
+   "format": "",
+   "description": "The total number of nodes that are running updated daemon pod",
+   "priority": 0
+  },
+  {
+   "name": "Available",
+   "type": "integer",
+   "format": "",
+   "description": "The number of nodes that should be running the daemon pod and have one or more of the daemon pod running and available (ready for at least spec.minReadySeconds)",
+   "priority": 0
+  },
+  {
+   "name": "Node Selector",
+   "type": "string",
+   "format": "",
+   "description": "NodeSelector is a selector which must be true for the pod to fit on a node. Selector which must match a node's labels for the pod to be scheduled on that node. More info: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/",
+   "priority": 0
+  },
+  {
+   "name": "Age",
+   "type": "string",
+   "format": "",
+   "description": "CreationTimestamp is a timestamp representing the server time when this object was created. It is not guaranteed to be set in happens-before order across separate operations. Clients may not set this value. It is represented in RFC3339 form and is in UTC.\n\nPopulated by the system. Read-only. Null for lists. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+   "priority": 0
+  },
+  {
+   "name": "Containers",
+   "type": "string",
+   "format": "",
+   "description": "Names of each container in the template.",
+   "priority": 1
+  },
+  {
+   "name": "Images",
+   "type": "string",
+   "format": "",
+   "description": "Images referenced by each container in the template.",
+   "priority": 1
+  },
+  {
+   "name": "Selector",
+   "type": "string",
+   "format": "",
+   "description": "A label query over pods that are managed by the daemon set. Must match in order to be controlled. It must match the pod template's labels. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#label-selectors",
+   "priority": 1
+  }
+ ],
+ "rows": [
+  {
+   "cells": [
+    "kindnet",
+    1,
+    1,
+    1,
+    1,
+    1,
+    "kubernetes.io/os=linux",
+    "17h",
+    "kindnet-cni",
+    "docker.io/kindest/kindnetd:v20260820-69b56db7",
+    "app=kindnet"
+   ],
+   "object": {
+    "kind": "PartialObjectMetadata",
+    "apiVersion": "meta.k8s.io/v1",
+    "metadata": {
+     "name": "kindnet",
+     "namespace": "kube-system",
+     "uid": "80210e4f-5da7-43be-be7e-26b39db2417d",
+     "resourceVersion": "502",
+     "generation": 1,
+     "creationTimestamp": "2026-12-07T05:04:54Z",
+     "labels": {
+      "app": "kindnet",
+      "k8s-app": "kindnet",
+      "tier": "node"
+     }
+    }
+   }
+  },
+  {
+   "cells": [
+    "kube-proxy",
+    1,
+    1,
+    1,
+    1,
+    1,
+    "kubernetes.io/os=linux",
+    "17h",
+    "kube-proxy",
+    "registry.k8s.io/kube-proxy:v1.37.0",
+    "k8s-app=kube-proxy"
+   ],
+   "object": {
+    "kind": "PartialObjectMetadata",
+    "apiVersion": "meta.k8s.io/v1",
+    "metadata": {
+     "name": "kube-proxy",
+     "namespace": "kube-system",
+     "uid": "120aeb21-c383-41bd-98f5-317f42506513",
+     "resourceVersion": "469",
+     "generation": 1,
+     "creationTimestamp": "2026-12-07T05:04:51Z",
+     "labels": {
+      "k8s-app": "kube-proxy"
+     }
+    }
+   }
+  },
+  {
+   "cells": [
+    "vlagent",
+    1,
+    1,
+    1,
+    1,
+    1,
+    "<none>",
+    "17h",
+    "vlagent",
+    "victoriametrics/vlagent:v1.55.0",
+    "app=vlagent"
+   ],
+   "object": {
+    "kind": "PartialObjectMetadata",
+    "apiVersion": "meta.k8s.io/v1",
+    "metadata": {
+     "name": "vlagent",
+     "namespace": "logging",
+     "uid": "8f206f64-5448-4905-a0c9-316b1dd47b8f",
+     "resourceVersion": "1583",
+     "generation": 1,
+     "creationTimestamp": "2026-12-07T05:06:03Z",
+     "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"DaemonSet\",\"metadata\":{\"annotations\":{},\"name\":\"vlagent\",\"namespace\":\"logging\"},\"spec\":{\"selector\":{\"matchLabels\":{\"app\":\"vlagent\"}},\"template\":{\"metadata\":{\"labels\":{\"app\":\"vlagent\"}},\"spec\":{\"containers\":[{\"args\":[\"-kubernetesCollector\",\"-remoteWrite.url=http://vlsingle-lookout.logging.svc:9428/internal/insert\",\"-tmpDataPath=/vlagent\"],\"env\":[{\"name\":\"NODE_NAME\",\"valueFrom\":{\"fieldRef\":{\"fieldPath\":\"spec.nodeName\"}}}],\"image\":\"victoriametrics/vlagent:v1.55.0\",\"name\":\"vlagent\",\"resources\":{\"limits\":{\"memory\":\"128Mi\"},\"requests\":{\"cpu\":\"10m\",\"memory\":\"32Mi\"}},\"volumeMounts\":[{\"mountPath\":\"/var/log\",\"name\":\"varlog\",\"readOnly\":true},{\"mountPath\":\"/var/lib\",\"name\":\"varlib\",\"readOnly\":true},{\"mountPath\":\"/vlagent\",\"name\":\"state\"}]}],\"serviceAccountName\":\"vlagent\",\"tolerations\":[{\"operator\":\"Exists\"}],\"volumes\":[{\"hostPath\":{\"path\":\"/var/log\"},\"name\":\"varlog\"},{\"hostPath\":{\"path\":\"/var/lib\"},\"name\":\"varlib\"},{\"hostPath\":{\"path\":\"/var/lib/lookout-dev-vlagent\",\"type\":\"DirectoryOrCreate\"},\"name\":\"state\"}]}}}}\n"
+     }
+    }
+   }
+  },
+  {
+   "cells": [
+    "slow-agent",
+    1,
+    1,
+    1,
+    1,
+    1,
+    "<none>",
+    "17h",
+    "app",
+    "busybox:1.36",
+    "app=slow-agent"
+   ],
+   "object": {
+    "kind": "PartialObjectMetadata",
+    "apiVersion": "meta.k8s.io/v1",
+    "metadata": {
+     "name": "slow-agent",
+     "namespace": "rollout",
+     "uid": "ba803221-fba0-49fd-97ae-6937bd571c81",
+     "resourceVersion": "1544",
+     "generation": 1,
+     "creationTimestamp": "2026-12-07T05:06:05Z",
+     "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"DaemonSet\",\"metadata\":{\"annotations\":{},\"name\":\"slow-agent\",\"namespace\":\"rollout\"},\"spec\":{\"selector\":{\"matchLabels\":{\"app\":\"slow-agent\"}},\"template\":{\"metadata\":{\"labels\":{\"app\":\"slow-agent\"}},\"spec\":{\"containers\":[{\"command\":[\"sh\",\"-c\",\"sleep 12; touch /tmp/ready; sleep 1000000\"],\"image\":\"busybox:1.36\",\"name\":\"app\",\"readinessProbe\":{\"exec\":{\"command\":[\"test\",\"-f\",\"/tmp/ready\"]},\"periodSeconds\":2}}],\"terminationGracePeriodSeconds\":1,\"tolerations\":[{\"operator\":\"Exists\"}]}}}}\n"
+     }
+    }
+   }
+  }
+ ]
+}

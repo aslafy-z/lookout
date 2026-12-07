@@ -114,6 +114,8 @@
         <item quantity="one">Not ready for %2$s · %3$s in %4$s</item>
         <item quantity="other">%1$d pods not ready, the first for %2$s · %3$s in %4$s</item>
     </plurals>
+    <string name="now_short_detail">%1$d of %2$d available for %3$s · %4$s in %5$s</string>
+    <string name="now_group_short">%1$d workloads short of pods</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>
@@ -462,6 +464,7 @@
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
+    <string name="container_stopped">Stopped</string>
     <plurals name="container_state">
         <item quantity="one">%1$s · %2$d restart</item>
         <item quantity="other">%1$s · %2$d restarts</item>
@@ -492,6 +495,7 @@
         <item quantity="other">%1$s, %2$d pods</item>
     </plurals>
     <string name="logs_follow">Follow</string>
+    <string name="logs_following_some">Following %1$d of %2$d pods, failing and newest first. Tap another pod to follow it.</string>
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
@@ -1567,6 +1571,7 @@
     <!-- Kind pages: the title of a kind's own list -->
     <string name="container_init">init</string>
     <string name="container_sidecar">sidecar</string>
+    <string name="container_debug">debug</string>
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
@@ -1963,6 +1968,8 @@
     <string name="config_line">Line %1$d: %2$s</string>
     <string name="config_empty">The file is empty</string>
     <string name="config_unreadable">The file cannot be read</string>
+    <string name="config_character">YAML does not allow the character U+%1$s</string>
+    <string name="config_fix_character">Delete it, or copy the file again from the original.</string>
     <string name="config_yaml_syntax">Line %1$d, column %2$d is not valid YAML</string>
     <string name="config_field_missing">this entry has no %1$s</string>
     <string name="config_field_unreadable">%1$s cannot be read</string>

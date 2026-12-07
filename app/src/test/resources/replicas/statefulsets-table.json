@@ -1,0 +1,150 @@
+{
+ "kind": "Table",
+ "apiVersion": "meta.k8s.io/v1",
+ "metadata": {
+  "resourceVersion": "95521"
+ },
+ "columnDefinitions": [
+  {
+   "name": "Name",
+   "type": "string",
+   "format": "name",
+   "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primarily intended for creation idempotence and configuration definition. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#names",
+   "priority": 0
+  },
+  {
+   "name": "Ready",
+   "type": "string",
+   "format": "",
+   "description": "Number of the pod with ready state",
+   "priority": 0
+  },
+  {
+   "name": "Age",
+   "type": "string",
+   "format": "",
+   "description": "CreationTimestamp is a timestamp representing the server time when this object was created. It is not guaranteed to be set in happens-before order across separate operations. Clients may not set this value. It is represented in RFC3339 form and is in UTC.\n\nPopulated by the system. Read-only. Null for lists. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+   "priority": 0
+  },
+  {
+   "name": "Containers",
+   "type": "string",
+   "format": "",
+   "description": "Names of each container in the template.",
+   "priority": 1
+  },
+  {
+   "name": "Images",
+   "type": "string",
+   "format": "",
+   "description": "Images referenced by each container in the template.",
+   "priority": 1
+  }
+ ],
+ "rows": [
+  {
+   "cells": [
+    "db",
+    "0/2",
+    "72s",
+    "db",
+    "busybox:1.36"
+   ],
+   "object": {
+    "kind": "PartialObjectMetadata",
+    "apiVersion": "meta.k8s.io/v1",
+    "metadata": {
+     "name": "db",
+     "namespace": "nr-replicas",
+     "uid": "462d3eed-11d8-4e77-8bbb-18db4e72f5ca",
+     "resourceVersion": "95365",
+     "generation": 1,
+     "creationTimestamp": "2026-12-07T22:34:57Z",
+     "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"StatefulSet\",\"metadata\":{\"annotations\":{},\"name\":\"db\",\"namespace\":\"nr-replicas\"},\"spec\":{\"replicas\":2,\"selector\":{\"matchLabels\":{\"app\":\"db\"}},\"serviceName\":\"db\",\"template\":{\"metadata\":{\"labels\":{\"app\":\"db\"}},\"spec\":{\"containers\":[{\"command\":[\"sleep\",\"infinity\"],\"image\":\"busybox:1.36\",\"name\":\"db\"}],\"terminationGracePeriodSeconds\":1}}}}\n"
+     },
+     "managedFields": [
+      {
+       "manager": "kube-controller-manager",
+       "operation": "Update",
+       "apiVersion": "apps/v1",
+       "time": "2026-12-07T22:34:57Z",
+       "fieldsType": "FieldsV1",
+       "fieldsV1": {
+        "f:status": {
+         "f:collisionCount": {},
+         "f:currentRevision": {},
+         "f:observedGeneration": {},
+         "f:updateRevision": {}
+        }
+       },
+       "subresource": "status"
+      },
+      {
+       "manager": "kubectl-client-side-apply",
+       "operation": "Update",
+       "apiVersion": "apps/v1",
+       "time": "2026-12-07T22:34:57Z",
+       "fieldsType": "FieldsV1",
+       "fieldsV1": {
+        "f:metadata": {
+         "f:annotations": {
+          ".": {},
+          "f:kubectl.kubernetes.io/last-applied-configuration": {}
+         }
+        },
+        "f:spec": {
+         "f:persistentVolumeClaimRetentionPolicy": {
+          ".": {},
+          "f:whenDeleted": {},
+          "f:whenScaled": {}
+         },
+         "f:podManagementPolicy": {},
+         "f:replicas": {},
+         "f:revisionHistoryLimit": {},
+         "f:selector": {},
+         "f:serviceName": {},
+         "f:template": {
+          "f:metadata": {
+           "f:labels": {
+            ".": {},
+            "f:app": {}
+           }
+          },
+          "f:spec": {
+           "f:containers": {
+            "k:{\"name\":\"db\"}": {
+             ".": {},
+             "f:command": {},
+             "f:image": {},
+             "f:imagePullPolicy": {},
+             "f:name": {},
+             "f:resources": {},
+             "f:terminationMessagePath": {},
+             "f:terminationMessagePolicy": {}
+            }
+           },
+           "f:dnsPolicy": {},
+           "f:restartPolicy": {},
+           "f:schedulerName": {},
+           "f:securityContext": {},
+           "f:terminationGracePeriodSeconds": {}
+          }
+         },
+         "f:updateStrategy": {
+          "f:rollingUpdate": {
+           ".": {},
+           "f:maxUnavailable": {},
+           "f:partition": {}
+          },
+          "f:type": {}
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

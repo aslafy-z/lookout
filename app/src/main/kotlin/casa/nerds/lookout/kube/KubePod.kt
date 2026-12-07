@@ -113,6 +113,8 @@ data class OwnerReference(val kind: String = "", val name: String = "", val uid:
 @Serializable
 data class PodSpec(
   val nodeName: String? = null,
+  /** Always (the default), OnFailure or Never. */
+  val restartPolicy: String? = null,
   val containers: List<ContainerSpec> = emptyList(),
   val initContainers: List<ContainerSpec> = emptyList(),
   /** Requests and limits set for the pod as a whole, which then stand for its containers'. */

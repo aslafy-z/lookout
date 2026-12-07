@@ -83,7 +83,7 @@ object NowRefresh {
     val (found, disabled) = known
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
-    data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, priority = Priority.BACKGROUND)
+    data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
     val nodes = data.nodes.fresh(start)
     val lines = data.pods.fresh(start).map { it.asPod() }
     val warnings = async { data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } } }
@@ -121,6 +121,7 @@ object NowRefresh {
       cronJobs = data.cronJobsOfJobs.state.value.value.orEmpty(),
       warnings = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>()),
       claims = data.pendingClaims.state.value.value.orEmpty(),
+      replicas = data.shortWorkloads.state.value.value.orEmpty(),
       alerts = alerts.await(),
       apps = apps.await(),
       ceph = ceph.await(),
