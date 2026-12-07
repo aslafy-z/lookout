@@ -138,7 +138,9 @@ signing and how updates work.
    opening the file with it, works too. Whichever way, Lookout shows what
    the config holds, with what keeps a context from working, its line and
    the fix, and adds it once you confirm. Every context of the file becomes
-   a cluster.
+   a cluster. Without a cluster at hand, **Explore a demo cluster**: a small
+   homelab held in the app, read-only and offline, tagged "Demo" wherever
+   it shows.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
    Settings. It is paired by context name when the names match (`admin@lab`
    and `lab`).
@@ -371,7 +373,8 @@ Each line opens on its detail. The full description of every screen is in
 
 </details>
 
-Also: light, dark and auto themes, and an introduction on first start.
+Also: light, dark and auto themes, an introduction on first start, and a
+read-only demo cluster held in the app to explore before importing one.
 
 ## Privacy and security
 

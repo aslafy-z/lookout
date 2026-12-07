@@ -45,3 +45,15 @@ fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () ->
 fun ImportNotice(text: String) {
   Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
 }
+
+/** The demo cluster, offered beside the configs until it is added: [onExplore] adds it and puts it in use. */
+@Composable
+fun DemoOfferRow(onExplore: () -> Unit) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(R.string.demo_offer_title), style = MaterialTheme.typography.titleMedium)
+      Text(stringResource(R.string.demo_offer_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    FilledTonalButton(onClick = onExplore, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.demo_offer_open)) }
+  }
+}

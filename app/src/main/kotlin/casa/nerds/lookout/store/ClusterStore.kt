@@ -49,6 +49,10 @@ data class StoredCluster(
   /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
   val key: String
     get() = "$fileId/$context"
+
+  /** The demo cluster, held in the app: read-only, with no server and no network. */
+  val demo: Boolean
+    get() = fileId == ClusterStore.DEMO_FILE
 }
 
 /** Imported kubeconfigs, encrypted at rest, and which context is in use. */
@@ -96,7 +100,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   suspend fun awaitLoaded() = loaded.await()
 
   /**
-   * Validates and stores [text]; returns the contexts found. Selects one if none is in use. A
+   * Validates and stores [text]; returns the contexts found. Selects one if none or the demo is in use. A
    * file with the same contexts on the same servers is replaced in place (new credentials), so
    * what is kept per cluster stays.
    */
@@ -110,12 +114,21 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
           ?: UUID.randomUUID().toString()
       File(dir, "$id.enc").writeBytes(box.seal(text.toByteArray()))
       refresh()
-      if (_selected.value == null) {
+      // An imported cluster takes over from the demo in use.
+      if (_selected.value?.demo != false) {
         // current-context when it opens, else the first context of the file that does.
         val usable = _clusters.value.filter { it.fileId == id && it.problem == null }
         (usable.firstOrNull { it.context == config.currentContext } ?: usable.firstOrNull())?.let(::select)
       }
       config.contexts.map { it.name }
+    }
+
+  /** Adds the demo cluster, if it is not there yet, and puts it in use. */
+  suspend fun addDemo() =
+    withContext(Dispatchers.IO) {
+      prefs.edit().putBoolean(KEY_DEMO, true).apply()
+      refresh()
+      _clusters.value.firstOrNull { it.demo }?.let(::select)
     }
 
   fun select(cluster: StoredCluster) {
@@ -134,7 +147,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
       val gone = _clusters.value.filter { it.fileId == fileId }.map { it.key }
-      File(dir, "$fileId.enc").delete()
+      if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").delete()
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
       keepReadOnly(_readOnly.value - gone.toSet())
@@ -172,17 +185,22 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             proxy = resolved.getOrNull()?.proxy?.shown,
           )
         }
-      }
+      } + listOfNotNull(StoredCluster(DEMO_FILE, DEMO_CONTEXT, server = null, problem = null).takeIf { prefs.getBoolean(KEY_DEMO, false) })
     _clusters.value = all
     val wanted = prefs.getString(KEY_SELECTED, null)
     _selected.value = all.firstOrNull { it.key == wanted }
   }
 
-  private companion object {
-    const val KEY_SELECTED = "selected"
-    const val KEY_READ_ONLY = "read_only"
+  companion object {
+    /** The file id of the demo cluster, which has no file: no kubeconfig is ever stored under it, their ids are UUIDs. */
+    const val DEMO_FILE = "demo"
+    const val DEMO_CONTEXT = "lookout-demo"
+
+    private const val KEY_DEMO = "demo"
+    private const val KEY_SELECTED = "selected"
+    private const val KEY_READ_ONLY = "read_only"
 
     /** Followed by a cluster's key: its added namespaces, joined by commas, which no namespace name holds. */
-    const val KEY_NAMESPACES = "namespaces|"
+    private const val KEY_NAMESPACES = "namespaces|"
   }
 }

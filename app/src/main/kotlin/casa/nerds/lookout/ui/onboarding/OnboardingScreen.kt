@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,11 +45,13 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.settings.AddConfigRow
 import casa.nerds.lookout.ui.settings.ClusterPickRow
+import casa.nerds.lookout.ui.settings.DemoOfferRow
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.ImportNotice
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
 import casa.nerds.lookout.update.Channel
+import kotlinx.coroutines.launch
 
 private const val STEPS = 2
 
@@ -107,6 +110,7 @@ private fun ColumnScope.ClusterStep() {
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
   val paired = talosConfigs.firstOrNull { it.key == pairs[selected?.key] }
+  val scope = rememberCoroutineScope()
 
   Mark(32.dp, Modifier.padding(start = 4.dp, bottom = 16.dp))
   StepTitle(stringResource(R.string.settings_add_cluster), stringResource(R.string.settings_add_text))
@@ -135,16 +139,21 @@ private fun ColumnScope.ClusterStep() {
     stringResource(R.string.config_talos),
     when {
       paired != null -> stringResource(R.string.fleet_talos_paired, paired.context)
-      selected == null -> stringResource(R.string.config_optional_after)
+      selected?.demo != false -> stringResource(R.string.config_optional_after)
       else -> stringResource(R.string.config_optional)
     },
     onFile = { imports.pickTalosconfig(null) },
     onPaste = { imports.paste(null) },
     onScan = { imports.scan(null) },
     machine = true,
-    enabled = selected != null,
+    // The demo reaches no machine: a talosconfig waits for a real cluster.
+    enabled = selected?.demo == false,
   )
   Hairline()
+  if (clusters.none { it.demo }) {
+    DemoOfferRow { scope.launch { app.clusters.addDemo() } }
+    Hairline()
+  }
 }
 
 /** The app lock, and automatic updates on a build installed outside an app store, which has a release channel to follow. */

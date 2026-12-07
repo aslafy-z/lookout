@@ -14,6 +14,9 @@ import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ResourceRegistry
 import casa.nerds.lookout.data.ShellWindow
+import casa.nerds.lookout.demo.DemoApi
+import casa.nerds.lookout.demo.DemoData
+import casa.nerds.lookout.demo.DemoHttp
 import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
@@ -81,7 +84,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value })
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, demo = cluster.demo)
     }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
@@ -222,8 +225,9 @@ class LookoutApplication : Application() {
     appScope.launch { clusters.readOnly.collect { forwards.stopClusters(it) } }
   }
 
-  /** The Talos context paired with [cluster], or null when there is none. */
+  /** The Talos context paired with [cluster], or null when there is none. The demo has none: it reaches no machine. */
   private suspend fun talosContext(cluster: StoredCluster): ResolvedTalosContext? {
+    if (cluster.demo) return null
     talos.awaitLoaded()
     return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
   }
@@ -274,7 +278,11 @@ class LookoutApplication : Application() {
     cloudToAsk.value -= gone.toSet()
   }
 
+  /** What the demo cluster answers, read from the app's assets on its first call. */
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it)) } }
+
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
+    if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo })
     val context = clusters.resolve(cluster)
     val auth = context.auth
     val bearer =
@@ -289,6 +297,9 @@ class LookoutApplication : Application() {
   companion object {
     /** Where the browser is sent after a sign-in, which `OidcReturnActivity` takes to bring the app back. */
     const val OIDC_RETURN = "casa.nerds.lookout:/oidc"
+
+    /** The demo cluster's data set, written by `dev/demo/capture.py`. */
+    private const val DEMO_DATA = "demo/cluster.json"
 
     /** A directory of shell session records that may remain under the app's files. */
     private const val SESSION_RECORDS = "exec"

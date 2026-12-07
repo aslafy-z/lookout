@@ -139,6 +139,24 @@ package `casa.nerds.lookout`).
   and errors on 1, each opened by the port number in two bytes, low byte
   first. One WebSocket is one connection to the pod's port, so every
   connection relayed gets a WebSocket of its own.
+- `demo/`: the demo cluster. Its seam is the HTTP layer: `DemoHttp` gives
+  the `KubeClient` of the demo an OkHttp client whose one interceptor
+  answers every call from `DemoApi` and never hands it on, with a `Dns` and
+  a `SocketFactory` that refuse, so nothing reaches the network even by
+  mistake. All of `KubeClient` and what reads through it runs unchanged on
+  the canned answers: discovery, `Access` and its reviews (every list is
+  allowed), the pod table, metadata lists, label and field selectors,
+  logs, watches (open and quiet until left), the Alertmanager behind the
+  proxy, and every screen, Now and the integrations. A fake `KubeClient`
+  would have skipped that code. `DemoData` holds what `dev/demo/capture.py`
+  read of lookout-demo (`assets/demo/cluster.json`, one line of JSON) and
+  moves every time in an answer by the time since the capture. Every
+  change is refused twice: by `WriteGate`, which a `ClusterData` made for
+  the demo shuts whatever the read-only switch says, and by `DemoApi`,
+  which answers 403 to anything but a GET or an access review. The demo has
+  no Talos context, so the Talos client is never made. `ClusterStore` lists
+  it (`StoredCluster.demo`, file id `demo`) while a preference says so; no
+  file holds it.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.
   Plain Kotlin: the exec arguments (`KubeloginExec`), the device grant's
   polling rules (`DeviceFlow`), the authorization code request with PKCE and

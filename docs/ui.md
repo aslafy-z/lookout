@@ -127,7 +127,7 @@ role and never a radius.
 |---|---|---|
 | A container that stands apart: a card, a banner, a sheet | `card`, `tile` for a stat tile | 12 dp |
 | A control (a button, a chip, a field, a segmented choice), a block inside a container (a log excerpt, a value), the pressed shape of a row | `inset` | 8 dp |
-| A state: a status pill, a count, the cluster pill | `pill` | half its height |
+| A state: a status pill, a count, the cluster pill, the Demo tag | `pill` | half its height |
 
 Buttons come from `ui/components/Buttons.kt` (`Button`,
 `FilledTonalButton`, `OutlinedButton`, `TextButton`), which give Material's

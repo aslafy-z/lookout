@@ -257,6 +257,12 @@
     <string name="now_manage_clusters">Add or manage clusters</string>
     <string name="settings_add_cluster">Add a cluster</string>
     <string name="settings_add_text">Stored encrypted on this phone.</string>
+    <string name="demo_tag">Demo</string>
+    <string name="demo_offer_title">Explore a demo cluster</string>
+    <string name="demo_offer_text">A small homelab held in the app, with a few problems to find. Read-only and offline; remove it from Settings at any time.</string>
+    <string name="demo_offer_open">Explore</string>
+    <string name="demo_where">Held in the app, offline</string>
+    <string name="demo_remove_text">The demo leaves the list of clusters, with its pins and recents. Explore it again from Settings.</string>
     <string name="settings_add_file">Choose a kubeconfig file</string>
     <string name="config_add_kube">Add a kubeconfig</string>
     <string name="config_add_talos">Add a talosconfig</string>
@@ -2018,13 +2024,13 @@
 
     <!-- Failures worded outside the UI: reads, log stores, silences, journal -->
     <string name="error_read_only">This cluster is read-only in Lookout: nothing was sent to it.</string>
+    <string name="demo_read_only">The demo cluster is read-only: it shows what a cluster looks like, and nothing was changed.</string>
     <string name="error_no_talosconfig">Add a talosconfig for this cluster in Settings, Talos</string>
     <string name="error_no_alertmanager">No Alertmanager found, or it is turned off</string>
     <string name="error_no_log_store">No log store found, or it is turned off</string>
     <string name="error_talos_watch_silent">The Talos watch sent nothing in %1$d s</string>
     <string name="error_no_version">The API server told no version</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
-    <string name="demo_read_only">The demo cluster is read-only: it shows what a cluster looks like, and nothing was changed.</string>
     <string name="logs_no_pods">No pod of this workload is running now.</string>
     <string name="log_store_query_failed">query failed</string>
     <string name="log_store_no_pod">%1$s has no running pod (its Service has no endpoints).</string>

@@ -68,7 +68,9 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val state by vm.state.collectAsStateWithLifecycle()
   val pulling by vm.pulling.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
-  val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
+  // The demo's machines run Talos, but it reaches none of them: there is nothing to pair.
+  val demo = app.clusters.selected.collectAsStateWithLifecycle().value?.demo == true
+  val talosDetected = !demo && found.orEmpty().any { it.kind == IntegrationKind.TALOS }
   // What runs on the machines themselves has its own screen: etcd on the control planes, Ceph on the disks.
   val links = rememberViews().filter { it.kind == IntegrationKind.TALOS || it.kind == IntegrationKind.ROOK_CEPH }
 
