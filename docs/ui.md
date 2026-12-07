@@ -476,7 +476,11 @@ What stays out of the bar:
   "Credentials" with the reason, in the secondary text color, under its
   name on its row and on its page (`CredentialsMark`). It is a fact about
   the file, not a state of health, so it takes no health color and no pill.
-  Its page has Preview as its one filled action until it is shown.
+  Its page has Preview as its one filled action until it is shown. A Talos
+  type that holds secrets takes the same mark, with the reason, under its
+  name in the type picker and in Search, and above its rows once shown;
+  its list and its page have Show as their one filled action until the
+  unlock, then Read again.
 - **The header** holds Back and markers of the page's state (the pin),
   never an action. On the Talos resource lists a hairline (`ScrollEdge`)
   shows under it once the list has left its top, so rows cut there read as

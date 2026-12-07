@@ -31,9 +31,8 @@ import org.junit.Test
 /**
  * Records what the machines of lookout-demo answer the calls Lookout makes, as the demo's Talos
  * data set (`assets/demo/talos.json`): the reads of each machine, every resource of every type
- * [TalosGate] admits, a few directories and files, service logs and events. Sensitive types,
- * the `secrets` namespace and the machine configuration are never asked for, and neither is the
- * kernel log, which is the host's in Docker. Only `mise run dev:demo:capture` runs it, with
+ * that holds no secrets, a few directories and files, service logs and events. The types
+ * [TalosGate] locks are never asked for, and neither is the kernel log, which is the host's in Docker. Only `mise run dev:demo:capture` runs it, with
  * LOOKOUT_DEMO_TALOS_CAPTURE set; any other test run skips it.
  */
 class DemoTalosCapture {
@@ -53,7 +52,7 @@ class DemoTalosCapture {
 
     val definitions = grpc.serverStream("cosi.resource.State/List", list(TalosCatalog.DEFINITIONS_NAMESPACE, TalosCatalog.DEFINITIONS_TYPE), emptyMap())
     val catalog = TalosCatalog.of(definitions.map { TalosClient.resourceOf(StateOuterClass.ListResponse.parseFrom(it).resource) })
-    val types = catalog.types.filter(TalosGate::allows)
+    val types = catalog.types.filter { TalosGate.locked(it) == null }
 
     val recorded = buildJsonObject {
       put("capturedAt", Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
@@ -70,7 +69,7 @@ class DemoTalosCapture {
             put("unary", buildJsonObject { unary(grpc, headers).filterKeys { address in full || it !in HEAVY_CALLS }.forEach { (k, v) -> put(k, v) } })
             put("cosi", buildJsonObject {
               for (type in types) {
-                if (type.type in LEFT_OUT || (type.type in ENDPOINT_ONLY && address != endpoint)) continue
+                if (type.type in ENDPOINT_ONLY && address != endpoint) continue
                 val listed = runCatching { grpc.serverStream("cosi.resource.State/List", list(type.defaultNamespace, type.type), headers) }.getOrNull() ?: continue
                 val encoded = resources(listed)
                 if (listed.isNotEmpty() && (address in full || encoded.toString().length <= LIGHT)) put("${type.defaultNamespace}|${type.type}", encoded)
@@ -178,9 +177,6 @@ class DemoTalosCapture {
 
     /** The size, in characters of base 64, under which a type is kept on every machine. */
     const val LIGHT = 8_000
-
-    /** Admitted by TalosGate, yet the control plane's manifests carry the bootstrap token's Secret: never recorded. */
-    val LEFT_OUT = setOf("Manifests.kubernetes.talos.dev")
 
     /** The software bill of materials: the same on every machine, and the heaviest type by far. */
     val ENDPOINT_ONLY = setOf("SBOMItems.talos.dev")

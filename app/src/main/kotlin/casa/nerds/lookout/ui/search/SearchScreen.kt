@@ -75,6 +75,7 @@ import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.ui.machines.CredentialsMark
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
@@ -286,7 +287,7 @@ private fun KindRow(k: KindChoice, onClick: () -> Unit) {
 
 /**
  * A Talos resource type, among the objects and as plain as one: "Talos" where their kind is, its
- * API group and what a tap reads under its name.
+ * API group and what a tap reads under its name, then the lock mark of a type that holds secrets.
  */
 @Composable
 private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit) {
@@ -297,13 +298,11 @@ private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit
     Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     val where = if (filter.isEmpty()) stringResource(R.string.search_talos_where, type.group) else stringResource(R.string.search_talos_where_filtered, type.group, filter)
     Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    type.locked?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
   }
 }
 
-/**
- * Why the list is empty. With Talos, a search for objects says where the machines' resources
- * are found, and one for types how many are never listed.
- */
+/** Why the list is empty. With Talos, a search for objects says where the machines' resources are found. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun NothingFound(state: SearchUiState, onTalos: () -> Unit) {
@@ -318,10 +317,7 @@ private fun NothingFound(state: SearchUiState, onTalos: () -> Unit) {
         }
       }
       !state.talos -> Text(stringResource(R.string.search_talos_unpaired), color = quiet)
-      state.problem == null -> {
-        Text(stringResource(R.string.talos_types_none), color = quiet)
-        if (state.talosHidden > 0) Text(pluralStringResource(R.plurals.talos_sensitive_hidden, state.talosHidden, state.talosHidden), style = MaterialTheme.typography.bodySmall, color = quiet)
-      }
+      state.problem == null -> Text(stringResource(R.string.talos_types_none), color = quiet)
     }
   }
 }

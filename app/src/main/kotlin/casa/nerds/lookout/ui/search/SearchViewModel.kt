@@ -14,6 +14,8 @@ import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.SearchQuery
 import casa.nerds.lookout.talos.TalosCatalog
+import casa.nerds.lookout.talos.TalosGate
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.talos.TalosType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,8 +65,6 @@ data class SearchUiState(
   val talosScope: Boolean = false,
   /** Words after `talos:`, handed to the view of a type as its value filter. */
   val talosFilter: String = "",
-  /** How many types the machines define that Lookout never lists, for a `talos:` query. */
-  val talosHidden: Int = 0,
   /** While `kind:` is being typed: the kinds that match, to pick one. */
   val kindChoices: List<KindChoice> = emptyList(),
   val problem: String? = null,
@@ -73,8 +73,8 @@ data class SearchUiState(
 /** A kind to pick while typing `kind:`, and the token that selects it. */
 data class KindChoice(val token: String, val kind: String, val group: String, val namespaced: Boolean)
 
-/** A Talos resource type among the results: it opens on every machine. */
-data class TalosTypeHit(val type: String, val name: String, val group: String)
+/** A Talos resource type among the results: it opens on every machine. [locked] says why it holds secrets, if it does. */
+data class TalosTypeHit(val type: String, val name: String, val group: String, val locked: Txt? = null)
 
 /** The Talos resource types of the cluster's machines once read, or why they could not be. */
 internal class TalosTypes(val catalog: TalosCatalog?, val error: String?)
@@ -192,7 +192,7 @@ internal fun talosWord(q: String): String? {
 }
 
 /** [this] as a result row. */
-private fun TalosType.hit() = TalosTypeHit(type, name, type.substringAfter('.'))
+private fun TalosType.hit() = TalosTypeHit(type, name, type.substringAfter('.'), TalosGate.locked(this))
 
 /** Talos types listed after the objects of a search that did not ask for them. */
 private const val TALOS_TYPES = 5
@@ -284,7 +284,6 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
     talosWord = word.orEmpty(),
     talosScope = talosScope,
     talosFilter = if (talosScope) parsed.text else "",
-    talosHidden = if (talosScope) types?.hidden ?: 0 else 0,
     kindChoices = kindChoices,
     problem = if (talosScope) talosTypes?.error else own?.error ?: p,
   )

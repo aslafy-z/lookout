@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AssistChip
@@ -35,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +59,12 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.talos.TalosType
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.PageAction
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -83,19 +89,9 @@ fun rememberClusterData(): ClusterData? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResourceShortcuts(catalog: TalosCatalog, onType: (TalosType) -> Unit, onAll: () -> Unit) {
-  Column {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      catalog.curated.forEach { type -> AssistChip(onClick = { onType(type) }, label = { Text(type.name, fontFamily = Mono) }) }
-      AssistChip(onClick = onAll, label = { Text(stringResource(R.string.talos_all_types, catalog.types.size)) })
-    }
-    SensitiveNote(catalog)
-  }
-}
-
-@Composable
-private fun SensitiveNote(catalog: TalosCatalog) {
-  if (catalog.hidden > 0) {
-    Text(pluralStringResource(R.plurals.talos_sensitive_hidden, catalog.hidden, catalog.hidden), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    catalog.curated.forEach { type -> AssistChip(onClick = { onType(type) }, label = { Text(type.name, fontFamily = Mono) }) }
+    AssistChip(onClick = onAll, label = { Text(stringResource(R.string.talos_all_types, catalog.types.size)) })
   }
 }
 
@@ -106,8 +102,9 @@ fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) 
 }
 
 /**
- * The type picker: every resource type Lookout reads, the curated ones first, narrowed by the
- * field above the list. [scope] says what a picked type is read on.
+ * The type picker: every resource type of the machines, the curated ones first, narrowed by the
+ * field above the list. [scope] says what a picked type is read on. A type that holds secrets
+ * carries the lock mark, so the unlock it takes is known before the tap.
  */
 @Composable
 fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Unit) {
@@ -126,12 +123,12 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Un
               Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
                 Text("${type.type.substringAfter('.')} · ${catalog.token(type)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TalosGate.locked(type)?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
               }
               CopyButton(type.type) { type.type }
             }
           }
           if (types.isEmpty()) item { Text(stringResource(R.string.talos_types_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          item { SensitiveNote(catalog) }
         }
       }
     }
@@ -161,14 +158,16 @@ fun FilterField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 
 /**
  * The resources of one type on one machine: id and print columns, kept current by a watch where
- * the machine allows one. A row opens the page of its resource.
+ * the machine allows one. A row opens the page of its resource. A type that holds secrets is
+ * read once, after the device unlock asked when the screen opens, and kept by this screen only.
  */
 @Composable
 fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val data = rememberClusterData()
   val catalog = data?.talosCatalog
   val type = catalog?.state?.collectAsStateWithLifecycle()?.value?.value?.find(key.type)
-  val resources = remember(data, key.node, type) { if (data == null || type == null) null else data.talosResources(key.node, type) }
+  val locked = type?.let(TalosGate::locked)
+  val resources = remember(data, key.node, type, locked) { if (data == null || type == null || locked != null) null else data.talosResources(key.node, type) }
   val listState = rememberLazyListState()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -177,6 +176,8 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
     if (type == null) {
       // The catalog is still being read, could not be, or does not hold this type.
       LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+    } else if (locked != null && data != null) {
+      LockedResources(data, key, type, locked, listState, Modifier.weight(1f), navigate)
     } else {
       LoadContent(resources) { list ->
         // Each row reads its spec: built off the main thread, again at each update of the watch.
@@ -188,6 +189,38 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
       }
     }
   }
+}
+
+/**
+ * The resources of [type], which holds secrets, on the machine of [key]: the unlock, then one
+ * read held by this screen, shown behind [SecureWindow] with every copy flagged sensitive. Read
+ * again asks the unlock again.
+ */
+@Composable
+private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: TalosType, why: Txt, listState: LazyListState, modifier: Modifier, navigate: (NavKey) -> Unit) {
+  val read = rememberLockedRead(key, type, key.machine, data.demo) { unlock -> data.talosReveal(key.node, type, null, unlock) }
+  val list = read.value
+  Box(modifier) {
+    if (list == null) LockedType(why, data.demo, read, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    else {
+      val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
+      SensitiveCopies {
+        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          item { CredentialsMark(why, Modifier.padding(bottom = 8.dp)) }
+          if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
+        }
+      }
+    }
+  }
+  LockedActions(read)
+}
+
+/** Show before the unlock, Read again after it: each asks the unlock again. */
+@Composable
+fun LockedActions(read: LockedRead<*>) {
+  val shown = read.value != null
+  ActionBar(listOf(PageAction(stringResource(if (shown) R.string.machines_refresh else R.string.object_show), ActionRole.READ, primary = !shown, enabled = read.openable && !read.opening) { read.open() }))
 }
 
 /**

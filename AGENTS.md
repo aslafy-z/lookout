@@ -39,8 +39,13 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   per-cluster read-only gate refuses writes and shells. Alertmanager silences
   go through `ClusterData.alertWrite` and `ui/integrations/SilenceSheet.kt`,
   behind the same gate and unlock, without a dry run: Alertmanager has none.
-- Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
-  namespace and the machine configuration are never requested. Talos files
+- Talos resources pass `talos/TalosGate.kt`, through `talos/TalosReads.kt`:
+  types marked sensitive, the `secrets` namespace, the machine
+  configuration, the control plane's manifests and the machine token hold
+  secrets. They are listed with the lock mark, never read by the kept
+  reads (list, get, watch), and read once per screen after the device
+  unlock (`ClusterData.talosReveal`, `ui/machines/LockedTypes.kt`), shown
+  behind `SecureWindow` with copies flagged sensitive. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
   configuration are marked as credentials, and such a file is read, shown,
   downloaded or shared only after the device unlock, each time

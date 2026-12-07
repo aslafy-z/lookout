@@ -41,12 +41,13 @@ listable kind, the pod table, discovery, the last lines of every container,
 the alerts and silences of the Alertmanager, with Secrets turned to obvious
 fakes and the machine ids, certificates and the warnings about the host's
 disk left out. Then `DemoTalosCapture` records what the machines answer
-through the talosconfig: their reads, every resource of every type
-TalosGate admits (all of them on `cp-1` and `worker-1`, the light ones on
+through the talosconfig: their reads, every resource of every type that
+holds no secrets (all of them on `cp-1` and `worker-1`, the light ones on
 the others, the software bill of materials on `cp-1` only), a few
-directories and files, service logs and events. The control plane's
-manifests (they hold the bootstrap token's Secret) and the kernel log (the
-host's) are never asked for. Both steps fail when the data names the host or
+directories and files, service logs and events. The types TalosGate locks
+(the control plane's manifests among them, which hold the bootstrap
+token's Secret) and the kernel log (the host's) are never asked for, and
+`DemoTalos` refuses a read of a locked type even if the data held one. Both steps fail when the data names the host or
 the person running it, and the second when it holds a private key or a
 token secret. Run it again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.

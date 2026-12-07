@@ -1334,10 +1334,6 @@
     <string name="claim_files_no_machine">The pods that mount this claim run on no Talos machine.</string>
     <string name="claim_files_block">A block volume has no files to list.</string>
     <string name="talos_all_types">All types (%1$d)</string>
-    <plurals name="talos_sensitive_hidden">
-        <item quantity="one">%1$d sensitive type hidden</item>
-        <item quantity="other">%1$d sensitive types hidden</item>
-    </plurals>
     <string name="talos_types_title">Resource types</string>
     <string name="talos_types_filter">Filter types</string>
     <string name="talos_types_none">No types match.</string>
@@ -1388,7 +1384,15 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it, or it holds secrets.</string>
+    <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it.</string>
+    <string name="talos_locked_note">A type that holds secrets asks for your screen lock each time it opens. What it shows stays on this screen, and goes when you leave it.</string>
+    <string name="talos_locked_no_lock">Set a screen lock on this phone to open types that hold secrets.</string>
+    <string name="talos_locked_demo">The demo cluster holds no secrets.</string>
+    <string name="talos_locked_manifests">it holds the bootstrap token</string>
+    <string name="talos_locked_token">it holds the token the machine proves itself with</string>
+    <string name="talos_locked_secrets">it sits in the secrets namespace</string>
+    <string name="talos_locked_sensitive">Talos marks it sensitive</string>
+    <string name="talos_unlock_show">Show secrets?</string>
     <string name="sites_no_zone">no zone label</string>
 
     <string name="fleet_loading">Reading the machines…</string>
@@ -2025,7 +2029,8 @@
     <string name="talos_api_no_answer">Talos API: no answer in %1$d s</string>
     <string name="talos_api_unreachable_why">Talos API unreachable (%1$s)</string>
     <string name="talos_api_no_connection_to">no connection to %1$s</string>
-    <string name="talos_resource_refused">Lookout does not read %1$s: the cluster does not list it, or it holds secrets</string>
+    <string name="talos_resource_refused">Lookout does not read %1$s: the cluster does not list it</string>
+    <string name="talos_resource_locked">Lookout reads %1$s only after the device unlock, for one screen: it holds secrets</string>
     <string name="talos_file_refused">Lookout does not read %1$s: %2$s</string>
     <string name="talos_file_secrets">it holds keys or secrets</string>
     <string name="talos_file_config">it holds the machine configuration</string>

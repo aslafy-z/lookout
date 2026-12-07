@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,7 +66,7 @@ class TalosCatalogTest {
   fun skipsWhatIsNotADefinition() {
     assertNull(TalosCatalog.parse("displayType: Nothing\n"))
     assertNull(TalosCatalog.parse(": : not yaml"))
-    assertEquals(7, TalosCatalog.of(listOf(CosiResource("x", "nope: [")) + Definitions.all.map { CosiResource("rd", it) }).types.size)
+    assertEquals(11, TalosCatalog.of(listOf(CosiResource("x", "nope: [")) + Definitions.all.map { CosiResource("rd", it) }).types.size)
   }
 
   @Test
@@ -91,12 +92,24 @@ class TalosCatalogTest {
   @Test
   fun completesCuratedTypesFirstThenByName() {
     assertEquals(
-      listOf("MachineStatuses.runtime.talos.dev", "Members.cluster.talos.dev", "MountStatuses.block.talos.dev", "Disks.block.talos.dev", "Endpoints.kubernetes.talos.dev", "MetaKeys.runtime.talos.dev", "MountStatuses.runtime.talos.dev"),
+      listOf(
+        "MachineStatuses.runtime.talos.dev",
+        "Members.cluster.talos.dev",
+        "MountStatuses.block.talos.dev",
+        "Disks.block.talos.dev",
+        "Endpoints.kubernetes.talos.dev",
+        "KubeSpanIdentities.kubespan.talos.dev",
+        "MachineConfigs.config.talos.dev",
+        "MetaKeys.runtime.talos.dev",
+        "MountStatuses.runtime.talos.dev",
+        "OSRootSecrets.secrets.talos.dev",
+        "TrustdCertificates.secrets.talos.dev",
+      ),
       catalog.matching("").map { it.type },
     )
-    assertEquals(listOf("MachineStatuses.runtime.talos.dev", "Members.cluster.talos.dev", "MountStatuses.block.talos.dev", "MetaKeys.runtime.talos.dev", "MountStatuses.runtime.talos.dev"), catalog.matching("M").map { it.type })
+    assertEquals(listOf("MachineStatuses.runtime.talos.dev", "Members.cluster.talos.dev", "MountStatuses.block.talos.dev", "MachineConfigs.config.talos.dev", "MetaKeys.runtime.talos.dev", "MountStatuses.runtime.talos.dev"), catalog.matching("M").map { it.type })
     assertEquals(listOf("MountStatuses.block.talos.dev", "Disks.block.talos.dev"), catalog.matching("block").map { it.type })
-    assertEquals(emptyList<TalosType>(), catalog.matching("secret"))
+    assertEquals(listOf("OSRootSecrets.secrets.talos.dev", "TrustdCertificates.secrets.talos.dev"), catalog.matching("secret").map { it.type })
   }
 
   @Test
@@ -132,49 +145,56 @@ class TalosGateTest {
 
   private fun type(spec: String) = TalosCatalog.parse(spec)!!
 
+  private fun locked(spec: String) = TalosGate.locked(type(spec))?.en()
+
   @Test
-  fun refusesSensitiveTypes() {
-    assertFalse(TalosGate.allows(type(Definitions.osRoot)))
-    assertFalse(TalosGate.allows(type(Definitions.wireguard)))
-    assertTrue(TalosGate.allows(type(Definitions.machineStatuses)))
+  fun locksSensitiveTypes() {
+    assertEquals("Talos marks it sensitive", locked(Definitions.wireguard))
+    assertEquals("it sits in the secrets namespace", locked(Definitions.osRoot))
+    assertNull(locked(Definitions.machineStatuses))
     // A marking this version does not know is still a marking.
-    assertFalse(TalosGate.allows(type(Definitions.spec("Things.runtime.talos.dev", "runtime", listOf("thing"), sensitivity = "restricted"))))
+    assertEquals("Talos marks it sensitive", locked(Definitions.spec("Things.runtime.talos.dev", "runtime", listOf("thing"), sensitivity = "restricted")))
   }
 
   @Test
-  fun refusesTheSecretsNamespaceAndTheMachineConfigWhateverTheDefinitionSays() {
+  fun locksTheSecretsNamespaceTheMachineConfigTheManifestsAndTheTokenWhateverTheDefinitionSays() {
     assertFalse(type(Definitions.trustd).sensitive)
-    assertFalse(TalosGate.allows(type(Definitions.trustd)))
+    assertEquals("it sits in the secrets namespace", locked(Definitions.trustd))
+    assertEquals("it sits in the secrets namespace", locked(Definitions.spec("Anything.runtime.talos.dev", "Secrets", listOf("anything"))))
     assertFalse(type(Definitions.machineConfigs).sensitive)
-    assertFalse(TalosGate.allows(type(Definitions.machineConfigs)))
-    assertFalse(TalosGate.allows(type(Definitions.spec("machineconfigs.config.talos.dev", "config", listOf("mc")))))
-    assertFalse(TalosGate.allows(type(Definitions.spec("Anything.runtime.talos.dev", "Secrets", listOf("anything")))))
+    assertEquals("it holds the machine configuration", locked(Definitions.machineConfigs))
+    assertEquals("it holds the machine configuration", locked(Definitions.spec("machineconfigs.config.talos.dev", "config", listOf("mc"))))
     // The control plane's manifests carry the bootstrap token's Secret.
-    assertFalse(TalosGate.allows(type(Definitions.spec("Manifests.kubernetes.talos.dev", "controlplane", listOf("manifest")))))
-    assertTrue(TalosGate.allows(type(Definitions.spec("ManifestStatuses.kubernetes.talos.dev", "controlplane", listOf("manifeststatus")))))
+    assertEquals("it holds the bootstrap token", locked(Definitions.spec("Manifests.kubernetes.talos.dev", "controlplane", listOf("manifest"))))
+    assertNull(locked(Definitions.spec("ManifestStatuses.kubernetes.talos.dev", "controlplane", listOf("manifeststatus"))))
+    assertEquals("it holds the token the machine proves itself with", locked(Definitions.spec("UniqueMachineTokens.runtime.talos.dev", "runtime", emptyList())))
+    listOf("KernelCmdlines.runtime.talos.dev", "Environments.runtime.talos.dev", "MetaKeys.runtime.talos.dev", "Members.cluster.talos.dev").forEach { assertNull(it, locked(Definitions.spec(it, "runtime", emptyList()))) }
   }
 
   @Test
-  fun leavesRefusedTypesOutOfTheCatalogAndCountsThem() {
-    assertEquals(4, catalog.hidden)
-    assertEquals(7, catalog.types.size)
-    val refused = listOf("OSRootSecrets.secrets.talos.dev", "TrustdCertificates.secrets.talos.dev", "MachineConfigs.config.talos.dev", "KubeSpanIdentities.kubespan.talos.dev")
-    refused.forEach { id ->
-      assertNull(catalog.find(id))
-      assertNull(catalog.resolve(id))
-      assertFalse(catalog.types.any { it.type == id })
-      assertFalse(catalog.matching("").any { it.type == id })
+  fun listsEveryTypeTheLockedOnesIncluded() {
+    assertEquals(11, catalog.types.size)
+    val locked = listOf("OSRootSecrets.secrets.talos.dev", "TrustdCertificates.secrets.talos.dev", "MachineConfigs.config.talos.dev", "KubeSpanIdentities.kubespan.talos.dev")
+    assertEquals(locked.sorted(), catalog.types.filter { TalosGate.locked(it) != null }.map { it.type }.sorted())
+    locked.forEach { id ->
+      assertEquals(id, catalog.find(id)?.type)
+      assertEquals(id, catalog.resolve(id)?.type)
+      assertTrue(catalog.matching("").any { it.type == id })
     }
-    assertNull(catalog.resolve("mc"))
-    assertNull(catalog.resolve("osrootsecrets"))
+    assertEquals("MachineConfigs.config.talos.dev", catalog.resolve("mc")?.type)
+    // The shortcuts stay with types that open without the unlock.
+    assertTrue(catalog.curated.none { TalosGate.locked(it) != null })
   }
 
   @Test
-  fun admitsOnlyWhatTheCatalogHolds() {
+  fun admitsOnlyWhatTheCatalogHoldsAndALockedTypeOnlyUnlocked() {
     assertEquals("cluster", TalosGate.admit(catalog, "Members.cluster.talos.dev").defaultNamespace)
-    assertThrows(TalosRefused::class.java) { TalosGate.admit(catalog, "OSRootSecrets.secrets.talos.dev") }
-    assertThrows(TalosRefused::class.java) { TalosGate.admit(catalog, "MachineConfigs.config.talos.dev") }
+    assertThrows(TalosLocked::class.java) { TalosGate.admit(catalog, "OSRootSecrets.secrets.talos.dev") }
+    assertThrows(TalosLocked::class.java) { TalosGate.admit(catalog, "MachineConfigs.config.talos.dev") }
+    assertEquals("secrets", TalosGate.admit(catalog, "OSRootSecrets.secrets.talos.dev", unlocked = true).defaultNamespace)
+    assertEquals("config", TalosGate.admit(catalog, "MachineConfigs.config.talos.dev", unlocked = true).defaultNamespace)
     assertThrows(TalosRefused::class.java) { TalosGate.admit(catalog, "Unknown.example.dev") }
+    assertThrows(TalosRefused::class.java) { TalosGate.admit(catalog, "Unknown.example.dev", unlocked = true) }
     // An alias or another case is not an id.
     assertThrows(TalosRefused::class.java) { TalosGate.admit(catalog, "members") }
     assertThrows(TalosRefused::class.java) { TalosGate.admit(TalosCatalog(emptyList()), "Members.cluster.talos.dev") }
