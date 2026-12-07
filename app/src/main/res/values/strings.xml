@@ -1339,6 +1339,7 @@
     <string name="talos_polled">Every %1$d s</string>
     <string name="talos_resource_none">This machine has no %1$s under this id.</string>
     <string name="talos_resource_gone">No longer on the machine. Showing its last state.</string>
+    <string name="talos_meta_type">Type</string>
     <string name="talos_meta_namespace">Namespace</string>
     <string name="talos_meta_id">ID</string>
     <string name="talos_meta_version">Version</string>

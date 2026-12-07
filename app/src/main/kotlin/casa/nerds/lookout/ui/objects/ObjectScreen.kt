@@ -71,6 +71,7 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
@@ -496,10 +497,11 @@ private fun OpenInBrowser(url: String, browse: (String) -> Unit) {
 
 /**
  * Labels of Lookout's over values read, in one card; each value selects alone. A value that is
- * a published host has in [urls] the address its row hands to [browse].
+ * a published host has in [urls] the address its row hands to [browse]; a row whose label is in
+ * [copies] has a copy button for that text.
  */
 @Composable
-internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap(), browse: (String) -> Unit = {}) {
+internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap(), browse: (String) -> Unit = {}, copies: Map<Txt, String> = emptyMap()) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       rows.forEach { (k, v) ->
@@ -509,6 +511,7 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
             Selectable { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
           }
           urls[v]?.let { OpenInBrowser(it, browse) }
+          copies[k]?.let { copy -> CopyButton(k.text()) { copy } }
         }
       }
     }

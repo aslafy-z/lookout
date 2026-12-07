@@ -2,7 +2,6 @@ package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ObjectFacts
-import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageCopy
@@ -10,6 +9,7 @@ import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -25,20 +25,22 @@ object TalosPage {
   fun of(type: TalosType, resource: CosiResource, machine: String, now: Instant = Instant.now()): PageModel {
     val masked = TalosGate.masked(type)
     val name = if (masked) null else TalosValues.title(type, resource)
+    // Each fact with what its copy takes: the value itself, and a time as the machine wrote it.
     val facts =
       listOfNotNull(
+        fact(R.string.talos_meta_type, resource.type.ifEmpty { type.type }),
         fact(R.string.talos_meta_namespace, resource.namespace.ifEmpty { type.defaultNamespace }),
         name?.let { fact(R.string.talos_meta_id, resource.id) },
         fact(R.string.talos_meta_version, resource.version),
         fact(R.string.label_phase, resource.phase),
         fact(R.string.label_owner, resource.owner),
-        resource.created?.let { row(R.string.label_created, ObjectFacts.ago(it, now) + " · $it") },
-        resource.updated?.let { row(R.string.talos_meta_updated, ObjectFacts.ago(it, now) + " · $it") },
+        resource.created?.let { Triple(txt(R.string.label_created), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
+        resource.updated?.let { Triple(txt(R.string.talos_meta_updated), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
       )
     val spec = TalosSpecRows.of(resource.yamlSpec).map { field -> value(field, masked) }
     val sections =
       listOfNotNull(
-        PageSection.Facts(txt(R.string.object_details), facts),
+        PageSection.Facts(txt(R.string.object_details), facts.map { (label, shown, _) -> label to shown }, copies = facts.associate { (label, _, copy) -> label to copy }),
         resource.labels.takeIf { it.isNotEmpty() }?.let { labels -> PageSection.Values(txt(R.string.object_labels), labels.toSortedMap().map { (k, v) -> KeyValue(k, v) }) },
         PageSection.Values(txt(R.string.talos_spec), spec, empty = txt(R.string.talos_spec_no_rows).takeIf { spec.isEmpty() }),
       )
@@ -71,7 +73,7 @@ object TalosPage {
 
   private val HEALTH_FIELDS = listOf(listOf("ready"), listOf("healthy"), listOf("synced"), listOf("nodeReady"), listOf("status", "ready"))
 
-  private fun fact(label: Int, value: String): Pair<Txt, Txt>? = value.takeIf { it.isNotEmpty() }?.let { row(label, it) }
+  private fun fact(label: Int, value: String): Triple<Txt, Txt, String>? = value.takeIf { it.isNotEmpty() }?.let { Triple(txt(label), raw(it), it) }
 
   private fun value(field: SpecRow, masked: Boolean): KeyValue {
     val nested = field.nested
