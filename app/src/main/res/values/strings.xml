@@ -1912,4 +1912,5 @@
     <string name="yaml_object_changed">The object changed on the cluster since it was opened: nothing was sent.</string>
     <string name="yaml_no_secret">A Secret is not edited as YAML</string>
     <string name="yaml_no_resource_version">The object has no resourceVersion to hold the change to</string>
+    <string name="search_on_node">on %1$s</string>
 </resources>
