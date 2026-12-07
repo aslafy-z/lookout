@@ -674,7 +674,7 @@ object IntegrationPages {
         Entry(
           g.at("name")?.text().orEmpty(),
           listOfNotNull(count(alerting, R.plurals.intg_alerts), count(rules.size - alerting, R.plurals.intg_records), g.at("interval")?.text()?.let { txt(R.string.intg_every, it) }).joined(" · "),
-          value = lines.takeIf { it.isNotEmpty() }?.joined("\n"),
+          lines = lines.takeIf { it.isNotEmpty() }?.joined("\n"),
         )
       }
     val state = obj.at("status", "updateStatus")?.text()

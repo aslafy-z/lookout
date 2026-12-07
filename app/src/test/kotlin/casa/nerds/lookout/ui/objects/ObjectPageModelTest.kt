@@ -1,0 +1,60 @@
+package casa.nerds.lookout.ui.objects
+
+import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ObjectPageModelTest {
+  private fun detail(key: ObjectKey, json: String) =
+    ObjectDetail(
+      key = key,
+      headline = raw(key.kind),
+      problem = null,
+      gitOpsOwner = null,
+      links = emptyList(),
+      pod = null,
+      pods = emptyList(),
+      replicas = null,
+      events = emptyList(),
+      yaml = "kind: ${key.kind}\n",
+      labels = mapOf("app" to "shop"),
+      annotations = mapOf("note" to "a\nb\nc\nd"),
+      conditions = listOf(Condition("Ready", "True", null, null)),
+      page = KindPages.secret(Json.parseToJsonElement(json).jsonObject).takeIf { key.kind == "Secret" } ?: KindPages.configMap(Json.parseToJsonElement(json).jsonObject),
+    )
+
+  @Test
+  fun aConfigMapListsItsKeysThenDetailsConditionsLabelsAndAnnotations() {
+    val key = ObjectKey("ConfigMap", "shop", "settings")
+    val page = detail(key, """{"data":{"app.conf":"a=1\nb=2"}}""").model("kind-lookout")
+    assertEquals("settings", page.title)
+    assertEquals("ConfigMap · shop", page.subtitle)
+    assertEquals(listOf("Copy name", "Copy link"), page.copies.map { it.label.en() })
+    assertTrue(page.copies[1].text.startsWith("lookout://"))
+    assertEquals(listOf("Keys", "Details", "Conditions", "Labels", "Annotations"), page.sections.map { it.title.en() })
+    val keys = page.sections[0] as PageSection.Values
+    assertEquals(listOf("app.conf" to "a=1\nb=2"), keys.values.map { it.key to it.value })
+    assertEquals(listOf(KeyValue("app", "shop")), (page.sections[3] as PageSection.Values).values)
+    // A long annotation folds, as a long ConfigMap value or a nested Talos field does.
+    assertTrue((page.sections[4] as PageSection.Values).values.single().folds)
+    // A Kubernetes object has events, even none: the page keeps its Events tab.
+    assertEquals(emptyList<Any>(), page.events)
+    assertEquals(null, page.maskedYaml)
+  }
+
+  @Test
+  fun aSecretKeepsEachValueHiddenUntilShown() {
+    val page = detail(ObjectKey("Secret", "shop", "db"), """{"data":{"password":"aHVudGVyMg=="}}""").model(null)
+    val keys = page.sections.first() as PageSection.Values
+    assertEquals(listOf(KeyValue("password", "hunter2", detail = raw("7 B"), hidden = true)), keys.values)
+  }
+}
