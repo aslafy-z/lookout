@@ -2257,7 +2257,6 @@
     <string name="widget_setup_names_lock_off">Shown: the app lock is off.</string>
     <string name="widget_setup_names_hidden">Hidden while the app lock is on: counts and the cluster only.</string>
     <string name="widget_setup_names_shown">Shown with the app lock on: anyone who sees the home screen reads them.</string>
-    <string name="widget_setup_done">Done</string>
     <string name="widget_preview_cluster" translatable="false">admin@lab</string>
     <string name="widget_preview_age">As of 14:02</string>
     <string name="widget_preview_headline">2 things need you</string>

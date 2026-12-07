@@ -149,8 +149,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   item's page through its `lookout://` link, so the app lock asks first
   when it is on, and an item of another cluster than the one in use asks
   to switch. Light and dark follow the phone, in Lookout's own colors.
-  Its setup opens when it is placed (later, from a long press on it); leaving
-  it without Done places nothing. It picks the clusters: the one in use (the default), all, or
+  Its setup opens when it is placed (later, from a long press on it); each
+  choice is kept as it is made, with no Done to press. It picks the clusters: the one in use (the default), all, or
   some. The snapshots stay encrypted on the phone and are decrypted only
   to draw the widget. **With the app lock on, the widget shows counts and
   cluster names only, never the name of an object**, since a home screen
