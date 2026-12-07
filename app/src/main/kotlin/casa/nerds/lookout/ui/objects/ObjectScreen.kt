@@ -66,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
@@ -89,7 +90,6 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.PodMetrics
 import casa.nerds.lookout.ui.components.Selectable
@@ -102,7 +102,6 @@ import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
-import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -139,9 +138,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
-  var nodeShell by remember { mutableStateOf(false) }
   var forwarding by remember { mutableStateOf(false) }
-  var draining by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
@@ -218,8 +215,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 }
               }
             }
-            // A Node's charts and its shell are its whole machine, with or without Talos.
-            val node = key.kind == "Node" && key.group.isNullOrEmpty()
             val logPod = d.pod ?: d.pods.firstOrNull()
             val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
             val ns = key.namespace
@@ -255,12 +250,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 if (ns != null && d.pod?.metadata?.ownerReferences?.isNotEmpty() == true) ask(WriteAction.DeletePod(ns, key.name), false) else null,
               ) +
                 // On a page without logs, bringing a Flux object up to date is what it is opened for.
-                d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) } +
-                // A change, not a read: it creates a privileged pod on the node.
-                listOfNotNull(
-                  if (node) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly) { draining = true } else null,
-                  if (node) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly) { nodeShell = true } else null,
-                )
+                d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
             val dimmed =
               when {
                 readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
@@ -270,7 +260,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
             // metrics-server has no volume figures: a claim's tab needs a metrics store.
             val source = metricsSource()
-            val metrics = source != MetricsSource.NONE && (node || (claim && source == MetricsSource.STORE) || (key.namespace != null && shellPods.isNotEmpty()))
+            val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
             val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
             // Tabs follow a swipe, and a tap on a tab slides to it.
             val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
@@ -288,7 +278,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 metricsLabel -> {
                   if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     when {
-                      node -> NodeMetrics(key.name)
                       claim -> ClaimMetrics(key.namespace!!, key.name)
                       else -> PodMetrics(key.namespace!!, shellPods)
                     }
@@ -307,29 +296,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
-            if (nodeShell) {
-              NodeShellSheet(
-                key.name,
-                onOpen = {
-                  nodeShell = false
-                  navigate(it)
-                },
-                onDelete = {
-                  nodeShell = false
-                  pending = WriteAction.DeleteNodeShell(it.namespace, it.name)
-                },
-                onCancel = { nodeShell = false },
-              )
-            }
-            if (draining) {
-              DrainSheet(key.name) { message ->
-                draining = false
-                if (message != null) {
-                  notice = message
-                  viewModel.refresh()
-                }
-              }
-            }
             d.edits?.takeIf { editing }?.let { source ->
               EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.refresh() }) { message ->
                 editing = false
@@ -457,18 +423,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
     }
     if (d.conditions.isNotEmpty()) {
       item { Section(stringResource(R.string.object_conditions)) }
-      items(d.conditions, key = { "k-" + it.type }) { c ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-          HealthGlyph(if (c.healthy) Health.OK else Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp)
-          Selectable(Modifier.weight(1f)) {
-            Column {
-              Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-              // A message the page already gives under its headline is not told again.
-              c.message?.takeIf { raw(it) != d.problem }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-          }
-        }
-      }
+      items(d.conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, d.problem) }
     }
     if (d.labels.isNotEmpty()) {
       item { Section(stringResource(R.string.object_labels)) }
@@ -477,6 +432,20 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
     if (d.annotations.isNotEmpty()) {
       item { Section(stringResource(R.string.object_annotations)) }
       item { Facts(d.annotations.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
+    }
+  }
+}
+
+/** One condition of an object. Its message is left out when the page already gives it as [problem], under its headline. */
+@Composable
+internal fun ConditionRow(c: Condition, problem: Txt?) {
+  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 2.dp)) {
+    HealthGlyph(if (c.healthy) Health.OK else Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp)
+    Selectable(Modifier.weight(1f)) {
+      Column {
+        Text("${c.type} ${c.status}" + (c.reason?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+        c.message?.takeIf { raw(it) != problem }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
     }
   }
 }
@@ -580,7 +549,7 @@ private const val INLINE_CHARS = 120
 private const val PREVIEW_LINES = 12
 
 @Composable
-private fun Section(title: String) {
+internal fun Section(title: String) {
   Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
 }
 
@@ -589,7 +558,7 @@ private fun Section(title: String) {
  * as one block, keys included. Otherwise the keys are field labels and each value selects alone.
  */
 @Composable
-private fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false) {
+internal fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Selectable(Modifier.padding(12.dp), enabled = keysAreData) {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -605,7 +574,7 @@ private fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false) {
 }
 
 @Composable
-private fun Events(d: ObjectDetail) {
+internal fun Events(d: ObjectDetail) {
   val now = Instant.now()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (d.events.isEmpty()) item { Text(stringResource(R.string.events_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -625,7 +594,7 @@ private fun Events(d: ObjectDetail) {
 }
 
 @Composable
-private fun Yaml(yaml: String) {
+internal fun Yaml(yaml: String) {
   LazyColumn(contentPadding = PaddingValues(16.dp)) {
     item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
     item {

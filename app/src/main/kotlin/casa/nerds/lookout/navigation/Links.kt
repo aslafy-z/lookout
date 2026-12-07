@@ -107,7 +107,8 @@ object Links {
 
   /**
    * Where [target] opens. An object of an integration opens on the integration's screen, like
-   * anywhere else in the app. Logs sit over their pod, so Back from them reaches it.
+   * anywhere else in the app, and a Node on the page of its machine, which a machine link names
+   * too. Logs sit over their pod, so Back from them reaches it.
    */
   fun route(target: LinkTarget): LinkRoute =
     when (target) {
@@ -117,14 +118,15 @@ object Links {
       is LinkTarget.Object -> {
         val key = ObjectKey(target.kind, target.namespace, target.name, target.group)
         val screen = integrationScreen(key)
+        val machine = machineScreen(key)
         when {
           screen != null -> LinkRoute(TopLevel.NOW, listOf(screen))
-          key.kind == "Node" && key.group == null -> LinkRoute(TopLevel.ORBIT, listOf(key))
+          machine != null -> LinkRoute(TopLevel.ORBIT, listOf(machine))
           else -> LinkRoute(TopLevel.SEARCH, listOf(key))
         }
       }
       is LinkTarget.Logs -> LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Pod", target.namespace, target.pod), LogsKey(target.namespace, target.pod)))
-      is LinkTarget.Machine -> LinkRoute(TopLevel.ORBIT, listOf(MachineLinkKey(target.node)))
+      is LinkTarget.Machine -> LinkRoute(TopLevel.ORBIT, listOf(MachineKey(null, target.node)))
     }
 
   /**

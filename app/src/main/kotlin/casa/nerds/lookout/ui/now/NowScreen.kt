@@ -478,12 +478,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NodeNotReady ->
     {
       val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
-      SimpleRow(health, nested, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node.metadata.name)) }
+      SimpleRow(health, nested, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node.metadata.name)) }
     }
     is AttentionItem.NodePressure ->
-      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
+      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node)) }
     is AttentionItem.NodeCordoned ->
-      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), machine = true, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Node", null, item.node)) }
+      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node)) }
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)

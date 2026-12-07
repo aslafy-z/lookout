@@ -88,4 +88,45 @@ class KindPagesTest {
     assertEquals("0.5 cores", KindPages.cores("500m").en())
     assertEquals("4 cores", KindPages.cores("4").en())
   }
+
+  @Test
+  fun aNodeLeavesOutWhatItsMachinePageTellsElsewhere() {
+    val page =
+      KindPages.node(
+        json(
+          """{"metadata":{"name":"talos-cp-1","labels":{"node-role.kubernetes.io/control-plane":"","topology.kubernetes.io/zone":"paris"}},
+          "spec":{"unschedulable":true,"taints":[{"key":"node-role.kubernetes.io/control-plane","effect":"NoSchedule"},{"key":"dedicated","value":"db","effect":"NoExecute"}]},
+          "status":{"addresses":[{"type":"InternalIP","address":"10.5.0.2"},{"type":"InternalIP","address":"fd00::2"},{"type":"Hostname","address":"talos-cp-1"}],
+          "capacity":{"cpu":"4","memory":"8Gi","pods":"110"},"allocatable":{"cpu":"3500m","memory":"7Gi","pods":"110"},
+          "nodeInfo":{"osImage":"Talos (v1.14.6)","kernelVersion":"6.12.1-talos","kubeletVersion":"v1.33.1","containerRuntimeVersion":"containerd://2.0.5","architecture":"amd64"},
+          "conditions":[{"type":"Ready","status":"True"}]}}"""
+        )
+      ).en()
+    assertEquals(
+      listOf(
+        "Roles" to "control-plane",
+        "Zone" to "paris",
+        // The first internal address is the header's, the hostname is the machine's name.
+        "InternalIP" to "fd00::2",
+        "Kubelet" to "v1.33.1",
+        "Runtime" to "containerd://2.0.5",
+        "Kernel" to "6.12.1-talos",
+        "Architecture" to "amd64",
+        "CPU" to "4 cores, 3.5 cores for pods",
+        "Memory" to "8.0 GiB, 7.0 GiB for pods",
+        "Pods" to "110",
+      ),
+      page.rows,
+    )
+    assertTrue(page.stats.isEmpty())
+    assertEquals("Taints", page.listTitle)
+    assertEquals(listOf("node-role.kubernetes.io/control-plane:NoSchedule", "dedicated=db:NoExecute"), page.entries.map { it.title })
+  }
+
+  @Test
+  fun aNodeWithoutTalosNamesItsImage() {
+    val page = KindPages.node(json("""{"metadata":{"name":"kind-1"},"status":{"nodeInfo":{"osImage":"Debian GNU/Linux 12 (bookworm)"}}}""")).en()
+    assertEquals(listOf("Roles" to "worker", "OS" to "Debian GNU/Linux 12 (bookworm)"), page.rows)
+    assertTrue(page.entries.isEmpty())
+  }
 }

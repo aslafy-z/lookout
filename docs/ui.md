@@ -7,7 +7,7 @@ page sit in one bar at its bottom**, right above the navigation bar, where the
 thumb is. The bar is `ActionBar` in `ui/components/ActionBar.kt`; a page hands
 it a list of `PageAction` and never lays out action buttons itself.
 
-- **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel messages, Runbook,
+- **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel log, Files, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
@@ -20,6 +20,10 @@ it a list of `PageAction` and never lays out action buttons itself.
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
   bar sorts by `ActionRole`, so a page cannot get it wrong.
+  A machine's page has up to eight actions: Kernel log, Cordon and Drain
+  keep a button, and Files, Node shell, Debug shell, Reboot and Edit stay
+  in the menu (`PageAction.menu`). Without Talos, Node shell has a button
+  too.
 - **One Edit.** The quick edits (image, environment variable, requests
   and limits, label, annotation) and Edit YAML share one action, Edit, the
   first change of an object's page. Its sheet (`EditSheet`) lists the ones
@@ -62,8 +66,8 @@ What stays out of the bar:
   `ui/components/Details.kt`), folded until tapped, so the button is in
   reach without scrolling.
 - **Cards and rows in lists** keep their shortcuts in them (Logs and Open on
-  a failing workload and Snooze on every item of Now, Machine, Node and Its
-  pods on a machine card, File and Paste where a config is added, Silence
+  a failing workload and Snooze on every item of Now, Machine on a member
+  of etcd, File and Paste where a config is added, Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
   node shell pod of a cluster's Safety section, Open in browser and Stop on a
   port-forward of the Port forwards sheet). They act on that card or row, not on the page.
@@ -74,9 +78,9 @@ What stays out of the bar:
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin),
-  never an action. On the Machine page and the Talos resource pages a
-  hairline (`ScrollEdge`) shows under it once the list has left its top, so
-  rows cut there read as scrolled away.
+  never an action. On the Talos resource pages a hairline (`ScrollEdge`)
+  shows under it once the list has left its top, so rows cut there read as
+  scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
   input (line mode) or the keys row glued to the keyboard (terminal mode), so
   text size (A-, A+) and Copy all sit in the header, next to the pod or
@@ -136,6 +140,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 |---|---|---|
 | What needs a person, and how many | Now (headline and items) | Nowhere |
 | Machines ready | Machines (summary line, rows) | Now tile, opens Machines |
+| One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version under the headline (the OS row leaves a Talos image out), CPU and memory in use in "Right now" (from Talos, else metrics-server, never both; the Metrics tab holds charts over time only) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap; a Node opens the same page from Search, a pod's chip, Now, Events and links |
+| The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine; Search narrows them with `on:<machine>`, opened from that tab |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now |
@@ -150,7 +156,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
-| The state of an object in a word (a Node's "Ready", a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
+| The state of an object in a word (a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, what is wrong under it (for how long it has been terminating and the finalizers that hold it; else a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its card | Details leaves the phase out once the cards are there, as on any page whose headline is its phase; a card leaves out the reason the page gives under its headline, and says nothing of a shell it cannot open: the action bar says why |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |

@@ -129,8 +129,13 @@ class LinksTest {
     assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Alerts))
     assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertLinkKey("ab"))), Links.route(LinkTarget.Alert("ab")))
     assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Deployment", "media", "jellyfin"))), Links.route(LinkTarget.Object("Deployment", "media", "jellyfin")))
-    assertEquals(LinkRoute(TopLevel.ORBIT, listOf(ObjectKey("Node", null, "worker-1"))), Links.route(LinkTarget.Object("Node", null, "worker-1")))
-    assertEquals(LinkRoute(TopLevel.ORBIT, listOf(MachineLinkKey("talos-cp-1"))), Links.route(LinkTarget.Machine("talos-cp-1")))
+  }
+
+  @Test
+  fun aNodeLinkAndAMachineLinkOpenTheSamePage() {
+    assertEquals(LinkRoute(TopLevel.ORBIT, listOf(MachineKey(null, "worker-1"))), Links.route(LinkTarget.Object("Node", null, "worker-1")))
+    assertEquals(LinkRoute(TopLevel.ORBIT, listOf(MachineKey(null, "worker-1"))), Links.route(LinkTarget.Machine("worker-1")))
+    assertEquals(Links.route(Links.parse("lookout://object/nodes/worker-1")!!.target), Links.route(Links.parse("lookout://machine/worker-1")!!.target))
   }
 
   @Test

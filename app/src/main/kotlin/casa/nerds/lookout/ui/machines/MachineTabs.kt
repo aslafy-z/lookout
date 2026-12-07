@@ -1,0 +1,237 @@
+package casa.nerds.lookout.ui.machines
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.claimsByVolume
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.navigation.TalosFilesKey
+import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.navigation.TalosResourcesKey
+import casa.nerds.lookout.navigation.TalosTypesKey
+import casa.nerds.lookout.talos.CosiType
+import casa.nerds.lookout.talos.DiskSpec
+import casa.nerds.lookout.talos.MachineStats
+import casa.nerds.lookout.talos.ProcessSort
+import casa.nerds.lookout.talos.TalosNodeInfo
+import casa.nerds.lookout.talos.TalosOp
+import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.NodeTop
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.hasMetricsServer
+import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.objects.ConditionRow
+import casa.nerds.lookout.ui.objects.Facts
+import casa.nerds.lookout.ui.objects.ObjectDetail
+import casa.nerds.lookout.ui.objects.Section
+import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.Mono
+
+/**
+ * The machine now, then its Node. What it uses comes from one source: Talos's own count in
+ * [stats] when the machine is read through Talos, else metrics-server's reading where the cluster
+ * serves it. The Node ([detail], null for a machine without one) gives what Kubernetes knows of
+ * it, its conditions apart from Ready, which is the headline of the page, its taints and labels.
+ */
+@Composable
+fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?) {
+  val top = stats == null && detail != null && hasMetricsServer()
+  // "Right now" comes once Talos or metrics-server is known to tell it: the list then starts at it, not under it.
+  val list = remember(stats != null || top) { LazyListState() }
+  LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (stats != null || top) item(key = "now-title") { Section(stringResource(R.string.machine_live)) }
+    if (stats != null) item(key = "now") { LiveStats(stats, cpu) }
+    if (top) item(key = "now") { NodeTop(name, Modifier) }
+    if (detail == null) return@LazyColumn
+    val page = detail.page
+    val facts = page?.rows.orEmpty() + detail.facts
+    if (facts.isNotEmpty()) {
+      item(key = "kubernetes-title") { Section(stringResource(R.string.machine_kubernetes)) }
+      item(key = "kubernetes") { Facts(facts) }
+    }
+    val conditions = detail.conditions.filter { it.type != READY }
+    if (conditions.isNotEmpty()) {
+      item(key = "conditions-title") { Section(stringResource(R.string.object_conditions)) }
+      items(conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, detail.problem) }
+    }
+    val taints = page?.entries.orEmpty()
+    if (taints.isNotEmpty()) {
+      page?.listTitle?.let { title -> item(key = "taints-title") { Section(title.text()) } }
+      item(key = "taints") {
+        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Selectable(Modifier.padding(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { taints.forEach { Text(it.title, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+          }
+        }
+      }
+    }
+    if (detail.labels.isNotEmpty()) {
+      item(key = "labels-title") { Section(stringResource(R.string.object_labels)) }
+      item(key = "labels") { Facts(detail.labels.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
+    }
+    if (detail.annotations.isNotEmpty()) {
+      item(key = "annotations-title") { Section(stringResource(R.string.object_annotations)) }
+      item(key = "annotations") { Facts(detail.annotations.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
+    }
+  }
+}
+
+/** The condition the headline of the page tells. */
+private const val READY = "Ready"
+
+/**
+ * The pods on the machine, those not running cleanly first: flat rows, each opening its pod.
+ * [pods] is null until [all], the cluster's shared list they are taken from, was read.
+ */
+@Composable
+fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, navigate: (NavKey) -> Unit) {
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+    if (all.error != null || pods == null) item(key = "state") { StateLine(all, stringResource(R.string.machine_reading_pods)) }
+    if (pods?.isEmpty() == true) item(key = "none") { Note(stringResource(R.string.machine_pods_none), Modifier.padding(vertical = 8.dp)) }
+    itemsIndexed(pods.orEmpty(), key = { _, p -> "${p.namespace}/${p.name}" }) { i, p ->
+      if (i > 0) Hairline()
+      Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { navigate(ObjectKey("Pod", p.namespace, p.name)) }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        HealthGlyph(
+          when (p.state) {
+            PodState.OK -> Health.OK
+            PodState.FAIL -> Health.FAIL
+            PodState.PENDING, PodState.LEAVING -> Health.PENDING
+            else -> Health.WARN
+          },
+          size = 10.dp,
+        )
+        Column(Modifier.weight(1f)) {
+          Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+          Text(p.namespace, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // A pod that runs as expected says nothing more.
+        if (p.state != PodState.OK) Text(p.shownStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+    // Search narrows them further: by namespace, by state, by name.
+    if (!pods.isNullOrEmpty()) item(key = "search") { TextButton(onClick = { navigate(SearchKey("on:$name ")) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.machine_pods_search)) } }
+  }
+}
+
+/**
+ * What only the Talos API tells of the machine reached through [node]: its services, disks,
+ * mounts, processes, sockets and resource types, each on its own read and its own line of state,
+ * so one that fails holds no other back. The reads live while the tab is composed and are put in
+ * [reads] meanwhile, for the page's pull. [info] is the page's read of the machine, which carries
+ * the services; [onOp] asks for a change to the machine.
+ */
+@Composable
+fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, readOnly: Boolean, reads: MutableSet<Resource<*>>, navigate: (NavKey) -> Unit, onOp: (TalosOp) -> Unit) {
+  val data = rememberClusterData()
+  val disksRead = rememberRead("machine|disks|$node") { talosCall { talos().list(CosiType.DISKS, node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
+  val catalogRead = data?.talosCatalog
+  val mountsRead = remember(data, node) { data?.talosMounts(node) }
+  // Processes and sockets are long lists that move: they are read only while their section is open.
+  var processesOpen by rememberSaveable { mutableStateOf(false) }
+  var processSort by rememberSaveable { mutableStateOf(ProcessSort.MEMORY) }
+  var allProcesses by rememberSaveable { mutableStateOf(false) }
+  var socketsOpen by rememberSaveable { mutableStateOf(false) }
+  var allSockets by rememberSaveable { mutableStateOf(false) }
+  val processesRead = if (processesOpen) remember(data, node, processSort) { data?.talosProcesses(node, processSort) } else null
+  val socketsRead = if (socketsOpen) remember(data, node, allSockets) { data?.talosSockets(node, allSockets) } else null
+  val mounts = loaded(mountsRead)
+  // The claims name the volumes among the mounts: read only when there is one, and only to name it.
+  val claimsRead = if (mounts.value?.any { it.volume != null } == true) rememberRead("machine|claims-by-volume", ClusterData.SLOW_POLL) { claimsByVolume(kube().get("/api/v1/persistentvolumeclaims?resourceVersion=0", ClaimList.serializer()).items) } else null
+  val claims = loaded(claimsRead).value.orEmpty()
+  val processes = loaded(processesRead)
+  val sockets = loaded(socketsRead)
+  val disks = loaded(disksRead)
+  val catalog = loaded(catalogRead)
+  val mine = listOfNotNull(disksRead, catalogRead, mountsRead, processesRead, socketsRead)
+  DisposableEffect(mine) {
+    reads += mine
+    onDispose { reads -= mine.toSet() }
+  }
+
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
+    if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading_services)) }
+    items(info.value?.services.orEmpty(), key = { "svc-" + it.id }) { s ->
+      val ok = s.healthy != false && s.state in setOf("Running", "Finished")
+      // A service row opens its log.
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().clickable { navigate(TalosLogKey(node, name, s.id)) },
+      ) {
+        HealthGlyph(if (ok) Health.OK else Health.WARN)
+        Column(Modifier.weight(1f)) {
+          Text(s.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          if (s.lastMessage.isNotEmpty()) Text(s.lastMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
+        Text(s.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // A row control: it acts on this service, not on the page.
+        TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.talos_restart)) }
+      }
+    }
+    item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+    if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks)) }
+    if (disks.value?.isEmpty() == true) item { Note(stringResource(R.string.machine_no_disks)) }
+    itemsIndexed(disks.value.orEmpty(), key = { _, d -> "disk-" + d.devPath }) { i, d ->
+      if (i > 0) Hairline(Modifier.padding(bottom = 8.dp))
+      Selectable(Modifier.fillMaxWidth()) {
+        Column {
+          Text("${d.devPath.removePrefix("/dev/")} · ${d.prettySize}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          Text(listOfNotNull(d.model, d.transport, if (d.rotational) "HDD" else "SSD").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    }
+    mounts(mounts, claims) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
+    processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true })
+    sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it })
+    item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+    if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types)) }
+    catalog.value?.let { c ->
+      item { ResourceShortcuts(c, onType = { navigate(TalosResourcesKey(node, name, it.type)) }, onAll = { navigate(TalosTypesKey(node, name)) }) }
+    }
+  }
+}

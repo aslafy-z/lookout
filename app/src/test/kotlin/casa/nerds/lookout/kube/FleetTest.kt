@@ -57,7 +57,6 @@ class FleetTest {
     assertEquals(3, m.pods)
     assertEquals(1, m.failing)
     assertEquals(1, m.pending)
-    assertEquals(listOf("b", "c"), m.troubled.map { it.name })
   }
 
   @Test
@@ -66,7 +65,6 @@ class FleetTest {
     assertEquals(2, m.pods)
     assertEquals(1, m.pending)
     assertEquals(0, m.degraded)
-    assertEquals(listOf("b"), m.troubled.map { it.name })
   }
 
   @Test
@@ -79,7 +77,13 @@ class FleetTest {
     assertEquals(machines.map { Fleet.withPods(it, pods) }, Fleet.withPods(machines, pods))
     assertEquals(Fleet.withPods(machines, pods), Fleet.withPods(machines, byMachine))
     assertEquals(listOf(3, 1, 0), Fleet.withPods(machines, pods).map { it.pods })
-    assertEquals(listOf("f", "c"), Fleet.withPods(machines, pods)[0].troubled.map { it.name })
+  }
+
+  @Test
+  fun thePodsOfAMachineListTroubleFirstAndLeaveOutTheFinished() {
+    val pods = listOf(pod("a", "jupiter", "Running"), pod("b", "polaris", "Error"), pod("c", "jupiter", "Pending"), pod("d", "jupiter", "Completed"), pod("f", "jupiter", "Error"), pod("t", "jupiter", "Terminating"), pod("e", null, "Pending"))
+    assertEquals(listOf("f", "c", "a", "t"), Fleet.podsOn("jupiter", pods).map { it.name })
+    assertEquals(emptyList<String>(), Fleet.podsOn("empty", pods).map { it.name })
   }
 
   @Test

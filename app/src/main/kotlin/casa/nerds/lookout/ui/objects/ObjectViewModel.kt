@@ -21,7 +21,6 @@ import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
-import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
@@ -34,6 +33,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.Dispatchers
@@ -197,7 +197,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets") }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
-    val nodePods = async { if (key.kind == "Node") runCatching { client.podSummaries("spec.nodeName=${key.name}") }.getOrNull() else null }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
     val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull() else null }
     val endpointSlices =
@@ -258,9 +257,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
       }
       "Node" -> {
-        val onIt = nodePods.await()?.filter { it.state != PodState.DONE }
-        page = KindPages.node(raw, onIt?.size, onIt?.count { it.state == PodState.FAIL })
-        headline = page.stats.first().value
+        // The page of a machine shows it: as kubectl words its state, with what the kubelet last said when it is not ready.
+        page = KindPages.node(raw)
+        val ready = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.path("type")?.str() == "Ready" }
+        val isReady = ready?.path("status")?.str() == "True"
+        val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
+        headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
+        if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
       }
       "PersistentVolumeClaim" -> {
         val users = namespacePods.await().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }

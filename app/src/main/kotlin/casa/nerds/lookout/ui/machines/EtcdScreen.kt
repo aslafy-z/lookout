@@ -36,6 +36,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.EtcdKey
+import casa.nerds.lookout.navigation.MachineKey
+import androidx.navigation3.runtime.NavKey
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.EtcdMemberView
 import casa.nerds.lookout.ui.components.ProgressBar
@@ -55,7 +59,7 @@ import casa.nerds.lookout.ui.theme.Mono
 
 /** etcd as each member reports it through the Talos API: quorum, leader, database and raft. */
 @Composable
-fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
+fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val etcd =
     rememberRead("etcd|${key.node}") { Etcd.read(talosCall { talos().etcdViews(key.node) }) }
 
@@ -97,7 +101,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
             }
           }
         }
-        items(r.members, key = { it.member.id }) { MemberCard(it, isLeader = it.member.hostname == r.leader) }
+        items(r.members, key = { it.member.id }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
       }
     } }
     ActionBar(
@@ -134,7 +138,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit) {
 }
 
 @Composable
-private fun MemberCard(v: EtcdMemberView, isLeader: Boolean) {
+private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Unit) {
   val colors = LookoutTheme.colors
   val s = v.status
   Surface(shape = RoundedCornerShape(24.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
@@ -169,6 +173,8 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean) {
           v.alarms.forEach { Text(stringResource(R.string.etcd_alarm, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
       }
+      // A shortcut of the card: the member's machine, by the address its `node` header reaches.
+      TextButton(onClick = onMachine, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.etcd_machine)) }
     }
   }
 }

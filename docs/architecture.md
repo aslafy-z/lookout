@@ -89,6 +89,16 @@ package `casa.nerds.lookout`).
 - `app/src/main/kotlin/casa/nerds/lookout/LookoutApp.kt`: navigation suite and
   the tab back stack (Navigation 3).
 - `navigation/Destinations.kt`: tab keys, labels and icons.
+- `navigation/Routes.kt`: the screen an object opens on when it is not its
+  object page: an integration's screen, and for a Node the page of its
+  machine (`ui/machines/MachineScreen.kt`). That page is the one place a
+  Node and a Talos machine show: it reads the Node through
+  `ObjectViewModel`, like an object page, and the machine through the
+  Talos reads of `ClusterData`, each on its own, and `MachineTabs.kt` holds
+  its Overview, Pods and System tabs. `MachineKey` carries the Talos
+  address when the screen that opens it has it; without one the page takes
+  it from the Node, when a talosconfig is paired and the Node says it runs
+  Talos.
 - `navigation/Links.kt`: the `lookout://` links, parsed and routed to the
   screens of `Destinations.kt`. `LinkActivity` receives them and hands them
   to `MainActivity`; `LookoutApp` opens them once the app is unlocked.

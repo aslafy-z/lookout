@@ -133,7 +133,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   Now.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
   (what the headline says is not a tile too: how many pods of a workload
-  are ready, a Node's "Ready", a claim's "Bound"):
+  are ready, a claim's "Bound"):
   workloads (rollout, strategy, containers with images and resources), Pods
   (containers ready in the headline; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
@@ -142,11 +142,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   which finalizers hold it; each
   container's state on its card, the phase under Details only while no
   container has a state),
-  Services (endpoints and their pods, ports), Nodes (capacity, pods, OS,
-  kubelet, taints), PVCs (who mounts them), ConfigMaps (keys and values, each
+  Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
   copyable), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  A Node has no object page: it opens on the page of its machine (see
+  "Machine page").
   Kinds of integrations that have no screen get one too, told apart by API
   group: cert-manager Certificates (Ready, time to expiry and renewal, names,
   issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
@@ -195,7 +196,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   alerts it covers, each opening its page, and Expire in the bar, dimmed
   once the silence has ended or on a read-only cluster.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
-  pods, workloads and machines (a Node page too, with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
+  pods, workloads and machines (with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
   series): the first of the three that is found and on, in that order. The
   line under the charts names the Service asked and, for Mimir, the tenant.
   On windows past an hour each point's CPU rate covers its whole
@@ -223,8 +224,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     page has the same chart on its own Metrics tab.
   Without VictoriaMetrics, Mimir or Prometheus (none found, or turned off), the
   Metrics tab shows what metrics-server reports now, as `kubectl top` does:
-  a node's CPU and memory against what it can allocate; the pods of a pod or
-  workload page summed against their requests and limits, then each pod.
+  the pods of a pod or workload page summed against their requests and
+  limits, then each pod. A machine's page has no Metrics tab then: what the
+  machine uses now is "Right now" on its Overview.
   No volume figures come from metrics-server, so a claim has no Metrics tab
   then.
 - **Logs**: one view for pod logs, Talos service logs (tap a service on a
@@ -316,8 +318,43 @@ opens on it, marked with the time it was read, while fresh data loads.
   with the version; the skew needs no Talos. Chips above the list open
   what runs on the machines as a whole, by name: etcd and the Talos
   resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
-  are on Now's tiles and on their own screens. Tap a
-  machine for its troubled pods, its Node and its pods.
+  are on Now's tiles and on their own screens. A tap on a machine opens
+  its page.
+- **Machine page**: one page per machine, whether it was opened as a
+  machine or as a Node: from a card of Machines, the "on" chip of a pod,
+  Search (kind `node`), an item of Now, an event, a member of etcd, a
+  machine of the Talos resources of every machine, a pin or a link. The
+  header has its name and its address, the headline says Ready or NotReady
+  as `kubectl` does (with "cordoned" when it is, and under it the reason and
+  message of the kubelet when it is not ready), and a machine that runs
+  Talos has its Talos version under the headline, from the machine when a
+  talosconfig is paired, else from the image its Node names. Tabs, each
+  shown only when it has something:
+  - **Overview**: "Right now", from one source: the Talos live numbers (see
+    "Talos machine, live") when the machine is read through Talos, else
+    what metrics-server reports (CPU and memory against what the node can
+    allocate), else nothing. Then what Kubernetes knows: roles, zone, the
+    addresses the header does not carry, kubelet, runtime, OS (left out for
+    Talos, told above), kernel, architecture, and CPU, memory, ephemeral
+    storage and pods as what the machine has and what is left for pods;
+    the conditions other than Ready; taints; labels and annotations.
+  - **Pods**, with their count: the pods on the machine, those not running
+    cleanly first (failing, pending, degraded), each opening its page, from
+    the list Now and Machines share. "Search these pods" opens Search on
+    `on:<machine>` to narrow them.
+  - **System**, with Talos only: services (a row opens its log and has
+    Restart), disks, mounts, processes, network connections and the Talos
+    resources. Its reads start when the tab comes near.
+  - **Metrics**, with a metrics store only: CPU and memory over time.
+  - **Events** and **YAML**: the Node's.
+  The bar: Kernel log, Cordon or Uncordon and Drain keep a button; Files,
+  Node shell, Debug shell, Reboot and Edit are in the menu. A machine
+  without Talos has Cordon, Drain and Node shell as buttons and Edit in the
+  menu. A node that does not run Talos, or a cluster without a talosconfig,
+  gets the same page without System and the Talos actions. A Talos machine
+  with no Node (opened from a Talos screen) gets the header, "Not a
+  Kubernetes node", its Talos line, Right now, System and the Talos
+  actions.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
   (a Prometheus found next to one of the other two starts off; Mimir at the
@@ -375,12 +412,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   server host. Without Talos, Machines shows Kubernetes nodes only.
 - **Talos machine, live**: a machine's page reads the Talos machine API, each
   section on its own call and its own line of state (reading, the error in
-  plain words, or the data). "Right now" shows the load averages, the share
+  plain words, or the data). "Right now", on the Overview, shows the load averages, the share
   of CPU time spent working between the last two readings (so it appears with
   the second one) and memory in use, read again every 10 s while the page
   shows. A 1 minute load above the CPU count is flagged under the averages,
   as a warning, or as a failure over twice the count, with one line saying
-  that tasks wait for a CPU or a disk. Mounts list what holds data, the fullest first, with size, used and
+  that tasks wait for a CPU or a disk. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
   percent; one above 85 % is flagged, and a tap opens its files. Each
   filesystem has one line, at its shortest path: the layers of containers
   and the memory volumes of pods (tokens, secrets, shared memory) are left
@@ -421,7 +458,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   typed path is resolved by the machine, so only the content check covers
   it, and application secrets under an unremarkable name and format are not
   recognised.
-- **Talos resources**: a machine's page ends with what `talosctl get` reads
+- **Talos resources**: a machine's System tab ends with what `talosctl get` reads
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All
   types" lists every type the cluster defines, with a filter. A type opens its
@@ -559,8 +596,8 @@ pager, a chat) can carry a `lookout://` link that opens the right page:
   `?group=<API group>` for a kind that is not built in. An object of an
   integration opens on the integration's screen;
 - `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page;
-- `lookout://machine/<node>`: the machine's Talos page, or its Node page
-  without Talos.
+- `lookout://machine/<node>`: the machine's page, the same one
+  `lookout://object/Node/<node>` opens.
 
 Any link takes `?cluster=<context or server>`. It opens at once when that is
 the cluster in use; another stored cluster is asked for first ("Switch to
@@ -833,8 +870,8 @@ roles that may ask (`os:admin`, `os:operator`).
 - **Reboot** in the machine's bar (`machine.MachineService/Reboot`, mode
   `DEFAULT`, `talosctl reboot`). When the machine is a Kubernetes node that
   is Ready, "Drain the node first" is offered and on: the sheet then holds
-  the drain's plan and dry run, the drain runs after the screen lock as on a
-  Node page, and the reboot is sent only once every pod to evict is gone.
+  the drain's plan and dry run, the drain runs after the screen lock as from
+  Drain, and the reboot is sent only once every pod to evict is gone.
   A drain that is stopped, or left with pods held or failed, sends no
   reboot.
 - **Hand off leadership** in the bar of the etcd screen
@@ -857,7 +894,7 @@ back; do it anyway" is ticked. A member that is already unhealthy takes
 nothing away and is not held back. etcd is counted again right before the
 call, after a drain.
 
-A Node page opens a shell on the node itself, from Node shell in its bar,
+A machine's page opens a shell on the node itself, from Node shell in its bar,
 as `kubectl debug node/<name>` does: a pod named
 `lookout-node-<node>-<5 random characters>` (at most 63 characters) pinned to
 the node with `nodeName`, in the node's process, network and IPC namespaces

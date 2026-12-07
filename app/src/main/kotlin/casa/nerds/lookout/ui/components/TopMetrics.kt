@@ -49,20 +49,27 @@ internal fun rememberMetricsStore(): Integration? {
 fun metricsSource(): MetricsSource {
   val app = LocalContext.current.applicationContext as LookoutApplication
   if (rememberMetricsStore() != null) return MetricsSource.STORE
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return MetricsSource.NONE
-  val catalog by app.data(cluster).catalog.state.collectAsStateWithLifecycle()
-  return if (catalog.value?.kinds?.any { it.type.group == METRICS_GROUP } == true) MetricsSource.SERVER else MetricsSource.NONE
+  return if (hasMetricsServer()) MetricsSource.SERVER else MetricsSource.NONE
 }
 
-/** CPU and memory a node uses now, against what it can give to pods. */
+/** Whether the cluster serves metrics-server, which tells what a node or a pod uses now. */
 @Composable
-internal fun NodeTop(node: String) {
+fun hasMetricsServer(): Boolean {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return false
+  val catalog by app.data(cluster).catalog.state.collectAsStateWithLifecycle()
+  return catalog.value?.kinds?.any { it.type.group == METRICS_GROUP } == true
+}
+
+/** CPU and memory a node uses now, as metrics-server tells them, against what it can give to pods. */
+@Composable
+fun NodeTop(node: String, modifier: Modifier = PANEL_PADDING) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val nodes = cluster?.let { app.data(it).nodes.state.collectAsStateWithLifecycle().value.value }
   val allocatable = nodes?.firstOrNull { it.metadata.name == node }?.status?.allocatable.orEmpty()
   val read = rememberRead("top|node|$node") { kube().get("/apis/metrics.k8s.io/v1beta1/nodes/$node", NodeMetrics.serializer()) }
-  TopPanel(read) { m ->
+  TopPanel(read, modifier) { m ->
     val usage = Top.node(m)
     UsageCard(stringResource(R.string.metrics_cpu), usage.cpuCores, allocatable["cpu"]?.let(NodeUsageParse::cores), coresFormat())
     UsageCard(stringResource(R.string.metrics_memory), usage.memoryBytes, allocatable["memory"]?.let(NodeUsageParse::bytes), ::bytes)
@@ -98,9 +105,9 @@ internal fun PodsTop(namespace: String, pods: List<KubePod>) {
 
 /** The cards of [read] once it answered, then where they come from or why they cannot be read. */
 @Composable
-private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, cards: @Composable (T) -> Unit) {
+private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: Modifier = PANEL_PADDING, cards: @Composable (T) -> Unit) {
   val loaded = read?.state?.collectAsStateWithLifecycle()?.value
-  Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     loaded?.value?.let { cards(it) }
     val error = loaded?.error ?: if (read == null) stringResource(R.string.load_no_cluster) else null
     Text(
@@ -142,6 +149,9 @@ private fun LevelCard(title: String, used: Double?, levels: ResourceLevels, form
     Text("$request · $limit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
   }
 }
+
+/** The room around a panel that fills a tab; one inside a padded list brings its own modifier. */
+private val PANEL_PADDING = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
 
 private const val METRICS_GROUP = "metrics.k8s.io"
 private const val METRICS_SERVER = "metrics-server"
