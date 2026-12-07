@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.KeyValue
@@ -55,6 +57,7 @@ import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -216,12 +219,18 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
               if (masked == null) SectionTitle(section.title.text())
               else SectionTitle(section.title.text()) { TextButton(onClick = { revealed = !revealed }) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) } }
             }
-            item(key = "s$i-values") {
-              when {
-                masked != null && !revealed -> Text(masked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                section.values.isEmpty() -> section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                else -> ValueRows(section.values, section.title.text(), sensitive = masked != null)
-              }
+            when {
+              masked != null && !revealed -> item(key = "s$i-masked") { Text(masked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              section.values.isEmpty() -> item(key = "s$i-empty") { section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+              // One item per key, so a ConfigMap of many keys is laid out as it scrolls. The list's
+              // gap stands above each hairline, the row's own padding under it.
+              else ->
+                itemsIndexed(section.values, key = { _, v -> "s$i-v-" + v.key }) { j, v ->
+                  Column {
+                    if (j > 0) Hairline()
+                    ValueRow(v, section.title.text(), sensitive = masked != null, bottom = 0.dp)
+                  }
+                }
             }
           }
       }
@@ -241,10 +250,10 @@ fun ValueRows(values: List<KeyValue>, section: String, modifier: Modifier = Modi
 /**
  * One key over its value, as a flat row; key and value select as one block. A long value folds
  * to what it says of itself until the row is tapped, a hidden one stays masked until shown. The
- * copy menu copies the value, the key, or both as `key=value`.
+ * copy menu copies the value, the key, or both as `key=value`. [bottom] is the room under it.
  */
 @Composable
-fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false) {
+fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: Dp = 8.dp) {
   // Kept by section, key and whether it hides: a label and a Secret key of the same name are two rows.
   val id = "$section|${v.key}|${v.hidden}"
   var shown by rememberSaveable(id) { mutableStateOf(!v.hidden) }
@@ -252,7 +261,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false) {
   val value = v.value
   val text = v.text
   val folds = value != null && shown && v.folds
-  Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
