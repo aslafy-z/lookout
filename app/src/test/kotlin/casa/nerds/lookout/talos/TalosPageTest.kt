@@ -102,7 +102,7 @@ class TalosPageTest {
   }
 
   @Test
-  fun aMaskedTypeHidesEveryFieldItsNameAndItsYaml() {
+  fun aMaskedTypeHidesItsSpecItsNameAndItsYaml() {
     val tokens = type("UniqueMachineTokens.cluster.talos.dev", "cluster")
     assertTrue(TalosGate.masked(tokens))
     val secret = "s3cr3t-token-of-the-machine"
@@ -111,7 +111,10 @@ class TalosPageTest {
     // Its id stays its title: a name read from the spec would show a hidden value.
     assertEquals("12", page.title)
     assertTrue(page.copies.none { it.text.contains(secret) || it.text == "named" })
-    assertTrue(page.sections.values("Spec").values.all { it.hidden })
+    // The spec says nothing of itself, keys included, until shown.
+    val spec = page.sections.values("Spec")
+    assertEquals("Hidden until shown: it is a credential.", spec.masked?.en())
+    assertTrue(spec.values.none { it.hidden })
     val masked = page.maskedYaml!!
     assertFalse(masked.contains(secret))
     assertTrue(masked.endsWith("spec: $MASK"))

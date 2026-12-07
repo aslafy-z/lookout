@@ -742,8 +742,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   usually `os:admin` and the server would hand over secrets, so Lookout
   refuses them itself: types marked sensitive, the `secrets` namespace and the
   machine configuration are never requested or listed (one line counts them),
-  and the machine token SideroLink authenticates with is masked until shown,
-  each field on its own Show and the YAML on the Show of its tab.
+  and the machine token SideroLink authenticates with is masked until shown:
+  its spec says only that it is hidden until Show on its title, and its YAML
+  until the Show of its tab.
   Ids, column values, every field of a page and the YAML each have a copy
   action. "Talos resources,
   every machine" on the Machines tab (and on an empty Search) reads one type

@@ -45,8 +45,12 @@ sealed interface PageSection {
    */
   data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap(), val copies: Map<Txt, String> = emptyMap()) : PageSection
 
-  /** Keys and their values, all data; [empty] is said when there is none. */
-  data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null) : PageSection
+  /**
+   * Keys and their values, all data; [empty] is said when there is none. A [masked] section says
+   * that note in place of its values, keys included, until a person asks to see them, and its
+   * values then copy as sensitive content.
+   */
+  data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null, val masked: Txt? = null) : PageSection
 
   /** What the object reports of its state, condition by condition. */
   data class Conditions(override val title: Txt, val conditions: List<Condition>) : PageSection

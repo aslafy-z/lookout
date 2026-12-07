@@ -193,6 +193,8 @@ private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, mod
 
 @Composable
 private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
+  // A page has one masked section at most: the spec of a Talos type that holds a credential.
+  var revealed by rememberSaveable { mutableStateOf(false) }
   LazyColumn(state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     top()
     model.sections.forEachIndexed { i, section ->
@@ -209,10 +211,17 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
           }
         is PageSection.Values ->
           if (section.values.isNotEmpty() || section.empty != null) {
-            item(key = "s$i") { SectionTitle(section.title.text()) }
+            val masked = section.masked
+            item(key = "s$i") {
+              if (masked == null) SectionTitle(section.title.text())
+              else SectionTitle(section.title.text()) { TextButton(onClick = { revealed = !revealed }) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) } }
+            }
             item(key = "s$i-values") {
-              if (section.values.isEmpty()) section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-              else ValueRows(section.values)
+              when {
+                masked != null && !revealed -> Text(masked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                section.values.isEmpty() -> section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                else -> ValueRows(section.values, sensitive = masked != null)
+              }
             }
           }
       }
@@ -220,10 +229,10 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
   }
 }
 
-/** Keys and their values as one flat list. */
+/** Keys and their values as one flat list; a [sensitive] list copies as sensitive content. */
 @Composable
-fun ValueRows(values: List<KeyValue>, modifier: Modifier = Modifier) {
-  FlatRows(values, modifier) { ValueRow(it) }
+fun ValueRows(values: List<KeyValue>, modifier: Modifier = Modifier, sensitive: Boolean = false) {
+  FlatRows(values, modifier) { ValueRow(it, sensitive) }
 }
 
 /**
@@ -232,7 +241,7 @@ fun ValueRows(values: List<KeyValue>, modifier: Modifier = Modifier) {
  * copy menu copies the value, the key, or both as `key=value`.
  */
 @Composable
-fun ValueRow(v: KeyValue) {
+fun ValueRow(v: KeyValue, sensitive: Boolean = false) {
   var shown by rememberSaveable(v.key) { mutableStateOf(!v.hidden) }
   var open by rememberSaveable(v.key + "|open") { mutableStateOf(false) }
   val value = v.value
@@ -258,7 +267,7 @@ fun ValueRow(v: KeyValue) {
         CopyMenu(
           v.key,
           listOf(stringResource(R.string.copy_value) to { value }, stringResource(R.string.copy_key) to { v.key }, stringResource(R.string.copy_pair) to { "${v.key}=$value" }),
-          sensitive = v.hidden,
+          sensitive = sensitive || v.hidden,
         )
       }
     }
