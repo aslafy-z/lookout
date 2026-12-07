@@ -109,6 +109,23 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /**
+   * Every Deployment, StatefulSet or DaemonSet ([kind]), or those of [namespace], by how many
+   * pods it wants and has available: its Table line, without its spec.
+   */
+  suspend fun replicaCounts(kind: String, namespace: String? = null): List<ReplicaCount> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url(server + collection("/apis/apps/v1", Replicas.PLURALS.getValue(kind), namespace) + "?includeObject=Metadata&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        Replicas.parse(kind, response.body.string())
+      }
+    }
+
+  /** The conditions of the Deployment, StatefulSet or DaemonSet [kind] named [name]. */
+  suspend fun workloadConditions(kind: String, namespace: String, name: String): List<WorkloadCondition> =
+    get("/apis/apps/v1/namespaces/${enc(namespace)}/${Replicas.PLURALS.getValue(kind)}/${enc(name)}", WorkloadConditions.serializer()).status.conditions
+
+  /**
    * Names and labels of every object of [type], or of those of [namespace], without their spec
    * or status: the API answers with PartialObjectMetadata, which keeps the search index small.
    */

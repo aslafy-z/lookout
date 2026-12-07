@@ -1,0 +1,233 @@
+{
+ "kind": "Table",
+ "apiVersion": "meta.k8s.io/v1",
+ "metadata": {
+  "resourceVersion": "95525"
+ },
+ "columnDefinitions": [
+  {
+   "name": "Name",
+   "type": "string",
+   "format": "name",
+   "description": "Name must be unique within a namespace. Is required when creating resources, although some resources may allow a client to request the generation of an appropriate name automatically. Name is primarily intended for creation idempotence and configuration definition. Cannot be updated. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#names",
+   "priority": 0
+  },
+  {
+   "name": "Ready",
+   "type": "string",
+   "format": "",
+   "description": "Number of the pod with ready state",
+   "priority": 0
+  },
+  {
+   "name": "Up-to-date",
+   "type": "string",
+   "format": "",
+   "description": "Total number of non-terminating pods targeted by this deployment that have the desired template spec.",
+   "priority": 0
+  },
+  {
+   "name": "Available",
+   "type": "string",
+   "format": "",
+   "description": "Total number of available non-terminating pods (ready for at least minReadySeconds) targeted by this deployment.",
+   "priority": 0
+  },
+  {
+   "name": "Age",
+   "type": "string",
+   "format": "",
+   "description": "CreationTimestamp is a timestamp representing the server time when this object was created. It is not guaranteed to be set in happens-before order across separate operations. Clients may not set this value. It is represented in RFC3339 form and is in UTC.\n\nPopulated by the system. Read-only. Null for lists. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+   "priority": 0
+  },
+  {
+   "name": "Containers",
+   "type": "string",
+   "format": "",
+   "description": "Names of each container in the template.",
+   "priority": 1
+  },
+  {
+   "name": "Images",
+   "type": "string",
+   "format": "",
+   "description": "Images referenced by each container in the template.",
+   "priority": 1
+  },
+  {
+   "name": "Selector",
+   "type": "string",
+   "format": "",
+   "description": "Label selector for pods. Existing ReplicaSets whose pods are selected by this will be the ones affected by this deployment. It must match the pod template's labels.",
+   "priority": 1
+  }
+ ],
+ "rows": [
+  {
+   "cells": [
+    "nosa",
+    "0/2",
+    0,
+    0,
+    "72s",
+    "c",
+    "busybox:1.36",
+    "app=nosa"
+   ],
+   "object": {
+    "kind": "PartialObjectMetadata",
+    "apiVersion": "meta.k8s.io/v1",
+    "metadata": {
+     "name": "nosa",
+     "namespace": "nr-replicas",
+     "uid": "ab77dafb-4b09-4c46-a44c-851f1690305b",
+     "resourceVersion": "95355",
+     "generation": 1,
+     "creationTimestamp": "2026-12-07T22:34:57Z",
+     "annotations": {
+      "deployment.kubernetes.io/revision": "1",
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{},\"name\":\"nosa\",\"namespace\":\"nr-replicas\"},\"spec\":{\"replicas\":2,\"selector\":{\"matchLabels\":{\"app\":\"nosa\"}},\"template\":{\"metadata\":{\"labels\":{\"app\":\"nosa\"}},\"spec\":{\"containers\":[{\"command\":[\"sleep\",\"infinity\"],\"image\":\"busybox:1.36\",\"name\":\"c\"}],\"serviceAccountName\":\"missing\"}}}}\n"
+     },
+     "managedFields": [
+      {
+       "manager": "kube-controller-manager",
+       "operation": "Update",
+       "apiVersion": "apps/v1",
+       "time": "2026-12-07T22:34:57Z",
+       "fieldsType": "FieldsV1",
+       "fieldsV1": {
+        "f:metadata": {
+         "f:annotations": {
+          "f:deployment.kubernetes.io/revision": {}
+         }
+        },
+        "f:status": {
+         "f:conditions": {
+          ".": {},
+          "k:{\"type\":\"Available\"}": {
+           ".": {},
+           "f:lastTransitionTime": {},
+           "f:lastUpdateTime": {},
+           "f:message": {},
+           "f:reason": {},
+           "f:status": {},
+           "f:type": {}
+          },
+          "k:{\"type\":\"Progressing\"}": {
+           ".": {},
+           "f:lastTransitionTime": {},
+           "f:lastUpdateTime": {},
+           "f:message": {},
+           "f:reason": {},
+           "f:status": {},
+           "f:type": {}
+          },
+          "k:{\"type\":\"ReplicaFailure\"}": {
+           ".": {},
+           "f:lastTransitionTime": {},
+           "f:lastUpdateTime": {},
+           "f:message": {},
+           "f:reason": {},
+           "f:status": {},
+           "f:type": {}
+          }
+         },
+         "f:observedGeneration": {},
+         "f:terminatingReplicas": {},
+         "f:unavailableReplicas": {}
+        }
+       },
+       "subresource": "status"
+      },
+      {
+       "manager": "kubectl-client-side-apply",
+       "operation": "Update",
+       "apiVersion": "apps/v1",
+       "time": "2026-12-07T22:34:57Z",
+       "fieldsType": "FieldsV1",
+       "fieldsV1": {
+        "f:metadata": {
+         "f:annotations": {
+          ".": {},
+          "f:kubectl.kubernetes.io/last-applied-configuration": {}
+         }
+        },
+        "f:spec": {
+         "f:progressDeadlineSeconds": {},
+         "f:replicas": {},
+         "f:revisionHistoryLimit": {},
+         "f:selector": {},
+         "f:strategy": {
+          "f:rollingUpdate": {
+           ".": {},
+           "f:maxSurge": {},
+           "f:maxUnavailable": {}
+          },
+          "f:type": {}
+         },
+         "f:template": {
+          "f:metadata": {
+           "f:labels": {
+            ".": {},
+            "f:app": {}
+           }
+          },
+          "f:spec": {
+           "f:containers": {
+            "k:{\"name\":\"c\"}": {
+             ".": {},
+             "f:command": {},
+             "f:image": {},
+             "f:imagePullPolicy": {},
+             "f:name": {},
+             "f:resources": {},
+             "f:terminationMessagePath": {},
+             "f:terminationMessagePolicy": {}
+            }
+           },
+           "f:dnsPolicy": {},
+           "f:restartPolicy": {},
+           "f:schedulerName": {},
+           "f:securityContext": {},
+           "f:serviceAccount": {},
+           "f:serviceAccountName": {},
+           "f:terminationGracePeriodSeconds": {}
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "cells": [
+    "web",
+    "2/3",
+    2,
+    2,
+    "72s",
+    "web",
+    "busybox:1.36",
+    "app=web"
+   ],
+   "object": {
+    "kind": "PartialObjectMetadata",
+    "apiVersion": "meta.k8s.io/v1",
+    "metadata": {
+     "name": "web",
+     "namespace": "nr-replicas",
+     "uid": "18d70d25-7f3e-4933-a732-828fb9219485",
+     "resourceVersion": "95408",
+     "generation": 1,
+     "creationTimestamp": "2026-12-07T22:34:57Z",
+     "annotations": {
+      "deployment.kubernetes.io/revision": "1",
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{},\"name\":\"web\",\"namespace\":\"nr-replicas\"},\"spec\":{\"replicas\":3,\"selector\":{\"matchLabels\":{\"app\":\"web\"}},\"template\":{\"metadata\":{\"labels\":{\"app\":\"web\"}},\"spec\":{\"containers\":[{\"command\":[\"sleep\",\"infinity\"],\"image\":\"busybox:1.36\",\"name\":\"web\"}],\"terminationGracePeriodSeconds\":1}}}}\n"
+     }
+    }
+   }
+  }
+ ]
+}

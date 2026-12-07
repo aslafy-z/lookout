@@ -113,6 +113,8 @@
         <item quantity="one">Not ready for %2$s · %3$s in %4$s</item>
         <item quantity="other">%1$d pods not ready, the first for %2$s · %3$s in %4$s</item>
     </plurals>
+    <string name="now_short_detail">%1$d of %2$d available for %3$s · %4$s in %5$s</string>
+    <string name="now_group_short">%1$d workloads short of pods</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>

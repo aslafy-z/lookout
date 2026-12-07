@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.ui.integrations.Views
@@ -22,7 +23,7 @@ import java.time.Instant
 /**
  * What one background read of a cluster brought back for the widget: the lists Now reads, no
  * more. [pods] are the table lines with the troubled pods read whole ([Attention.troubled]),
- * [warnings] the warning events. An integration part is null when the integration is not found
+ * [warnings] the warning events, [replicas] the workloads short of pods. An integration part is null when the integration is not found
  * or turned off for the cluster; [failed] are the integrations whose read failed, which keep
  * what the last snapshot said of them, as Now keeps a failed read's last value.
  */
@@ -32,6 +33,7 @@ data class NowReads(
   val cronJobs: Map<Pair<String, String>, String>,
   val warnings: List<KubeEvent>,
   val claims: List<AttentionItem>,
+  val replicas: List<ReplicaCount> = emptyList(),
   val alerts: List<AmAlert>? = null,
   val apps: List<ArgoApp>? = null,
   val ceph: List<CephCluster>? = null,
@@ -64,7 +66,7 @@ data class NowReads(
   }
 
   private fun fresh(previous: NowSnapshot?, now: Instant): NowSnapshot {
-    val core = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings))
+    val core = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings))
     val argo = apps?.let { Views.apps(it) }
     val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
     val cephLine = ceph?.let { Views.ceph(it) }
