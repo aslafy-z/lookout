@@ -362,6 +362,7 @@
         <item quantity="one">%1$s goes back to its Kubernetes nodes only.</item>
         <item quantity="other">%1$s go back to their Kubernetes nodes only.</item>
     </plurals>
+    <string name="cluster_talos_paired">Paired · %1$s</string>
     <string name="fleet_talos_paired">Talos API: %1$s</string>
     <plurals name="fleet_talos_imported">
         <item quantity="one">Imported %1$d Talos context.</item>
