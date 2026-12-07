@@ -195,7 +195,9 @@ Each line opens on its detail. The full description of every screen is in
 - Slower trouble, each past a delay: nodes under memory, disk or PID
   pressure, nodes cordoned for over 1 h, pods stuck Terminating for over
   10 min, workloads short of pods with no pod to blame (a quota, a webhook,
-  a missing ServiceAccount), claims Pending for over 5 min, Flux Kustomizations and
+  a missing ServiceAccount), claims Pending for over 5 min, volumes of claims
+  85 % full or more (red from 95 %, or 95 % of their inodes), read from the
+  kubelets without a metrics store, Flux Kustomizations and
   HelmReleases not Ready or suspended for over 24 h, Helm releases failed
   or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.
@@ -303,7 +305,8 @@ Each line opens on its detail. The full description of every screen is in
   resume a Deployment's rollout, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
   one key of a ConfigMap or a Secret, one plain field of a custom
-  resource's spec, one label or annotation), create objects from YAML (one
+  resource's spec, the size of a claim whose StorageClass lets it grow,
+  one label or annotation), create objects from YAML (one
   or several documents, every one dry run before any is sent, or a duplicate
   of an object), delete a pod (its controller recreates it; a
   pod nothing owns is gone for good, as the confirmation says), cordon,

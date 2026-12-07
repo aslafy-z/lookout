@@ -78,6 +78,18 @@ opens on it, marked with the time it was read, while fresh data loads.
     they ask for and whether the cluster has it. A claim of a class that
     binds at the first consumer is listed only once a pod that mounts it
     has a node: until then it waits as planned;
+  - claims whose volume is 85 % full or more (amber), 95 % or more of its
+    bytes or of its inodes (red), as the kubelets measure them: one item per
+    claim with its namespace, the fill, used of capacity, and the pods that
+    mount it, opening the claim. The fill is read from each ready node's
+    `stats/summary` through the API server (`nodes/proxy`, get; an admin
+    kubeconfig has it), the same read as the claim's page, every 5 min
+    while Now shows and not on a pull, and not at all while no claim is
+    bound. Credentials refused that access list nothing, without a line. A
+    volume whose filesystem is over twice its claim (a local path or a host
+    path, which lives on the node's disk) is left out: its fill is the
+    node's disk, which the node tells as DiskPressure. The home-screen
+    widget does not count these items: it does not read the kubelets;
   - Argo CD apps Progressing for over 30 min, since when their health
     changed (`status.health.lastTransitionTime`, Argo CD 2.14 and later).
     Without it only a sync that still runs dates the app, by its start
@@ -249,7 +261,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
-  Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
+  Services (endpoints and their pods, ports), PVCs (who mounts them, and how
+  full the volume is: a bar of what is used of its filesystem, amber from
+  85 %, with the bytes, the inodes where the filesystem counts them, a red
+  "Nearly full" from 95 %, and the node and the pod it was measured through,
+  from the kubelets' `stats/summary`, the read Now makes, every 5 min while
+  shown and again on a pull. A volume on the node's own disk says the fill
+  is the disk's. Without access to `nodes/proxy` one gray line says so; a
+  kubelet that did not answer and a volume type without stats are said the
+  same way. A metrics store, when there is one, keeps the fill over time on
+  the Metrics tab), ConfigMaps (keys and values, each
   copyable; a value longer than 3 lines folds to its size and lines until
   tapped), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
@@ -1083,7 +1104,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   puts it in use: a small homelab held in the app (six machines, media, home
   automation, monitoring, PostgreSQL, Argo CD, cert-manager, a Gateway, Rook
   Ceph) with its problems to find: a crash-looping pod, a pod nothing can
-  schedule, a failed backup Job, two firing alerts. It is the Docker Talos
+  schedule, a failed backup Job, two firing alerts, a photo library filling
+  up and a database volume nearly full. It is the Docker Talos
   demo of `mise run dev:demo` as `dev/demo/capture.py` read it, its times
   moved at every read so it stays as old as it was then. Every screen runs
   on it as on a cluster: discovery, Now, workloads, pods with a few log
@@ -1271,6 +1293,16 @@ own tool does:
     value lives.
   - Requests and limits (same kinds): the CPU or memory request or limit of
     one container, set or removed.
+  - Size (PersistentVolumeClaim, first in the list): the storage the claim
+    asks for (`spec.resources.requests.storage`), prefilled with it. It only
+    grows: a smaller or equal size is refused, compared in bytes (`22G` is
+    more than `20Gi`), and so is a claim that is not bound. The claim's
+    StorageClass is read with the page: when it does not set
+    `allowVolumeExpansion`, or the claim was bound by hand without one, the
+    line says so and stays off; a class that cannot be read leaves the dry
+    run to tell. Sent as a JSON merge patch of that one field, as a label is;
+    the StorageClass's driver then grows the volume, and the claim's
+    conditions say while the filesystem waits for a pod to be resized.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
@@ -1316,7 +1348,7 @@ own tool does:
     the line says so and stays off.
 
   Pod template edits are strategic merge patches that name one container
-  and one field; labels and annotations are JSON merge patches, which custom
+  and one field; labels, annotations and the size of a claim are JSON merge patches, which custom
   resources take too; a data key and a spec field are the JSON Patch of the
   YAML editor below (a `test` of the version, then one operation on the one
   path). Each body carries the `resourceVersion` the page read:
