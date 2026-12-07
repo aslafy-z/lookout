@@ -216,10 +216,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
 @Composable
 private fun TalosSilent(error: String) {
   Column {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      HealthGlyph(Health.WARN, size = 10.dp)
-      Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall)
-    }
+    Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall)
     Details { Text(error, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
 }
@@ -252,17 +249,13 @@ private fun LoadLine(m: FleetMachine) {
   val level = m.load
   val load = m.load1
   if (level == LoadLevel.OK || load == null) return
-  val over = level == LoadLevel.OVERLOADED
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    HealthGlyph(if (over) Health.FAIL else Health.WARN, size = 10.dp)
-    Text(
-      stringResource(if (over) R.string.fleet_load_over else R.string.fleet_load_high, "%.1f".format(load), m.cpus),
-      style = MaterialTheme.typography.bodySmall,
-      maxLines = 1,
-      softWrap = false,
-      overflow = TextOverflow.Ellipsis,
-    )
-  }
+  Text(
+    stringResource(if (level == LoadLevel.OVERLOADED) R.string.fleet_load_over else R.string.fleet_load_high, "%.1f".format(load), m.cpus),
+    style = MaterialTheme.typography.bodySmall,
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
+  )
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */
