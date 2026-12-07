@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -63,13 +64,13 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
 
 /**
  * The one log view of the app, for kubelet logs, Talos service logs and kernel messages alike.
- * Its controls fit in two short rows (a chip row the screen can start with its own chips, and
- * the filter with Copy) so the lines get the screen. It opens on the newest line, at the bottom,
- * and new lines keep it there; a reader scrolled up keeps the lines they read in place. Follow
- * floats over the lines. A structured line shows its level and message, its fields folded to
- * two lines until tapped. With [older], the log is read back a page at a time as its reader
- * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
- * can be copied, shared or saved as a file named from [exportName].
+ * Its controls fit in two short rows (a chip row the screen can start with its own [chips] and
+ * scroll through [chipRow], and the filter with Copy) so the lines get the screen. It opens on
+ * the newest line, at the bottom, and new lines keep it there; a reader scrolled up keeps the
+ * lines they read in place. Follow floats over the lines. A structured line shows its level and
+ * message, its fields folded to two lines until tapped. With [older], the log is read back a page
+ * at a time as its reader nears the oldest line, or when the filters leave too few lines to
+ * scroll. The lines on screen can be copied, shared or saved as a file named from [exportName].
  */
 @Composable
 fun LogPane(
@@ -86,6 +87,7 @@ fun LogPane(
   empty: String? = null,
   older: LogOlder? = null,
   exportName: List<String?> = emptyList(),
+  chipRow: LazyListState = rememberLazyListState(),
   chips: LazyListScope.() -> Unit = {},
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
@@ -124,7 +126,7 @@ fun LogPane(
   }
 
   Column(modifier) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(state = chipRow, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       chips()
       item(key = "errors") {
         FilterChip(

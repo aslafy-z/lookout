@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +87,18 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
     }
     val pods = state.shownPods
     val window = state.window.label
+    val historyChip = state.store != null && !state.gone
+    // The chips before the first pod's: History, then the windows of a history or Previous run.
+    val beforePods = (if (historyChip) 1 else 0) + (if (state.history) MetricWindow.entries.size else 1)
+    val chipRow = rememberLazyListState()
+    // A pod swapped in for another shows alone, its chip moved among the pods read: the row is brought to it.
+    LaunchedEffect(state.onlyPod, pods, beforePods) {
+      val at = state.onlyPod?.let(pods::indexOf)?.takeIf { it >= 0 && pods.size > 1 } ?: return@LaunchedEffect
+      val index = beforePods + at
+      val info = chipRow.layoutInfo
+      val whole = info.visibleItemsInfo.any { it.index == index && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }
+      if (!whole) chipRow.animateScrollToItem(index)
+    }
     // Containers get their own line: which one is read matters more than the other filters.
     if (state.containers.size > 1) {
       LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -129,9 +143,10 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
               },
             more = if (state.older == Older.MORE || state.older == Older.LOADING) viewModel::loadOlder else null,
           ),
+      chipRow = chipRow,
       chips = {
         // What is gone has no live log to go back to: its history is the screen, not a choice.
-        if (state.store != null && !state.gone) {
+        if (historyChip) {
           item(key = "history") { FilterChip(selected = state.history, onClick = { viewModel.setHistory(!state.history) }, label = { Text(stringResource(R.string.logs_history)) }) }
         }
         if (state.history) {
