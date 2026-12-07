@@ -28,7 +28,6 @@ class KindPagesTest {
     assertEquals(listOf(Stat("1", "up to date", true), Stat("2", "available")), page.stats)
     assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
-    assertTrue(page.rows.any { it.first == "Rollout" })
     assertEquals(listOf("Image" to "nginx:1.27"), page.entries.single().facts)
     assertEquals(
       listOf("CPU" to "request 100m · limit 1", "Memory" to "request 70 MiB · no limit", "Ports" to "53/UDP\u00A0dns · 8080"),

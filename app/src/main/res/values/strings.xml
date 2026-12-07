@@ -1100,12 +1100,11 @@
     <string name="write_cron_suspend_effect">It starts no Job at its schedule until it is resumed. Jobs already running go on.</string>
     <string name="write_cron_resume_effect">It starts Jobs at its schedule again.</string>
     <string name="write_rollback">Roll back</string>
-    <string name="write_rollback_title">Roll back this Deployment?</string>
-    <string name="write_rollback_effect">Puts back the pod template of the previous revision and replaces the pods one at a time.</string>
+    <string name="write_rollback_title">Roll back this workload?</string>
+    <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
     <string name="write_rollback_detail">As kubectl rollout undo does. Replicas and strategy stay the same.</string>
     <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
     <string name="write_rollback_now">Now, revision %1$d</string>
-    <string name="write_rollback_after">After, revision %1$d</string>
     <string name="write_rollback_no_image">no image</string>
 
     <string name="machine_talos">Talos %1$s</string>
@@ -1443,7 +1442,6 @@
     <string name="label_strategy">Strategy</string>
     <string name="label_revision">Revision</string>
     <string name="label_service">Service</string>
-    <string name="label_rollout">Rollout</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
     <string name="label_os">OS</string>
@@ -1575,7 +1573,6 @@
     <string name="page_max_surge">max surge %1$s</string>
     <string name="page_max_unavailable">max unavailable %1$s</string>
     <string name="page_partition">partition %1$s</string>
-    <string name="page_rollout_not_picked_up">a new spec is not picked up yet</string>
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
@@ -1707,7 +1704,7 @@
     <string name="write_cronjob_no_uid">This CronJob has no uid</string>
     <string name="write_rollback_paused">This Deployment is paused; resume it before rolling back</string>
     <string name="write_rollback_not_owned">This ReplicaSet does not belong to the Deployment</string>
-    <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the Deployment again</string>
+    <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the page again</string>
     <string name="write_rollback_no_template">Revision %1$s has no pod template</string>
     <string name="write_argo_operation_running">Another operation is already in progress on this application</string>
     <string name="write_argo_rollback_auto_sync">Rollback cannot be initiated when auto-sync is enabled</string>
@@ -1913,4 +1910,31 @@
     <string name="yaml_no_secret">A Secret is not edited as YAML</string>
     <string name="yaml_no_resource_version">The object has no resourceVersion to hold the change to</string>
     <string name="search_on_node">on %1$s</string>
+    <string name="rollout_new_ready">%1$d of %2$d new pods ready</string>
+    <string name="rollout_updated">%1$d of %2$d pods updated</string>
+    <string name="rollout_side_new">New</string>
+    <string name="rollout_side_old">Old</string>
+    <string name="rollout_side_update">Update</string>
+    <string name="rollout_side_current">Current</string>
+    <string name="rollout_side_available">Available</string>
+    <string name="rollout_count_of">%1$d of %2$d</string>
+    <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
+    <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
+    <string name="rollout_on_delete">OnDelete: a pod takes the new revision when it is deleted</string>
+    <string name="rollout_running">Rolling out</string>
+    <string name="rollout_paused">Paused</string>
+    <string name="rollout_failed">Rollout failed</string>
+    <string name="rollout_complete">Rollout complete</string>
+    <string name="write_rollback_pick">Go back to</string>
+    <string name="write_rollback_revision">Revision %1$d</string>
+    <string name="write_rollback_revision_age">Revision %1$d · %2$s</string>
+    <string name="write_revert_not_owned">This revision does not belong to the workload</string>
+    <string name="write_rollout_pause">Pause rollout</string>
+    <string name="write_rollout_resume">Resume rollout</string>
+    <string name="write_rollout_pause_title">Pause this rollout?</string>
+    <string name="write_rollout_resume_title">Resume this rollout?</string>
+    <string name="write_rollout_pause_effect">Holds the rollout where it is. Running pods stay, and a change to the pod template waits until it is resumed.</string>
+    <string name="write_rollout_resume_effect">Lets the rollout go on, with the pod template as it is now.</string>
+    <string name="write_scale_owned">A Deployment owns this ReplicaSet and sets its replicas: scale the Deployment</string>
+    <string name="object_owned_by">Owned by %1$s %2$s. Scale it, restart it or roll it back there.</string>
 </resources>

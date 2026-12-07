@@ -101,18 +101,25 @@ sealed interface WriteAction {
   data class CronSuspend(override val namespace: String, override val name: String, val suspend: Boolean) : WriteAction
 
   /**
-   * Takes a Deployment from revision [from], running [fromImages], back to [revision], held by
-   * [replicaSet] and running [images].
+   * Takes a workload of [kind] (a Deployment, a StatefulSet or a DaemonSet) from revision [from],
+   * running [fromImages], back to [revision], running [images] and kept by [holder]: a
+   * ReplicaSet of a Deployment, a ControllerRevision of the others. [history] are the revisions
+   * it can go back to, newest first, for the sheet to pick from.
    */
   data class Rollback(
     override val namespace: String,
     override val name: String,
-    val replicaSet: String,
+    val holder: String,
     val from: Long,
     val fromImages: List<String>,
     val revision: Long,
     val images: List<String>,
+    val kind: String = "Deployment",
+    val history: List<RollbackTarget> = emptyList(),
   ) : WriteAction
+
+  /** Holds the rollout of a Deployment where it is, or lets it go on (`spec.paused`). */
+  data class RolloutPause(override val namespace: String, override val name: String, val pause: Boolean) : WriteAction
 
   /**
    * One targeted [edit] of the object at [path], which the page read at [resourceVersion]: it
@@ -144,14 +151,16 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
   suspend fun apply(action: WriteAction, dryRun: Boolean): Sent =
     when (action) {
       is WriteAction.Restart -> {
-        val type = type(action.kind)
+        val type = type(action.kind, RESTARTABLE)
         // What `kubectl rollout restart` does: a new pod template annotation starts a rollout.
         val body = """{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"${Instant.now()}"}}}}}"""
         send("PATCH", type.path(action.namespace, action.name), body, STRATEGIC_MERGE, dryRun)
       }
       is WriteAction.Scale -> {
-        val type = type(action.kind)
-        send("PATCH", type.path(action.namespace, action.name) + "/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
+        val path = type(action.kind, SCALABLE).path(action.namespace, action.name)
+        // A ReplicaSet a Deployment owns is scaled by it: a count set here would be put back at once.
+        if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
+        send("PATCH", "$path/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
       }
       is WriteAction.DeletePod -> send("DELETE", ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name), null, null, dryRun)
       is WriteAction.DeleteNodeShell -> {
@@ -191,10 +200,16 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
       }
       is WriteAction.Rollback -> {
-        val path = ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name)
-        val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.replicaSet))
-        send("PATCH", path, WorkloadWrites.rollback(get(path), replicaSet, action.revision), JSON_PATCH, dryRun)
+        val path = type(action.kind, Rollouts.KINDS).path(action.namespace, action.name)
+        if (action.kind == "Deployment") {
+          val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.holder))
+          send("PATCH", path, WorkloadWrites.rollback(get(path), replicaSet, action.revision), JSON_PATCH, dryRun)
+        } else {
+          val revision = get(WorkloadWrites.controllerRevisionPath(action.namespace, action.holder))
+          send("PATCH", path, WorkloadWrites.revert(get(path), revision, action.revision), STRATEGIC_MERGE, dryRun)
+        }
       }
+      is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
       is WriteAction.Edit -> {
         val before = get(action.path)
         val patch = ObjectEdits.patch(before, action.edit, action.resourceVersion)
@@ -245,8 +260,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
     }
 
-  private fun type(kind: String): ResourceType {
-    checkTxt(kind in RESTARTABLE) { txt(R.string.write_kind_not_restartable, kind) }
+  /** Where [kind] is served, when it is one of [taking], the kinds that take the change. */
+  private fun type(kind: String, taking: Set<String>): ResourceType {
+    checkTxt(kind in taking) { txt(R.string.write_kind_not_restartable, kind) }
     return ResourceTypes.forKind(kind)!!
   }
 
@@ -270,6 +286,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   companion object {
     val RESTARTABLE = setOf("Deployment", "StatefulSet", "DaemonSet")
+
+    /** The kinds with a replica count of their own; a ReplicaSet only when no Deployment owns it. */
+    val SCALABLE = setOf("Deployment", "StatefulSet", "ReplicaSet")
     private const val STRATEGIC_MERGE = "application/strategic-merge-patch+json"
     private const val MERGE = "application/merge-patch+json"
     private const val JSON_PATCH = "application/json-patch+json"

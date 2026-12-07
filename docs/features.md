@@ -136,7 +136,8 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
   (what the headline says is not a tile too: how many pods of a workload
   are ready, a claim's "Bound"):
-  workloads (rollout, strategy, containers with images and resources), Pods
+  workloads (strategy, containers with images and resources, and their
+  rollout, see "A rollout, live" below), Pods
   (containers ready in the headline; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
   scheduler's message or its last warning event, "FailedMount: ..."; a pod
@@ -669,13 +670,60 @@ in the copy menu of the first label of an alert's page.
 [`links.md`](links.md) has the full scheme and examples for ntfy and for an
 Alertmanager receiver.
 
+## A rollout, live
+
+While a Deployment, a StatefulSet or a DaemonSet rolls out, its Overview
+starts with one block that follows it, and nothing else of the page changes
+place:
+
+- **When it shows.** The controller has not picked up the spec yet
+  (`observedGeneration`), fewer pods are updated than wanted, or old pods are
+  still there. For a Deployment also while an old ReplicaSet holds a pod or
+  its `Progressing` condition is not `NewReplicaSetAvailable`; for a
+  StatefulSet while `currentRevision` and `updateRevision` differ. A
+  StatefulSet held by a partition is done once the pods at or above the
+  partition are updated. A workload that rolls nothing has no block.
+- **What it says.** Its state (Rolling out, Paused for a paused Deployment,
+  Rollout failed, Rollout complete), how far it is in words and as a bar, and
+  the new pods against the old ones:
+  - Deployment: the new ReplicaSet and each old one that still has pods, with
+    how many of their pods are ready; a tap opens the ReplicaSet. The bar is
+    the new pods that are ready, of the replicas wanted.
+  - StatefulSet: the pods on the update revision and on the current one, by
+    the names of the revisions. A partition is told by its consequence ("Pods
+    below ordinal 2 keep the current revision").
+  - DaemonSet: pods updated, and pods available, of the number scheduled.
+  - With `OnDelete`, a line says that a pod takes the new revision when it is
+    deleted.
+- **What went wrong.** A condition is shown, reason and message in the
+  cluster's words, when it is not as expected: `Progressing` not True
+  (`ProgressDeadlineExceeded` turns the block to Rollout failed, in the
+  failing color), `Available` False, `ReplicaFailure` True.
+- **Live.** While the block shows and the page is on screen, the workload is
+  watched, and for a Deployment the ReplicaSets of its namespace: the block
+  changes as the cluster does, events gathered for 300 ms. The rest of the
+  page (pods, tiles) is read again as the rollout moves, at most every 5 s.
+  A watch the API server closes or that fails starts again; a cluster that
+  does not let the workload be watched leaves the block to the page's own
+  read, every 30 s. A rollout started elsewhere is seen at that next read, or
+  at a pull.
+- **When it ends.** The block says Rollout complete for 4 s, the page is read
+  once more, the block folds away and the watch stops. A DaemonSet has no
+  condition for it: its rollout is followed until its pods are available
+  again. Nothing is watched for a workload that rolls nothing, or behind a
+  page that is not shown.
+
+`mise run dev:rollout` starts a slow one on the fixtures of the local kind
+cluster ([`development.md`](development.md)).
+
 ## Writes and the shell
 
-Writes are few and guarded: restart, scale (Deployment, StatefulSet),
+Writes are few and guarded: restart, scale (Deployment, StatefulSet, and a
+ReplicaSet no Deployment owns),
 deleting a pod (recreated by its controller, or gone for good when
 nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
-CronJob and a Deployment, edits shown as a diff (one field, or the whole
+CronJob and a workload's rollout, edits shown as a diff (one field, or the whole
 object as YAML), and what each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
@@ -707,11 +755,28 @@ object as YAML), and what each integration's own tool does:
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
   is created, the bar offers to open the new Job.
 - CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
-- Deployments: Roll back to the previous revision, as `kubectl rollout undo`
-  (the pod template of the ReplicaSet it owns with the highest revision below
-  the current one, less the `pod-template-hash` label). The sheet names both
-  revisions and their images. A Deployment without an earlier revision has no
-  such action.
+- Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
+  `kubectl rollout undo --to-revision`. The sheet names the revision the
+  workload is at with its images, and lists the earlier ones, newest first,
+  each with its age and images: the previous one is picked, a tap picks
+  another, and the dry run and the request follow the pick. A Deployment's
+  revisions are the ReplicaSets it owns, by
+  `deployment.kubernetes.io/revision`; the request is a JSON patch that
+  replaces its pod template with that ReplicaSet's, less the
+  `pod-template-hash` label, refused while the Deployment is paused, as
+  kubectl does. A StatefulSet's and a DaemonSet's are their
+  ControllerRevisions; the request is the strategic merge patch the revision
+  holds (`.data`), which replaces the pod template. Either is refused when the
+  revision moved since the page read it. A workload without an earlier
+  revision has no such action. It stays in the menu of the action bar.
+- Deployments: Pause rollout or Resume rollout, whichever applies
+  (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
+  A paused Deployment keeps its running pods and holds a change to its pod
+  template until it is resumed; its page says Paused in the rollout block.
+- ReplicaSets: one a Deployment owns says so at the top of its page, links
+  to the Deployment and offers no change, Edit included: the Deployment
+  would put it back. One that stands alone has Scale and Edit; a Scale sent
+  for an owned one is refused before it reaches the cluster.
 - Any object: Edit, the first change in the bar. It opens the list of the
   edits its kind takes, one line each, with Edit YAML last. A quick edit is a
   short form prefilled from the object, with a back arrow to the list: a

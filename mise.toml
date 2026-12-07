@@ -39,6 +39,10 @@ run = "mkdir -p build && android screen capture -o build/shot.png"
 description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux) and shell targets into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/apply.sh"
 
+[tasks."dev:rollout"]
+description = "Start a slow rollout on the rollout fixtures of the kind test cluster ($KUBECONFIG): all, deployment, statefulset, daemonset, or fail for one that cannot finish"
+run = "dev/fixtures/rollout.sh"
+
 [tasks."bench:scale"]
 description = "Time the derivations (search, Now, Machines, events, logs) over a made-up 3000-pod cluster on the JVM"
 run = "./gradlew testDebugUnitTest -Pscale --tests '*ScaleBenchmark.largeCluster' && cat app/build/reports/scale-benchmark.md"

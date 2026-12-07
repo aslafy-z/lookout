@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +71,7 @@ import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -185,6 +187,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Ready -> {
         val d = s.detail
         val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
+        // A rollout that runs is told by its watch; without one, by the last read of the page.
+        val watched by viewModel.rollout.collectAsStateWithLifecycle()
+        val rollout = watched ?: d.rollout?.takeIf { it.running }
         val shellPods = d.pod?.let(::listOf) ?: d.pods
         // Who puts the object back as Git has it, named for the banner and for the warning of a change.
         val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
@@ -199,6 +204,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
                 }
               }
+              d.managedBy?.let { OwnedBanner(it) }
               Selectable {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                   Text(d.headline.text(), style = MaterialTheme.typography.headlineSmall)
@@ -222,7 +228,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             val replicas = d.replicas
             val ask =
               @Composable { action: WriteAction, primary: Boolean ->
-                PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly) {
+                PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly, menu = inMenu(action)) {
                   // The Job is named after the second it was asked for, so the dry run and the request name the same one.
                   pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
                 }
@@ -247,7 +253,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
                 d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
                 if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
-                if (ns != null && replicas != null && (key.kind == "Deployment" || key.kind == "StatefulSet")) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
+                if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
                 d.pod?.let { pod -> ns?.let { ask(WriteAction.DeletePod(it, key.name, owned = pod.metadata.ownerReferences.isNotEmpty()), false) } },
               ) +
                 // On a page without logs, bringing a Flux object up to date is what it is opened for.
@@ -307,7 +313,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                   }
                 }
                 stringResource(R.string.object_yaml) -> Yaml(d.yaml)
-                stringResource(R.string.object_overview) -> Overview(d, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
+                stringResource(R.string.object_overview) -> Overview(d, rollout, navigate, readOnly) { container -> shell = ShellAsk(shellPods, container) }
                 else -> Events(d)
               }
             }
@@ -379,8 +385,12 @@ private fun FactRow(label: String, value: String, selectable: Boolean) {
 }
 
 @Composable
-private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Boolean, onShell: (container: String) -> Unit) {
-  LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Overview(d: ObjectDetail, rollout: Rollout?, navigate: (NavKey) -> Unit, readOnly: Boolean, onShell: (container: String) -> Unit) {
+  val list = rememberLazyListState()
+  // A list resting at its top keeps its first row in place when a block comes above it: the rollout block is brought into view.
+  LaunchedEffect(rollout != null) { if (rollout != null && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
+  LazyColumn(state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    rollout?.let { item(key = "rollout") { RolloutSection(it, navigate) } }
     d.page?.let { page ->
       // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
       val stats = page.stats.filterNot { it.value == d.headline }

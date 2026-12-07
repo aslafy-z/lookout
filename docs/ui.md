@@ -251,13 +251,15 @@ it a list of `PageAction` and never lays out action buttons itself.
 
 - **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel log, Files, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
-  Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
+  Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
   Use this cluster, Unpair), then removals (Delete pod, Remove kubeconfig).
   Forward port is a read, like Shell: it changes no object. It is seldom
   needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
   On an object's page Edit is the first change, so it keeps a button where
-  the row is short and the other changes go to the menu.
+  the row is short and the other changes go to the menu. Roll back and
+  Pause or Resume rollout are seldom needed and stay in the menu
+  (`PageAction.menu`); Restart keeps its button.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
@@ -286,7 +288,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   the one place a page says its cluster is read-only: cards do not repeat it.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
-  page has at least Edit: labels and annotations apply to any kind.
+  page has at least Edit: labels and annotations apply to any kind. The one
+  exception is a ReplicaSet a Deployment owns: its page offers no change and
+  a line at its top says where they are made.
 
 What stays out of the bar:
 
@@ -367,6 +371,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
 | Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
+| The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The state of an object in a word (a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, what is wrong under it (for how long it has been terminating and the finalizers that hold it; else a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its card | Details leaves the phase out once the cards are there, as on any page whose headline is its phase; a card leaves out the reason the page gives under its headline, and says nothing of a shell it cannot open: the action bar says why |
