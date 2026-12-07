@@ -279,11 +279,9 @@ data=$(
 
 terminal=false hint=""
 [ -z "$out" ] && [ -t 1 ] && terminal=true
-# In a terminal, at most 1000 characters a code (about 100 modules a side):
-# denser codes on a screen are hard for a phone camera to read. A smaller
-# window gets smaller codes; a code N modules wide takes N + 4 columns and
-# (N + 4) / 2 lines. Files get 2000 characters a code; 4264 fills the largest
-# QR code.
+# In a terminal, the most data per code whose picture fits the window: a code
+# N modules wide takes N + 4 columns and (N + 4) / 2 lines. Otherwise 2000
+# characters a code; 4264 fills the largest QR code.
 if [ -z "$size" ]; then
   size=2000
   hint=""
@@ -291,7 +289,7 @@ if [ -z "$size" ]; then
     # stty reads the window from the terminal itself: piped into bash, stdin is the script.
     read -r lines cols < <(stty size < /dev/tty 2> /dev/null || echo 24 80)
     size=500 hint=" The window is too small for these codes: enlarge it or zoom out, then start again."
-    for s in 1000 700; do
+    for s in 2000 1500 1000 700; do
       n=$(printf "%$((s + 26))s" | tr ' ' A | awk -v out=size "$QR_AWK")
       if [ $((n + 4)) -le "$cols" ] && [ $(((n + 5) / 2)) -le $((lines - 1)) ]; then
         size=$s hint=""

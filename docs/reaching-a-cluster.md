@@ -438,14 +438,13 @@ on the computer mean nothing on the phone. A context that signs in with an
 One code holds 2953 bytes at most, and a kubeconfig with client
 certificates does not fit: the one kind writes is about 5600 bytes, 3800
 once gzipped. So the file is gzipped and spread over as many codes as it
-takes. In the terminal a code holds at most 1000 characters, about 100
-squares a side, which a phone reads off a screen; denser codes often do not
-read. A window too small for that gets smaller codes, so more of them.
+takes; the terminal shows the largest codes the window holds, so a larger
+window or a smaller font means fewer codes.
 
 | Kubeconfig | Bytes | Codes |
 |---|---|---|
 | Token or exec plugin, one context | 300 to 2000 | 1 |
-| Client certificate and RSA 2048 key (kind, kubeadm) | about 5600 | 6 in a terminal of 100 by 50 or larger |
+| Client certificate and RSA 2048 key (kind, kubeadm) | about 5600 | 3 in a 200 by 80 terminal, 6 in 100 by 50 |
 
 Lookout also reads a plain kubeconfig of up to 2953 bytes from a single
 code, so any QR generator fed a token kubeconfig works too. Each code
