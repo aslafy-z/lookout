@@ -1,0 +1,205 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.YamlFold
+import casa.nerds.lookout.kube.YamlLine
+import casa.nerds.lookout.kube.YamlLines
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.NotSelectable
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.highlightedYaml
+import casa.nerds.lookout.ui.theme.Mono
+
+/**
+ * The YAML of an object, whole, to read: one row of the page holds the field that finds text in
+ * it and, while nothing is typed there, its copy; under it the text, line by line.
+ *
+ * Each line has its number in a gutter, as in the YAML editor. A line longer than the screen
+ * wraps, and what wraps hangs one level under where the line starts, next to a rule: the indent
+ * that carries the structure stays readable, and a sideways drag stays the gesture of the tabs.
+ * What the API server set on the object is in the secondary text color, and the manifest
+ * `kubectl apply` keeps in an annotation is folded under its key until its row is tapped
+ * ([YamlLines]). A selection runs across the lines and copies them as they are written.
+ *
+ * The occurrences of the search are marked, and the one in hand is brought into view when it is
+ * not on screen. What is folded is not searched: it repeats the object, and every search would
+ * land in it first. A [masked] form is shown until a person asks for the YAML.
+ */
+@Composable
+internal fun YamlTab(yaml: String, masked: String? = null) {
+  var shown by rememberSaveable { mutableStateOf(masked == null) }
+  var unfolded by rememberSaveable { mutableStateOf(false) }
+  val text = if (shown || masked == null) yaml else masked
+  val lines = remember(text) { YamlLines.of(text) }
+  val folded = remember(lines, unfolded) { if (unfolded) emptyList() else lines.folds.map { it.keyEnd..lines.lines[it.last].end } }
+  val find = rememberYamlFind(text, folded)
+  val colored = highlightedYaml(text)
+  val rows = remember(lines, unfolded) { lines.shown(if (unfolded) lines.folds.map { it.first }.toSet() else emptySet()) }
+  val list = rememberLazyListState()
+  val layouts = remember(text) { HashMap<Int, TextLayoutResult>() }
+  SideEffect {
+    find.onScreen = {
+      val items = list.layoutInfo.visibleItemsInfo
+      val first = items.firstOrNull()?.let { rows.getOrNull(it.index) }
+      val last = items.lastOrNull()?.let { rows.getOrNull(it.index) }
+      if (first == null || last == null) null else lines.lines[first].start..lines.lines[last].end
+    }
+  }
+  LaunchedEffect(find.jump) {
+    val at = find.found.starts.getOrNull(find.current) ?: return@LaunchedEffect
+    val line = lines.at(at)
+    val inLine = at - lines.lines[line].start
+    list.bringIntoView(rows.indexOf(line)) { layouts[line]?.takeIf { inLine < it.layoutInput.text.length }?.getBoundingBox(inLine)?.let { it.top..it.bottom } }
+  }
+
+  val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  // The width of one character: every one has the same, and the gutter and the hang count in them.
+  val column = remember(style, density) { measurer.measure("0".repeat(COLUMNS), style).size.width.toFloat() / COLUMNS }
+  val gutter = with(density) { (column * lines.lines.size.toString().length).toDp() }
+
+  Column {
+    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      YamlFindField(find, Modifier.weight(1f).padding(end = if (find.query.isEmpty()) 0.dp else 12.dp))
+      // A search takes the row: its count and its steps need the width.
+      if (find.query.isEmpty()) {
+        if (masked != null) TextButton(onClick = { shown = !shown }, modifier = Modifier.padding(start = 4.dp)) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+        CopyButton("YAML", sensitive = masked != null) { yaml }
+      }
+    }
+    Selectable(Modifier.weight(1f)) {
+      LazyColumn(state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
+        items(rows.size, key = { rows[it] }) { i ->
+          val index = rows[i]
+          val line = lines.lines[index]
+          val fold = lines.fold(index)?.takeIf { it.first == index }
+          val said = remember(colored, line, fold, unfolded) { if (fold != null && !unfolded) AnnotatedString(text.substring(line.start, fold.keyEnd)) else colored.subSequence(line.start, line.end) }
+          YamlRow(line, said, gutter, column, style, find, fold, unfolded, { unfolded = !unfolded }) { layouts[index] = it }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * One line of the YAML: its number, then its text, [said]. The key of a [fold] is a row to tap,
+ * with the chevron of a value that folds; folded, it is no text to select, since its value is
+ * not there.
+ */
+@Composable
+private fun YamlRow(line: YamlLine, said: AnnotatedString, gutter: Dp, column: Float, style: TextStyle, find: YamlFind, fold: YamlFold?, unfolded: Boolean, toggle: () -> Unit, onLayout: (TextLayoutResult) -> Unit) {
+  val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  val rule = MaterialTheme.colorScheme.outlineVariant
+  val held = remember { arrayOfNulls<TextLayoutResult>(1) }
+  val hang = with(LocalDensity.current) { (column * line.hang).toSp() }
+  val folded = fold != null && !unfolded
+  val shown = remember(said, line.quiet, quiet) { if (line.quiet) AnnotatedString(said.text, SpanStyle(color = quiet)) else said }
+  val text =
+    @Composable {
+      Text(
+        shown,
+        style = style.copy(textIndent = TextIndent(restLine = hang)),
+        onTextLayout = {
+          held[0] = it
+          onLayout(it)
+        },
+        modifier =
+          Modifier.fillMaxWidth()
+            .drawBehind {
+              // What wraps is told from a line of its own by a rule where the line starts.
+              val l = held[0] ?: return@drawBehind
+              if (l.lineCount < 2) return@drawBehind
+              val x = column * (line.hang - 2) + RULE.toPx() / 2
+              drawLine(rule, Offset(x, l.getLineTop(1)), Offset(x, l.getLineBottom(l.lineCount - 1)), RULE.toPx())
+            }
+            .then(if (folded) Modifier else Modifier.yamlFindMarks(find, line.start, line.end) { held[0] }),
+      )
+    }
+  val number =
+    @Composable {
+      Text(line.number.toString(), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 8.dp).width(gutter).clearAndSetSemantics {})
+    }
+  if (fold == null) {
+    Row(Modifier.fillMaxWidth().padding(end = 16.dp)) {
+      NotSelectable(number)
+      text()
+    }
+  } else {
+    val label = stringResource(if (unfolded) R.string.details_fold else R.string.details_unfold)
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = toggle).heightIn(min = 48.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+      NotSelectable(number)
+      Box(Modifier.weight(1f)) { if (folded) NotSelectable(text) else text() }
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp).size(20.dp).rotate(if (unfolded) 90f else 0f))
+    }
+  }
+}
+
+/**
+ * Scrolls to the item at [index] when [part] of it, its top and bottom from the top of the item,
+ * is not in the upper half of the list, and brings it to the upper third, clear of the keyboard.
+ * An item that was not on screen says where its part is once it is laid out.
+ */
+private suspend fun LazyListState.bringIntoView(index: Int, part: () -> ClosedFloatingPointRange<Float>?) {
+  if (index < 0) return
+  repeat(2) {
+    val info = layoutInfo
+    val height = info.viewportEndOffset - info.viewportStartOffset
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+    val at = part()
+    if (item != null && at != null && item.offset + at.start >= info.viewportStartOffset && item.offset + at.endInclusive <= info.viewportStartOffset + height / 2) return
+    scrollToItem(index, ((at?.start ?: 0f) - height / 3f).toInt())
+    if (item != null && at != null) return
+    withFrameNanos {}
+  }
+}
+
+/** How many characters are measured to know the width of one. */
+private const val COLUMNS = 100
+
+private val RULE = 1.dp

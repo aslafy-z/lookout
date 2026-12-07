@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -54,7 +53,6 @@ import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
-import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -266,47 +264,6 @@ fun ValueRow(v: KeyValue) {
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(value) else AnnotatedString(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
-    }
-  }
-}
-
-/**
- * The YAML of an object, whole, with its copy, under a field that finds text in it: the
- * occurrences are marked, and the one in hand is brought into view when it is not on screen. A
- * [masked] form is shown until a person asks for the YAML.
- */
-@Composable
-internal fun YamlTab(yaml: String, masked: String? = null) {
-  var shown by rememberSaveable { mutableStateOf(masked == null) }
-  val text = if (shown || masked == null) yaml else masked
-  val find = rememberYamlFind(text)
-  val list = rememberLazyListState()
-  LaunchedEffect(find) {
-    find.visible = {
-      val info = list.layoutInfo
-      // The text is the second item; scrolled away, it has no place and nothing of it is drawn.
-      val top = info.visibleItemsInfo.firstOrNull { it.index == 1 }?.offset
-      if (top == null) 0f..0f else (info.viewportStartOffset - top).toFloat()..(info.viewportEndOffset - top).toFloat()
-    }
-  }
-  LaunchedEffect(find.jump) {
-    val at = find.place() ?: return@LaunchedEffect
-    val part = find.visible()
-    // Brought to the upper third, clear of the keyboard.
-    if (at.top < part.start || at.bottom > part.start + (part.endInclusive - part.start) / 2) list.scrollToItem(1, (at.top - (part.endInclusive - part.start) / 3).toInt().coerceAtLeast(0))
-  }
-  Column {
-    YamlFindField(find)
-    LazyColumn(state = list, contentPadding = PaddingValues(16.dp), modifier = Modifier.weight(1f)) {
-      item {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Spacer(Modifier.weight(1f))
-          if (masked != null) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-          CopyButton("YAML", sensitive = masked != null) { yaml }
-        }
-      }
-      // Long lines wrap: a sideways drag in a tab always means the next tab.
-      item { Selectable { Text(highlightedYaml(text), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, onTextLayout = { find.layout = it }, modifier = Modifier.yamlFindMarks(find)) } }
     }
   }
 }

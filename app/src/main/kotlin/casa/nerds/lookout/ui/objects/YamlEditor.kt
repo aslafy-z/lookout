@@ -216,7 +216,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
         if (finding) {
           val field = remember { FocusRequester() }
           LaunchedEffect(Unit) { field.requestFocus() }
-          YamlFindField(find, focus = field) {
+          YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
             finding = false
             find.query = ""
           }

@@ -3,7 +3,7 @@ package casa.nerds.lookout.kube
 /**
  * One line of a YAML text as a page shows it: its [number] from 1, where it [start]s and where
  * it [end]s in the text (the line break left out), the column a part of it that wraps [hang]s
- * at, and whether it is [quiet], told in the last text color.
+ * at, and whether it is [quiet], told in the secondary text color.
  */
 data class YamlLine(val number: Int, val start: Int, val end: Int, val hang: Int, val quiet: Boolean = false)
 
