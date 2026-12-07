@@ -158,7 +158,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   container's state on its card, the phase under Details only while no
   container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
-  copyable), Secrets (keys and sizes; a value shows on Show and copies as
+  copyable; a value longer than 3 lines folds to its size and lines until
+  tapped), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
   A published host opens in the browser from a control on its row: each host
@@ -611,7 +612,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All
   types" lists every type the cluster defines, with a filter. A type opens its
-  resources on that machine: id and the columns `talosctl get` prints. Where
+  resources on that machine, in the rows Search lists objects in: id and the
+  columns `talosctl get` prints, with a health glyph in front where the spec
+  says it (`ready`, `healthy`, `synced`, `nodeReady`, `status.ready`). Where
   the id is a key or a number, the row and its page are called by what the
   spec names the resource, and the id comes under it: a KubeSpan peer by its
   label, else its endpoint (its id is a WireGuard public key), an affiliate
@@ -619,10 +622,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   is a number or a long key by its label, hostname, name, endpoint or
   address. A column or a field that counts bytes (`receiveBytes`, `size`)
   reads as a size, with the exact count next to it on the page. A row
-  opens the page of its resource: type, namespace, id, version, phase, owner,
-  when it was created and updated, its labels, the top-level fields of its
-  spec as rows (a nested object or a list of objects stays folded, with its
-  size, until tapped) and the whole YAML, colored. Back returns to the list.
+  opens the page of its resource, the same page a Kubernetes object has: the
+  name and "machine · type" in the header with a copy menu (id, name, type),
+  then the Overview and YAML tabs (no Events or Metrics: a resource has
+  neither). The Overview gives its details (namespace, the id when the page
+  goes by another name, version, phase, owner, when it was created and
+  updated), its labels and the top-level fields of its spec as key and value
+  rows; a nested object or list shows as YAML under its key and folds, with
+  its size, when it is longer than 3 lines. YAML is the whole resource,
+  colored. Back returns to the list.
   The list and the page follow the COSI `Watch` call while shown (the header
   says "Live"): events are gathered for 300 ms, as the API server's are, and
   a resource that goes away while its page shows leaves what it last held,
@@ -633,7 +641,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   usually `os:admin` and the server would hand over secrets, so Lookout
   refuses them itself: types marked sensitive, the `secrets` namespace and the
   machine configuration are never requested or listed (one line counts them),
-  and the machine token SideroLink authenticates with is masked until shown.
+  and the machine token SideroLink authenticates with is masked until shown,
+  each field on its own Show and the YAML on the Show of its tab.
   Ids, column values, every field of a page and the YAML each have a copy
   action. "Talos resources,
   every machine" on the Machines tab (and on an empty Search) reads one type
