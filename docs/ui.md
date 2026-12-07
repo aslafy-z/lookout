@@ -76,8 +76,10 @@ Two families, each with one job (`ui/theme/Type.kt`).
   numbers. The titles use its display cut (the optical size axis at 28),
   the rest its text cut.
 - **JetBrains Mono** for what the cluster or a machine said: names,
-  images, addresses, versions, YAML, logs, shell output, requests. Mono
-  means "this is data and it can be copied". A text takes it with
+  images, addresses, versions, YAML, logs, shell output, requests, paths
+  and file names. Mono means "this is data and it can be copied". A path
+  or a file name is never set inside a sentence of Inter: it takes a line
+  of its own in Mono, and the sentence about it goes under it. A text takes it with
   `fontFamily = Mono` on the slot that gives its size.
 
 | Role | Style | Slot of `MaterialTheme.typography` |
@@ -339,7 +341,8 @@ What stays out of the bar:
   of etcd, File, Paste and Scan where a config is added, Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
   node shell pod of a cluster's Safety section, Open in browser and Stop on a
-  port-forward of the Port forwards sheet). They act on that card or row, not on the page.
+  port-forward of the Port forwards sheet, the menu at the end of a file's
+  row on Files with Preview, Download and Share). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
@@ -348,6 +351,19 @@ What stays out of the bar:
   with Share and Save to…, sits next to its Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
+- **Files** (`ui/machines/TalosFilesScreen.kt`) shows where it is under its
+  header: the whole path in mono, wrapped, never cut, its last step in the
+  primary text color and what leads to it in the secondary one. A path cut
+  at the edge of the screen hides the one part that tells two directories
+  apart, and a row of crumbs to tap would sit at the top, out of the thumb's
+  reach. So the path is read at the top and acted on at the bottom: a tap on
+  it, or Go to in the action bar, opens a sheet (`GoToSheet`) with every
+  directory above as a 48 dp row, the nearest first, and the field to type a
+  path into. Download and Share are actions of a file's page; a transfer
+  shows as one line above the bar (the name in mono, a bar that fills, the
+  bytes so far) and Cancel takes the first place in the bar while it runs.
+  A file without a preview opens a sheet (`FileSheet`) with its name, size
+  and type and the two buttons, Download filled and Share tonal.
 - **The header** holds Back and markers of the page's state (the pin),
   never an action. On the Talos resource pages a hairline (`ScrollEdge`)
   shows under it once the list has left its top, so rows cut there read as

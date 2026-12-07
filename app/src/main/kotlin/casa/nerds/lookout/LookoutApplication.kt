@@ -9,6 +9,7 @@ import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.cloud.CloudSignIns
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FetchQueue
+import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ResourceRegistry
@@ -197,6 +198,8 @@ class LookoutApplication : Application() {
     updater.start()
     // Shell session records may remain on disk from an install that stored them: nothing reads them.
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
+    // A copy of a machine file may remain from a download or a share the process did not see the end of.
+    appScope.launch(Dispatchers.IO) { FileTransfers.clear(this@LookoutApplication) }
     appScope.launch {
       var discovery: Job? = null
       clusters.selected.collect { selected ->

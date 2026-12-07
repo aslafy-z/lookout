@@ -42,7 +42,10 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
-  configuration are never read or shown.
+  configuration are never read, shown, downloaded or shared. A file leaves
+  the phone through `ClusterData.talosDownload` and `TalosTransfer.receive`
+  only: a text is judged whole on the way, and bytes that cannot be judged
+  wait for the device unlock (`ui/machines/TalosFileTransfer.kt`).
 - Derivation runs off the main thread (`Dispatchers.Default`); streams are
   batched (`data/Batching.kt`).
 - The interface follows `docs/ui.md`, the one rulebook: identity (colors

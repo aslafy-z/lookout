@@ -7,6 +7,8 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.withTimeout
 
 private const val TIMEOUT = 10_000L
@@ -41,21 +43,25 @@ suspend fun <T> talosCall(block: suspend () -> T): T =
     throw TxtException(txt(R.string.talos_api_no_answer, TIMEOUT / 1000))
   } catch (e: CancellationException) {
     throw e
-  } catch (e: TalosFileRefused) {
-    throw e
-  } catch (e: GrpcException) {
-    throw TxtException(grpcFailure(e.code, e.message.orEmpty()))
-  } catch (e: TxtException) {
-    throw e
   } catch (e: Exception) {
-    val m = e.message.orEmpty()
-    throw TxtException(
-      when {
-        "i/o timeout" in m -> txt(R.string.talos_api_unreachable_why, "i/o timeout")
-        "connection refused" in m -> txt(R.string.talos_api_unreachable_why, "connection refused")
-        "no route to host" in m -> txt(R.string.talos_api_unreachable_why, "no route to host")
-        "Failed to connect" in m -> txt(R.string.talos_api_unreachable_why, txt(R.string.talos_api_no_connection_to, m.substringAfter("Failed to connect to ").trimStart('/').take(60)))
-        else -> talosSaid(m.substringAfterLast("desc = ").trim('"', ' ').take(120))
-      }
-    )
+    throw talosFailure(e)
   }
+
+/** A Talos stream that outlives the deadline of a call, its failure in the same few words. */
+fun <T> Flow<T>.talosWorded(): Flow<T> = catch { e -> throw if (e is Exception && e !is CancellationException) talosFailure(e) else e }
+
+/** [e], the failure of a Talos call, in a few words; one Lookout already worded stays as it is. */
+private fun talosFailure(e: Exception): Exception {
+  if (e is GrpcException) return TxtException(grpcFailure(e.code, e.message.orEmpty()))
+  if (e is TxtException) return e
+  val m = e.message.orEmpty()
+  return TxtException(
+    when {
+      "i/o timeout" in m -> txt(R.string.talos_api_unreachable_why, "i/o timeout")
+      "connection refused" in m -> txt(R.string.talos_api_unreachable_why, "connection refused")
+      "no route to host" in m -> txt(R.string.talos_api_unreachable_why, "no route to host")
+      "Failed to connect" in m -> txt(R.string.talos_api_unreachable_why, txt(R.string.talos_api_no_connection_to, m.substringAfter("Failed to connect to ").trimStart('/').take(60)))
+      else -> talosSaid(m.substringAfterLast("desc = ").trim('"', ' ').take(120))
+    }
+  )
+}

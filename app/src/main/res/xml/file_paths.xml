@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the FileProvider may hand to another app: the log files a person shares, in the cache, and nothing else. -->
+<!-- What the FileProvider may hand to another app: the log files a person shares and the one machine file being shared, in the cache, and nothing else. -->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <cache-path name="transfers" path="transfers/" />
 </paths>

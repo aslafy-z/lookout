@@ -268,27 +268,39 @@ class TalosMachineTest {
 
   @Test
   fun aFileIsShownAsTextAndSaysWhenItWasCut() {
-    val f = TalosMachine.file("/etc/os-release", "ID=talos\n".toByteArray(), truncated = false)
-    assertEquals(TalosPath.File("/etc/os-release", "ID=talos\n", 9, false), f)
-    assertTrue((TalosMachine.file("/var/log/big", ByteArray(TalosFileGate.READ_CAP) { 'a'.code.toByte() }, truncated = true) as TalosPath.File).truncated)
+    val f = TalosMachine.file("/etc/os-release", 9, "ID=talos\n".toByteArray(), complete = true)
+    assertEquals(TalosPath.File("/etc/os-release", 9, FileContent.Text("ID=talos\n", 9, false)), f)
+    val big = TalosMachine.file("/var/log/big", 1L shl 20, ByteArray(TalosFileGate.READ_CAP + 100) { 'a'.code.toByte() }, complete = false) as TalosPath.File
+    assertEquals(TalosFileGate.READ_CAP, (big.content as FileContent.Text).bytes)
+    assertTrue((big.content as FileContent.Text).truncated)
   }
 
   @Test
-  fun aBinaryFileIsNotShown() {
-    val refused = TalosMachine.file("/usr/bin/runc", byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 0, 0), truncated = true)
-    assertEquals(TalosPath.Refused("/usr/bin/runc", raw("it is not text"), read = true, guarded = false), (refused as TalosPath.Refused).let { it.copy(why = raw(it.why.en())) })
+  fun aBinaryFileIsAFileWithoutAView() {
+    val f = TalosMachine.file("/usr/bin/runc", 6, byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 0, 0), complete = true)
+    assertEquals(TalosPath.File("/usr/bin/runc", 6, FileContent.Binary(FileType(FileKind.BINARY, "application/octet-stream"))), f)
+  }
+
+  @Test
+  fun anImageIsKeptWholeForItsPreviewAndLeftOutWhenItWasCut() {
+    val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13)
+    val whole = (TalosMachine.file("/var/cover.jpg", 12, png, complete = true) as TalosPath.File).content as FileContent.Image
+    assertEquals("image/png", whole.type.mime)
+    assertEquals(12, whole.bytes?.size)
+    val cut = (TalosMachine.file("/var/cover.png", 64L shl 20, png, complete = false) as TalosPath.File).content as FileContent.Image
+    assertEquals(null, cut.bytes)
   }
 
   @Test
   fun aKeyUnderAnOrdinaryNameIsNotShown() {
-    val refused = TalosMachine.file("/var/data/notes.txt", "-----BEGIN EC PRIVATE KEY-----\nMHc\n".toByteArray(), truncated = false)
+    val refused = TalosMachine.file("/var/data/notes.txt", 36, "-----BEGIN EC PRIVATE KEY-----\nMHc\n".toByteArray(), complete = true)
     assertEquals(TalosPath.Refused("/var/data/notes.txt", raw("it holds a private key"), read = true, guarded = true), (refused as TalosPath.Refused).let { it.copy(why = raw(it.why.en())) })
   }
 
   /** The files below are the kinds a machine was given to read on a local Talos cluster, under names the path rules let through. */
   @Test
   fun whatAFileHoldsIsRefusedWhateverItIsCalled() {
-    fun why(name: String, text: String) = (TalosMachine.file("/var/lookout-depth/$name", text.toByteArray(), truncated = false) as? TalosPath.Refused)?.why?.en()
+    fun why(name: String, text: String) = (TalosMachine.file("/var/lookout-depth/$name", text.length.toLong(), text.toByteArray(), complete = true) as? TalosPath.Refused)?.why?.en()
     assertEquals("it holds a private key", why("notes.pem", "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA\n-----END PRIVATE KEY-----\n"))
     assertEquals(
       "it holds credentials",

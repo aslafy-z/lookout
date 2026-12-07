@@ -105,4 +105,65 @@ class TalosFileGateTest {
       assertNull(TalosFileGate.contentRefusal(it)?.en())
     }
   }
+
+  @Test
+  fun aRefusedPathGetsNoAction() {
+    listOf("/system/secrets/etcd/peer.crt", "/var/lib/kubelet/pki/kubelet.key", "/etc/kubernetes/kubeconfig-kubelet", "/dev/sda").forEach { path ->
+      FileKind.entries.forEach { kind -> assertEquals("$path as $kind", FileActions.NONE, TalosFileGate.actions(path, kind)) }
+    }
+  }
+
+  @Test
+  fun aLinkToARefusedPathGetsNoAction() {
+    assertEquals(FileActions.NONE, TalosFileGate.actions("/var/data/cover.jpg", FileKind.IMAGE, target = "/system/secrets/etcd/ca.key"))
+    assertEquals(FileActions(preview = true, export = true, unlock = true), TalosFileGate.actions("/var/data/cover.jpg", FileKind.IMAGE, target = "/var/other/cover.jpg"))
+  }
+
+  @Test
+  fun textLeavesWithoutTheUnlockAndBytesOnlyWithIt() {
+    assertEquals(FileActions(preview = true, export = true, unlock = false), TalosFileGate.actions("/etc/os-release", FileKind.TEXT))
+    assertEquals(FileActions(preview = true, export = true, unlock = true), TalosFileGate.actions("/var/data/cover.jpg", FileKind.IMAGE))
+    assertEquals(FileActions(preview = false, export = true, unlock = true), TalosFileGate.actions("/var/data/01.flac", FileKind.BINARY))
+  }
+
+  @Test
+  fun aFileThatTurnedOutNotToBeTextTakesTheUnlockBeforeItLeaves() {
+    val bytes = Received(10, text = false, refusal = null)
+    val text = Received(10, text = true, refusal = null)
+    assertEquals(true, TalosFileGate.unlockAfter(bytes, asked = false))
+    assertEquals(false, TalosFileGate.unlockAfter(bytes, asked = true))
+    assertEquals(false, TalosFileGate.unlockAfter(text, asked = false))
+  }
+
+  @Test
+  fun theScannerJudgesATextInPiecesAsItJudgesItWhole() {
+    val texts =
+      listOf(
+        "-----BEGIN PRIVATE KEY-----\nMC4\n-----END PRIVATE KEY-----\n",
+        "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:6443\nusers:\n- name: kind\n  user:\n    client-key-data: LS0t\n",
+        "version: v1alpha1\nmachine:\n  type: worker\ncluster:\n  id: test\n",
+        "[auth]\n  username = \"robot\"\n  password = \"not-a-real-password\"\n",
+        "a plain file\nmachine: one\npassword is a word\n",
+        "users:\r\nclusters:\r\n  token: abc\r\n",
+      )
+    texts.forEach { text ->
+      val whole = TalosFileGate.contentRefusal(text)?.en()
+      (1..7).forEach { size ->
+        val scanner = TalosFileGate.Scanner()
+        text.chunked(size).forEach(scanner::feed)
+        assertEquals("in pieces of $size: $text", whole, scanner.finish()?.en())
+      }
+    }
+  }
+
+  @Test
+  fun aKeyInALineWithoutAnEndIsStillFound() {
+    val scanner = TalosFileGate.Scanner()
+    val filler = "x".repeat(50_000)
+    scanner.feed(filler)
+    scanner.feed(filler + "-----BEGIN RSA PRIV")
+    scanner.feed("ATE KEY-----" + filler)
+    scanner.feed(filler)
+    assertEquals("it holds a private key", scanner.finish()?.en())
+  }
 }
