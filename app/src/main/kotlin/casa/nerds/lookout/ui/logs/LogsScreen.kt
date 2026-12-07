@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.MetricWindow
+import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -46,6 +47,15 @@ import casa.nerds.lookout.ui.theme.Mono
 
 /** The last part of a pod name (`jclkh`, or the ordinal of a StatefulSet pod), which tells replicas apart. */
 private fun shortPod(pod: String) = pod.substringAfterLast('-')
+
+/** The word a container chip carries after its name when it is not a regular container. */
+private fun roleLabel(role: ContainerRole): Int? =
+  when (role) {
+    ContainerRole.REGULAR -> null
+    ContainerRole.SIDECAR -> R.string.container_sidecar
+    ContainerRole.INIT -> R.string.container_init
+    ContainerRole.DEBUG -> R.string.container_debug
+  }
 
 @Composable
 private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
@@ -74,7 +84,18 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
     // Containers get their own line: which one is read matters more than the other filters.
     if (state.containers.size > 1) {
       LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-        items(state.containers, key = { "c-$it" }) { c -> FilterChip(selected = c == state.container, onClick = { viewModel.pickContainer(c) }, label = { Text(c, fontFamily = Mono) }) }
+        items(state.containers, key = { "c-${it.name}" }) { c ->
+          FilterChip(
+            selected = c.name == state.container,
+            onClick = { viewModel.pickContainer(c.name) },
+            label = {
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(c.name, fontFamily = Mono)
+                roleLabel(c.role)?.let { Text(stringResource(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              }
+            },
+          )
+        }
       }
     }
     LogPane(

@@ -1544,6 +1544,7 @@
     <!-- Kind pages: the title of a kind's own list -->
     <string name="container_init">init</string>
     <string name="container_sidecar">sidecar</string>
+    <string name="container_debug">debug</string>
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>

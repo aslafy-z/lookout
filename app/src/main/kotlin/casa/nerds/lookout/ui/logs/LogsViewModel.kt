@@ -16,6 +16,9 @@ import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ContainerRole
+import casa.nerds.lookout.kube.LogContainer
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
 import java.time.Instant
@@ -167,8 +170,9 @@ data class LogLine(
 data class LogsUiState(
   val pods: List<String> = emptyList(),
   val onlyPod: String? = null,
-  val containers: List<String> = emptyList(),
-  /** Containers that restarted at least once, in any of the pods: only they have a previous run. */
+  /** Every container of the pods, init, sidecar and debug ones included, each marked by what it is to its pod. */
+  val containers: List<LogContainer> = emptyList(),
+  /** Containers that restarted at least once, in any of the pods, init ones included: only they have a previous run. */
   val restarted: Set<String> = emptySet(),
   val container: String? = null,
   val previous: Boolean = false,
@@ -281,10 +285,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           loadHistory()
           return@launch
         }
-        val names = pods.first().spec.containers.map { it.name }
-        val pick = key.container ?: pods.flatMap { it.status.containerStatuses }.maxByOrNull { it.restartCount }?.name ?: names.firstOrNull()
-        val restarted = pods.flatMap { it.status.containerStatuses }.filter { it.restartCount > 0 || it.lastState.terminated != null }.map { it.name }.toSet()
-        _state.update { it.copy(pods = pods.map { p -> p.metadata.name }.sorted(), containers = names, container = pick, restarted = restarted) }
+        val containers = PodLogs.containers(pods)
+        val pick = key.container ?: PodLogs.pick(pods) ?: containers.firstOrNull()?.name
+        val restarted = PodLogs.restarted(pods)
+        // A run before the current one is read only where there was one.
+        val previous = key.previous && pick in restarted
+        _state.update { it.copy(pods = pods.map { p -> p.metadata.name }.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
         if (key.history && store != null) setHistory(true) else reload()
       } catch (e: Exception) {
         _state.update { it.copy(loading = false, error = e.message) }
@@ -361,7 +367,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           lines = lines,
           historyPods = if (tagged) pods else emptyList(),
           // A pod that is gone tells its containers by the lines it left.
-          containers = if (it.gone && it.container == null) containers else it.containers,
+          containers = if (it.gone && it.container == null) containers.map { c -> LogContainer(c, ContainerRole.REGULAR) } else it.containers,
           loading = false,
           older = if (step.before == null) Older.START else if (step.lines.size >= HISTORY_LINES) Older.CAP else Older.MORE,
         )
