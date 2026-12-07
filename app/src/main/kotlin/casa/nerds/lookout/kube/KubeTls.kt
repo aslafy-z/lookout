@@ -47,7 +47,7 @@ object KubeTls {
             .apply { init(store, CharArray(0)) }
             .keyManagers
         }
-        is Auth.Token, is Auth.Oidc -> null
+        is Auth.Token, is Auth.Oidc, is Auth.Cloud -> null
       }
     val ssl = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustManager), SecureRandom()) }
 
@@ -72,7 +72,7 @@ object KubeTls {
             chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer ${auth.token}").build())
           }
         }
-        if (auth is Auth.Oidc) {
+        if (auth is Auth.Oidc || auth is Auth.Cloud) {
           val signedIn = bearer ?: refuse(txt(R.string.oidc_needs_session))
           addInterceptor { chain ->
             val token = signedIn.token(null)

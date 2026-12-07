@@ -4,6 +4,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.cloud.CloudExec
+import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.oidc.ExecUser
 import casa.nerds.lookout.oidc.KubeloginExec
 import casa.nerds.lookout.oidc.OidcConfig
@@ -36,13 +38,15 @@ data class Kubeconfig(
     val auth =
       when {
         user.exec != null ->
-          when (val exec = KubeloginExec.parse(user.exec.command, user.exec.args)) {
-            is ExecUser.Oidc -> Auth.Oidc(exec.config)
-            is ExecUser.Unusable -> throw KubeconfigException(txt(R.string.kubeconfig_user_unusable, context.user, exec.reason))
-            ExecUser.Other -> throw ExecPluginException(txt(R.string.kubeconfig_user_exec, context.user, user.exec.command))
-          }
+          CloudExec.parse(user.exec.command, user.exec.args.orEmpty(), user.exec.env.orEmpty().associate { it.name to it.value }, context.user, cluster.server)?.let(Auth::Cloud)
+            ?: when (val exec = KubeloginExec.parse(user.exec.command, user.exec.args.orEmpty())) {
+              is ExecUser.Oidc -> Auth.Oidc(exec.config)
+              is ExecUser.Unusable -> throw KubeconfigException(txt(R.string.kubeconfig_user_unusable, context.user, exec.reason))
+              ExecUser.Other -> throw ExecPluginException(txt(R.string.kubeconfig_user_exec, context.user, user.exec.command))
+            }
         user.authProvider != null ->
-          throw KubeconfigException(txt(R.string.kubeconfig_user_auth_provider, context.user))
+          CloudExec.authProvider(user.authProvider.name, context.user)?.let(Auth::Cloud)
+            ?: throw KubeconfigException(txt(R.string.kubeconfig_user_auth_provider, context.user))
         user.clientCertificateData != null && user.clientKeyData != null ->
           Auth.ClientCertificate(decodePem(user.clientCertificateData), decodePem(user.clientKeyData))
         user.token != null -> Auth.Token(user.token)
@@ -118,7 +122,10 @@ data class User(
   @SerialName("auth-provider") val authProvider: AuthProvider? = null,
 )
 
-@Serializable data class Exec(val command: String = "", val args: List<String> = emptyList())
+@Serializable data class Exec(val command: String = "", val args: List<String>? = null, val env: List<ExecEnv>? = null)
+
+/** A variable the exec plugin runs with; its value is read only to recognize a cloud plugin. */
+@Serializable data class ExecEnv(val name: String, val value: String = "")
 
 @Serializable data class AuthProvider(val name: String = "")
 
@@ -151,6 +158,9 @@ sealed interface Auth {
 
   /** Signs in at an OpenID Connect issuer, as the kubelogin exec plugin of the kubeconfig would; the ID token is the bearer token. */
   data class Oidc(val config: OidcConfig) : Auth
+
+  /** Signs in at a cloud, as the exec plugin of the kubeconfig would; the token it makes is the bearer token. */
+  data class Cloud(val plugin: CloudPlugin) : Auth
 }
 
 open class KubeconfigException(txt: Txt, cause: Throwable? = null) : TxtException(txt, cause)

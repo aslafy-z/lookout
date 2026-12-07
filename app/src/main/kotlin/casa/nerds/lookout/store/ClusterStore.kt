@@ -3,6 +3,7 @@ package casa.nerds.lookout.store
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import android.content.Context
+import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.ExecPluginException
@@ -27,6 +28,8 @@ data class StoredCluster(
   val execPlugin: Boolean = false,
   /** The OpenID Connect issuer this context signs in at, when it does. */
   val oidcIssuer: String? = null,
+  /** The cloud this context signs in at in place of its exec plugin, when it does. */
+  val cloud: CloudProvider? = null,
   /** The `tls-server-name` of the cluster: the name its certificate is checked against, in place of the host of [server]. */
   val tlsServerName: String? = null,
   /** True with `insecure-skip-tls-verify`: the certificate of the API server is not checked. */
@@ -151,6 +154,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             problem = resolved.exceptionOrNull()?.message,
             execPlugin = resolved.exceptionOrNull() is ExecPluginException,
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
+            cloud = (resolved.getOrNull()?.auth as? Auth.Cloud)?.plugin?.provider,
             tlsServerName = resolved.getOrNull()?.tlsServerName,
             skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,
             proxy = resolved.getOrNull()?.proxy?.shown,
