@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +74,74 @@ class PodContainersTest {
     assertEquals(3, rows.size)
     assertNull(rows.last().status)
     assertEquals("Waiting", rows.last().state.en())
+  }
+
+  /**
+   * A pod asked to go at 10:00:00 with 30 s to stop, whose container ended at [finishedAt] with
+   * exit code 137. Once the container stopped, the kubelet deleted the pod again with no grace,
+   * as it does: its deletion timestamp reads 10:00:32.
+   */
+  private fun deleted(finishedAt: String?, deleting: Boolean = true, restartPolicy: String = "Always"): Pair<JsonObject, KubePod> {
+    val meta = if (deleting) "\"deletionTimestamp\": \"2026-12-07T10:00:32Z\", \"deletionGracePeriodSeconds\": 0" else "\"uid\": \"u\""
+    val end = finishedAt?.let { ", \"finishedAt\": \"$it\"" }.orEmpty()
+    val obj =
+      json.parseToJsonElement(
+        """
+        {"kind": "Pod", "metadata": {"name": "sleeper", "namespace": "default", $meta},
+         "spec": {"restartPolicy": "$restartPolicy", "containers": [{"name": "busybox", "image": "busybox:1.36"}]},
+         "status": {"phase": "Running", "containerStatuses": [
+           {"name": "busybox", "ready": false, "restartCount": 0, "image": "busybox:1.36", "state": {"terminated": {"reason": "Error", "exitCode": 137$end}}}
+         ]}}
+        """
+      ) as JsonObject
+    return obj to KubeClient.json.decodeFromJsonElement(KubePod.serializer(), obj)
+  }
+
+  @Test
+  fun aContainerStoppedByItsPodsDeletionIsNotAFailure() {
+    val (obj, pod) = deleted("2026-12-07T10:00:31Z")
+    val c = KindPages.podContainers(obj, pod).single()
+    assertTrue(c.stopped)
+    assertFalse(c.failing)
+    assertEquals("Stopped", c.state.en())
+  }
+
+  @Test
+  fun aContainerThatEndsWithoutATimeOnAPodAskedToGoWasStoppedByIt() {
+    val (obj, pod) = deleted(null)
+    assertTrue(KindPages.podContainers(obj, pod).single().stopped)
+  }
+
+  @Test
+  fun aContainerOfAPodThatNeverRestartsStoppedByTheDeletionIsNotAFailure() {
+    val (obj, pod) = deleted("2026-12-07T10:00:30Z", restartPolicy = "Never")
+    assertTrue(KindPages.podContainers(obj, pod).single().stopped)
+  }
+
+  @Test
+  fun aContainerThatFailedBeforeItsPodWasAskedToGoStillFails() {
+    val (obj, pod) = deleted("2026-12-07T09:50:00Z", restartPolicy = "Never")
+    val c = KindPages.podContainers(obj, pod).single()
+    assertFalse(c.stopped)
+    assertTrue(c.failing)
+    assertEquals("Error", c.state.en())
+  }
+
+  @Test
+  fun aContainerThatCompletedOnAPodAskedToGoStaysCompleted() {
+    val (obj, pod) = deleted("2026-12-07T10:00:31Z")
+    val completed = pod.copy(status = pod.status.copy(containerStatuses = pod.status.containerStatuses.map { it.copy(state = ContainerState(terminated = StateTerminated(reason = "Completed", exitCode = 0))) }))
+    val c = KindPages.podContainers(obj, completed).single()
+    assertFalse(c.stopped)
+    assertEquals("Completed", c.state.en())
+  }
+
+  @Test
+  fun aContainerThatEndsInErrorOnAPodNotAskedToGoFails() {
+    val (obj, pod) = deleted("2026-12-07T10:00:31Z", deleting = false)
+    val c = KindPages.podContainers(obj, pod).single()
+    assertFalse(c.stopped)
+    assertTrue(c.failing)
   }
 
   @Test

@@ -160,9 +160,9 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
   var open by rememberSaveable("container|$name") { mutableStateOf(false) }
   val health =
     when {
-      s == null -> Health.PENDING
+      s == null || c.stopped -> Health.PENDING
       s.ready || s.completed -> Health.OK
-      s.failing -> Health.FAIL
+      c.failing -> Health.FAIL
       else -> Health.PENDING
     }
   ListRow(onClick = { open = !open }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {

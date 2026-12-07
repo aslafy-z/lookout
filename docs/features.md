@@ -227,7 +227,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   request as on Now, and, once its grace period is over, which finalizers
   hold it, with the amber glyph once Now lists it as stuck, and no line
   under it; its containers, init containers and sidecars
-  first, one row each with its state, restarts and how its last run ended,
+  first, one row each with its state, restarts and how its last run ended
+  (a container that ended in error because its pod was asked to go reads
+  Stopped, in gray: the deletion stopped it, whatever its exit code; one of
+  a pod that never restarts its containers counts only when it ended within
+  a minute of the deletion),
   a tap unfolding the full image, requests, limits and ports, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),

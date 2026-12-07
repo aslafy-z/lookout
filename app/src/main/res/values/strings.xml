@@ -436,6 +436,7 @@
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
+    <string name="container_stopped">Stopped</string>
     <plurals name="container_state">
         <item quantity="one">%1$s · %2$d restart</item>
         <item quantity="other">%1$s · %2$d restarts</item>

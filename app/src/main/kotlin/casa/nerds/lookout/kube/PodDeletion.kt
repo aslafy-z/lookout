@@ -22,6 +22,25 @@ object PodDeletion {
   /** Whether [pod] is still there [Attention.DELETION_GRACE] past the end of its grace period: Now lists it, its page marks it. */
   fun stuck(pod: KubePod, now: Instant): Boolean = ends(pod)?.let { it < now.minus(Attention.DELETION_GRACE) } ?: false
 
+  /**
+   * Whether the container of [status] ended in error because [pod] was asked to go: such an end
+   * is no failure, whatever its exit code. A pod that restarts its containers (restart policy
+   * Always or OnFailure) runs them until then. One that never restarts them may have failed
+   * before: its container counts as stopped when it ended at most [STOP_SLACK] before the
+   * deletion timestamp, or does not say when. Once its containers are stopped, the kubelet
+   * deletes the pod again with no grace, and the deletion timestamp moves to that moment.
+   */
+  fun stoppedBy(pod: KubePod, status: ContainerStatus): Boolean {
+    val asked = asked(pod) ?: return false
+    val end = status.state.terminated?.takeIf { it.failed } ?: return false
+    if (pod.spec.restartPolicy != "Never") return true
+    val at = end.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return true
+    return !at.isBefore(asked.minus(STOP_SLACK))
+  }
+
+  /** How long before its pod's deletion timestamp a container that never restarts may have been stopped by it. */
+  private val STOP_SLACK: Duration = Duration.ofMinutes(1)
+
   /** Since when [pod] is terminating and, once its grace period is over, the finalizers that hold it. */
   fun said(pod: KubePod, now: Instant): Txt? {
     val ends = ends(pod) ?: return null
