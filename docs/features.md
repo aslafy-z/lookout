@@ -687,7 +687,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   `--insecure-skip-tls-verify`, `--grant-type` and `--listen-address` from
   its arguments and does the flow itself. Any other exec plugin, and a
   kubelogin without an issuer or a client ID, cannot be used, and its
-  cluster says why.
+  cluster says why. For a plugin not named kubelogin it says too that a
+  token or a client certificate embedded in the kubeconfig works, and the
+  cluster's page and the introduction link to the recipe for an identity of
+  the phone's own, opened in the browser
+  ([An identity for the phone](reaching-a-cluster.md#an-identity-for-the-phone)).
   - **Device grant** when the issuer's discovery document has a
     `device_authorization_endpoint`: the sheet shows the code and the
     address, both copyable, opens the address in a Custom Tab on request,

@@ -5,6 +5,7 @@ import casa.nerds.lookout.text.txt
 import android.content.Context
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.Kubeconfig
+import casa.nerds.lookout.kube.ExecPluginException
 import casa.nerds.lookout.kube.KubeconfigException
 import casa.nerds.lookout.kube.ResolvedContext
 import java.io.File
@@ -22,6 +23,8 @@ data class StoredCluster(
   val context: String,
   val server: String?,
   val problem: String?,
+  /** True when [problem] is a user signing in with an exec plugin a phone cannot run: an identity of its own is the way in. */
+  val execPlugin: Boolean = false,
   /** The OpenID Connect issuer this context signs in at, when it does. */
   val oidcIssuer: String? = null,
   /** The `tls-server-name` of the cluster: the name its certificate is checked against, in place of the host of [server]. */
@@ -146,6 +149,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             context = named.name,
             server = resolved.getOrNull()?.server,
             problem = resolved.exceptionOrNull()?.message,
+            execPlugin = resolved.exceptionOrNull() is ExecPluginException,
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
             tlsServerName = resolved.getOrNull()?.tlsServerName,
             skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,

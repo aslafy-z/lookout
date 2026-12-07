@@ -1734,7 +1734,8 @@
     <string name="kubeconfig_missing_cluster">Context \"%1$s\" names a missing cluster \"%2$s\"</string>
     <string name="kubeconfig_missing_user">Context \"%1$s\" names a missing user \"%2$s\"</string>
     <string name="kubeconfig_user_unusable">User \"%1$s\" %2$s</string>
-    <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which cannot run on a phone</string>
+    <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which a phone cannot run. A token or a client certificate embedded in the kubeconfig works.</string>
+    <string name="cluster_phone_identity">Give the phone its own identity</string>
     <string name="kubeconfig_user_auth_provider">User \"%1$s\" uses an auth provider, which is not supported</string>
     <string name="kubeconfig_user_files">User \"%1$s\" points at files on disk; embed them with kubectl config view --flatten --raw</string>
     <string name="kubeconfig_user_no_credentials">User \"%1$s\" has no credentials Lookout can use</string>

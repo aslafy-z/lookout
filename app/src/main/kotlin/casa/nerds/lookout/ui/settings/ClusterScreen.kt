@@ -104,6 +104,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       cluster.problem?.let { item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } } }
+      if (cluster.execPlugin) item { PhoneIdentityLink() }
       if (cluster.tlsServerName != null || cluster.proxy != null) item { ConnectionFacts(cluster) }
       if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
       if (inUse) {

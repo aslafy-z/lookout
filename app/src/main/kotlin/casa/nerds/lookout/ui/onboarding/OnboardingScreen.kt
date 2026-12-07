@@ -45,6 +45,7 @@ import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.settings.AddConfigRow
 import casa.nerds.lookout.ui.settings.ClusterPickRow
+import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.ImportNotice
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
@@ -113,6 +114,8 @@ private fun ColumnScope.ClusterStep() {
   if (clusters.isNotEmpty()) {
     SectionTitle(stringResource(R.string.onboarding_pick), Modifier.padding(horizontal = 4.dp))
     FlatRows(clusters) { c -> ClusterPickRow(c, c == selected) { app.clusters.select(c) } }
+    // Its rows open no page here: the way past an exec plugin shows under them.
+    if (clusters.any { it.execPlugin }) PhoneIdentityLink()
     Hairline()
     selected?.let { SignInCard(it, Modifier.padding(vertical = 12.dp)) }
   }

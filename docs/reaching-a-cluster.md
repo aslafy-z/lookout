@@ -23,7 +23,7 @@ and how to move the config onto it.
 | `token` | Used |
 | `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features.md) |
 | `namespace` of the context | Used for credentials bound to a namespace |
-| Any other `exec` (`aws`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`) | Refused, the cluster says why: a phone cannot run the program |
+| Any other `exec` (`aws`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`) | Refused, the cluster says why: a phone cannot run the program. For a program not named kubelogin, it links to [An identity for the phone](#an-identity-for-the-phone) |
 | `auth-provider` | Refused |
 | `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone |
 | `tokenFile`, `username` and `password` | Ignored: the user then has no credentials |

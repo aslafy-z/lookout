@@ -44,6 +44,8 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcStatus
@@ -112,7 +114,8 @@ private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
         style = MaterialTheme.typography.bodySmall,
         fontFamily = if (usable) Mono else null,
         color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        // A problem says what to do about it after why: it gets room for both.
+        maxLines = if (usable) 1 else 3, softWrap = !usable, overflow = TextOverflow.Ellipsis,
       )
     }
     Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -135,10 +138,21 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, onSelec
         style = MaterialTheme.typography.bodySmall,
         fontFamily = if (usable) Mono else null,
         color = if (usable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        // A problem says what to do about it after why: it gets room for both.
+        maxLines = if (usable) 1 else 3, softWrap = !usable, overflow = TextOverflow.Ellipsis,
       )
     }
   }
+}
+
+/** The guide's recipe for a read-only identity of the phone's own, with its token in the kubeconfig. */
+private const val PHONE_IDENTITY_GUIDE = About.REPOSITORY + "/blob/main/docs/reaching-a-cluster.md#an-identity-for-the-phone"
+
+/** Opens [PHONE_IDENTITY_GUIDE] in the browser, for a cluster whose user runs an exec plugin a phone cannot run. */
+@Composable
+internal fun PhoneIdentityLink(modifier: Modifier = Modifier) {
+  val context = LocalContext.current
+  TextButton(onClick = { openBrowser(context, PHONE_IDENTITY_GUIDE) }, modifier = modifier) { Text(stringResource(R.string.cluster_phone_identity)) }
 }
 
 /** A row that opens something, behind a chevron: flat on its page, with a [Hairline] between two of them. */
