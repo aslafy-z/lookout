@@ -27,6 +27,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +87,7 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.navigation.machineScreen
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.cloud.CloudSignInSheet
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
@@ -290,6 +292,12 @@ fun LookoutApp() {
     if (locked) LockScreen()
   }
   PortForwardsHost()
+  // A kubeconfig just imported with clusters of a cloud asks for their credentials, one sheet each.
+  val cloudToAsk by app.cloudToAsk.collectAsStateWithLifecycle()
+  val stored by app.clusters.clusters.collectAsStateWithLifecycle()
+  cloudToAsk.firstNotNullOfOrNull { asked -> stored.firstOrNull { it.key == asked } }?.takeIf { !locked }?.let { asking ->
+    key(asking.key) { CloudSignInSheet(asking) { app.cloudToAsk.value -= asking.key } }
+  }
   // Another cluster is the owner's call: nothing is read from it before the answer.
   linkAsk?.takeIf { !locked }?.let { ask ->
     val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.context

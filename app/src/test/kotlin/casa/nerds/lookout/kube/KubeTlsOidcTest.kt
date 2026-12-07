@@ -1,7 +1,6 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.raw
-import casa.nerds.lookout.oidc.OidcBearer
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.oidc.SignInRequired
 import mockwebserver3.MockResponse
@@ -23,7 +22,7 @@ class KubeTlsOidcTest {
   private fun context() =
     ResolvedContext("people", server.url("").toString().trimEnd('/'), caPem = null, insecureSkipTlsVerify = false, namespace = null, auth = Auth.Oidc(OidcConfig("https://id.example.com", "cli")))
 
-  private fun get(bearer: OidcBearer) = KubeTls.client(context(), oidc = bearer).newCall(Request.Builder().url(server.url("/version")).build()).execute().use { it.code }
+  private fun get(bearer: Bearer) = KubeTls.client(context(), bearer = bearer).newCall(Request.Builder().url(server.url("/version")).build()).execute().use { it.code }
 
   @Test
   fun sendsTheIdTokenAsBearer() {

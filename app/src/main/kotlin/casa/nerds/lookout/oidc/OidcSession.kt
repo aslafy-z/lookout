@@ -1,6 +1,7 @@
 package casa.nerds.lookout.oidc
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Bearer
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtIOException
@@ -30,11 +31,6 @@ interface TokenStore {
   fun write(tokens: OidcTokens?)
 }
 
-/** The token every request to the API server carries. [rejected] is the token a 401 just answered, to get another one. */
-fun interface OidcBearer {
-  fun token(rejected: String?): String
-}
-
 /**
  * The sign-in of one cluster: its tokens, renewed when [TokenPlan] says so. One call at a time,
  * so requests that go out together share one renewal.
@@ -44,7 +40,7 @@ class OidcSession(
   private val refresher: TokenRefresher,
   private val store: TokenStore,
   private val now: () -> Long = { System.currentTimeMillis() / 1000 },
-) : OidcBearer {
+) : Bearer {
   private var loaded = false
   private var tokens: OidcTokens? = null
   private var lapsed = false

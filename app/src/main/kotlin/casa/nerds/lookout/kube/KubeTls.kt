@@ -1,7 +1,6 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.oidc.OidcBearer
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
@@ -29,8 +28,8 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 /** Builds an HTTP client that authenticates to one API server as a kubeconfig context does. */
 object KubeTls {
 
-  /** [oidc] gives the bearer token of a context that signs in with OpenID Connect. */
-  fun client(context: ResolvedContext, base: OkHttpClient = OkHttpClient(), oidc: OidcBearer? = null): OkHttpClient {
+  /** [bearer] gives the token of a context that signs in: with OpenID Connect, or at its cloud. */
+  fun client(context: ResolvedContext, base: OkHttpClient = OkHttpClient(), bearer: Bearer? = null): OkHttpClient {
     val trustManager =
       when {
         context.insecureSkipTlsVerify -> TrustEverything
@@ -48,7 +47,7 @@ object KubeTls {
             .apply { init(store, CharArray(0)) }
             .keyManagers
         }
-        is Auth.Token, is Auth.Oidc -> null
+        is Auth.Token, is Auth.Oidc, is Auth.Cloud -> null
       }
     val ssl = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustManager), SecureRandom()) }
 
@@ -73,13 +72,13 @@ object KubeTls {
             chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer ${auth.token}").build())
           }
         }
-        if (auth is Auth.Oidc) {
-          val bearer = oidc ?: refuse(txt(R.string.oidc_needs_session))
+        if (auth is Auth.Oidc || auth is Auth.Cloud) {
+          val signedIn = bearer ?: refuse(txt(R.string.oidc_needs_session))
           addInterceptor { chain ->
-            val token = bearer.token(null)
+            val token = signedIn.token(null)
             val response = chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
             // A 401 is answered once with another token: the ID token may have been revoked or expired on the way.
-            val other = if (response.code == 401) bearer.token(token).takeIf { it != token } else null
+            val other = if (response.code == 401) signedIn.token(token).takeIf { it != token } else null
             if (other == null) return@addInterceptor response
             response.close()
             chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $other").build())

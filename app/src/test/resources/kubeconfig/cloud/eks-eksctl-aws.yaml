@@ -1,0 +1,34 @@
+# Written by `eksctl utils write-kubeconfig --cluster=dev --region=ap-southeast-2` with the AWS CLI installed.
+apiVersion: v1
+clusters:
+- cluster:
+    certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJlakNDQVIrZ0F3SUJBZ0lCQURBS0JnZ3Foa2pPUFFRREFqQVZNUk13RVFZRFZRUURFd3ByZFdKbGNtNWwKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+    server: https://89ABCDEF0123456789ABCDEF01234567.sk1.ap-southeast-2.eks.amazonaws.com
+  name: dev.ap-southeast-2.eksctl.io
+contexts:
+- context:
+    cluster: dev.ap-southeast-2.eksctl.io
+    user: me@dev.ap-southeast-2.eksctl.io
+  name: me@dev.ap-southeast-2.eksctl.io
+current-context: me@dev.ap-southeast-2.eksctl.io
+kind: Config
+preferences: {}
+users:
+- name: me@dev.ap-southeast-2.eksctl.io
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args:
+      - eks
+      - get-token
+      - --output
+      - json
+      - --cluster-name
+      - dev
+      - --region
+      - ap-southeast-2
+      command: aws
+      env:
+      - name: AWS_STS_REGIONAL_ENDPOINTS
+        value: regional
+      provideClusterInfo: false

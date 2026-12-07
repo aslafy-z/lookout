@@ -744,12 +744,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   the plugin: Lookout reads `--oidc-issuer-url`, `--oidc-client-id`,
   `--oidc-client-secret`, `--oidc-extra-scope`, `--certificate-authority-data`,
   `--insecure-skip-tls-verify`, `--grant-type` and `--listen-address` from
-  its arguments and does the flow itself. Any other exec plugin, and a
+  its arguments and does the flow itself. The plugins of the clouds are
+  next (Cloud sign-in). Any other exec plugin, and a
   kubelogin without an issuer or a client ID, cannot be used, and its
-  cluster says why. For a plugin not named kubelogin it says too that a
-  token or a client certificate embedded in the kubeconfig works, and the
-  cluster's page and the introduction link to the recipe for an identity of
-  the phone's own, opened in the browser
+  cluster says why: its row reads "Sign-in needed: Lookout cannot run
+  <program>", and the whole sentence (a token or a client certificate
+  embedded in the kubeconfig works) waits under Details. The cluster's page
+  and the introduction link to the recipe for an identity of the phone's
+  own, opened in the browser
   ([An identity for the phone](reaching-a-cluster.md#an-identity-for-the-phone)).
   - **Device grant** when the issuer's discovery document has a
     `device_authorization_endpoint`: the sheet shows the code and the
@@ -778,11 +780,64 @@ opens on it, marked with the time it was read, while fresh data loads.
     server checks it on every request.
   - Tokens are stored encrypted like kubeconfigs, one file per cluster, and
     are never logged or shown: not in YAML, not in a copy menu.
+- **Cloud sign-in**: a kubeconfig user that runs the exec plugin of a cloud
+  signs in from the phone too. Lookout recognizes the plugin from the
+  kubeconfigs the clouds' own tools write, asks once for credentials, checks
+  them with the cloud, and makes the same token the plugin would:
+  | Plugin | What Lookout asks for | The token |
+  |---|---|---|
+  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role, then a code to approve | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
+  | `gke-gcloud-auth-plugin`, the `gcp` auth provider (GKE) | The ID and secret of an OAuth client of the Desktop type, created in a project of the person's; then Google's sign-in in the browser, for the `cloud-platform` scope | The access token, renewed with the refresh token a minute before it expires |
+  | Azure's `kubelogin get-token` (AKS) | A Microsoft Entra ID account, signed in with a code (the device code flow, tenant and client of the kubeconfig), or a service principal's tenant, client ID and secret | An access token for the cluster's `--server-id`, renewed with the refresh token (Entra ID rotates it) or the client secret |
+  | `doctl kubernetes cluster kubeconfig exec-credential` (DigitalOcean) | An API token | The cluster's own token, from the API as doctl gets it, made again before its `expires_at` |
+  | `rancher token`, `rancher auth get-token` (Rancher) | An API key | The key itself, through Rancher's `/k8s/clusters/` address |
+
+  The region of an EKS cluster comes from `--region`, `AWS_REGION` or
+  `AWS_DEFAULT_REGION`, its endpoint or its ARN; the AWS profile of the
+  laptop is named as a hint. A Rancher kubeconfig that holds its token
+  (Rancher's default) needs nothing of this.
+  - **When it asks**: importing a kubeconfig opens the sheet of each of its
+    clusters that signs in at a cloud and has no credentials yet, one after
+    the other. Cancel leaves it for later: the cluster's row says "AWS
+    sign-in needed" (Google, Azure, DigitalOcean, Rancher) with a **Sign in**
+    button, in the introduction and in the cluster switcher of Now, and Now
+    and the cluster's page show a card "Sign in to AWS to reach this
+    cluster" with the cluster and its region. How Lookout does it, the
+    program the kubeconfig runs and where the credentials are kept, is under
+    Details in that card and in the sheet.
+  - **What is checked**: nothing is kept before the cloud took it. STS
+    answers GetCallerIdentity for the very URL of an EKS token, Google and
+    Entra ID give their tokens, DigitalOcean gives the cluster's credentials,
+    Rancher names the key's owner. A refusal shows in the sheet in the
+    cloud's own words.
+  - **Renewal**: the token lives in memory, made again a minute before it
+    expires and once when the API server answers 401; requests that go out
+    together share one. When the cloud refuses the credentials (a revoked
+    key, a spent refresh token, the same key refused again), the reads stop
+    and Now and the cluster's page offer **Sign in again**. A cloud that
+    cannot be reached signs nobody out: the token is used while it lasts.
+  - **The cluster's page**, signed out, starts with that card and leaves
+    out what needs the connection (access, versions, integrations, Talos,
+    node shell pods): the card is the one place that says why, and Rescan
+    waits in the menu. Signed in, one row reads "Signed in to AWS as" the
+    identity (the ARN STS gave, the account's email or username), with when
+    the token renews and the kind of credentials kept (never their values),
+    then the cluster's own name there (its ARN on EKS); only those two copy.
+    The row's menu has **Sign in again** and **Sign out**, which deletes the
+    credentials from the phone; refused credentials are deleted from the
+    page's menu. EKS, GKE, AKS and DigitalOcean clusters have no Talos row:
+    their machines are the cloud's.
+  - Credentials are stored encrypted like kubeconfigs, one file per cluster,
+    typed into masked fields that the screen's saved state never holds, and
+    never logged or shown again. Removing the kubeconfig deletes them. The
+    read-only switch and the path of writes are those of any cluster.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig and an optional talosconfig, then the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices
-  has its own place in Settings.
+  has its own place in Settings. Once a kubeconfig holds more than one
+  cluster that opens, its list asks for the "Cluster to open first", with
+  a radio button each; with one, the list only tells.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.

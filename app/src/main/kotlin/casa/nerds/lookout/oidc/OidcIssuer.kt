@@ -67,7 +67,7 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
   }
 
   /** One poll of the token endpoint with a device code (RFC 8628, 3.4). */
-  fun pollDevice(deviceCode: String): DevicePoll {
+  fun pollDevice(deviceCode: String): DevicePoll<TokenReply> {
     val form = FormBody.Builder().add("grant_type", "urn:ietf:params:oauth:grant-type:device_code").add("device_code", deviceCode).add("client_id", config.clientId)
     val (status, body) =
       try {
