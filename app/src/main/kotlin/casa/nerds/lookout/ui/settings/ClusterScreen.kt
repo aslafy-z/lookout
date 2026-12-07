@@ -65,7 +65,6 @@ import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.integrations.View
-import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.oidc.needsSignIn
@@ -88,6 +87,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val cluster = clusters.firstOrNull { it.key == key.clusterKey }
   val inUse = cluster != null && cluster == selected
+  val known by app.integrations.known.collectAsStateWithLifecycle()
+  val integrations = remember(key.clusterKey, selected?.key, known) { ClusterIntegrations.of(key.clusterKey, selected?.key, known) }
   var removing by remember { mutableStateOf(false) }
   var clearing by remember { mutableStateOf(false) }
   var cleared by remember { mutableStateOf(false) }
@@ -121,9 +122,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         item { Section(stringResource(R.string.fleet_integrations)) }
         item {
           Column {
-            IntegrationList(app, navigate)
+            IntegrationList(app, integrations, navigate)
             Hairline()
-            TalosRow(app) { navigate(TalosKey) }
+            TalosRow(app, key.clusterKey, integrations) { navigate(TalosKey) }
           }
         }
       } else {
@@ -191,25 +192,21 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 }
 
 /**
- * What discovery found, Talos aside. A row whose integration adds a view opens it; a switch
- * shows where turning it off changes the app.
+ * What discovery found in the cluster of the page, Talos aside. A row whose integration adds a
+ * view opens it; a switch shows where turning it off changes the app.
  */
 @Composable
-private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit) {
-  val found by app.integrations.found.collectAsStateWithLifecycle()
-  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
-  val problem by app.integrations.problem.collectAsStateWithLifecycle()
-  val views = rememberViews()
-  val list = found?.filter { it.kind != IntegrationKind.TALOS }
+private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegrations, navigate: (NavKey) -> Unit) {
+  val problem = (integrations as? ClusterIntegrations.Looking)?.problem ?: (integrations as? ClusterIntegrations.Found)?.problem
   Column {
     problem?.let { Text(stringResource(R.string.integrations_problem, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
     when {
-      list == null -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-      list.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      integrations !is ClusterIntegrations.Found -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      integrations.rows.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       else -> {
-        FlatRows(list) { integration ->
-          IntegrationRow(integration, enabled = integration.id !in disabled, view = views.firstOrNull { it.kind == integration.kind }, onOpen = navigate) { app.integrations.setEnabled(integration, it) }
-          if (integration.kind == IntegrationKind.MIMIR) MimirTenantRow(app)
+        FlatRows(integrations.rows) { row ->
+          IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }
+          if (row.integration.kind == IntegrationKind.MIMIR) MimirTenantRow(app)
         }
       }
     }
@@ -355,12 +352,11 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
 }
 
 @Composable
-private fun TalosRow(app: LookoutApplication, onClick: () -> Unit) {
-  val cluster by app.clusters.selected.collectAsStateWithLifecycle()
-  val found by app.integrations.found.collectAsStateWithLifecycle()
+private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: ClusterIntegrations, onClick: () -> Unit) {
+  val found = (integrations as? ClusterIntegrations.Found)?.all
   val pairs by app.talos.pairs.collectAsStateWithLifecycle()
   val configs by app.talos.configs.collectAsStateWithLifecycle()
-  val paired = configs.firstOrNull { it.key == pairs[cluster?.key] }
+  val paired = configs.firstOrNull { it.key == pairs[clusterKey] }
   NavRow(
     "Talos",
     when {
