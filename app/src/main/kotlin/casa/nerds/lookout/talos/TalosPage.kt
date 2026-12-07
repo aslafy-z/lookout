@@ -50,7 +50,8 @@ object TalosPage {
         resource.created?.let { Triple(txt(R.string.label_created), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
         resource.updated?.let { Triple(txt(R.string.talos_meta_updated), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
       )
-    val spec = TalosSpecRows.of(resource.yamlSpec).map(::value)
+    // A field that holds an empty string says nothing: it is left out, as an empty detail is.
+    val spec = TalosSpecRows.of(resource.yamlSpec).filter { it.nested != null || !it.value.isNullOrEmpty() }.map(::value)
     val sections =
       listOfNotNull(
         PageSection.Facts(txt(R.string.object_details), facts.map { (label, shown, _) -> label to shown }, copies = facts.associate { (label, _, copy) -> label to copy }),

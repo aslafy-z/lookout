@@ -274,7 +274,9 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
             !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
             folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             v.yaml -> Text(highlightedYaml(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-            else -> Text(v.shown?.text() ?: text.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            // An empty value (a label that is only a key) draws no line of its own.
+            text.isNullOrEmpty() -> Unit
+            else -> Text(v.shown?.text() ?: text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
         }
       }

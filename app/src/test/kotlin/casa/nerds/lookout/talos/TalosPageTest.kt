@@ -83,6 +83,12 @@ class TalosPageTest {
   }
 
   @Test
+  fun aFieldThatHoldsAnEmptyStringIsLeftOut() {
+    val page = TalosPage.of(ethernet, eth0.copy(yamlSpec = "linkState: true\ndriver: \"\"\nport: TwistedPair\n"), "worker-1", now)
+    assertEquals(listOf("linkState", "port"), page.sections.values("Spec").values.map { it.key })
+  }
+
+  @Test
   fun aCountOfBytesReadsAsASizeAndCopiesExactly() {
     val volumes = type("VolumeStatuses.block.talos.dev", "runtime")
     val page = TalosPage.of(volumes, CosiResource("EPHEMERAL", "phase: ready\nsize: 1288490188\n"), "cp-1", now)
