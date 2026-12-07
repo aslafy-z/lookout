@@ -87,6 +87,7 @@ import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.navigation.machineScreen
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.events.EventsScreen
+import casa.nerds.lookout.ui.intake.IncomingConfig
 import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
@@ -287,6 +288,8 @@ fun LookoutApp() {
     if (locked) LockScreen()
   }
   PortForwardsHost()
+  // A config from another app waits behind the lock; the first-run steps take one too.
+  IncomingConfig(open = !locked && onboarding != null)
   // Another cluster is the owner's call: nothing is read from it before the answer.
   linkAsk?.takeIf { !locked }?.let { ask ->
     val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.context

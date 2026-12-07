@@ -132,7 +132,10 @@ signing and how updates work.
 1. Get a kubeconfig onto the phone, as a file or on the clipboard.
 2. On first start, the introduction offers to add it. Later, use Settings
    (the gear on Now), **Add a kubeconfig**, then **File** or
-   **Paste**. Every context of the file becomes a cluster.
+   **Paste**. Sharing the text or the file to Lookout from another app, or
+   opening the file with it, works too: Lookout shows what the config
+   holds and adds it once you confirm. Every context of the file becomes a
+   cluster.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
    Settings. It is paired by context name when the names match (`admin@lab`
    and `lab`).
@@ -353,7 +356,8 @@ Also: light, dark and auto themes, and an introduction on first start.
 ## Privacy and security
 
 - Configs stay on the phone, encrypted (AES-GCM) with a key held in the
-  Android Keystore. So are the last Now and Events states.
+  Android Keystore. So are the last Now and Events states. A config shared
+  by another app is shown first and stored only once you confirm.
 - Nothing is installed in the cluster. Lookout talks to the Kubernetes API
   server, reaches integrations through the API server proxy, and talks to the
   Talos API directly.

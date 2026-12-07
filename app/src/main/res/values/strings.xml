@@ -344,6 +344,16 @@
         <item quantity="other">Imported %1$d Talos contexts.</item>
     </plurals>
     <string name="fleet_paste">Paste</string>
+    <string name="import_unknown">This is not a kubeconfig or a talosconfig.</string>
+    <string name="import_unreadable">Lookout could not read what was shared.</string>
+    <string name="import_too_large">This is too large to be a kubeconfig or a talosconfig.</string>
+    <string name="import_title_kube">Add this kubeconfig?</string>
+    <string name="import_title_talos">Add this talosconfig?</string>
+    <string name="import_title_refused">Nothing to add</string>
+    <string name="import_replaces_kube">It replaces the kubeconfig stored for these contexts.</string>
+    <string name="import_replaces_talos">It replaces the talosconfig stored for these contexts.</string>
+    <string name="import_pairs">Paired with %1$s.</string>
+    <string name="import_add">Add</string>
     <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
     <string name="fleet_unpair">Unpair</string>
     <string name="fleet_remove">Remove</string>

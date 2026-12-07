@@ -613,7 +613,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server and which kubeconfig fields are read). Importing a file with
-  the same contexts replaces it. The `tls-server-name` of a cluster is the
+  the same contexts replaces it. Another app can also share a kubeconfig or
+  a talosconfig with Lookout, as text or as a file, or open the file with
+  it. What is shared waits behind the app lock, then a sheet lists its
+  contexts with where each leads, says when it replaces a stored file and
+  which cluster a talosconfig is paired with, and stores it on **Add**
+  only. The `tls-server-name` of a cluster is the
   name asked of the API server and checked in its certificate, and its
   `proxy-url` (`http://`, `https://`, `socks5://`, with a user and a
   password) carries every connection to that API server: lists, watches,

@@ -355,9 +355,22 @@ kubectl config view --minify --flatten --context=<name> > phone.yaml
 ```
 
 Move it by USB or through the VPN, not by mail or chat, then in Lookout:
-Settings, **Add a kubeconfig**, **File**. **Paste** takes it from the
-clipboard, which other apps and keyboards may read: prefer the file. A
-talosconfig goes in from the cluster's page, the same two ways.
+Settings, **Add a kubeconfig**, **File**. A talosconfig goes in from the
+cluster's page, the same ways. There are two other ways in:
+
+- **Paste** takes it from the clipboard, which other apps and keyboards may
+  read: prefer the file.
+- **Share or open with.** Lookout is in the share sheet and in "Open with"
+  for text, for YAML and plain text files, and for files the phone gives no
+  type, which is what Android makes of most `.yaml` files and of a file
+  named `config`. Pictures, documents and the like are never offered to it.
+  The file is read once, up to 1 MiB, and kept in memory until you answer;
+  what is not a kubeconfig or a talosconfig is refused with a sentence.
+
+A shared config is never stored on its own: once the app is unlocked a
+sheet shows its contexts and where they lead, and **Add** stores it.
+Closing the sheet forgets it. Nothing read that way is logged or sent
+anywhere.
 
 Lookout keeps its own encrypted copy, so delete the file from the phone and
 empty the clipboard once the cluster shows.
