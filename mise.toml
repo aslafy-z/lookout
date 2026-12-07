@@ -44,8 +44,8 @@ description = "Load sample objects of every integration (Argo CD, Rook Ceph, Ale
 run = "dev/fixtures/apply.sh"
 
 [tasks."dev:qr"]
-description = "Draw a kubeconfig or a talosconfig as the QR codes Lookout scans: mise run dev:qr <file> [directory] (needs qrencode; the pictures hold the credentials)"
-run = "dev/qr/config-qr.sh"
+description = "Show a kubeconfig context or a file as the QR codes Lookout scans: mise run dev:qr [-c context | -a | file] [-o dir] (needs qrencode; the codes hold the credentials)"
+run = "scripts/lookout-qr.sh"
 
 [tasks."dev:rollout"]
 description = "Start a slow rollout on the rollout fixtures of the kind test cluster ($KUBECONFIG): all, deployment, statefulset, daemonset, or fail for one that cannot finish"

@@ -60,16 +60,16 @@ class QrFrameTest {
     assertEquals(emptyList<String>(), QrFrame.decode(ByteArray(320 * 240) { 0x7F }, 320, 240))
   }
 
-  /** The codes `dev/qr/config-qr.sh` draws are the ones the app reads; skipped where qrencode is not installed. */
+  /** The codes `scripts/lookout-qr.sh` draws are the ones the app reads; skipped where qrencode is not installed. */
   @Test
-  fun theCodesOfTheDevHelperAreRead() {
-    val script = listOf("dev/qr/config-qr.sh", "../dev/qr/config-qr.sh").map(::File).first { it.exists() }
+  fun theCodesOfTheQrScriptAreRead() {
+    val script = listOf("scripts/lookout-qr.sh", "../scripts/lookout-qr.sh").map(::File).first { it.exists() }
     assumeTrue(runCatching { ProcessBuilder("qrencode", "--version").redirectErrorStream(true).start().waitFor() == 0 }.getOrDefault(false))
     val dir = tempDir()
     for ((name, text) in listOf("cert" to QrPack.certificateKubeconfig(), "token" to QrPack.tokenKubeconfig)) {
       val source = File(dir, "$name.yaml").apply { writeText(text); deleteOnExit() }
       val out = File(dir, name)
-      val run = ProcessBuilder(script.absolutePath, source.path, out.path).redirectErrorStream(true).start()
+      val run = ProcessBuilder(script.absolutePath, "-o", out.path, source.path).redirectErrorStream(true).start()
       val said = run.inputStream.bufferedReader().readText()
       assertEquals(said, 0, run.waitFor())
       val scan = QrScan()

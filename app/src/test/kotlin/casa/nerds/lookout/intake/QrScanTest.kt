@@ -11,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Writes the codes [QrScan] reads, the way `dev/qr/config-qr.sh` does. */
+/** Writes the codes [QrScan] reads, the way `scripts/lookout-qr.sh` does. */
 object QrPack {
   fun gzip(text: String): ByteArray = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(text.toByteArray()) } }.toByteArray()
 

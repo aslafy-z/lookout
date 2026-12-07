@@ -376,21 +376,45 @@ anywhere.
 
 ### QR codes
 
-One code holds 2953 bytes at most. A kubeconfig with a token fits one code
-as it is (`dev/qr/config-qr.sh --plain`, or any QR generator fed the
-file). One with client certificates does not: the kubeconfig kind writes
-is about 5600 bytes, and 3800 once compressed. So Lookout also reads a file
-packed and spread over several codes, scanned in any order; while codes are
-missing the screen says which parts it has, of how many.
+On the computer that has the kubeconfig, with `kubectl` and `qrencode`
+installed (`apt`, `dnf` or `brew install qrencode`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/lookout-qr.sh | bash
+```
+
+It takes the current context, shows its codes in the terminal one at a
+time (Enter for the next) and clears the screen at the end; scan them with
+**Scan** in Lookout, in any order. Nothing is written to disk. To read the
+script first, download it and run it with `bash lookout-qr.sh`; it is short.
+
+| Command | Shows |
+|---|---|
+| `... \| bash -s -- -c prod` | the context `prod` |
+| `... \| bash -s -- -a` | every context of the kubeconfig |
+| `... \| bash -s -- ~/.talos/config` | a file as it is: a talosconfig, another kubeconfig |
+| `... \| bash -s -- -o codes` | PNG files in `codes/` instead of the terminal |
+
+A context is read with `kubectl config view --minify --flatten`: the other
+contexts are left out and certificate files are put inline, since paths
+on the computer mean nothing on the phone. A context that signs in with an
+`exec` plugin (`aws`, `gcloud`) keeps it, and the phone cannot run it: see
+[An identity for the phone](#an-identity-for-the-phone).
+
+One code holds 2953 bytes at most, and a kubeconfig with client
+certificates does not fit: the one kind writes is about 5600 bytes, 3800
+once gzipped. So the file is gzipped and spread over as many codes as it
+takes; the terminal shows the largest codes the window holds, so a larger
+window or a smaller font means fewer codes.
 
 | Kubeconfig | Bytes | Codes |
 |---|---|---|
-| Token, one context | about 300 | 1, as it is |
-| Client certificate and RSA 2048 key (kind, kubeadm) | about 5600 | 3 of 125 modules a side, or 2 of 177 (`QR_PART_CHARS=4264`) |
+| Token or exec plugin, one context | 300 to 2000 | 1 |
+| Client certificate and RSA 2048 key (kind, kubeadm) | about 5600 | 3 in a 200 by 80 terminal, 6 in 100 by 50 |
 
-`dev/qr/config-qr.sh <file> [directory]` draws the codes as PNG files
-(it needs `qrencode`). The three smaller codes read more easily off a
-screen than the two largest. Each code holds:
+Lookout also reads a plain kubeconfig of up to 2953 bytes from a single
+code, so any QR generator fed a token kubeconfig works too. Each code
+the script draws holds:
 
 ```
 LOOKOUTQR1:<id>:<part>/<parts>:<data>
@@ -407,7 +431,7 @@ LOOKOUTQR1:<id>:<part>/<parts>:<data>
 - `<parts>` is 64 at most, and the file 1 MiB at most once unpacked.
 
 A QR code on a screen or on paper is the credential itself, for anyone who
-photographs it: show it only for the scan and delete the pictures.
+photographs it: show it only for the scan, and delete PNG files once scanned.
 
 Lookout keeps its own encrypted copy, so delete the file from the phone and
 empty the clipboard once the cluster shows.
