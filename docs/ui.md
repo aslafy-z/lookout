@@ -271,6 +271,12 @@ it a list of `PageAction` and never lays out action buttons itself.
   the row is short and the other changes go to the menu. Roll back and
   Pause or Resume rollout are seldom needed and stay in the menu
   (`PageAction.menu`); Restart keeps its button.
+  Create in this namespace (on a Namespace) and Duplicate as new (on any
+  other object but a Secret) are changes, seldom needed: they stay in the
+  menu (`PageAction.menu`). Search has no action bar: it starts a creation
+  from a row, at the end of its browse page and over a list of one kind or
+  one namespace (`CreateRow` in `ui/objects/CreateFlow.kt`), dimmed with the
+  read-only reason on a read-only cluster.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
@@ -305,18 +311,18 @@ it a list of `PageAction` and never lays out action buttons itself.
 
 What stays out of the bar:
 
-- **Confirmation and connect sheets** (`ConfirmWrite`, `EditSheet`,
+- **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmCreate`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
   `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `ImportSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
-  request or a plan (`ConfirmWrite`, `NodeShellSheet`, `TalosDebugSheet`,
+  request or a plan (`ConfirmWrite`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
   `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
   that scrolls, so neither the confirmation nor Stop is under a long
   request or plan. The form of a quick edit (`EditSheet`) does the same,
   on top of the keyboard, and what refuses an edit shows under the field it
-  is about. On the two that run for a while (a drain, a reboot
-  after a drain), once something was sent the sheet closes with its
-  button, not with a swipe.
+  is about. On the ones that run for a while (a drain, a reboot
+  after a drain, a creation of several objects), once something was sent
+  the sheet closes with its button, not with a swipe.
   A sheet says what its action does in one line, with what a person has
   to know before confirming (what changes, what it reaches, whether it
   can be undone). The rest goes under a "Details" row (`Details` in
@@ -354,7 +360,10 @@ What stays out of the bar:
 - **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
-  the thumb is. What is wrong with the text shows in one line above the row.
+  the thumb is. What is wrong with the text shows in one line above the row. Edit YAML and
+  Create from YAML share its frame (`YamlEditorWindow`): only the title, the
+  line under it and how the text is read differ. A text with nothing in it
+  yet says what to write in that line, in the secondary color.
 
 ## Content
 

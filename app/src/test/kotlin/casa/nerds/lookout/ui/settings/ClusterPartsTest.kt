@@ -1,0 +1,70 @@
+package casa.nerds.lookout.ui.settings
+
+import casa.nerds.lookout.cloud.CloudProvider
+import casa.nerds.lookout.oidc.OidcStatus
+import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.settings.ClusterPart.ACCESS
+import casa.nerds.lookout.ui.settings.ClusterPart.INTEGRATIONS
+import casa.nerds.lookout.ui.settings.ClusterPart.NODE_SHELLS
+import casa.nerds.lookout.ui.settings.ClusterPart.NOT_IN_USE
+import casa.nerds.lookout.ui.settings.ClusterPart.OIDC_FACTS
+import casa.nerds.lookout.ui.settings.ClusterPart.SAFETY
+import casa.nerds.lookout.ui.settings.ClusterPart.SIGN_IN_CARD
+import casa.nerds.lookout.ui.settings.ClusterPart.SIGN_IN_ROW
+import casa.nerds.lookout.ui.settings.ClusterPart.TALOS
+import casa.nerds.lookout.ui.settings.ClusterPart.VERSIONS
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ClusterPartsTest {
+  private val now = 1_000L
+  private val signedIn = OidcStatus.SignedIn("arn:aws:iam::1:user/ada", now + 900, renews = true)
+
+  private fun cluster(cloud: CloudProvider? = null, problem: String? = null, program: String? = null, oidc: String? = null) =
+    StoredCluster("f", "ctx", "https://k", problem, execProgram = program, oidcIssuer = oidc, cloud = cloud)
+
+  @Test
+  fun aRecognizedPluginAsksForItsSignInWithoutAProblem() {
+    assertEquals(ContextStatus.CloudSignIn(CloudProvider.EKS), ContextStatus.of(cluster(CloudProvider.EKS), OidcStatus.SignedOut, now))
+    assertEquals(ContextStatus.CloudSignIn(CloudProvider.GKE), ContextStatus.of(cluster(CloudProvider.GKE), OidcStatus.Lapsed("ada"), now))
+    assertEquals(ContextStatus.Ready, ContextStatus.of(cluster(CloudProvider.AKS), signedIn, now))
+    // Not read yet: nothing to say before the state is known.
+    assertEquals(ContextStatus.Ready, ContextStatus.of(cluster(CloudProvider.AKS), null, now))
+    assertEquals(ContextStatus.OidcSignIn, ContextStatus.of(cluster(oidc = "https://id"), OidcStatus.SignedOut, now))
+  }
+
+  @Test
+  fun anUnknownPluginKeepsItsSentenceForDetails() {
+    assertEquals(ContextStatus.UnknownPlugin("teleport", "User \"u\" signs in with the exec plugin..."), ContextStatus.of(cluster(problem = "User \"u\" signs in with the exec plugin...", program = "teleport"), null, now))
+    assertEquals(ContextStatus.Broken("no CA"), ContextStatus.of(cluster(problem = "no CA"), null, now))
+  }
+
+  @Test
+  fun aSignedOutCloudClusterShowsItsCardAndNothingThatReadsIt() {
+    assertEquals(listOf(SIGN_IN_CARD, SAFETY), ClusterParts.of(CloudProvider.EKS, false, OidcStatus.SignedOut, inUse = true, now))
+    assertEquals(listOf(SIGN_IN_CARD, SAFETY), ClusterParts.of(CloudProvider.EKS, false, OidcStatus.Lapsed("ada"), inUse = true, now))
+    assertEquals(listOf(SIGN_IN_CARD, NOT_IN_USE, SAFETY), ClusterParts.of(CloudProvider.RANCHER, false, OidcStatus.SignedOut, inUse = false, now))
+  }
+
+  @Test
+  fun aCloudClusterWhoseStateIsNotReadShowsNeitherCardNorReads() {
+    assertEquals(listOf(SAFETY), ClusterParts.of(CloudProvider.EKS, false, null, inUse = true, now))
+  }
+
+  @Test
+  fun aSignedInManagedClusterHasNoTalosRow() {
+    assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now))
+    // Rancher runs clusters on machines of the person's own, Talos ones included.
+    assertTrue(TALOS in ClusterParts.of(CloudProvider.RANCHER, false, signedIn, inUse = true, now))
+  }
+
+  @Test
+  fun otherClustersKeepTheirPage() {
+    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, TALOS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now))
+    assertEquals(listOf(OIDC_FACTS, SAFETY), ClusterParts.of(null, true, OidcStatus.SignedOut, inUse = true, now))
+    assertEquals(listOf(OIDC_FACTS, ACCESS, VERSIONS, INTEGRATIONS, TALOS, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now))
+    assertFalse(ClusterParts.signedOut(null, null, now))
+  }
+}

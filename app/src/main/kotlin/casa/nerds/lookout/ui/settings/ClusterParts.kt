@@ -1,0 +1,87 @@
+package casa.nerds.lookout.ui.settings
+
+import casa.nerds.lookout.cloud.CloudProvider
+import casa.nerds.lookout.oidc.OidcStatus
+import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.oidc.needsSignIn
+
+/** What the row of a context says about the way in. */
+sealed interface ContextStatus {
+  /** It opens: the row shows its server. */
+  data object Ready : ContextStatus
+
+  /** A cloud Lookout signs in at, with no credentials yet or refused ones. */
+  data class CloudSignIn(val provider: CloudProvider) : ContextStatus
+
+  /** An OpenID Connect issuer nobody is signed in to. */
+  data object OidcSignIn : ContextStatus
+
+  /** An exec plugin Lookout does not know: [program] names it, the long [detail] goes behind Details. */
+  data class UnknownPlugin(val program: String, val detail: String) : ContextStatus
+
+  /** Anything else that keeps it from opening, in the words of the kubeconfig check. */
+  data class Broken(val problem: String) : ContextStatus
+
+  companion object {
+    /** [signIn] is the state of its cloud or issuer sign-in, null when it has none or it is not read yet. */
+    fun of(cluster: StoredCluster, signIn: OidcStatus?, nowSeconds: Long): ContextStatus {
+      val program = cluster.execProgram
+      return when {
+        program != null -> UnknownPlugin(program, cluster.problem.orEmpty())
+        cluster.problem != null -> Broken(cluster.problem)
+        signIn?.needsSignIn(nowSeconds) != true -> Ready
+        cluster.cloud != null -> CloudSignIn(cluster.cloud)
+        else -> OidcSignIn
+      }
+    }
+  }
+}
+
+/** The parts of a cluster's page. */
+enum class ClusterPart {
+  /** Why the cluster cannot be read and the way to sign in: the one place that says so. */
+  SIGN_IN_CARD,
+
+  /** Who is signed in at the cloud, and when the token is made again. */
+  SIGN_IN_ROW,
+  OIDC_FACTS,
+  ACCESS,
+  VERSIONS,
+  INTEGRATIONS,
+  TALOS,
+  NOT_IN_USE,
+  SAFETY,
+  NODE_SHELLS,
+}
+
+object ClusterParts {
+  /** Clouds that run Kubernetes on machines of their own, which are never Talos machines. */
+  private val MANAGED = setOf(CloudProvider.EKS, CloudProvider.GKE, CloudProvider.AKS, CloudProvider.DIGITALOCEAN)
+
+  /**
+   * Whether nothing can be read before a sign-in. A cloud cluster whose state is not read yet
+   * ([signIn] null) counts as signed out, so what needs the connection never shows for a moment.
+   */
+  fun signedOut(cloud: CloudProvider?, signIn: OidcStatus?, nowSeconds: Long): Boolean = signIn?.needsSignIn(nowSeconds) ?: (cloud != null)
+
+  /**
+   * The parts of the page, in order. While signed out the parts that read the cluster are left
+   * out: the sign-in card says why, once.
+   */
+  fun of(cloud: CloudProvider?, oidc: Boolean, signIn: OidcStatus?, inUse: Boolean, nowSeconds: Long): List<ClusterPart> {
+    val out = signedOut(cloud, signIn, nowSeconds)
+    return buildList {
+      if (cloud != null && signIn != null) add(if (out) ClusterPart.SIGN_IN_CARD else ClusterPart.SIGN_IN_ROW)
+      if (oidc && signIn != null) add(ClusterPart.OIDC_FACTS)
+      if (inUse && !out) {
+        add(ClusterPart.ACCESS)
+        add(ClusterPart.VERSIONS)
+        add(ClusterPart.INTEGRATIONS)
+        if (cloud !in MANAGED) add(ClusterPart.TALOS)
+      }
+      if (!inUse) add(ClusterPart.NOT_IN_USE)
+      add(ClusterPart.SAFETY)
+      if (inUse && !out) add(ClusterPart.NODE_SHELLS)
+    }
+  }
+}

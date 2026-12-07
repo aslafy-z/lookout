@@ -2,6 +2,11 @@ package casa.nerds.lookout
 
 import android.app.Application
 import android.os.SystemClock
+import casa.nerds.lookout.cloud.CloudClients
+import casa.nerds.lookout.cloud.CloudInput
+import casa.nerds.lookout.cloud.CloudPlugin
+import casa.nerds.lookout.cloud.CloudSession
+import casa.nerds.lookout.cloud.CloudSignIns
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.PortForwards
@@ -15,9 +20,11 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.oidc.OidcSession
+import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInWay
 import casa.nerds.lookout.oidc.SignIns
 import casa.nerds.lookout.store.AppLock
+import casa.nerds.lookout.store.CloudCredentialStore
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
@@ -136,6 +143,28 @@ class LookoutApplication : Application() {
     oidcConfig(cluster)?.let { signIns.start(cluster.key, it, way) }
   }
 
+  private val cloudCredentials by lazy { CloudCredentialStore(this) }
+
+  /** The cloud sessions of the clusters whose exec plugin Lookout stands in for, and the cloud sign-in that runs. */
+  val cloudSignIns by lazy { CloudSignIns(appScope, cloudCredentials::of, CloudClients(baseHttp), OIDC_RETURN, ::signedIn) }
+
+  /** The cloud plugin [cluster] signs in with, or null when it signs in another way. */
+  suspend fun cloudPlugin(cluster: StoredCluster): CloudPlugin? = if (cluster.cloud == null) null else (runCatching { clusters.resolve(cluster) }.getOrNull()?.auth as? Auth.Cloud)?.plugin
+
+  /** The cloud session of [cluster], with its stored credentials read, or null when it signs in another way. */
+  suspend fun cloudSession(cluster: StoredCluster): CloudSession? = cloudPlugin(cluster)?.let { plugin -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, plugin) } }
+
+  /** Starts the cloud sign-in of [cluster] with what the person entered, shown by its sheet. */
+  suspend fun cloudSignIn(cluster: StoredCluster, input: CloudInput) {
+    cloudPlugin(cluster)?.let { cloudSignIns.start(cluster.key, it, input) }
+  }
+
+  /**
+   * Keys of the clusters a kubeconfig just brought that sign in at a cloud and have no
+   * credentials yet: each is asked for them once, by its sheet, first to last.
+   */
+  val cloudToAsk = MutableStateFlow<List<String>>(emptyList())
+
   /** What failed for want of a token is read again, and integrations are looked for again. */
   private fun signedIn(clusterKey: String) {
     val cluster = clusters.clusters.value.firstOrNull { it.key == clusterKey } ?: return
@@ -191,7 +220,13 @@ class LookoutApplication : Application() {
   }
 
   /** Stores a kubeconfig and returns its contexts. A file imported again brings new credentials, so every cluster connects anew. */
-  suspend fun importKubeconfig(text: String): List<String> = clusters.import(text).also { clusterData.values.forEach { it.reconnect() } }
+  suspend fun importKubeconfig(text: String): List<String> =
+    clusters.import(text).also { names ->
+      clusterData.values.forEach { it.reconnect() }
+      val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
+      val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
+      cloudToAsk.value = (cloudToAsk.value + ask).distinct()
+    }
 
   /**
    * Forgets what was read and kept for [cluster]: the snapshots on disk, every read in memory and
@@ -225,13 +260,21 @@ class LookoutApplication : Application() {
     shellSettings.forget(gone)
     signIns.forget(gone)
     oidcTokens.forget(gone)
+    cloudSignIns.forget(gone)
+    cloudCredentials.forget(gone)
+    cloudToAsk.value -= gone.toSet()
   }
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     val context = clusters.resolve(cluster)
     val auth = context.auth
-    val session = if (auth is Auth.Oidc) withContext(Dispatchers.IO) { signIns.session(cluster.key, auth.config) } else null
-    return KubeClient(context.server, KubeTls.client(context, baseHttp, session)) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
+    val bearer =
+      when (auth) {
+        is Auth.Oidc -> withContext(Dispatchers.IO) { signIns.session(cluster.key, auth.config) }
+        is Auth.Cloud -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, auth.plugin) }
+        else -> null
+      }
+    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer)) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
   }
 
   companion object {

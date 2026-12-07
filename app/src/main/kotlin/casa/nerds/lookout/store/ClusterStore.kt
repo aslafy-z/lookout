@@ -3,6 +3,7 @@ package casa.nerds.lookout.store
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import android.content.Context
+import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.ExecPluginException
@@ -23,10 +24,12 @@ data class StoredCluster(
   val context: String,
   val server: String?,
   val problem: String?,
-  /** True when [problem] is a user signing in with an exec plugin a phone cannot run: an identity of its own is the way in. */
-  val execPlugin: Boolean = false,
+  /** The program of an exec plugin a phone cannot run, nor Lookout do in its place, when that is the [problem]: an identity of its own is the way in. */
+  val execProgram: String? = null,
   /** The OpenID Connect issuer this context signs in at, when it does. */
   val oidcIssuer: String? = null,
+  /** The cloud this context signs in at in place of its exec plugin, when it does. */
+  val cloud: CloudProvider? = null,
   /** The `tls-server-name` of the cluster: the name its certificate is checked against, in place of the host of [server]. */
   val tlsServerName: String? = null,
   /** True with `insecure-skip-tls-verify`: the certificate of the API server is not checked. */
@@ -34,6 +37,10 @@ data class StoredCluster(
   /** The `proxy-url` of the cluster, its password masked. */
   val proxy: String? = null,
 ) {
+  /** True when [problem] is an exec plugin Lookout does not know. */
+  val execPlugin: Boolean
+    get() = execProgram != null
+
   /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
   val key: String
     get() = "$fileId/$context"
@@ -149,8 +156,9 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             context = named.name,
             server = resolved.getOrNull()?.server,
             problem = resolved.exceptionOrNull()?.message,
-            execPlugin = resolved.exceptionOrNull() is ExecPluginException,
+            execProgram = (resolved.exceptionOrNull() as? ExecPluginException)?.program,
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
+            cloud = (resolved.getOrNull()?.auth as? Auth.Cloud)?.plugin?.provider,
             tlsServerName = resolved.getOrNull()?.tlsServerName,
             skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,
             proxy = resolved.getOrNull()?.proxy?.shown,

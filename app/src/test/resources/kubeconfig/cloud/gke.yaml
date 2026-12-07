@@ -1,0 +1,24 @@
+# Written by `gcloud container clusters get-credentials my-cluster --zone us-central1-c --project my-project` (gke-gcloud-auth-plugin).
+apiVersion: v1
+clusters:
+- cluster:
+    certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJlakNDQVIrZ0F3SUJBZ0lCQURBS0JnZ3Foa2pPUFFRREFqQVZNUk13RVFZRFZRUURFd3ByZFdKbGNtNWwKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+    server: https://34.123.45.67
+  name: gke_my-project_us-central1-c_my-cluster
+contexts:
+- context:
+    cluster: gke_my-project_us-central1-c_my-cluster
+    user: gke_my-project_us-central1-c_my-cluster
+  name: gke_my-project_us-central1-c_my-cluster
+current-context: gke_my-project_us-central1-c_my-cluster
+kind: Config
+preferences: {}
+users:
+- name: gke_my-project_us-central1-c_my-cluster
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      command: gke-gcloud-auth-plugin
+      installHint: Install gke-gcloud-auth-plugin for use with kubectl by following
+        https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl#install_plugin
+      provideClusterInfo: true

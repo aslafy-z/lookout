@@ -1,0 +1,25 @@
+# Written by gcloud before the plugin (GKE 1.25 and earlier): the `gcp` auth provider.
+apiVersion: v1
+clusters:
+- cluster:
+    certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJlakNDQVIrZ0F3SUJBZ0lCQURBS0JnZ3Foa2pPUFFRREFqQVZNUk13RVFZRFZRUURFd3ByZFdKbGNtNWwKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+    server: https://35.200.10.20
+  name: gke_legacy-project_europe-west1_old
+contexts:
+- context:
+    cluster: gke_legacy-project_europe-west1_old
+    user: gke_legacy-project_europe-west1_old
+  name: gke_legacy-project_europe-west1_old
+current-context: gke_legacy-project_europe-west1_old
+kind: Config
+preferences: {}
+users:
+- name: gke_legacy-project_europe-west1_old
+  user:
+    auth-provider:
+      config:
+        cmd-args: config config-helper --format=json
+        cmd-path: /usr/lib/google-cloud-sdk/bin/gcloud
+        expiry-key: '{.credential.token_expiry}'
+        token-key: '{.credential.access_token}'
+      name: gcp

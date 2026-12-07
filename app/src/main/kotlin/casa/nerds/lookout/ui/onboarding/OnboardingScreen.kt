@@ -42,7 +42,6 @@ import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.lock.LockSettings
-import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.settings.AddConfigRow
 import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
@@ -112,12 +111,14 @@ private fun ColumnScope.ClusterStep() {
   Mark(32.dp, Modifier.padding(start = 4.dp, bottom = 16.dp))
   StepTitle(stringResource(R.string.settings_add_cluster), stringResource(R.string.settings_add_text))
   if (clusters.isNotEmpty()) {
-    SectionTitle(stringResource(R.string.onboarding_pick), Modifier.padding(horizontal = 4.dp))
-    FlatRows(clusters) { c -> ClusterPickRow(c, c == selected) { app.clusters.select(c) } }
-    // Its rows open no page here: the way past an exec plugin shows under them.
+    // A choice only when there is one: with a single cluster that opens, the list just tells.
+    val choice = clusters.count { it.problem == null } > 1
+    SectionTitle(stringResource(if (choice) R.string.onboarding_pick else R.string.settings_clusters), Modifier.padding(horizontal = 4.dp))
+    if (choice) Text(stringResource(R.string.onboarding_pick_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+    FlatRows(clusters) { c -> ClusterPickRow(c, c == selected, radio = choice) { app.clusters.select(c) } }
+    // Its rows open no page here: the way past an exec plugin Lookout does not know shows under them.
     if (clusters.any { it.execPlugin }) PhoneIdentityLink()
     Hairline()
-    selected?.let { SignInCard(it, Modifier.padding(vertical = 12.dp)) }
   }
   notice?.let { ImportNotice(it) }
   AddConfigRow(

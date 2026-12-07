@@ -74,34 +74,44 @@ object YamlEdit {
    * are dropped, as they are from the text an editor opens on.
    */
   fun read(text: String, base: JsonObject): YamlRead =
-    try {
-      parse(text, base)
-    } catch (_: StackOverflowError) {
-      YamlRead.Bad(null, YamlProblem.TooDeep)
+    parse(text, { it }) { obj, line ->
+      for (field in IDENTITY) {
+        val keys = field.split('.')
+        val expected = base.string(keys)
+        if (obj.string(keys) != expected) return@parse YamlRead.Bad(line(field), YamlProblem.Identity(field, expected.orEmpty()))
+      }
+      YamlRead.Ok(obj)
     }
 
-  private fun parse(text: String, base: JsonObject): YamlRead {
-    refused(text)?.let { (line, codePoint) -> return YamlRead.Bad(line, YamlProblem.Character(codePoint)) }
+  /**
+   * [text] read as one object without what the API server owns, given to [ok] with the line a
+   * field (`metadata.name`) is on, or the line of the closest field above it that is there; or
+   * where the text stops being an object, given to [bad].
+   */
+  fun <T> parse(text: String, bad: (YamlRead.Bad) -> T, ok: (obj: JsonObject, line: (field: String) -> Int) -> T): T =
+    try {
+      parseObject(text, bad, ok)
+    } catch (_: StackOverflowError) {
+      bad(YamlRead.Bad(null, YamlProblem.TooDeep))
+    }
+
+  private fun <T> parseObject(text: String, bad: (YamlRead.Bad) -> T, ok: (obj: JsonObject, line: (field: String) -> Int) -> T): T {
+    refused(text)?.let { (line, codePoint) -> return bad(YamlRead.Bad(line, YamlProblem.Character(codePoint))) }
     val root =
       try {
         Yaml.default.parseToYamlNode(text)
       } catch (e: YamlException) {
-        return YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(e.message.lineSequence().first().trim().removeSuffix(".")))
+        return bad(YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(e.message.lineSequence().first().trim().removeSuffix("."))))
       } catch (e: Exception) {
         // What the parser throws past kaml: an unsupported %YAML version, a text over its size limit.
-        return YamlRead.Bad(null, YamlProblem.Unreadable(e.message?.lineSequence()?.first()?.trim()?.removeSuffix(".")?.ifEmpty { null } ?: e.javaClass.name))
+        return bad(YamlRead.Bad(null, YamlProblem.Unreadable(e.message?.lineSequence()?.first()?.trim()?.removeSuffix(".")?.ifEmpty { null } ?: e.javaClass.name)))
       }
-    if (root !is YamlMap) return YamlRead.Bad(root.location.line.coerceAtLeast(1), YamlProblem.NotAnObject)
-    val lines = text.split('\n')
-    val obj = clean(root.json(lines) as JsonObject)
-    for (field in IDENTITY) {
+    if (root !is YamlMap) return bad(YamlRead.Bad(root.location.line.coerceAtLeast(1), YamlProblem.NotAnObject))
+    val obj = clean(root.json(text.split('\n')) as JsonObject)
+    return ok(obj) { field ->
       val keys = field.split('.')
-      val expected = base.string(keys)
-      if (obj.string(keys) != expected) {
-        return YamlRead.Bad((root.node(keys) ?: root.node(keys.dropLast(1)) ?: root).location.line.coerceAtLeast(1), YamlProblem.Identity(field, expected.orEmpty()))
-      }
+      (keys.indices.reversed().firstNotNullOfOrNull { root.node(keys.take(it + 1)) } ?: root).location.line.coerceAtLeast(1)
     }
-    return YamlRead.Ok(obj)
   }
 
   /**

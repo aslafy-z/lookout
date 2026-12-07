@@ -92,18 +92,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
             Text(stringResource(R.string.oidc_starting, cluster.oidcIssuer.orEmpty()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-        is SignInState.Device -> {
-          Text(stringResource(R.string.oidc_device_text), style = MaterialTheme.typography.bodyMedium)
-          Copyable(stringResource(R.string.oidc_code), state.userCode, large = true)
-          Copyable(stringResource(R.string.oidc_address), state.verificationUri)
-          val left by produceState(state.expiresAt - System.currentTimeMillis() / 1000, state) {
-            while (true) {
-              value = state.expiresAt - System.currentTimeMillis() / 1000
-              delay(1_000)
-            }
-          }
-          Text(stringResource(R.string.oidc_device_waiting, timeLeft(left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        is SignInState.Device -> DeviceCode(state)
         is SignInState.Browser -> Text(stringResource(R.string.oidc_browser_text), style = MaterialTheme.typography.bodyMedium)
         is SignInState.Done -> Text(state.who?.let { stringResource(R.string.oidc_done, it) } ?: stringResource(R.string.oidc_done_anonymous), style = MaterialTheme.typography.bodyLarge)
         is SignInState.Failed -> Selectable { Text(state.message.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
@@ -126,6 +115,21 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
       if (state !is SignInState.Done) TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
+}
+
+/** The code of a device sign-in, the address to type it at, and how long it lasts. */
+@Composable
+internal fun DeviceCode(state: SignInState.Device) {
+  Text(stringResource(R.string.oidc_device_text), style = MaterialTheme.typography.bodyMedium)
+  Copyable(stringResource(R.string.oidc_code), state.userCode, large = true)
+  Copyable(stringResource(R.string.oidc_address), state.verificationUri)
+  val left by produceState(state.expiresAt - System.currentTimeMillis() / 1000, state) {
+    while (true) {
+      value = state.expiresAt - System.currentTimeMillis() / 1000
+      delay(1_000)
+    }
+  }
+  Text(stringResource(R.string.oidc_device_waiting, timeLeft(left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

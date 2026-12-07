@@ -715,12 +715,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   the plugin: Lookout reads `--oidc-issuer-url`, `--oidc-client-id`,
   `--oidc-client-secret`, `--oidc-extra-scope`, `--certificate-authority-data`,
   `--insecure-skip-tls-verify`, `--grant-type` and `--listen-address` from
-  its arguments and does the flow itself. Any other exec plugin, and a
+  its arguments and does the flow itself. The plugins of the clouds are
+  next (Cloud sign-in). Any other exec plugin, and a
   kubelogin without an issuer or a client ID, cannot be used, and its
-  cluster says why. For a plugin not named kubelogin it says too that a
-  token or a client certificate embedded in the kubeconfig works, and the
-  cluster's page and the introduction link to the recipe for an identity of
-  the phone's own, opened in the browser
+  cluster says why: its row reads "Sign-in needed: Lookout cannot run
+  <program>", and the whole sentence (a token or a client certificate
+  embedded in the kubeconfig works) waits under Details. The cluster's page
+  and the introduction link to the recipe for an identity of the phone's
+  own, opened in the browser
   ([An identity for the phone](reaching-a-cluster.md#an-identity-for-the-phone)).
   - **Device grant** when the issuer's discovery document has a
     `device_authorization_endpoint`: the sheet shows the code and the
@@ -749,11 +751,64 @@ opens on it, marked with the time it was read, while fresh data loads.
     server checks it on every request.
   - Tokens are stored encrypted like kubeconfigs, one file per cluster, and
     are never logged or shown: not in YAML, not in a copy menu.
+- **Cloud sign-in**: a kubeconfig user that runs the exec plugin of a cloud
+  signs in from the phone too. Lookout recognizes the plugin from the
+  kubeconfigs the clouds' own tools write, asks once for credentials, checks
+  them with the cloud, and makes the same token the plugin would:
+  | Plugin | What Lookout asks for | The token |
+  |---|---|---|
+  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role, then a code to approve | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
+  | `gke-gcloud-auth-plugin`, the `gcp` auth provider (GKE) | The ID and secret of an OAuth client of the Desktop type, created in a project of the person's; then Google's sign-in in the browser, for the `cloud-platform` scope | The access token, renewed with the refresh token a minute before it expires |
+  | Azure's `kubelogin get-token` (AKS) | A Microsoft Entra ID account, signed in with a code (the device code flow, tenant and client of the kubeconfig), or a service principal's tenant, client ID and secret | An access token for the cluster's `--server-id`, renewed with the refresh token (Entra ID rotates it) or the client secret |
+  | `doctl kubernetes cluster kubeconfig exec-credential` (DigitalOcean) | An API token | The cluster's own token, from the API as doctl gets it, made again before its `expires_at` |
+  | `rancher token`, `rancher auth get-token` (Rancher) | An API key | The key itself, through Rancher's `/k8s/clusters/` address |
+
+  The region of an EKS cluster comes from `--region`, `AWS_REGION` or
+  `AWS_DEFAULT_REGION`, its endpoint or its ARN; the AWS profile of the
+  laptop is named as a hint. A Rancher kubeconfig that holds its token
+  (Rancher's default) needs nothing of this.
+  - **When it asks**: importing a kubeconfig opens the sheet of each of its
+    clusters that signs in at a cloud and has no credentials yet, one after
+    the other. Cancel leaves it for later: the cluster's row says "AWS
+    sign-in needed" (Google, Azure, DigitalOcean, Rancher) with a **Sign in**
+    button, in the introduction and in the cluster switcher of Now, and Now
+    and the cluster's page show a card "Sign in to AWS to reach this
+    cluster" with the cluster and its region. How Lookout does it, the
+    program the kubeconfig runs and where the credentials are kept, is under
+    Details in that card and in the sheet.
+  - **What is checked**: nothing is kept before the cloud took it. STS
+    answers GetCallerIdentity for the very URL of an EKS token, Google and
+    Entra ID give their tokens, DigitalOcean gives the cluster's credentials,
+    Rancher names the key's owner. A refusal shows in the sheet in the
+    cloud's own words.
+  - **Renewal**: the token lives in memory, made again a minute before it
+    expires and once when the API server answers 401; requests that go out
+    together share one. When the cloud refuses the credentials (a revoked
+    key, a spent refresh token, the same key refused again), the reads stop
+    and Now and the cluster's page offer **Sign in again**. A cloud that
+    cannot be reached signs nobody out: the token is used while it lasts.
+  - **The cluster's page**, signed out, starts with that card and leaves
+    out what needs the connection (access, versions, integrations, Talos,
+    node shell pods): the card is the one place that says why, and Rescan
+    waits in the menu. Signed in, one row reads "Signed in to AWS as" the
+    identity (the ARN STS gave, the account's email or username), with when
+    the token renews and the kind of credentials kept (never their values),
+    then the cluster's own name there (its ARN on EKS); only those two copy.
+    The row's menu has **Sign in again** and **Sign out**, which deletes the
+    credentials from the phone; refused credentials are deleted from the
+    page's menu. EKS, GKE, AKS and DigitalOcean clusters have no Talos row:
+    their machines are the cloud's.
+  - Credentials are stored encrypted like kubeconfigs, one file per cluster,
+    typed into masked fields that the screen's saved state never holds, and
+    never logged or shown again. Removing the kubeconfig deletes them. The
+    read-only switch and the path of writes are those of any cluster.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig and an optional talosconfig, then the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices
-  has its own place in Settings.
+  has its own place in Settings. Once a kubeconfig holds more than one
+  cluster that opens, its list asks for the "Cluster to open first", with
+  a radio button each; with one, the list only tells.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
@@ -848,7 +903,8 @@ nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
 CronJob and a workload's rollout, edits shown as a diff (one field, one key
 of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
-what changed), and what each integration's own tool does:
+what changed), new objects created from YAML, and what each integration's
+own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
@@ -1027,6 +1083,52 @@ what changed), and what each integration's own tool does:
   the cluster by itself. Closing an editor with unsent text asks first. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
+- New objects: Create from YAML, one object or several in one text
+  (documents separated by `---`), any kind the cluster serves and lists,
+  custom resources included. It starts from three places: a row at the end
+  of Search's browse page (an empty text), a row over a list of one kind or
+  one namespace in Search (`kind:deploy`, `ns:shop`: a skeleton of that kind
+  with an empty name, in that namespace), and the menu of an object's page:
+  Create in this namespace on a Namespace, Duplicate as new on any other
+  object but a Secret. A duplicate is the object without what the API
+  server and its controllers wrote: the fields Edit YAML leaves out, its
+  owners, the `kubectl apply` copy and the annotations of the deployment,
+  volume and binding controllers, a Service's cluster IPs and node ports, a
+  claim's `volumeName`, a pod's node and the hash labels of its workload, a
+  Job's generated selector and labels (unless `manualSelector`); it is
+  named `<name>-copy`, or keeps its `generateName` for the API server to
+  make a new name. The text opens in the YAML editor of Edit YAML, find
+  included, and is read as it is typed: each document must be an object
+  with `apiVersion`, `kind` and a name (or `generateName`), of a kind the
+  cluster serves in that group (Lookout's own kinds, then API discovery),
+  and not the same kind, namespace and name as an earlier document; the
+  first that is not is pointed at by its line. A namespaced object without
+  a namespace goes to the one of the screen it was started from, else
+  `default`, and its body says so; a namespace written on a kind of the
+  whole cluster is dropped, as kubectl does. Fields the API server owns are
+  dropped, as in Edit YAML.
+
+  Review opens one confirmation for all documents. Each is a `POST` to the
+  collection of its kind, in the version its `apiVersion` names (`POST
+  /apis/apps/v1/namespaces/shop/deployments`), with the object as JSON and
+  `fieldValidation=Strict`, as kubectl creates. Every document is checked
+  with a server-side dry run first, one after the other, each with its line
+  (accepted, or refused in the API server's words) and its request (the
+  body under Details when there are several); Confirm stays off until all of
+  them pass. One screen lock, then the requests go in the order of the
+  text, each with its result: created (with the name the API server gave,
+  and Open), failed with the API server's words, or not sent. The first
+  that fails stops the rest, and nothing created is deleted again: the
+  sheet says how many were created and which document failed, and Back to
+  the text returns to the editor, the created documents still in it. Once
+  something was sent the sheet closes with its button only. Lookout
+  creates, it does not apply: an object that exists already is refused
+  (AlreadyExists) and left as it is. All dry runs come before any request,
+  so a document that needs an earlier one to exist (a Namespace and the
+  objects in it) fails its dry run: create that one first. A Secret can be
+  created; the request on the confirmation shows `••••••••` in place of
+  each value of `data` and `stringData`, and `<hidden>` for the
+  `kubectl apply` copy. Nothing is created on Talos.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options),

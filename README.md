@@ -149,9 +149,10 @@ for example over a VPN, or through the kubeconfig's `proxy-url` (HTTP, HTTPS
 or SOCKS5); `tls-server-name` covers a server reached by an address its
 certificate does not name. A kubeconfig that relies on an exec plugin or an
 external credential helper cannot work on a phone; use one with embedded
-certificates or a token. The exception is kubelogin (`kubectl oidc-login`):
-Lookout signs in at its OIDC issuer itself, see
-[OIDC sign-in](docs/features.md).
+certificates or a token. The exceptions are kubelogin (`kubectl oidc-login`),
+whose OIDC issuer Lookout signs in at itself, and the plugins of EKS, GKE,
+AKS, DigitalOcean and Rancher, whose token Lookout makes from credentials
+given once on the phone, see [OIDC sign-in and Cloud sign-in](docs/features.md).
 [Reaching a cluster from a phone](docs/reaching-a-cluster.md) has the ways
 to give the phone that path, and a read-only identity to hand it.
 
@@ -288,7 +289,9 @@ Each line opens on its detail. The full description of every screen is in
   resume a Deployment's rollout, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
   one key of a ConfigMap or a Secret, one plain field of a custom
-  resource's spec, one label or annotation), delete a pod (its controller recreates it; a
+  resource's spec, one label or annotation), create objects from YAML (one
+  or several documents, every one dry run before any is sent, or a duplicate
+  of an object), delete a pod (its controller recreates it; a
   pod nothing owns is gone for good, as the confirmation says), cordon,
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
@@ -330,7 +333,7 @@ Each line opens on its detail. The full description of every screen is in
 </details>
 
 <details>
-<summary><b>Security and app lock</b>: encrypted configs, OIDC sign-in, a read-only switch</summary>
+<summary><b>Security and app lock</b>: encrypted configs, OIDC and cloud sign-in, a read-only switch</summary>
 
 - Kubeconfigs and talosconfigs are stored encrypted with an Android Keystore
   key.
@@ -338,6 +341,12 @@ Each line opens on its detail. The full description of every screen is in
   grant (a code and an address) when the issuer has it, else the browser
   with PKCE. The ID token is renewed on its own, and the tokens are stored
   encrypted and never shown.
+- Cloud sign-in for kubeconfigs that run the exec plugin of EKS, GKE, AKS,
+  DigitalOcean or Rancher: credentials asked once (an access key or IAM
+  Identity Center, a Google account through your OAuth client, an Entra ID
+  account or service principal, an API token or key), checked with the
+  cloud, stored encrypted and never shown again; the token is made on the
+  phone (SigV4 for EKS) and renewed before it expires.
 - Optional app lock: fingerprint or screen lock when Lookout opens and when
   it comes back after a chosen time away.
 - A per-cluster read-only switch that refuses every write, every shell and
@@ -426,7 +435,9 @@ Issues and pull requests are welcome. Read
 
 ## License
 
-Lookout is licensed under the [Apache License 2.0](LICENSE). The bundled
+Lookout is licensed under the [Apache License 2.0](LICENSE). Parts of the
+cloud sign-in are ported from [kubenav](https://github.com/kubenav/kubenav)
+under the MIT License, see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The bundled
 fonts come under the SIL Open Font License and libvterm, inside the shell's
 terminal library, under the MIT License (see `app/src/main/assets/licenses/`),
 and the app lists the license of every

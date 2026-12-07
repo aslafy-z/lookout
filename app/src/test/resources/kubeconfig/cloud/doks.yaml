@@ -1,0 +1,31 @@
+# Written by `doctl kubernetes cluster kubeconfig save example-cluster`.
+apiVersion: v1
+clusters:
+- cluster:
+    certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJlakNDQVIrZ0F3SUJBZ0lCQURBS0JnZ3Foa2pPUFFRREFqQVZNUk13RVFZRFZRUURFd3ByZFdKbGNtNWwKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+    server: https://bd5f5959-5e1e-4205-a714-a914373942af.k8s.ondigitalocean.com
+  name: do-nyc1-example-cluster
+contexts:
+- context:
+    cluster: do-nyc1-example-cluster
+    user: do-nyc1-example-cluster-admin
+  name: do-nyc1-example-cluster
+current-context: do-nyc1-example-cluster
+kind: Config
+preferences: {}
+users:
+- name: do-nyc1-example-cluster-admin
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args:
+      - kubernetes
+      - cluster
+      - kubeconfig
+      - exec-credential
+      - --version=v1beta1
+      - --context=default
+      - bd5f5959-5e1e-4205-a714-a914373942af
+      command: doctl
+      env: null
+      provideClusterInfo: false

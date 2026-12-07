@@ -94,13 +94,13 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * A YAML text being written: [base], the object it was opened on without what the API server
- * owns, the text and its selection, and its undo history.
+ * owns, the text and its selection, and its undo history. [text] is what it opens on.
  */
-class YamlDraft(base: JsonObject) {
+class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base)) {
   var base by mutableStateOf(base)
     private set
 
-  var value by mutableStateOf(TextFieldValue(YamlEdit.write(base)))
+  var value by mutableStateOf(TextFieldValue(text))
     private set
 
   private var history = EditHistory(typed())
@@ -171,7 +171,6 @@ class YamlDraft(base: JsonObject) {
 @Composable
 fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> Unit, onReview: (edited: JsonObject) -> Unit) {
   var read by remember { mutableStateOf<Pair<String, YamlRead>?>(null) }
-  var leaving by remember { mutableStateOf(false) }
   val text = draft.value.text
   val base = draft.base
   LaunchedEffect(text, base) {
@@ -186,8 +185,45 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
   val changed = remember(live, base) { live != base }
   // Nothing typed yet: the editor follows the cluster.
   LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
+  val problem = bad?.let { b -> b.line to yamlProblemText(b.problem, b.line) }
+  YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null, onClose = onClose, onReview = { edited?.let(onReview) }) {
+    if (changed && !draft.untouched) {
+      Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
+          Text(stringResource(R.string.yaml_changed), style = MaterialTheme.typography.bodyMedium)
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { draft.rebase(live, keepText = false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_start_over)) }
+            TextButton(onClick = { draft.rebase(live, keepText = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_keep_text)) }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** [p] in words, at [line] (counted from 1; null when the parser does not say where). */
+@Composable
+internal fun yamlProblemText(p: YamlProblem, line: Int?): String =
+  when (p) {
+    is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, line ?: 1, p.message)
+    is YamlProblem.Character -> stringResource(R.string.yaml_bad_character, line ?: 1, "%04X".format(p.codePoint))
+    is YamlProblem.Unreadable -> stringResource(R.string.yaml_bad_unreadable, p.message)
+    YamlProblem.TooDeep -> stringResource(R.string.yaml_bad_too_deep)
+    YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, line ?: 1)
+    is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, line ?: 1, p.field, p.expected)
+  }
+
+/**
+ * The frame of a YAML editor over the full screen: [title] and [name] in its header with Close
+ * and Find, the text with its line numbers, [problem] (the line, when known, and what is wrong) or else
+ * [hint] above the keys, and Review, on only when [canReview]. [banner] shows under the header.
+ * Leaving a text that was typed in asks first.
+ */
+@Composable
+internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int?, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Unit, banner: @Composable () -> Unit) {
+  var leaving by remember { mutableStateOf(false) }
   val close = { if (draft.untouched) onClose() else leaving = true }
-  val find = rememberYamlFind(text)
+  val find = rememberYamlFind(draft.value.text)
   var finding by remember { mutableStateOf(false) }
 
   Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -208,7 +244,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = close) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
           Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.edit_yaml), style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
           }
           IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
@@ -221,35 +257,19 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
             find.query = ""
           }
         }
-        if (changed && !draft.untouched) {
-          Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
-              Text(stringResource(R.string.yaml_changed), style = MaterialTheme.typography.bodyMedium)
-              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { draft.rebase(live, keepText = false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_start_over)) }
-                TextButton(onClick = { draft.rebase(live, keepText = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_keep_text)) }
-              }
-            }
-          }
-        }
+        banner()
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val focus = remember { FocusRequester() }
-        Editor(draft.value, draft::type, bad?.line, focus, find, Modifier.weight(1f))
-        bad?.let { b ->
-          val message =
-            when (val p = b.problem) {
-              is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line ?: 1, p.message)
-              is YamlProblem.Character -> stringResource(R.string.yaml_bad_character, b.line ?: 1, "%04X".format(p.codePoint))
-              is YamlProblem.Unreadable -> stringResource(R.string.yaml_bad_unreadable, p.message)
-              YamlProblem.TooDeep -> stringResource(R.string.yaml_bad_too_deep)
-              YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line ?: 1)
-              is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line ?: 1, p.field, p.expected)
-            }
+        Editor(draft.value, draft::type, problem?.first, focus, find, Modifier.weight(1f))
+        if (problem == null && hint != null) {
+          Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        problem?.let { (line, message) ->
           // A tap puts the cursor on the line, which scrolls it into view.
           val goTo =
-            b.line?.let { line ->
+            line?.let { at ->
               Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
-                draft.goTo(line)
+                draft.goTo(at)
                 runCatching { focus.requestFocus() }
               }
             } ?: Modifier
@@ -272,7 +292,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
             listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
             Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
             Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
-            Button(enabled = edited != null, onClick = { edited?.let(onReview) }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+            Button(enabled = canReview, onClick = onReview, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
           }
         }
       }
@@ -304,6 +324,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
   YamlFindScroll(find, vertical, sideways, with(LocalDensity.current) { pad.toPx() })
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val width = maxWidth
+    val height = maxHeight
     Row(
       Modifier.fillMaxSize()
         .verticalScroll(vertical)
@@ -322,8 +343,8 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
           visualTransformation = highlight,
           onTextLayout = { find.layout = it },
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-          // At least as wide as the screen, so a tap right of a short line lands in the field.
-          modifier = Modifier.widthIn(min = width).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
+          // At least as wide and as high as the screen, so a tap right of a short line or under a short text lands in the field.
+          modifier = Modifier.widthIn(min = width).heightIn(min = height).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
         )
       }
     }
