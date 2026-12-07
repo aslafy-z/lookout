@@ -2025,6 +2025,9 @@
     <!-- Failures worded outside the UI: reads, log stores, silences, journal -->
     <string name="error_read_only">This cluster is read-only in Lookout: nothing was sent to it.</string>
     <string name="demo_read_only">The demo cluster is read-only: it shows what a cluster looks like, and nothing was changed.</string>
+    <string name="demo_talos_no_file">The demo keeps no copy of %1$s.</string>
+    <string name="demo_talos_no_machine">The demo has no machine at %1$s.</string>
+    <string name="demo_talos_not_held">The demo does not answer %1$s.</string>
     <string name="error_no_talosconfig">Add a talosconfig for this cluster in Settings, Talos</string>
     <string name="error_no_alertmanager">No Alertmanager found, or it is turned off</string>
     <string name="error_no_log_store">No log store found, or it is turned off</string>

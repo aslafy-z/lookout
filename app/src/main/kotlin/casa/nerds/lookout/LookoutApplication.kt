@@ -17,6 +17,8 @@ import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.demo.DemoData
 import casa.nerds.lookout.demo.DemoHttp
+import casa.nerds.lookout.demo.DemoTalos
+import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Auth
@@ -44,6 +46,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
 import casa.nerds.lookout.store.ThemeSetting
 import casa.nerds.lookout.talos.ResolvedTalosContext
+import java.time.Instant
 import casa.nerds.lookout.update.UpdateClient
 import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.Updater
@@ -84,7 +87,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, demo = cluster.demo)
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry()), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, demo = cluster.demo, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) })
     }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
@@ -225,9 +228,9 @@ class LookoutApplication : Application() {
     appScope.launch { clusters.readOnly.collect { forwards.stopClusters(it) } }
   }
 
-  /** The Talos context paired with [cluster], or null when there is none. The demo has none: it reaches no machine. */
+  /** The Talos context paired with [cluster], or null when there is none. The demo's own is always paired. */
   private suspend fun talosContext(cluster: StoredCluster): ResolvedTalosContext? {
-    if (cluster.demo) return null
+    if (cluster.demo) return DEMO_TALOS_CONTEXT
     talos.awaitLoaded()
     return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
   }
@@ -278,8 +281,19 @@ class LookoutApplication : Application() {
     cloudToAsk.value -= gone.toSet()
   }
 
+  /**
+   * The moment the demo cluster moves its times to, in place of the clock: set by a debug build
+   * started with the `demo_now` extra, so screenshots read the same at every run.
+   */
+  @Volatile var demoNow: Instant? = null
+
+  private val demoClock = { demoNow ?: Instant.now() }
+
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it)) } }
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), demoClock) } }
+
+  /** What the demo's machines answer, read from the app's assets on their first call. */
+  private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, demoClock) } }
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo })
@@ -300,6 +314,12 @@ class LookoutApplication : Application() {
 
     /** The demo cluster's data set, written by `dev/demo/capture.py`. */
     private const val DEMO_DATA = "demo/cluster.json"
+
+    /** What the demo's Talos machines answered, written by `DemoTalosCapture`. */
+    private const val DEMO_TALOS = "demo/talos.json"
+
+    /** The talosconfig context of the demo: an endpoint that never resolves, no keys, answered by [DemoHttp.talos]. */
+    private val DEMO_TALOS_CONTEXT = ResolvedTalosContext("lookout-demo", listOf(DemoHttp.TALOS_ENDPOINT), emptyList(), "", "", "")
 
     /** A directory of shell session records that may remain under the app's files. */
     private const val SESSION_RECORDS = "exec"

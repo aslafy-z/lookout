@@ -153,8 +153,21 @@ package `casa.nerds.lookout`).
   moves every time in an answer by the time since the capture. Every
   change is refused twice: by `WriteGate`, which a `ClusterData` made for
   the demo shuts whatever the read-only switch says, and by `DemoApi`,
-  which answers 403 to anything but a GET or an access review. The demo has
-  no Talos context, so the Talos client is never made. `ClusterStore` lists
+  which answers 403 to anything but a GET or an access review. The demo's
+  machines use the same seam one layer down: `TalosClient` runs over any
+  `Grpc` channel, and `DemoHttp.talos` gives it one whose interceptor
+  answers each gRPC call from `DemoTalos` (status in the headers, frames in
+  the body, a follow held open), so the `Grpc` framing, `TalosClient`,
+  `TalosGate`, the catalog, `FleetHealth`, the watches and the file gate
+  all run. `DemoTalos` holds what `DemoTalosCapture` (a test that runs only
+  for `mise run dev:demo:capture`) recorded of each machine, as protobuf
+  messages (`assets/demo/talos.json`), and moves the times of resources,
+  events and the boot time too; it refuses every call that changes a
+  machine, and a call that sends as it receives without reading it.
+  `ClusterData` takes the Talos client to make (`makeTalos`), and the demo
+  has a talosconfig context of its own whose endpoint never resolves.
+  A debug build started with the `demo_now` extra holds the demo's clock on
+  that instant, for screenshots. `ClusterStore` lists
   it (`StoredCluster.demo`, file id `demo`) while a preference says so; no
   file holds it.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.

@@ -1,12 +1,16 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.talos.Grpc
+import casa.nerds.lookout.text.Words
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
+import java.net.URLEncoder
 import java.net.UnknownHostException
 import javax.net.SocketFactory
 import okhttp3.Call
 import okhttp3.Dns
+import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -21,9 +25,9 @@ import okio.buffer
 /**
  * The HTTP layer of the demo cluster: a client whose every call is answered by [DemoApi] inside
  * the app, so the whole of `KubeClient` (discovery, lists, tables, logs, watches, the access
- * reviews) runs on the canned data as on a real API server. No call goes further: the
- * interceptor never hands a request on, and the client could not resolve a name or open a
- * socket if it did.
+ * reviews) runs on the canned data as on a real API server; the demo's machines get the same
+ * for their gRPC calls ([talos]). No call goes further: the interceptors never hand a request
+ * on, and the clients could not resolve a name or open a socket if they did.
  */
 object DemoHttp {
   /** The address the demo cluster's client is given: `.invalid` never resolves. */
@@ -31,6 +35,16 @@ object DemoHttp {
 
   /** [base] for its dispatcher and pool, every call answered by [api], read when the first call needs it. */
   fun client(base: OkHttpClient, api: () -> DemoApi): OkHttpClient = base.newBuilder().addInterceptor(Canned(api)).dns(NO_DNS).socketFactory(NO_SOCKETS).build()
+
+  /** The Talos endpoint the demo's talosconfig names: `.invalid` never resolves either. */
+  const val TALOS_ENDPOINT = "lookout-demo.invalid:50000"
+
+  /**
+   * The gRPC channel of the demo's machines: [base] with every call answered by [talos], so the
+   * whole of `TalosClient` and the `Grpc` framing under it run as against apid. A call that
+   * sends as it receives (the debug shell) is refused without being read.
+   */
+  fun talos(base: OkHttpClient, talos: () -> DemoTalos): Grpc = Grpc("https://$TALOS_ENDPOINT", base.newBuilder().addInterceptor(CannedGrpc(talos)).dns(NO_DNS).socketFactory(NO_SOCKETS).build())
 
   val NO_DNS = Dns { host -> throw UnknownHostException("$host: the demo cluster has no network") }
 
@@ -46,6 +60,30 @@ object DemoHttp {
 
       override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket = createSocket()
     }
+
+  private class CannedGrpc(private val talos: () -> DemoTalos) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+      val request = chain.request()
+      val method = request.url.encodedPath.removePrefix("/")
+      val body = request.body
+      val answer =
+        if (body == null || body.isDuplex()) DemoTalos.Answer(emptyList(), PERMISSION_DENIED, Words.say(DemoApi.READ_ONLY))
+        else talos().answer(method, request.header("node"), Grpc.unframe(Buffer().also(body::writeTo).readByteArray()).firstOrNull() ?: ByteArray(0))
+      val bytes = Buffer().apply { answer.messages.forEach { write(Grpc.frame(it)) } }
+      val size = bytes.size
+      val source = if (answer.stays) OpenUntilLeft(bytes, chain.call()) else bytes
+      // The status goes with the headers, where Grpc looks first: an answer built here has no trailers.
+      val headers = Headers.Builder().add("grpc-status", answer.status.toString()).apply { answer.message?.let { add("grpc-message", URLEncoder.encode(it, "UTF-8").replace("+", "%20")) } }.build()
+      return Response.Builder()
+        .request(request)
+        .protocol(Protocol.HTTP_2)
+        .code(200)
+        .message("OK")
+        .headers(headers)
+        .body(source.buffer().asResponseBody(Grpc.GRPC, if (answer.stays) -1 else size))
+        .build()
+    }
+  }
 
   private class Canned(private val api: () -> DemoApi) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -78,4 +116,5 @@ object DemoHttp {
   }
 
   private const val POLL_MS = 200L
+  private const val PERMISSION_DENIED = 7
 }

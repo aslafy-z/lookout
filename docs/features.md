@@ -914,9 +914,17 @@ opens on it, marked with the time it was read, while fresh data loads.
   lines per container, events, search, the integrations' pages. It is read
   only and offline: every change, shell and port-forward is refused with
   "The demo cluster is read-only", and nothing reaches the network. Its
-  Secrets hold obvious fakes (`demo-fake-<key>`). It has no Talos machines
-  to reach, no talosconfig to pair, and no metric or log store (their
-  queries follow a time range a canned answer cannot). A "Demo" tag follows
+  Secrets hold obvious fakes (`demo-fake-<key>`). Its six machines answer
+  as Talos machines with their own talosconfig paired: Machines, each
+  machine's page and tabs, its resources (every type TalosGate admits, all
+  of them on `cp-1` and `worker-1`, the light ones on the others), etcd,
+  services and their logs, events, processes, sockets, mounts, and a few
+  directories and files of each (`/etc`, `/etc/hosts`, a program, of which
+  the Files screen shows its size and type; no machine in Docker holds an
+  image). Reboots, restarts, etcd changes and the debug shell are refused
+  like any change. The kernel log is empty (in Docker it is the host's),
+  and there is no metric or log store (their queries follow a time range a
+  canned answer cannot). A "Demo" tag follows
   its name on Now, in the cluster sheet, in Settings and on its page, whose
   Remove takes it out of the list; importing a kubeconfig puts the new
   cluster in use in its place.
