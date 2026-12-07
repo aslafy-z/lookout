@@ -203,7 +203,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         s is ObjectUiState.Failed ->
           PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadProblem(s.failure, Modifier.padding(16.dp)) }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -228,7 +228,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   else -> txt(R.string.machine_no_node)
                 }
               headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
-              val problem = detail?.problem?.text() ?: (s as? ObjectUiState.Failed)?.message
+              val problem = detail?.problem?.text() ?: (s as? ObjectUiState.Failed)?.failure?.line()
               if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
               // The Talos version is told here and nowhere else on the page: by the machine itself
               // when it answers, else as its Node names its image.

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -136,7 +137,7 @@ data class ClaimVolume(val name: String?, val users: List<VolumeUser>)
 sealed interface ObjectUiState {
   data object Loading : ObjectUiState
 
-  data class Failed(val message: String) : ObjectUiState
+  data class Failed(val failure: ReadFailure) : ObjectUiState
 
   /**
    * The object is not in the cluster any more. [logged] tells a pod or a workload, whose lines a
@@ -272,9 +273,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) gone() else ObjectUiState.Failed(e.message ?: e::class.simpleName.orEmpty())
+          if (e.code == 404) gone() else ObjectUiState.Failed(app.failure(e))
         } catch (e: Exception) {
-          ObjectUiState.Failed(e.message ?: e::class.simpleName.orEmpty())
+          ObjectUiState.Failed(app.failure(e))
         }
     }
 
