@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.text.Txt
@@ -94,7 +95,13 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
       val count = added
       when {
         count != null -> {
-          Text(pluralStringResource(if (preview is ConfigPreview.Talos) R.plurals.fleet_talos_imported else R.plurals.fleet_imported, count, count), style = MaterialTheme.typography.headlineSmall)
+          val done =
+            when (preview) {
+              is ConfigPreview.Talos -> R.plurals.fleet_talos_imported
+              is ConfigPreview.Aws -> R.plurals.aws_imported
+              else -> R.plurals.fleet_imported
+            }
+          Text(pluralStringResource(done, count, count), style = MaterialTheme.typography.headlineSmall)
           MainButton(stringResource(R.string.oidc_close), onClick = onClose)
         }
         preview is ConfigPreview.Refused -> {
@@ -130,6 +137,29 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.talos.import(preview.text, pairWith) } }
           TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
+        preview is ConfigPreview.Aws -> {
+          val stored by app.awsProfiles.config.collectAsStateWithLifecycle()
+          val replaces = stored?.let { (preview.config.hasConfig && it.hasConfig) || (preview.config.hasCredentials && it.hasCredentials) } == true
+          // The EKS cluster whose sign-in asked for this file, signed in once it is stored.
+          val asking = clusters.firstOrNull { it.key == incoming.cluster && it.cloud == CloudProvider.EKS }
+          Text(stringResource(R.string.import_title_aws), style = MaterialTheme.typography.headlineSmall)
+          Consequence(stringResource(if (replaces) R.string.import_replaces_aws else R.string.import_aws_text))
+          if (preview.keys > 0) Consequence(pluralStringResource(R.plurals.import_aws_keys, preview.keys, preview.keys))
+          preview.note?.let { Consequence(it.text()) }
+          Contexts(preview.contexts)
+          failure?.let { Failure(it) }
+          MainButton(stringResource(R.string.import_add), enabled = !busy) {
+            add {
+              app.awsProfiles.import(preview.config)
+              asking?.let {
+                if (it.key !in app.cloudToAsk.value) app.cloudToAsk.value += it.key
+                onClose()
+              }
+              preview.config.names
+            }
+          }
+          TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+        }
       }
     }
   }
@@ -150,7 +180,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<
     FlatRows(lines) { line ->
       Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(line.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-        line.route?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
+        (line.route ?: line.about)?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
         line.where?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         line.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         line.fix?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

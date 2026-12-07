@@ -30,6 +30,7 @@ import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInWay
 import casa.nerds.lookout.oidc.SignIns
 import casa.nerds.lookout.store.AppLock
+import casa.nerds.lookout.store.AwsProfileStore
 import casa.nerds.lookout.store.CloudCredentialStore
 import casa.nerds.lookout.store.ClusterStore
 import casa.nerds.lookout.store.EventsSnapshot
@@ -157,6 +158,9 @@ class LookoutApplication : Application() {
 
   private val cloudCredentials by lazy { CloudCredentialStore(this) }
 
+  /** The AWS profiles imported from `~/.aws`, which the sign-in sheet of an EKS cluster starts from. */
+  val awsProfiles by lazy { AwsProfileStore(this) }
+
   /** The cloud sessions of the clusters whose exec plugin Lookout stands in for, and the cloud sign-in that runs. */
   val cloudSignIns by lazy { CloudSignIns(appScope, cloudCredentials::of, CloudClients(baseHttp), OIDC_RETURN, ::signedIn) }
 
@@ -222,6 +226,7 @@ class LookoutApplication : Application() {
       onboarding.decide(hasClusters = clusters.clusters.value.isNotEmpty())
     }
     appScope.launch { talos.load() }
+    appScope.launch { awsProfiles.load() }
     appScope.launch { NowWidgets.follow(this@LookoutApplication) }
     appScope.launch { lock.locked.collect { locked -> if (locked) shell.close() } }
     // A cluster set read-only loses its port-forwards at once: their open connections end with them.
