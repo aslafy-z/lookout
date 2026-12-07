@@ -197,6 +197,10 @@ Each line opens on its detail. The full description of every screen is in
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
 - The last state is kept encrypted on disk, so a cold start shows it at once
   with the time it was read.
+- A home-screen widget shows what Now last saw and when, from a count and
+  the worst item to the tiles and five items. The app draws it again when
+  Now saves; the widget never reads a cluster. A tap opens Now, or the item
+  tapped.
 
 </details>
 
@@ -364,6 +368,9 @@ Also: light, dark and auto themes, and an introduction on first start.
   updates are on.
 - Reads are the default. Every write needs the fingerprint or screen lock,
   and a phone without a screen lock cannot write.
+- With the app lock on, the home-screen widget shows counts and the cluster
+  name, never the name of an object, unless its setup says otherwise (which
+  asks for the unlock).
 
 <details>
 <summary>Read-only clusters, port-forwards, secrets and reports</summary>

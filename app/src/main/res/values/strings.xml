@@ -2048,4 +2048,33 @@
     <string name="helm_objects_none">The manifest names no object.</string>
     <string name="helm_link_flux">flux</string>
     <string name="helm_link_stored">stored in</string>
+
+    <string name="widget_label">Now</string>
+    <string name="widget_description">What needs you, as Now last saw it</string>
+    <string name="widget_as_of">As of %1$s</string>
+    <plurals name="widget_failing">
+        <item quantity="one">%1$d failing</item>
+        <item quantity="other">%1$d failing</item>
+    </plurals>
+    <plurals name="widget_to_look_at">
+        <item quantity="one">%1$d to look at</item>
+        <item quantity="other">%1$d to look at</item>
+    </plurals>
+    <string name="widget_names_hidden">Names hidden while the app lock is on</string>
+    <string name="widget_not_read">Not read yet</string>
+    <string name="widget_setup_title">Widget</string>
+    <string name="widget_setup_cluster">Cluster</string>
+    <string name="widget_setup_in_use">The cluster in use</string>
+    <string name="widget_setup_names">Names on the home screen</string>
+    <string name="widget_setup_names_lock_off">Shown: the app lock is off.</string>
+    <string name="widget_setup_names_hidden">Hidden while the app lock is on: counts and the cluster only.</string>
+    <string name="widget_setup_names_shown">Shown with the app lock on: anyone who sees the home screen reads them.</string>
+    <string name="widget_setup_done">Done</string>
+    <string name="widget_preview_cluster" translatable="false">admin@lab</string>
+    <string name="widget_preview_age">As of 14:02</string>
+    <string name="widget_preview_headline">2 things need you</string>
+    <string name="widget_preview_name_1" translatable="false">api</string>
+    <string name="widget_preview_where_1" translatable="false">Deployment · shop</string>
+    <string name="widget_preview_name_2" translatable="false">worker-2</string>
+    <string name="widget_preview_where_2" translatable="false">Node</string>
 </resources>

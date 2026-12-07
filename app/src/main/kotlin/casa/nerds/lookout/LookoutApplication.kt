@@ -35,6 +35,7 @@ import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.update.UpdateClient
 import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.Updater
+import casa.nerds.lookout.widget.NowWidgets
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -179,6 +180,7 @@ class LookoutApplication : Application() {
       onboarding.decide(hasClusters = clusters.clusters.value.isNotEmpty())
     }
     appScope.launch { talos.load() }
+    appScope.launch { NowWidgets.follow(this@LookoutApplication) }
     appScope.launch { lock.locked.collect { locked -> if (locked) shell.close() } }
     // A cluster set read-only loses its port-forwards at once: their open connections end with them.
     appScope.launch { clusters.readOnly.collect { forwards.stopClusters(it) } }

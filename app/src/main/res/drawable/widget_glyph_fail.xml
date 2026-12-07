@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The failing shape of HealthGlyph: a square turned to a diamond. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp"
+    android:height="12dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/widget_glyph_fail"
+        android:pathData="M12,1.14L22.86,12L12,22.86L1.14,12Z" />
+</vector>

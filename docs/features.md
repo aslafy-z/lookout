@@ -119,6 +119,27 @@ opens on it, marked with the time it was read, while fresh data loads.
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
   them.
+- **Home-screen widget**: what Now last saved, with the time it read it
+  ("As of Mon 14:02", the weekday because nothing draws it again at
+  midnight). It is never refreshed in the background: the app draws it
+  again when Now saves a new snapshot, a snooze changes, a cluster is put in
+  use or removed, or the app lock turns on or off, and it reads nothing of
+  a cluster itself (no timer, no network, no job). A tap opens Now on its
+  cluster, which reads again; a tap on an item opens that item's page
+  through its `lookout://` link, so the app lock asks first when it is on,
+  and a widget set to another cluster than the one in use asks to switch.
+  Sizes: small (the count of what needs you, the worst item, the cluster),
+  medium (the three worst items with their glyph, kind and namespace, five
+  when it is a row taller) and large (the tiles for nodes, pods and alerts,
+  and five items). The headline counts them all, as Now does, snoozed
+  items aside. Light and dark follow the phone, in Lookout's own colors.
+  Its setup (when it is placed below Android 12, from a long press on it on
+  12 and later) picks the cluster: the one in use, the default, or a stored
+  one. The snapshot stays encrypted on the phone and is decrypted only to
+  draw the widget; nothing of it is written anywhere else. **With the app
+  lock on, the widget shows the counts and the cluster name only, never the
+  name of an object**, since a home screen is seen without the unlock. The
+  setup can show names anyway; turning that on asks for the unlock.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted

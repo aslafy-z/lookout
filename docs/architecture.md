@@ -155,6 +155,14 @@ package `casa.nerds.lookout`).
   health (what Machines lists and what Now takes from it) and
   `TalosEvents.kt` the decoding of the `Events` stream, which
   `data/TalosEventsFeed.kt` keeps open per machine while Events shows.
+- `widget/`: the home-screen widget of Now, in `RemoteViews` (no Glance:
+  it would bring WorkManager and its database, and none of the Compose
+  theme carries over). `NowWidgetModel.kt` turns the saved snapshot into
+  what a widget shows, names left out while the app lock is on;
+  `NowWidgets.follow` draws every widget again when the app changes what
+  they show, and nothing draws them on a timer. A process started for a
+  widget (at boot, say) reads nothing of a cluster: discovery waits for a
+  screen of the app (`LookoutApplication.screenShown`).
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.

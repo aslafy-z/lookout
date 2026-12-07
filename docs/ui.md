@@ -61,6 +61,12 @@ hold. A screen takes colors from the theme tokens only
 - `series` colors tell lines of a chart or pods of a log apart and mean
   nothing else.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
+- The home-screen widget draws with views, not Compose: its colors are the
+  `widget_*` resources of `res/values/colors.xml` and `values-night`, which
+  `WidgetColorsTest` holds to the palette, and its text styles
+  (`res/values/widget.xml`) repeat the sizes of the slots below in the
+  system's sans-serif and monospace: the launcher that draws a widget
+  cannot load the app's fonts.
 
 ### Type
 

@@ -4,4 +4,11 @@
     <bool name="light_bars">false</bool>
     <color name="mark_kube">#FF8AB4FF</color>
     <color name="mark_machine">#FFB69CFF</color>
+    <color name="widget_background">#FF0E1012</color>
+    <color name="widget_tile">#FF16191C</color>
+    <color name="widget_text">#FFECEEF0</color>
+    <color name="widget_text_secondary">#FFA3ABB3</color>
+    <color name="widget_text_tertiary">#FF8A939C</color>
+    <color name="widget_glyph_warn">#FFF2B544</color>
+    <color name="widget_glyph_fail">#FFFF7A45</color>
 </resources>
