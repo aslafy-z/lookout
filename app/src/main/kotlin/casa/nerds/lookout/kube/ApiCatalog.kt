@@ -36,6 +36,10 @@ class ApiCatalog(val kinds: List<ApiKind>) {
    */
   fun resolve(word: String): ApiKind? = byWord[word.lowercase()]?.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenBy { it.type.group.length })?.firstOrNull()
 
+  /** The kind [word] names (kind, plural, singular or short name, any case) in [group] when given. */
+  fun resolve(word: String, group: String?): ApiKind? =
+    if (group == null) resolve(word) else byWord[word.lowercase()]?.firstOrNull { it.type.group == group }
+
   /** The kind of an object, by its group when known. */
   fun find(kind: String, group: String?): ApiKind? =
     kinds.filter { it.kind == kind && (group == null || it.type.group == group) }.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenBy { it.type.group.length }).firstOrNull()

@@ -40,6 +40,14 @@ class ApiCatalogTest {
   }
 
   @Test
+  fun aLinkKindWordResolvesInItsGroup() {
+    assertEquals("Certificate", catalog.resolve("Certificates", "other.example.com")!!.kind)
+    assertEquals("other.example.com", catalog.resolve("certificate", "other.example.com")!!.type.group)
+    assertEquals("ClusterIssuer", catalog.resolve("clusterissuers", "cert-manager.io")!!.kind)
+    assertNull(catalog.resolve("clusterissuers", "other.example.com"))
+  }
+
+  @Test
   fun resolvesWhatPeopleType() {
     assertEquals("cert-manager.io", catalog.resolve("cert")!!.type.group)
     assertEquals("other.example.com", catalog.resolve("certificates.other.example.com")!!.type.group)

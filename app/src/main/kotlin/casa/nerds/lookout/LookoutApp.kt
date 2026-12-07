@@ -150,6 +150,16 @@ fun LookoutApp() {
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
   // What Now says about the last link, when it could not be followed.
   var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
+  // A link may name a kind as kubectl takes it (cephclusters, cephcluster.ceph.rook.io): the
+  // cluster's catalog gives its kind, so it opens on the same screen as the kind's own name.
+  suspend fun canonical(route: LinkRoute, link: String): LinkRoute {
+    val target = Links.parse(link)?.target as? LinkTarget.Object ?: return route
+    val data = app.currentData() ?: return route
+    val kind = runCatching { data.kindOf(target.kind, target.group) }.getOrNull() ?: return route
+    val group = kind.type.group.takeIf { !kind.builtIn && it.isNotEmpty() }
+    if (kind.kind == target.kind && group == target.group) return route
+    return Links.route(target.copy(kind = kind.kind, group = group))
+  }
   // A link waits behind the lock and the first-run steps, and is read once the stored clusters are.
   LaunchedEffect(pendingLink, locked, onboarding) {
     val link = pendingLink ?: return@LaunchedEffect
@@ -158,7 +168,7 @@ fun LookoutApp() {
     linkAsk = null
     linkNote = null
     when (val plan = Links.plan(link, app.clusters.clusters.value, app.clusters.selected.value)) {
-      is LinkPlan.Open -> follow(plan.route)
+      is LinkPlan.Open -> follow(canonical(plan.route, link))
       is LinkPlan.Ask -> linkAsk = plan
       is LinkPlan.Unknown -> {
         follow(Links.route(LinkTarget.Now))

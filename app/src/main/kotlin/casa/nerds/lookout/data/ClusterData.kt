@@ -449,7 +449,8 @@ class ClusterData(
       catalog.refresh(Priority.USER).await()
       catalog.state.value.value
     }
-    return known?.find(kind, group)
+    // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
+    return known?.find(kind, group) ?: known?.resolve(kind, group)
   }
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */

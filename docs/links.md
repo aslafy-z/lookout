@@ -27,8 +27,10 @@ Two optional parameters:
   the cluster in use.
 - An object link names the API group after the kind, as kubectl does, for a
   kind that is not built in: `lookout://object/Certificate.cert-manager.io/media/tls`.
-  A kind never holds a dot, so the first dot starts the group. Links with
-  `?group=<API group>` still open.
+  A kind never holds a dot, so the first dot starts the group. The kind may
+  be written as kubectl takes it, plural, singular or short name in any case
+  (`cephclusters.ceph.rook.io`): the cluster's API catalog gives the kind.
+  Links with `?group=<API group>` still open.
 
 Rules of writing:
 
