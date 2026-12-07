@@ -328,7 +328,7 @@ internal fun YamlTab(yaml: String, masked: String? = null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Spacer(Modifier.weight(1f))
           if (masked != null) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-          CopyButton("YAML", sensitive = masked != null) { yaml }
+          CopyButton(stringResource(R.string.object_yaml), sensitive = masked != null) { yaml }
         }
       }
       // Long lines wrap: a sideways drag in a tab always means the next tab.
