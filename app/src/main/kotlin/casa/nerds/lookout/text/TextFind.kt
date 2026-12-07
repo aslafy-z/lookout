@@ -22,6 +22,9 @@ class Found(val starts: IntArray, val length: Int) {
     return after until before
   }
 
+  /** These occurrences but the ones that start in one of [ranges]. */
+  fun without(ranges: List<IntRange>): Found = if (ranges.isEmpty()) this else Found(starts.filter { start -> ranges.none { start in it } }.toIntArray(), length)
+
   /** The occurrence after the one at [index], the first after the last. */
   fun next(index: Int): Int = if (size == 0) -1 else (index + 1).mod(size)
 
