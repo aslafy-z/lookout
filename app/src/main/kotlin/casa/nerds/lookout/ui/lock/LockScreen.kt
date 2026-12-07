@@ -28,6 +28,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.authenticate
@@ -46,20 +49,30 @@ fun LockScreen() {
   val scope = rememberCoroutineScope()
   val title = stringResource(R.string.lock_title)
   var prompting by remember { mutableStateOf(true) }
+  // One prompt at a time: a return while one is up does not stack a second.
+  val asking = remember { booleanArrayOf(false) }
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
   suspend fun unlock() {
+    if (asking[0]) return
     // Without a screen lock nothing can be confirmed any more, so the lock cannot hold.
     if (!canUnlock(context)) {
       app.lock.setEnabled(false)
       return
     }
+    asking[0] = true
     prompting = true
     try {
+      // The system drops a prompt asked for before the app is in front: wait until it is.
+      lifecycle.withResumed {}
       if (authenticate(context, title, null)) app.lock.unlocked()
     } finally {
       prompting = false
+      asking[0] = false
     }
   }
-  LaunchedEffect(Unit) { unlock() }
+  // At first sight, and again at each return that finds the app still locked.
+  val asks by app.lock.asks.collectAsStateWithLifecycle()
+  LaunchedEffect(asks) { unlock() }
   // Back leaves the app instead of reaching the screens behind the lock.
   BackHandler { (context as? Activity)?.moveTaskToBack(true) }
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {

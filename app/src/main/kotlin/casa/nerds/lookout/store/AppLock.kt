@@ -24,6 +24,11 @@ class AppLock(context: Context) {
   private val _locked = MutableStateFlow(_enabled.value)
   val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
+  private val _asks = MutableStateFlow(0)
+
+  /** Counts the returns that find the app locked: the lock screen asks again at each, even when it never left the screen. */
+  val asks: StateFlow<Int> = _asks.asStateFlow()
+
   private var leftAt: Long? = null
   private val trips = OwnTrips()
 
@@ -52,8 +57,10 @@ class AppLock(context: Context) {
   fun onReturn() {
     val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
     leftAt = null
-    if (trips.onReturn(away ?: 0, ownTripLimit(_delayMs.value))) return
-    if (_enabled.value && away != null && away >= _delayMs.value) _locked.value = true
+    val own = trips.onReturn(away ?: 0, ownTripLimit(_delayMs.value))
+    val next = LockReturn.after(_enabled.value, _locked.value, away, _delayMs.value, own)
+    _locked.value = next.locked
+    if (next.ask) _asks.value++
   }
 
   fun unlocked() {
@@ -69,6 +76,22 @@ class AppLock(context: Context) {
 
     /** How long a trip of the app's own stays excused: the lock delay, and never under five minutes. */
     internal fun ownTripLimit(delayMs: Long): Long = maxOf(delayMs, MIN_OWN_TRIP)
+  }
+}
+
+/** What coming back does: whether the app is locked after it, and whether the lock screen asks again. */
+internal data class LockReturn(val locked: Boolean, val ask: Boolean) {
+  companion object {
+    /**
+     * A return after [awayMs] away ([ownTrip] when it ends a trip of the app's own, such as the
+     * PIN screen of the unlock prompt). A real return to a locked app asks again; one from the
+     * app's own prompt never does, or a cancelled PIN would bring the prompt straight back.
+     */
+    fun after(enabled: Boolean, locked: Boolean, awayMs: Long?, delayMs: Long, ownTrip: Boolean): LockReturn {
+      if (ownTrip) return LockReturn(locked, ask = false)
+      val now = locked || (enabled && awayMs != null && awayMs >= delayMs)
+      return LockReturn(now, ask = now && awayMs != null)
+    }
   }
 }
 
