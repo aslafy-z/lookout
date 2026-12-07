@@ -11,7 +11,7 @@ description = "Build the release APK (signed when LOOKOUT_KEYSTORE and its passw
 run = "./gradlew assembleRelease"
 
 [tasks."release:key"]
-description = "Create the release key, its rotation lineage from the debug key, and the GitHub secrets (once, by the repository owner)"
+description = "Create the release key and its rotation lineage from the debug key (once, by the repository owner)"
 run = "dev/release-key.sh"
 
 [tasks.test]

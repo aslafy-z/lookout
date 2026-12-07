@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Creates Lookout's release key, the rotation lineage that lets it take over
-# from dev/debug.keystore, and the GitHub secrets the release workflow reads.
+# Creates Lookout's release key and the rotation lineage that lets it take
+# over from dev/debug.keystore.
 # Run once, by the owner of the repository. See docs/releasing.md.
 set -euo pipefail
 
@@ -44,11 +44,5 @@ echo "Release key: $keystore"
 echo "Certificate SHA-256: $digest"
 echo "Lineage: $lineage (public, commit it)"
 
-read -rp "Set the three secrets on the GitHub repository now with gh? [y/N] " answer
-if [ "$answer" = y ]; then
-  base64 -w0 "$keystore" | gh secret set LOOKOUT_KEYSTORE_BASE64
-  printf '%s' "$LOOKOUT_RELEASE_PASSWORD" | gh secret set LOOKOUT_KEYSTORE_PASSWORD
-  printf '%s' "$alias" | gh secret set LOOKOUT_KEY_ALIAS
-  echo "Secrets set."
-fi
+echo "Set the repository secrets LOOKOUT_KEYSTORE_BASE64 (base64 of $keystore), LOOKOUT_KEYSTORE_PASSWORD and LOOKOUT_KEY_ALIAS ($alias)."
 echo "Back up $keystore and its password: without them no update can be published that installs over this one."

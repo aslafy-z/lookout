@@ -573,8 +573,16 @@ mise run release:key
 It takes the password from `LOOKOUT_RELEASE_PASSWORD` (read it from your
 password manager) or asks for it, writes the key to
 `~/.local/share/lookout-release/release.p12` (never into the repository),
-writes `dev/signing-lineage.bin`, prints the certificate SHA-256 and, when
-asked, sets the three secrets with `gh`. Commit the lineage file; the next
+writes `dev/signing-lineage.bin` and prints the certificate SHA-256. Then set
+the three secrets, for example with `gh`:
+
+```bash
+base64 -w0 ~/.local/share/lookout-release/release.p12 | gh secret set LOOKOUT_KEYSTORE_BASE64
+printf '%s' "$LOOKOUT_RELEASE_PASSWORD" | gh secret set LOOKOUT_KEYSTORE_PASSWORD
+gh secret set LOOKOUT_KEY_ALIAS --body lookout
+```
+
+Commit the lineage file; the next
 push to `main` publishes the first build signed with the release key. Back up
 the key and its password: without them, no later build installs over it.
 
