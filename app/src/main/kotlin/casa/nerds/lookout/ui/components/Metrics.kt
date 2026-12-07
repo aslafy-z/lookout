@@ -152,7 +152,7 @@ private fun UsageChart(key: String, title: String, query: String, window: Metric
     fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() },
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
   ) { points ->
-    LineChart(title, listOf(ChartLine(points, MaterialTheme.colorScheme.primary)), window.label, format, levels)
+    LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window.label, format, levels)
   }
 }
 
@@ -177,17 +177,14 @@ private fun NetworkChart(namespace: String, matcher: String, window: MetricWindo
     LineChart(
       title,
       listOf(
-        ChartLine(received, MaterialTheme.colorScheme.primary, stringResource(R.string.metrics_receive)),
-        ChartLine(transmitted, LookoutTheme.colors.series[TRANSMIT_SERIES], stringResource(R.string.metrics_transmit)),
+        ChartLine(received, LookoutTheme.colors.usage, stringResource(R.string.metrics_receive)),
+        ChartLine(transmitted, LookoutTheme.colors.usageSoft, stringResource(R.string.metrics_transmit)),
       ),
       window.label,
       ::bytesPerSecond,
     )
   }
 }
-
-/** The series color of the second line: a warm hue next to the blue of the first, told apart without red or green. */
-private const val TRANSMIT_SERIES = 2
 
 /**
  * Container restarts of the pods of [matcher] as bars over [window], from kube-state-metrics.
@@ -257,7 +254,7 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
         val trend = fill.trend?.let { stringResource(R.string.metrics_volume_trend, "%+.1f".format(it), window.label) }
         LineChart(
           title,
-          listOf(ChartLine(fill.percent, MaterialTheme.colorScheme.primary)),
+          listOf(ChartLine(fill.percent, if (fill.warn) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)),
           window.label,
           ::percent,
           levels = listOf(ChartLevel(stringResource(R.string.metrics_volume_warn, percent(VolumeFill.WARN_PERCENT)), VolumeFill.WARN_PERCENT, dashed = false)),
@@ -355,7 +352,7 @@ private fun MetricsStatus(text: String, problem: Boolean) {
 private fun StoreDownLine(message: String, onRetry: () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN)
-    Selectable(Modifier.weight(1f)) { Text(stringResource(R.string.metrics_unreachable, message), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) }
+    Selectable(Modifier.weight(1f)) { Text(stringResource(R.string.metrics_unreachable, message), style = MaterialTheme.typography.bodySmall) }
     TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.metrics_retry)) }
   }
 }

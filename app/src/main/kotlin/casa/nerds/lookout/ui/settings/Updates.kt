@@ -33,7 +33,6 @@ import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.theme.Mono
-import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.update.Channel
 import casa.nerds.lookout.update.UpdateState
 import java.time.Instant
@@ -160,9 +159,9 @@ fun UpdatePrompt(modifier: Modifier = Modifier) {
     }
   if (postponed == release.versionCode) return
   val waiting = state is UpdateState.Available || state is UpdateState.Ready
-  Surface(shape = Corners.card, color = LookoutTheme.colors.machineContainer, shadowElevation = 6.dp, modifier = modifier.fillMaxWidth()) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp, modifier = modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(stringResource(R.string.updates_prompt_title, release.versionName), style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
+      Text(stringResource(R.string.updates_prompt_title, release.versionName), style = MaterialTheme.typography.titleMedium)
       val text =
         when (val s = state) {
           is UpdateState.Downloading -> stringResource(R.string.updates_downloading, release.versionName, (s.progress * 100).toInt())
@@ -170,7 +169,7 @@ fun UpdatePrompt(modifier: Modifier = Modifier) {
           is UpdateState.Ready -> stringResource(if (app.packageManager.canRequestPackageInstalls()) R.string.updates_prompt_ready else R.string.updates_prompt_allow)
           else -> stringResource(R.string.updates_prompt_available, app.updates.installed.versionName)
         }
-      Text(text, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
+      Text(text, style = MaterialTheme.typography.bodyMedium)
       error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
       (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
       if (waiting) {

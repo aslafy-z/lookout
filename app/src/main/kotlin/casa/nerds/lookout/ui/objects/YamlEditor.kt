@@ -317,7 +317,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
   val lineHeight = with(LocalDensity.current) { style.lineHeight.toPx() }
   val count = remember(value.text) { value.text.count { it == '\n' } + 1 }
   val numbers = remember(count) { (1..count).joinToString("\n") }
-  val highlight = remember(scheme, colors) { VisualTransformation { TransformedText(highlightYaml(it.text, scheme, colors), OffsetMapping.Identity) } }
+  val highlight = remember(scheme) { VisualTransformation { TransformedText(highlightYaml(it.text, scheme), OffsetMapping.Identity) } }
   val pad = 8.dp
   val vertical = rememberScrollState()
   val sideways = rememberScrollState()

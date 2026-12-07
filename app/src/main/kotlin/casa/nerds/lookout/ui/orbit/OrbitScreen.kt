@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.USAGE_WARN
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +45,7 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.talos.LoadLevel
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -116,7 +118,7 @@ private fun Summary(s: FleetUiState.Ready) {
   Text(
     listOfNotNull(stringResource(R.string.fleet_ready, sum.ready, sum.machines), sum.sites.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.fleet_sites, it, it) }).joinToString(" · "),
     style = MaterialTheme.typography.bodyMedium,
-    color = if (sum.ready < sum.machines) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+    color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
   )
 }
 
@@ -137,10 +139,11 @@ private fun SiteHeader(site: FleetSite, talos: Boolean) {
   Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(site.zone ?: stringResource(R.string.sites_no_zone), fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
     if (talos && links.isNotEmpty()) {
+      if (down > 0) HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
       Text(
         if (down == 0) stringResource(R.string.fleet_links_up) else pluralStringResource(R.plurals.fleet_links_down, down, down),
         style = MaterialTheme.typography.labelMedium,
-        color = if (down == 0) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.healthWarn,
+        color = if (down == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
       )
     }
   }
@@ -148,24 +151,25 @@ private fun SiteHeader(site: FleetSite, talos: Boolean) {
 
 /**
  * One machine: what it is and how it is. A tap opens its page; a machine known to run Talos
- * hands over the address the Talos API reaches it at.
+ * hands over the address the Talos API reaches it at. The glyphs carry the only hues of the row:
+ * a line that says why is in the first text color, the rest in the second.
  */
 @Composable
 private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Unit) {
-  val colors = LookoutTheme.colors
   val now = Instant.now()
   Surface(onClick = { navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HealthGlyph(
+          // The worst of what the row says under it, so the glyph of a line never outranks it.
           when {
-            !m.ready -> Health.FAIL
+            !m.ready || m.load == LoadLevel.OVERLOADED -> Health.FAIL
             m.down || m.failing > 0 || m.load != LoadLevel.OK -> Health.WARN
             m.pending > 0 -> Health.PENDING
             else -> Health.OK
           }
         )
-        Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
           listOfNotNull(
             if (m.ready) null else stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"),
@@ -173,7 +177,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
             stringResource(if (m.controlPlane) R.string.fleet_control_plane else R.string.fleet_worker),
           ).joinToString(" · "),
           style = MaterialTheme.typography.labelMedium,
-          color = if (!m.ready || m.cordoned) colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = if (!m.ready || m.cordoned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       Counts(m)
@@ -182,18 +186,21 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       Text(
         listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
-        color = colors.textTertiary,
+        color = LookoutTheme.colors.textTertiary,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
-      m.talosError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+      m.talosError?.let { TalosSilent(it) }
       FindingLines(m.findings)
       if (m.unhealthyServices.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           m.unhealthyServices.forEach { svc ->
-            Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.errorContainer) {
-              Text(svc, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+              Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HealthGlyph(Health.WARN, size = 10.dp)
+                Text(svc, fontFamily = Mono, style = MaterialTheme.typography.labelMedium)
+              }
             }
           }
         }
@@ -202,7 +209,19 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
   }
 }
 
-/** CPU and memory in use against what the machine offers; warns from 85 %. */
+/**
+ * The Talos API of a machine did not answer: one plain line, and what the call said, [error], as
+ * the machine or the network wrote it, folded under Details.
+ */
+@Composable
+private fun TalosSilent(error: String) {
+  Column {
+    Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall)
+    Details { Text(error, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  }
+}
+
+/** CPU and memory in use against what the machine offers; the line stands out from [USAGE_WARN]. */
 @Composable
 private fun Usage(m: FleetMachine) {
   val cpu = m.cpuPercent
@@ -213,18 +232,16 @@ private fun Usage(m: FleetMachine) {
       cpu?.let { stringResource(R.string.fleet_usage_cpu, it, m.cpu?.text().orEmpty()) },
       memory?.let { stringResource(R.string.fleet_usage_memory, it, m.memory.orEmpty()) },
     )
-  val high = (cpu ?: 0) >= USAGE_WARN || (memory ?: 0) >= USAGE_WARN
+  val high = (cpu ?: 0) >= USAGE_WARN * 100 || (memory ?: 0) >= USAGE_WARN * 100
   Text(
     parts.joinToString(" · "),
     style = MaterialTheme.typography.bodySmall,
-    color = if (high) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+    color = if (high) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 1,
     softWrap = false,
     overflow = TextOverflow.Ellipsis,
   )
 }
-
-private const val USAGE_WARN = 85
 
 /** The load of a machine with more to run than its CPUs take; nothing while the load is fine. */
 @Composable
@@ -232,33 +249,28 @@ private fun LoadLine(m: FleetMachine) {
   val level = m.load
   val load = m.load1
   if (level == LoadLevel.OK || load == null) return
-  val over = level == LoadLevel.OVERLOADED
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    HealthGlyph(if (over) Health.FAIL else Health.WARN, size = 10.dp)
-    Text(
-      stringResource(if (over) R.string.fleet_load_over else R.string.fleet_load_high, "%.1f".format(load), m.cpus),
-      style = MaterialTheme.typography.bodySmall,
-      color = if (over) LookoutTheme.colors.healthFail else LookoutTheme.colors.healthWarn,
-      maxLines = 1,
-      softWrap = false,
-      overflow = TextOverflow.Ellipsis,
-    )
-  }
+  Text(
+    stringResource(if (level == LoadLevel.OVERLOADED) R.string.fleet_load_over else R.string.fleet_load_high, "%.1f".format(load), m.cpus),
+    style = MaterialTheme.typography.bodySmall,
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
+  )
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */
 @Composable
 private fun Counts(m: FleetMachine) {
-  val colors = LookoutTheme.colors
   Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(
       m.pods?.let { if (m.maxPods != null) stringResource(R.string.fleet_pods_of, it, m.maxPods) else pluralStringResource(R.plurals.fleet_pods, it, it) } ?: stringResource(R.string.fleet_pods_unknown),
       fontFamily = Mono,
       style = MaterialTheme.typography.bodyMedium,
     )
-    if (m.failing > 0) Text(stringResource(R.string.fleet_failing, m.failing), style = MaterialTheme.typography.bodySmall, color = colors.healthFail)
-    if (m.pending > 0) Text(stringResource(R.string.fleet_pending, m.pending), style = MaterialTheme.typography.bodySmall, color = colors.healthPending)
-    if (m.degraded > 0) Text(stringResource(R.string.fleet_degraded, m.degraded), style = MaterialTheme.typography.bodySmall, color = colors.healthWarn)
+    // Counts of trouble are read first, in the first text color; the glyph of the row has the hue.
+    if (m.failing > 0) Text(stringResource(R.string.fleet_failing, m.failing), style = MaterialTheme.typography.bodySmall)
+    if (m.degraded > 0) Text(stringResource(R.string.fleet_degraded, m.degraded), style = MaterialTheme.typography.bodySmall)
+    if (m.pending > 0) Text(stringResource(R.string.fleet_pending, m.pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (m.usage == null) Text(listOfNotNull(m.cpu?.text(), m.memory).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
   }
 }

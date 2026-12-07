@@ -317,17 +317,16 @@ private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
 @Composable
 fun LinkChip(link: Link, onClick: () -> Unit) {
-  val colors = LookoutTheme.colors
   Surface(
     onClick = onClick,
     shape = Corners.inset,
-    border = BorderStroke(1.dp, if (link.machine) colors.machineContainer else MaterialTheme.colorScheme.outlineVariant),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     color = MaterialTheme.colorScheme.surface,
     modifier = Modifier.heightIn(min = 40.dp),
   ) {
     Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(link.label.text(), style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 240.dp))
+      Text(link.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 240.dp))
     }
   }
 }

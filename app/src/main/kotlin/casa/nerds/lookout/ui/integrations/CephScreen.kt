@@ -64,6 +64,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ProgressBar
+import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
@@ -194,7 +195,7 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
               style = MaterialTheme.typography.bodyMedium,
             )
           }
-          ProgressBar({ capacity.bytesUsed.toFloat() / capacity.bytesTotal })
+          ProgressBar({ capacity.bytesUsed.toFloat() / capacity.bytesTotal }, warnFrom = USAGE_WARN)
         }
       }
     }

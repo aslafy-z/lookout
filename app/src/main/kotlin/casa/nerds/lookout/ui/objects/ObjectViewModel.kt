@@ -73,7 +73,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
-data class Link(val label: Txt, val name: String, val target: NavKey, val machine: Boolean = false)
+data class Link(val label: Txt, val name: String, val target: NavKey)
 
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, as links to their pages. */
 private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> =
@@ -313,7 +313,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = txt(R.string.object_containers_ready, ready, p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size))
         val w = p.workload
         if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
-        p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it), machine = true) }
+        p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
         links += templateLinks(raw, key.kind, ns)
         links += services(serviceList.await(), ns, p.metadata.labels)
       }

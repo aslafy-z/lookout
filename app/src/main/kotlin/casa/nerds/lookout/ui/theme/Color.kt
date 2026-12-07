@@ -31,9 +31,15 @@ internal class Palette(
   // The warn and fail shapes: a glyph needs 3:1, not the 4.5:1 of text, so it can be brighter than the text color.
   val glyphWarn: Color,
   val glyphFail: Color,
-  // Fill and label of a status pill.
+  // The shape of "as expected": a gray dot, so a list of healthy rows shows no hue.
+  val glyphOk: Color,
+  // What is used of something, as a bar or a line of a chart, and the second line of a chart.
+  val usage: Color,
+  val usageSoft: Color,
+  // Fill and text of an added line in the diff of a change, beside the fail pair for a removed one.
   val healthOkContainer: Color,
   val onHealthOkContainer: Color,
+  // Fill and label of a status pill.
   val healthWarnContainer: Color,
   val onHealthWarnContainer: Color,
   val healthFailContainer: Color,
@@ -63,10 +69,13 @@ internal val DarkPalette =
     onMachineContainer = Color(0xFFD9CCFF),
     healthOk = Color(0xFF5EC2D8),
     healthWarn = Color(0xFFF2B544),
-    healthFail = Color(0xFFFF7A45),
+    healthFail = Color(0xFFFF6B5E),
     onHealthFail = Color(0xFF2A1206),
     glyphWarn = Color(0xFFF2B544),
-    glyphFail = Color(0xFFFF7A45),
+    glyphFail = Color(0xFFFF6B5E),
+    glyphOk = Color(0xFF808991),
+    usage = Color(0xFFAEB6BE),
+    usageSoft = Color(0xFF6B747D),
     healthOkContainer = Color(0xFF13303A),
     onHealthOkContainer = Color(0xFFA8E3F0),
     healthWarnContainer = Color(0xFF3A2E14),
@@ -97,10 +106,13 @@ internal val LightPalette =
     onMachineContainer = Color(0xFF3A2390),
     healthOk = Color(0xFF0A6577),
     healthWarn = Color(0xFF7A4D00),
-    healthFail = Color(0xFFB3360A),
+    healthFail = Color(0xFFB42318),
     onHealthFail = Color(0xFFFFFFFF),
     glyphWarn = Color(0xFFB36F00),
     glyphFail = Color(0xFFD92D20),
+    glyphOk = Color(0xFF6B747D),
+    usage = Color(0xFF4F5760),
+    usageSoft = Color(0xFF7A838C),
     healthOkContainer = Color(0xFFCFEDF4),
     onHealthOkContainer = Color(0xFF07434F),
     healthWarnContainer = Color(0xFFFAE4B4),

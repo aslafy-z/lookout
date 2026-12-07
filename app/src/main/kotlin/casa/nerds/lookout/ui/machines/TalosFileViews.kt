@@ -159,7 +159,7 @@ fun TextFile(file: TalosPath.File, content: FileContent.Text, credentials: Boole
           else -> fileSize(content.bytes.toLong())
         },
         style = MaterialTheme.typography.bodySmall,
-        color = if (content.truncated) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (content.truncated) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.weight(1f),
       )
       CopyButton(file.path, sensitive = credentials) { content.text }

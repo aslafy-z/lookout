@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /** What an action does, which sets its place in an [ActionBar]: reads first, removals last. */
 enum class ActionRole {
@@ -70,7 +71,7 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
   Column(modifier.fillMaxWidth().navigationBarsPadding()) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+      notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthOk) }
       reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       ActionRow(ordered, menuOnly)
     }

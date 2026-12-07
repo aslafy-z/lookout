@@ -234,7 +234,7 @@ fun LiveMarker(state: Loaded<*>) {
   Text(
     if (state.live) stringResource(R.string.talos_live) else stringResource(R.string.talos_polled, Resource.POLL / 1000),
     style = MaterialTheme.typography.labelMedium,
-    color = if (state.live) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.padding(horizontal = 8.dp),
   )
 }

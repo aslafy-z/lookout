@@ -45,6 +45,7 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ProgressBar
+import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
@@ -186,7 +187,7 @@ private fun UsageRow(u: CephPoolUsage, named: Boolean) {
         Text(parts.joinToString(" · "), style = if (named) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, color = if (named) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
       }
     }
-    u.fill?.let { fill -> ProgressBar({ fill.toFloat() }, Modifier.padding(horizontal = 4.dp)) }
+    u.fill?.let { fill -> ProgressBar({ fill.toFloat() }, Modifier.padding(horizontal = 4.dp), warnFrom = USAGE_WARN) }
     u.pgs?.takeIf { it.states.isNotEmpty() }?.let { PgLines(it) }
   }
 }

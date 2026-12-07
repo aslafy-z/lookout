@@ -1402,6 +1402,7 @@
     <string name="fleet_control_plane">control plane</string>
     <string name="fleet_worker">worker</string>
     <string name="fleet_link">link %1$s, handshake %2$s</string>
+    <string name="fleet_talos_silent">Talos API not answering</string>
     <string name="fleet_failing">%1$d failing</string>
     <string name="fleet_pending">%1$d pending</string>
     <plurals name="fleet_pods"><item quantity="one">%1$d pod</item><item quantity="other">%1$d pods</item></plurals>

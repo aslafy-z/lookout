@@ -35,6 +35,7 @@ import casa.nerds.lookout.talos.TalosMount
 import casa.nerds.lookout.talos.TalosProcess
 import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.ui.components.ProgressBar
+import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -102,7 +103,7 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
   }
 }
 
-/** One number of the machine with what it counts. [flag] marks it with a shape and says why in one line. */
+/** One number of the machine with what it counts, [fraction] as a usage bar. [flag] marks it with a shape and says why in one line. */
 @Composable
 private fun StatRow(label: String, value: String, note: String, fraction: Double?, flag: Pair<Health, String>? = null) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -119,12 +120,12 @@ private fun StatRow(label: String, value: String, note: String, fraction: Double
           val (health, why) = flag
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HealthGlyph(health, size = 10.dp)
-            Text(why, style = MaterialTheme.typography.bodySmall, color = if (health == Health.FAIL) LookoutTheme.colors.healthFail else LookoutTheme.colors.healthWarn)
+            Text(why, style = MaterialTheme.typography.bodySmall)
           }
         }
       }
     }
-    if (fraction != null) ProgressBar({ fraction.toFloat() })
+    if (fraction != null) ProgressBar({ fraction.toFloat() }, warnFrom = USAGE_WARN)
   }
 }
 
@@ -269,7 +270,7 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, St
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (m.nearlyFull) Text(stringResource(R.string.machine_mount_full), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
+        if (m.nearlyFull) Text(stringResource(R.string.machine_mount_full), style = MaterialTheme.typography.bodySmall)
       }
       Text(percent(m.fill), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
     }

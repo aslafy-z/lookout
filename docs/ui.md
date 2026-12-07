@@ -35,31 +35,72 @@ Kubernetes blue, the square the machine violet, on the dark page color
 
 ### Color
 
-A color is a meaning, so a color never shows where its meaning does not
-hold. A screen takes colors from the theme tokens only
-(`MaterialTheme.colorScheme`, `LookoutTheme.colors`; values in
-`ui/theme/Color.kt`), and `ContrastTest` holds every pair, light and dark.
+A screen is gray until something needs a person. A color is a meaning, so
+it never shows where its meaning does not hold, and a screen that is as
+expected shows one hue at most: the blue of what is selected. A screen
+takes colors from the theme tokens only (`MaterialTheme.colorScheme`,
+`LookoutTheme.colors`; values in `ui/theme/Color.kt`), and `ContrastTest`
+holds every pair, light and dark.
 
 | Role | Token | Light | Dark | Says |
 |---|---|---|---|---|
-| Kubernetes | `primary` | `#1F52C0` | `#8AB4FF` | An object of the API server, and what can be tapped |
-| Machine | `tertiary`, `machine` | `#5F3DC4` | `#B69CFF` | A Talos machine and what was read from it |
-| Healthy | `healthOk` | `#0A6577` | `#5EC2D8` | As expected: a filled circle |
-| Warning | `healthWarn`, glyph `glyphWarn` | `#7A4D00`, `#B36F00` | `#F2B544` | Needs a look: a triangle |
-| Failing | `healthFail` (`error`), glyph `glyphFail` | `#B3360A`, `#D92D20` | `#FF7A45` | Needs a person: a diamond |
-| Pending | `healthPending` | `#454C54` | `#A3ABB3` | Not known yet: a hollow circle |
-| Text | `onSurface`, `onSurfaceVariant`, `textTertiary` | | | What is read first, second, last |
+| Text | `onSurface`, `onSurfaceVariant`, `textTertiary` | `#16191C`, `#454C54`, `#59616A` | `#ECEEF0`, `#A3ABB3`, `#8A939C` | What is read first, second, last |
 | Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
+| Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
+| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
+| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: a diamond |
+| As expected | `glyphOk` | `#6B747D` | `#808991` | A gray dot |
+| Not known yet | `healthPending` | `#454C54` | `#A3ABB3` | A gray ring |
+| Used | `usage`, `usageSoft` | `#4F5760`, `#7A838C` | `#AEB6BE`, `#6B747D` | The fill of a usage bar, the lines of a chart |
+| It worked | `healthOk` | `#0A6577` | `#5EC2D8` | What a write answered, just after it |
 
-- A state is a shape first and a color second (`HealthGlyph`,
-  `ui/components/HealthGlyph.kt`), so it reads without color vision. The
-  glyph colors are brighter than the text colors in light: a shape needs
-  3:1, text 4.5:1.
-- Blue and violet never mean a state, and a health color never decorates.
-  A section title, a label or an icon that cannot be tapped is not blue:
-  blue on something inert teaches people to tap it.
-- `series` colors tell lines of a chart or pods of a log apart and mean
-  nothing else.
+The grammar, in the order a screen is checked against it:
+
+1. **Gray by default.** Names, values, titles, icons, cards, keys of YAML:
+   the three text colors and the surfaces. What a thing is (a machine, a
+   kind, a namespace, a role) is never a color: Mono says "this is data",
+   the weight of a slot and the place on the row say the rest.
+2. **One accent.** Blue is for what can be tapped when nothing else says
+   so (a text button, a link in a sentence) and for what is selected (a
+   tab, a chip, the pin, the navigation bar). A row or a card that opens
+   something stays gray: its shape says it. A section title, a label or an
+   icon that cannot be tapped is not blue.
+3. **Two status colors, ranked.** Amber says "needs a look", red says
+   "broken, needs a person". They are far apart in hue so the eye ranks
+   them, and each comes with its shape (`HealthGlyph`,
+   `ui/components/HealthGlyph.kt`), so a state reads without color vision.
+   The glyph colors are brighter than the text colors in light: a shape
+   needs 3:1, text 4.5:1.
+4. **Healthy is quiet.** A healthy row has a gray dot and a pending one a
+   gray ring; a healthy pill is gray. Green is kept for one thing: what a
+   write answered (the notice above the action bar, the result in a
+   sheet).
+5. **A row shows its state once, in its glyph.** The glyph is the worst of
+   what the row says. The lines under it say why in words: the line that
+   explains a warning or a failure takes the first text color, the rest
+   the second. Counts ("2 failing"), a role ("NotReady 4 d"), a usage do
+   not take a status color.
+6. **Status text is for a sentence that stands alone**, with no glyph
+   beside it: the problem line under a headline, a read or a write that
+   failed. A failure in the words of a machine or a network (a dial error,
+   a stack) goes under `Details`, behind one plain sentence.
+7. **A fill is the loudest thing on a screen.** `errorContainer` is for
+   what Now puts first and for a banner; never for a chip in a row.
+8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
+   `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
+   of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
+   turns amber from there; a chart line turns amber past its level. A
+   second line of a chart is the softer gray, never a second hue. A bar of
+   progress (a download, a rollout) is gray too.
+
+Not colors of the interface:
+
+- The mark keeps its blue and its violet (`machine`). Violet is not a
+  color of a screen: where every row is a machine, the hue says nothing.
+- `series` colors tell the pods of a merged log apart and mean nothing
+  else. The terminal has the sixteen colors a shell expects.
+- `healthOkContainer` and `errorContainer` mark the added and the removed
+  lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
 - The home-screen widget draws with views, not Compose: its colors are the
   `widget_*` resources of `res/values/colors.xml` and `values-night`, which
@@ -67,6 +108,10 @@ hold. A screen takes colors from the theme tokens only
   (`res/values/widget.xml`) repeat the sizes of the slots below in the
   system's sans-serif and monospace: the launcher that draws a widget
   cannot load the app's fonts.
+
+To check a screen: count its hues with nothing wrong (one, the accent, or
+none), then with something wrong (the accent, amber, red, each on a glyph
+or a standing sentence).
 
 ### Type
 

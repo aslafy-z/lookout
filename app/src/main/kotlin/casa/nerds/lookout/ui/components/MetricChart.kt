@@ -37,7 +37,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** The frame of one chart: its title, the latest value at the end of that line ([warn] flags it), then [content]. */
+/** The frame of one chart: its title, the latest value at the end of that line ([warn] puts the warning shape before it), then [content]. */
 @Composable
 fun ChartCard(title: String, value: String? = null, warn: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -45,9 +45,8 @@ fun ChartCard(title: String, value: String? = null, warn: Boolean = false, conte
       Row(verticalAlignment = Alignment.Bottom) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         if (value != null) {
-          // The shape says it without the hue.
           if (warn) HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp).align(Alignment.CenterVertically))
-          Selectable { Text(value, style = MaterialTheme.typography.titleMedium, color = if (warn) LookoutTheme.colors.healthWarn else Color.Unspecified) }
+          Selectable { Text(value, style = MaterialTheme.typography.titleMedium) }
         }
       }
       content()
@@ -61,7 +60,10 @@ fun ChartCard(title: String, value: String? = null, warn: Boolean = false, conte
  */
 data class ChartLevel(val label: String, val value: Double?, val dashed: Boolean)
 
-/** One line of a chart. With a [label] the legend names it, with its latest value. */
+/**
+ * One line of a chart, in [color]: `usage` for the first, `usageSoft` for a second one, the warning
+ * color for a line past its level. With a [label] the legend names it, with its latest value.
+ */
 class ChartLine(val points: List<Point>, val color: Color, val label: String? = null)
 
 /**
@@ -133,7 +135,7 @@ private fun LegendEntry(label: String, sample: (DrawScope.() -> Unit)?) {
 /** Counts over time inside a [ChartCard], one bar each, the latest at the end. */
 @Composable
 fun BarChart(bars: List<Double>, described: String) {
-  val color = MaterialTheme.colorScheme.primary
+  val color = LookoutTheme.colors.usage
   val grid = MaterialTheme.colorScheme.outlineVariant
   Canvas(
     Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp).semantics {
