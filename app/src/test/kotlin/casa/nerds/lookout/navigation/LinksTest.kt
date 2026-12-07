@@ -36,15 +36,15 @@ class LinksTest {
   fun builtInKindsAreTakenInAnyCaseAndInThePlural() {
     assertEquals(LinkTarget.Object("Pod", "media", "jellyfin-0"), target("lookout://object/pod/media/jellyfin-0"))
     assertEquals(LinkTarget.Object("StatefulSet", "media", "jellyfin"), target("lookout://object/statefulsets/media/jellyfin"))
-    assertEquals(LinkTarget.Object("Deployment", "media", "jellyfin"), target("lookout://object/deployment/media/jellyfin?group=apps"))
+    assertEquals(LinkTarget.Object("Deployment", "media", "jellyfin"), target("lookout://object/deployment.apps/media/jellyfin"))
   }
 
   @Test
   fun otherKindsKeepTheirSpellingAndTheirGroup() {
-    assertEquals(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), target("lookout://object/Certificate/media/tls?group=cert-manager.io"))
+    assertEquals(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), target("lookout://object/Certificate.cert-manager.io/media/tls"))
     assertEquals(LinkTarget.Object("Certificate", "media", "tls"), target("lookout://object/Certificate/media/tls"))
     // A kind named like a built-in one, of another group, is not the built-in one.
-    assertEquals(LinkTarget.Object("Ingress", "media", "web", "example.com"), target("lookout://object/Ingress/media/web?group=example.com"))
+    assertEquals(LinkTarget.Object("Ingress", "media", "web", "example.com"), target("lookout://object/Ingress.example.com/media/web"))
   }
 
   @Test
@@ -57,7 +57,7 @@ class LinksTest {
   fun theClusterIsAQueryOfAnyLink() {
     assertEquals(DeepLink(LinkTarget.Now, "lab"), Links.parse("lookout://now?cluster=lab"))
     assertEquals(DeepLink(LinkTarget.Alert("ab"), "admin@prod"), Links.parse("lookout://alert/ab?cluster=admin%40prod"))
-    assertEquals(DeepLink(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), "https://10.0.0.1:6443"), Links.parse("lookout://object/Certificate/media/tls?group=cert-manager.io&cluster=https://10.0.0.1:6443"))
+    assertEquals(DeepLink(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), "https://10.0.0.1:6443"), Links.parse("lookout://object/Certificate.cert-manager.io/media/tls?cluster=https://10.0.0.1:6443"))
     assertEquals(DeepLink(LinkTarget.Now), Links.parse("lookout://now?cluster="))
     // Parameters Lookout does not know are left aside, and the first of a name counts.
     assertEquals(DeepLink(LinkTarget.Now, "lab"), Links.parse("lookout://now?utm=x&cluster=lab&cluster=prod"))

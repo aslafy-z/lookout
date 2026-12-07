@@ -30,7 +30,6 @@ Two optional parameters:
   A kind never holds a dot, so the first dot starts the group. The kind may
   be written as kubectl takes it, plural, singular or short name in any case
   (`cephclusters.ceph.rook.io`): the cluster's API catalog gives the kind.
-  Links with `?group=<API group>` still open.
 
 Rules of writing:
 

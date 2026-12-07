@@ -75,8 +75,8 @@ object Links {
         "alert" -> if (names.size == 1) LinkTarget.Alert(names[0]) else null
         "object" ->
           when (names.size) {
-            2 -> kindOf(names[0], query["group"]).let { (kind, group) -> objectOf(kind, null, names[1], group) }
-            3 -> kindOf(names[0], query["group"]).let { (kind, group) -> objectOf(kind, names[1], names[2], group) }
+            2 -> kindOf(names[0]).let { (kind, group) -> objectOf(kind, null, names[1], group) }
+            3 -> kindOf(names[0]).let { (kind, group) -> objectOf(kind, names[1], names[2], group) }
             else -> null
           }
         "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null
@@ -153,13 +153,10 @@ object Links {
   }
 
   /** A built-in kind is taken in any case and in the plural (`pod`, `pods`); any other kind as written. */
-  /**
-   * The kind and API group of a link's kind segment, written as kubectl does (`Certificate.cert-manager.io`,
-   * a kind has no dot); [legacy] is the group of a `?group=` link, which older links carry.
-   */
-  private fun kindOf(segment: String, legacy: String?): Pair<String, String?> {
+  /** The kind and API group of a link's kind segment, written as kubectl does (`Certificate.cert-manager.io`; a kind has no dot). */
+  private fun kindOf(segment: String): Pair<String, String?> {
     val dot = segment.indexOf('.')
-    return if (dot > 0) segment.substring(0, dot) to segment.substring(dot + 1) else segment to legacy
+    return if (dot > 0) segment.substring(0, dot) to segment.substring(dot + 1) else segment to null
   }
 
   private fun objectOf(kind: String, namespace: String?, name: String, group: String?): LinkTarget.Object {
