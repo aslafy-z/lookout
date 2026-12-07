@@ -1,0 +1,9 @@
+PORTS="9402" MEM_MB=12 EVERY=120
+--- log
+I{klog}       1 controller.go:284] "starting cert-manager controller" logger="cert-manager.controller.build-context" version="v1.19.1" git_commit="b2d1c7ae"
+I{klog}       1 leaderelection.go:257] attempting to acquire leader lease kube-system/cert-manager-controller...
+I{klog}       1 leaderelection.go:271] successfully acquired lease kube-system/cert-manager-controller
+--- tick
+I{klog}       1 conditions.go:285] "Setting lastTransitionTime for Certificate condition" logger="cert-manager.controller" certificate="home/mqtt" condition="Issuing"
+E{klog}       1 sync.go:208] "cert-manager/challenges: propagation check failed" err="DNS record for \"mqtt.lab.example.com\" not yet propagated" resource_name="mqtt-1-3204891177-2788101554" resource_namespace="home" dnsName="mqtt.lab.example.com" type="DNS-01"
+I{klog}       1 trigger_controller.go:223] "Certificate must be re-issued" logger="cert-manager.certificates-trigger" key="home/mqtt" reason="Renewing" message="Renewing certificate as renewal was scheduled at 2026-11-07 09:14:02 +0000 UTC"

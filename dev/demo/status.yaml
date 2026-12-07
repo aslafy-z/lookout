@@ -1,0 +1,87 @@
+# The Certificates and the CloudNativePG cluster of the demo: kinds whose status sits behind
+# the status subresource, as with the real operators. apply.sh applies this file twice, the
+# second time to the status. Dates written @+3d@ or @-10h@ are replaced by apply.sh with
+# times relative to now.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: lab-wildcard, namespace: gateway}
+spec:
+  secretName: lab-wildcard-tls
+  dnsNames: [lab.example.com, "*.lab.example.com"]
+  issuerRef: {name: letsencrypt, kind: ClusterIssuer, group: cert-manager.io}
+  duration: 2160h
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256}
+status:
+  notBefore: "@-32d@"
+  notAfter: "@+58d@"
+  renewalTime: "@+28d@"
+  revision: 4
+  conditions:
+  - {type: Ready, status: "True", reason: Ready, message: Certificate is up to date and has not expired}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: argocd-server, namespace: argocd}
+spec:
+  secretName: argocd-server-tls
+  dnsNames: [argocd.lab.example.com]
+  issuerRef: {name: letsencrypt, kind: ClusterIssuer, group: cert-manager.io}
+  duration: 2160h
+  renewBefore: 720h
+status:
+  notBefore: "@-11d@"
+  notAfter: "@+79d@"
+  renewalTime: "@+49d@"
+  revision: 7
+  conditions:
+  - {type: Ready, status: "True", reason: Ready, message: Certificate is up to date and has not expired}
+---
+# The broker's certificate ends in three days: its renewal keeps failing the DNS challenge.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: mqtt, namespace: home}
+spec:
+  secretName: mqtt-tls
+  dnsNames: [mqtt.lab.example.com]
+  issuerRef: {name: letsencrypt, kind: ClusterIssuer, group: cert-manager.io}
+  duration: 2160h
+  renewBefore: 720h
+status:
+  notBefore: "@-87d@"
+  notAfter: "@+3d@"
+  renewalTime: "@-27d@"
+  revision: 2
+  failedIssuanceAttempts: 9
+  lastFailureTime: "@-5h@"
+  conditions:
+  - {type: Ready, status: "True", reason: Ready, message: Certificate is up to date and has not expired}
+  - {type: Issuing, status: "False", reason: Failed, message: "The certificate request has failed to complete and will be retried: Failed to wait for order resource \"mqtt-3-1041887230\" to become ready: order is in \"errored\" state: DNS record for \"mqtt.lab.example.com\" not yet propagated"}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: pg-main, namespace: databases}
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.6
+  storage: {size: 20Gi, storageClass: ceph-block}
+  resources: {requests: {cpu: "1", memory: 2Gi}, limits: {memory: 2Gi}}
+  backup: {barmanObjectStore: {destinationPath: "s3://backups/pg-main"}, retentionPolicy: 30d}
+status:
+  instances: 3
+  readyInstances: 3
+  currentPrimary: pg-main-1
+  targetPrimary: pg-main-1
+  currentPrimaryTimestamp: "@-12d@"
+  phase: Cluster in healthy state
+  image: ghcr.io/cloudnative-pg/postgresql:17.6
+  timelineID: 3
+  instanceNames: [pg-main-1, pg-main-2, pg-main-3]
+  instancesStatus: {healthy: [pg-main-1, pg-main-2, pg-main-3]}
+  writeService: pg-main-rw
+  readService: pg-main-ro
+  lastSuccessfulBackup: "@-10h@"
+  firstRecoverabilityPoint: "@-30d@"
+  conditions:
+  - {type: Ready, status: "True", reason: ClusterIsReady, message: Cluster is Ready}
+  - {type: ContinuousArchiving, status: "True", reason: ContinuousArchivingSuccess, message: Continuous archiving is working}

@@ -59,6 +59,10 @@ run = "dev/talos/down.sh"
 description = "Forward the APIs of lookout-demo into the emulator ($ANDROID_SERIAL) and push its kubeconfig and talosconfig to Downloads"
 run = "dev/talos/info.sh --adb"
 
+[tasks."dev:demo"]
+description = "Fill lookout-demo with a homelab (media, home automation, monitoring, PostgreSQL, Argo CD, cert-manager, a Gateway, Rook Ceph) and a handful of staged problems"
+run = "dev/demo/apply.sh"
+
 [tasks."bench:scale"]
 description = "Time the derivations (search, Now, Machines, events, logs) over a made-up 3000-pod cluster on the JVM"
 run = "./gradlew testDebugUnitTest -Pscale --tests '*ScaleBenchmark.largeCluster' && cat app/build/reports/scale-benchmark.md"

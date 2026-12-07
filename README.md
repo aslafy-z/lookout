@@ -389,13 +389,17 @@ emulator) and [mise](https://mise.jdx.dev). `mise tasks` lists the tasks:
 mise run emulator      # start the medium_phone emulator
 mise run run           # build, install and launch
 mise run test          # JVM unit tests
+mise run dev:talos     # a six-machine Talos cluster in Docker
+mise run dev:demo      # a homelab on it: the data of the screenshots
 mise run dev:fixtures  # load sample objects into a local kind cluster
 mise run dev:rollout   # start a slow rollout on its rollout fixtures
 ```
 
-Testing uses local clusters only: a `kind` cluster filled by
-`mise run dev:fixtures` with sample objects for every integration, and a
-local Talos cluster in Docker for the Talos API.
+Testing uses local clusters only: a Talos cluster in Docker
+(`mise run dev:talos`, three control planes and three workers) that
+`mise run dev:demo` fills with a homelab, for the Talos API and the
+screenshots, and a `kind` cluster filled by `mise run dev:fixtures` with
+sample objects of every integration in every state.
 
 | Read | For |
 |---|---|

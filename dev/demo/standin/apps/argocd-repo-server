@@ -1,0 +1,10 @@
+PORTS="8081" MEM_MB=24 CPU_MILLI=20 EVERY=60
+--- log
+time="{ts}" level=info msg="ArgoCD Repo Server is starting" built="2026-11-04T16:21:08Z" commit=8c4a0f1e port=8081 version=v3.2.1
+time="{ts}" level=info msg="Loading TLS configuration from secret argocd/argocd-server-tls"
+time="{ts}" level=info msg="Starting configmap/secret informers"
+time="{ts}" level=info msg="Configmap/secret informer synced"
+--- tick
+time="{ts}" level=info msg="git fetch origin --tags --force --prune" dir=/tmp/_argocd-repo/8a1f2b3c execID=f41c9
+time="{ts}" level=info msg="manifest cache hit: &ApplicationSource{RepoURL:https://github.com/example/homelab.git,Path:apps/media,TargetRevision:main,}/4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"
+time="{ts}" level=info msg="finished unary call with code OK" grpc.code=OK grpc.method=GenerateManifest grpc.service=repository.RepoServerService grpc.time_ms=148.2

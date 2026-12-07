@@ -1,0 +1,60 @@
+#!/bin/sh
+# The one program behind every application of the demo cluster. It finds what to play in
+# /apps by the name of its pod: jellyfin-7d9f8b6c5-x2x9k and pg-main-1 both find their
+# application by dropping what follows the last dash until a file matches. That file holds
+#   shell variables: PORTS to listen on, MEM_MB to hold, CPU_MILLI to burn, EXIT to end
+#     with after EXIT_AFTER seconds, EVERY seconds between two lines
+#   after "--- log", the lines it writes when it starts
+#   after "--- tick", the lines it then writes one at a time, in a loop
+# A line may hold the time it is written at, as {ts} (ISO), {klog} (klog), {py} (Python
+# logging) or {epoch}, and {pod}, the name of the pod.
+app=$(hostname)
+while [ ! -f "/apps/$app" ] && [ "$app" != "${app%-*}" ]; do app=${app%-*}; done
+
+PORTS="" MEM_MB=0 CPU_MILLI=0 EXIT="" EXIT_AFTER=2 EVERY=45
+if [ -f "/apps/$app" ]; then
+  eval "$(sed '/^--- log$/,$d' "/apps/$app")"
+  sed -n '/^--- log$/,/^--- tick$/{/^--- /!p}' "/apps/$app" >/tmp/log
+  sed -n '/^--- tick$/,${/^--- /!p}' "/apps/$app" >/tmp/tick
+fi
+
+say() {
+  sed -e "s/{ts}/$(date -u +%Y-%m-%dT%H:%M:%S.000Z)/g" -e "s/{klog}/$(date -u +'%m%d %H:%M:%S.000000')/g" \
+    -e "s|{py}|$(date -u +'%m/%d/%y %H:%M:%S')|g" -e "s/{epoch}/$(date +%s)/g" -e "s/{pod}/$(hostname)/g"
+}
+
+mkdir -p /tmp/www && echo ok >/tmp/www/index.html
+for port in $PORTS; do httpd -p "$port" -h /tmp/www; done
+[ ! -s /tmp/log ] || say </tmp/log
+
+if [ -n "$EXIT" ]; then
+  sleep "$EXIT_AFTER"
+  exit "$EXIT"
+fi
+
+# A shell variable of that size is memory the container really holds.
+[ "$MEM_MB" -eq 0 ] || hold=$(head -c "$((MEM_MB * 1024 * 1024))" /dev/zero | tr '\0' x)
+
+# Busy for that share of each second, by the clock of /proc/uptime (hundredths of a second).
+if [ "$CPU_MILLI" -gt 0 ]; then
+  (while :; do
+    read -r now _ </proc/uptime
+    end=$((${now%.*}${now#*.} + CPU_MILLI / 10))
+    while read -r now _ </proc/uptime && [ "${now%.*}${now#*.}" -lt "$end" ]; do :; done
+    sleep "0.$(printf %03d "$((1000 - CPU_MILLI))")"
+  done) &
+fi
+
+trap 'exit 0' TERM INT
+while :; do
+  if [ -s /tmp/tick ]; then
+    while IFS= read -r line; do
+      echo "$line" | say
+      sleep "$EVERY" &
+      wait $!
+    done </tmp/tick
+  else
+    sleep 3600 &
+    wait $!
+  fi
+done

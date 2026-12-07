@@ -1,0 +1,82 @@
+# How the homelab is reached: a cert-manager issuer, one Gateway and an HTTPRoute per
+# application. No controller runs: the status is the fixture. The Certificates are in
+# status.yaml.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: letsencrypt}
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ops@example.com
+    privateKeySecretRef: {name: letsencrypt-account}
+    solvers:
+    - dns01: {cloudflare: {apiTokenSecretRef: {name: cloudflare-api-token, key: token}}}
+status:
+  acme: {uri: "https://acme-v02.api.letsencrypt.org/acme/acct/1234567"}
+  conditions:
+  - {type: Ready, status: "True", reason: ACMEAccountRegistered, message: The ACME account was registered with the ACME server}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: cloudflare-api-token, namespace: cert-manager}
+stringData: {token: demo-not-a-secret}
+---
+# Opaque, as the values are not PEM.
+apiVersion: v1
+kind: Secret
+metadata: {name: lab-wildcard-tls, namespace: gateway}
+type: Opaque
+stringData: {tls.crt: demo-not-a-certificate, tls.key: demo-not-a-key}
+---
+apiVersion: cert-manager.io/v1
+kind: CertificateRequest
+metadata: {name: lab-wildcard-4, namespace: gateway}
+spec:
+  issuerRef: {name: letsencrypt, kind: ClusterIssuer, group: cert-manager.io}
+  username: system:serviceaccount:cert-manager:cert-manager
+  duration: 2160h
+  usages: [digital signature, key encipherment]
+status:
+  conditions:
+  - {type: Approved, status: "True", reason: cert-manager.io, message: Certificate request has been approved by cert-manager.io}
+  - {type: Ready, status: "True", reason: Issued, message: Certificate fetched from issuer successfully}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: envoy}
+spec: {controllerName: gateway.envoyproxy.io/gatewayclass-controller, description: Envoy Gateway}
+status:
+  conditions:
+  - {type: Accepted, status: "True", reason: Accepted, message: Valid GatewayClass}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: main, namespace: gateway}
+spec:
+  gatewayClassName: envoy
+  listeners:
+  - {name: http, port: 80, protocol: HTTP, allowedRoutes: {namespaces: {from: All}}}
+  - name: https
+    port: 443
+    protocol: HTTPS
+    hostname: "*.lab.example.com"
+    allowedRoutes: {namespaces: {from: All}}
+    tls: {certificateRefs: [{name: lab-wildcard-tls}]}
+status:
+  addresses: [{type: IPAddress, value: 192.168.1.240}]
+  conditions:
+  - {type: Accepted, status: "True", reason: Accepted, message: The Gateway has been scheduled by Envoy Gateway}
+  - {type: Programmed, status: "True", reason: Programmed, message: "Address assigned to the Gateway, 2/2 envoy replicas available"}
+  listeners:
+  - name: http
+    attachedRoutes: 0
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "True", reason: Programmed}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
+  - name: https
+    attachedRoutes: 8
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "True", reason: Programmed}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}

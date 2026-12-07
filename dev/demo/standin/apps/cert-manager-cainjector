@@ -1,0 +1,7 @@
+PORTS="9402" MEM_MB=12 EVERY=120
+--- log
+I{klog}       1 controller.go:284] "starting cert-manager cainjector" logger="cert-manager.controller.build-context" version="v1.19.1" git_commit="b2d1c7ae"
+I{klog}       1 leaderelection.go:257] attempting to acquire leader lease kube-system/cert-manager-cainjector-controller...
+I{klog}       1 leaderelection.go:271] successfully acquired lease kube-system/cert-manager-cainjector-controller
+--- tick
+I{klog}       1 reconciler.go:142] "Updated object" logger="cert-manager" kind="validatingwebhookconfiguration" name="cert-manager-webhook"

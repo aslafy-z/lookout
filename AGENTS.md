@@ -17,7 +17,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   `emulator -avd medium_phone -read-only -port <even port> -no-snapshot-save`.
 - Clusters for testing are local: a kind cluster with `mise run dev:fixtures`
   (sample objects for every integration, test alerts, shell targets) and a
-  local Docker Talos cluster (see `docs/development.md`). Reach them from the emulator
+  local Docker Talos cluster of six machines with a demo homelab (`mise run
+  dev:talos`, `mise run dev:demo`; see `docs/development.md`). Reach them from the emulator
   with `adb reverse tcp:<port> tcp:<port>`, push the kubeconfig to
   `/sdcard/Download/` and import it in the app. Never test writes against a
   cluster you do not own; turn a cluster to read-only in the app first.

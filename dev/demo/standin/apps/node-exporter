@@ -1,0 +1,8 @@
+PORTS="9100" MEM_MB=4
+--- log
+time={ts} level=INFO source=node_exporter.go:216 msg="Starting node_exporter" version="(version=1.10.2, branch=HEAD, revision=654f19d)"
+time={ts} level=INFO source=node_exporter.go:141 msg=hwmon
+time={ts} level=INFO source=node_exporter.go:141 msg=meminfo
+time={ts} level=INFO source=node_exporter.go:141 msg=netdev
+time={ts} level=INFO source=tls_config.go:347 msg="Listening on" address=[::]:9100
+--- tick

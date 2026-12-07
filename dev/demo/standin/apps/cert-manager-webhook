@@ -1,0 +1,7 @@
+PORTS="10250" MEM_MB=12 EVERY=120
+--- log
+I{klog}       1 controller.go:284] "starting cert-manager webhook" logger="cert-manager.controller.build-context" version="v1.19.1" git_commit="b2d1c7ae"
+I{klog}       1 leaderelection.go:257] attempting to acquire leader lease kube-system/cert-manager-webhook-controller...
+I{klog}       1 leaderelection.go:271] successfully acquired lease kube-system/cert-manager-webhook-controller
+--- tick
+I{klog}       1 dynamic_source.go:290] "Updated cert-manager webhook TLS certificate" logger="cert-manager.webhook" DNSNames=["cert-manager-webhook","cert-manager-webhook.cert-manager","cert-manager-webhook.cert-manager.svc"]

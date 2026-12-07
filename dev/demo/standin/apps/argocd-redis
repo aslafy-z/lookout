@@ -1,0 +1,7 @@
+PORTS="6379" MEM_MB=7
+--- log
+1:C {ts} * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+1:C {ts} * Redis version=8.2.2, bits=64, commit=00000000, modified=0, pid=1, just started
+1:M {ts} * Running mode=standalone, port=6379.
+1:M {ts} * Ready to accept connections tcp
+--- tick
