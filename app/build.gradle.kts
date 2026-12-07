@@ -146,6 +146,7 @@ dependencies {
   implementation(libs.bouncycastle.pkix)
   implementation(libs.kotlinx.serialization.json)
   testImplementation(libs.okhttp.mockwebserver)
+  testImplementation(libs.okhttp.tls)
 
   // Talos API: gRPC over OkHttp HTTP/2, TLS from Bouncy Castle for Ed25519 client keys
   implementation(libs.bouncycastle.tls)

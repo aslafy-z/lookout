@@ -3,7 +3,8 @@
 Lookout talks to the cluster from the phone itself: HTTPS to the `server:` of
 the kubeconfig, and gRPC to the Talos API (port 50000) when a talosconfig is
 paired. It carries no VPN and no tunnel of its own, so the phone's network
-has to reach those addresses. Integrations (metrics, logs, alerts, Argo CD)
+has to reach those addresses, or the proxy the kubeconfig names in
+`proxy-url`. Integrations (metrics, logs, alerts, Argo CD)
 are read through the API server, so they need no path of their own.
 
 This page covers how to give the phone that path, which identity to hand it,
@@ -16,6 +17,8 @@ and how to move the config onto it.
 | `server` | Used as written. The phone must resolve and reach it |
 | `certificate-authority-data` | Used. Without it, the CAs of Android are trusted |
 | `insecure-skip-tls-verify` | Used |
+| `tls-server-name` | Used: the name asked of the server (SNI) and checked in its certificate, in place of the host of `server:` |
+| `proxy-url` | Used: `http://`, `https://` and `socks5://`, with a user and a password in the URL, see [A proxy](#3-a-proxy-or-a-bastion) |
 | `client-certificate-data` with `client-key-data` | Used |
 | `token` | Used |
 | `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features.md) |
@@ -23,16 +26,20 @@ and how to move the config onto it.
 | Any other `exec` (`aws`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`) | Refused, the cluster says why: a phone cannot run the program |
 | `auth-provider` | Refused |
 | `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone |
-| `tls-server-name` | Ignored |
-| `proxy-url` | Ignored |
 | `tokenFile`, `username` and `password` | Ignored: the user then has no credentials |
 | `as`, `as-groups` (impersonation) | Ignored: requests go out as the user itself |
 
-Two consequences. Lookout checks the API server's certificate against the
-host in `server:` and nothing else, so the certificate must name the address
-the phone uses (a SAN), since `tls-server-name` cannot stand in. And a
-kubeconfig that relies on `proxy-url` or on impersonation imports without a
-word and then fails to connect, or connects with more rights than intended.
+Lookout checks the API server's certificate against the host in `server:`,
+so the certificate must name the address the phone uses (a SAN). When it
+does not, `tls-server-name` gives a name the certificate does carry
+(kubeadm puts `kubernetes` in it): the connection still goes
+to `server:`, the name is sent as SNI and the certificate is checked against
+it. An IP address there is checked and not sent. With
+`insecure-skip-tls-verify` the name is still sent and nothing is checked.
+The cluster's page shows the name under Connection.
+
+A kubeconfig that relies on impersonation imports without a word and
+connects as the user itself, with other rights than intended.
 
 ## Ways in, best first
 
@@ -115,11 +122,54 @@ with a `token` (the ServiceAccount recipe below) and the proxy's name as
 it on. This is the mode for EKS, GKE and AKS, whose own kubeconfigs need a
 program the phone cannot run.
 
-### 3. A bastion: not from Lookout
+### 3. A proxy, or a bastion
 
-Lookout opens no SSH tunnel and does not read `proxy-url`, so a cluster that
-is only reachable through a bastion or a SOCKS proxy cannot be reached. A VPN
-app on the phone that ends inside that network is the way around it.
+A cluster behind an HTTP or SOCKS5 proxy the phone can reach is reached with
+the `proxy-url` of its cluster entry, as with kubectl:
+
+```yaml
+clusters:
+- name: lab
+  cluster:
+    server: https://10.0.0.1:6443
+    certificate-authority-data: ...
+    proxy-url: socks5://user:password@bastion.example.com:1080
+```
+
+| `proxy-url` | Lookout |
+|---|---|
+| `http://host:port` | An HTTP `CONNECT` tunnel to the API server. A user and a password go as HTTP Basic, with the request |
+| `https://host:port` | The same, over TLS to the proxy. Its certificate must name the proxy's host and come from a CA of Android or from the cluster's `certificate-authority-data` (which may hold several certificates) |
+| `socks5://host:port` | SOCKS5. A user and a password are sent as SOCKS5 asks for them (RFC 1929). `socks5h://` means the same |
+
+Without a port: 80, 443 and 1080. Characters such as `@` or `:` in the user
+or the password are percent-encoded (`%40`, `%3A`). Any other scheme, or a
+URL without a host, is refused and the cluster says why.
+
+What goes through it: every connection Lookout opens to that API server,
+so lists, watches, logs, shells, port-forwards and the integrations read
+through the API server. The proxy resolves the name in `server:`, the phone
+does not, so a name only the far network knows works. A port-forward still
+listens on the phone's `127.0.0.1`. `tls-server-name` and the CA apply to
+the API server behind the proxy as they do without one. With
+`insecure-skip-tls-verify` the certificate of an `https://` proxy is not
+checked either. The client certificate of the user is never shown to the
+proxy.
+
+What does not go through it: the Talos API (a talosconfig has no such
+field, see [Talos](#talos)) and the OIDC issuer of a kubelogin user, which
+the phone reaches by itself, as kubelogin does. The proxy Android has for
+the network is not used for a cluster that has a `proxy-url`.
+
+The password is a credential. It lives in the kubeconfig, which is stored
+encrypted, and the cluster's page shows the proxy with the password masked
+(`socks5://user:•••@bastion.example.com:1080`). An `http://` or `socks5://`
+proxy receives it in clear, as it does from kubectl: use those over a
+network you trust, or an `https://` proxy.
+
+Lookout opens no SSH tunnel. A bastion that only speaks SSH is used from a
+machine that runs `ssh -D` and publishes that SOCKS5 port to the phone, or
+replaced by a VPN app on the phone that ends inside that network.
 
 ### 4. A public API server
 
@@ -143,6 +193,13 @@ calls to the others, as `talosctl -n` does, so the workers need no path from
 the phone. A talosconfig without endpoints falls back to the host of the
 kubeconfig's `server:`; list a control plane machine's own address instead
 when that host is a shared virtual IP or a load balancer.
+
+`tls-server-name` and `proxy-url` are fields of the kubeconfig and stop at
+the Kubernetes API: the Talos API is dialled directly, and its certificate
+is checked against the endpoint. That holds for the fallback too, which
+takes the host of `server:` and nothing else. A cluster reached through a
+proxy therefore shows its Talos pages only when the phone also has a direct
+path to apid.
 
 KubeSpan does not help: it is a WireGuard mesh between the machines of the
 cluster, and a phone cannot join it.

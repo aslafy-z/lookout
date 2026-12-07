@@ -24,6 +24,12 @@ data class StoredCluster(
   val problem: String?,
   /** The OpenID Connect issuer this context signs in at, when it does. */
   val oidcIssuer: String? = null,
+  /** The `tls-server-name` of the cluster: the name its certificate is checked against, in place of the host of [server]. */
+  val tlsServerName: String? = null,
+  /** True with `insecure-skip-tls-verify`: the certificate of the API server is not checked. */
+  val skipsTlsVerify: Boolean = false,
+  /** The `proxy-url` of the cluster, its password masked. */
+  val proxy: String? = null,
 ) {
   /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
   val key: String
@@ -141,6 +147,9 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             server = resolved.getOrNull()?.server,
             problem = resolved.exceptionOrNull()?.message,
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
+            tlsServerName = resolved.getOrNull()?.tlsServerName,
+            skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,
+            proxy = resolved.getOrNull()?.proxy?.shown,
           )
         }
       }

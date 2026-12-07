@@ -6,6 +6,7 @@ import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
 import java.io.StringReader
+import java.net.Proxy
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.SecureRandom
@@ -13,11 +14,13 @@ import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
+import okhttp3.internal.tls.OkHostnameVerifier
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
 import org.bouncycastle.openssl.PEMKeyPair
 import org.bouncycastle.openssl.PEMParser
@@ -49,10 +52,20 @@ object KubeTls {
       }
     val ssl = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustManager), SecureRandom()) }
 
+    val sockets = ssl.socketFactory.let { if (context.tlsServerName != null) ServerNameSocketFactory(it, context.tlsServerName) else it }
+
     return base
       .newBuilder()
-      .sslSocketFactory(ssl.socketFactory, trustManager)
-      .apply { if (context.insecureSkipTlsVerify) hostnameVerifier { _, _ -> true } }
+      .sslSocketFactory(sockets, trustManager)
+      .apply { serverVerifier(context)?.let(::hostnameVerifier) }
+      .apply {
+        // The proxy of the kubeconfig stands in for the one of the system, as with kubectl and its environment.
+        context.proxy?.let {
+          proxy(Proxy.NO_PROXY)
+          dns(ProxyResolves)
+          socketFactory(ProxySocketFactory(it, if (it.scheme == ProxyScheme.HTTPS) proxyTls(context) else null))
+        }
+      }
       .apply {
         val auth = context.auth
         if (auth is Auth.Token) {
@@ -77,6 +90,33 @@ object KubeTls {
       // A whole-cluster list on a phone link can stall for long stretches before it completes.
       .readTimeout(60, TimeUnit.SECONDS)
       .build()
+  }
+
+  /**
+   * Checks the API server's certificate against `tls-server-name` when the context has one, and
+   * not at all with `insecure-skip-tls-verify`. Null leaves the check to the host of `server:`.
+   */
+  internal fun serverVerifier(context: ResolvedContext): HostnameVerifier? =
+    when {
+      context.insecureSkipTlsVerify -> HostnameVerifier { _, _ -> true }
+      context.tlsServerName != null -> HostnameVerifier { _, session -> OkHostnameVerifier.verify(context.tlsServerName, session) }
+      else -> null
+    }
+
+  /**
+   * TLS to an `https://` proxy: its certificate is checked against its own host, with the CA
+   * of the cluster and the CAs of the system, and not at all with `insecure-skip-tls-verify`.
+   * The client certificate of the user is never shown to the proxy.
+   */
+  private fun proxyTls(context: ResolvedContext): ProxyTls {
+    val trustManager =
+      when {
+        context.insecureSkipTlsVerify -> TrustEverything
+        context.caPem != null -> EitherTrust(trustManagerFor(parseCertificates(context.caPem)), systemTrustManager())
+        else -> systemTrustManager()
+      }
+    val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustManager), SecureRandom()) }
+    return ProxyTls(ssl.socketFactory, if (context.insecureSkipTlsVerify) HostnameVerifier { _, _ -> true } else OkHostnameVerifier)
   }
 
   /** An HTTP client for the issuer of [config]: the system CAs, and the CA the kubeconfig gives for it. */

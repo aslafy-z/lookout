@@ -23,6 +23,15 @@ class KubeconfigTest {
       cluster:
         server: https://10.0.0.1:6443/
         certificate-authority-data: ${b64(certPem)}
+    - name: far
+      cluster:
+        server: https://10.0.0.1:6443
+        tls-server-name: kubernetes.default.svc
+        proxy-url: socks5://jo:hunter2@bastion.example.com:1080
+    - name: lost
+      cluster:
+        server: https://10.0.0.1:6443
+        proxy-url: bastion.example.com:1080
     users:
     - name: admin@lab
       user:
@@ -68,6 +77,10 @@ class KubeconfigTest {
       context: {cluster: lab, user: oidc}
     - name: aks
       context: {cluster: lab, user: azure}
+    - name: far
+      context: {cluster: far, user: robot}
+    - name: lost
+      context: {cluster: lost, user: robot}
     preferences: {}
     """
       .trimIndent()
@@ -87,6 +100,24 @@ class KubeconfigTest {
   @Test
   fun resolvesTokenContext() {
     assertEquals(Auth.Token("abc123"), Kubeconfig.parse(text).resolve("robot").auth)
+  }
+
+  @Test
+  fun readsTheServerNameAndTheProxyOfACluster() {
+    val ctx = Kubeconfig.parse(text).resolve("far")
+    assertEquals("kubernetes.default.svc", ctx.tlsServerName)
+    assertEquals(ProxyConfig(ProxyScheme.SOCKS5, "bastion.example.com", 1080, "jo", "hunter2"), ctx.proxy)
+    assertTrue("hunter2" !in ctx.toString())
+    val plain = Kubeconfig.parse(text).resolve("robot")
+    assertEquals(null, plain.tlsServerName)
+    assertEquals(null, plain.proxy)
+  }
+
+  @Test
+  fun refusesAProxyUrlItCannotUse() {
+    val error = runCatching { Kubeconfig.parse(text).resolve("lost") }.exceptionOrNull()
+    assertTrue(error is KubeconfigException)
+    assertEquals("Cluster \"lost\" has a proxy-url Lookout cannot use: it takes http://, https:// or socks5:// and a host", error!!.en())
   }
 
   @Test
