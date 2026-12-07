@@ -133,6 +133,8 @@ class ClusterData(
   private val talosContext: suspend () -> ResolvedTalosContext?,
   readOnly: () -> Boolean,
   demo: Boolean = false,
+  /** Makes the Talos client of a context: over TLS to its endpoint, or the demo's canned machines. */
+  private val makeTalos: (ResolvedTalosContext) -> TalosClient = { TalosClient(it) },
 ) : Clients {
   private val connecting = Mutex()
   private var client: KubeClient? = null
@@ -239,7 +241,7 @@ class ClusterData(
 
   override suspend fun talos(): TalosClient {
     val context = talosContext() ?: refuse(txt(R.string.error_no_talosconfig))
-    return connecting.withLock { talosClient?.takeIf { it.first == context }?.second ?: TalosClient(context).also { talosClient = context to it } }
+    return connecting.withLock { talosClient?.takeIf { it.first == context }?.second ?: makeTalos(context).also { talosClient = context to it } }
   }
 
   /** Whether a talosconfig is paired with the cluster. */
