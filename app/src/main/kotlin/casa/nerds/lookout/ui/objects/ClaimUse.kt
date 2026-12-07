@@ -26,6 +26,7 @@ import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.bytes
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
@@ -43,7 +44,8 @@ internal fun rememberVolumeUse(): Resource<VolumeUse>? {
  * and what is used of what, the inodes where the filesystem counts them, and which node and pod
  * it was measured through. While it is not measured it says why in one gray line: the
  * credentials may not read the kubelets, or a kubelet did not answer, or the volume type has no
- * stats. Nothing shows for a claim no pod [mounted], or before the first answer.
+ * stats; a read that failed whole says why in the words of [casa.nerds.lookout.data.ReadFailure].
+ * Nothing shows for a claim no pod [mounted], or before the first answer.
  */
 @Composable
 internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>) {
@@ -54,7 +56,7 @@ internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: 
     when {
       fill != null -> null
       !mounted -> return
-      use == null && loaded.error != null -> stringResource(R.string.claim_use_failed)
+      use == null && loaded.error != null -> stringResource(R.string.claim_use_failed, loaded.error.line())
       use == null -> return
       use.refused -> stringResource(R.string.claim_use_refused)
       use.unread.isNotEmpty() -> stringResource(R.string.claim_use_unread, use.unread.joinToString())

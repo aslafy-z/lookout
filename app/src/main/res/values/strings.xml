@@ -1625,7 +1625,7 @@
     <string name="claim_use_refused">Not known: these credentials may not read the kubelets (nodes/proxy).</string>
     <string name="claim_use_unread">Not measured: %1$s did not answer.</string>
     <string name="claim_use_none">The kubelet measures nothing for this volume type.</string>
-    <string name="claim_use_failed">Not read. Pull to try again.</string>
+    <string name="claim_use_failed">Not read: %1$s</string>
     <string name="object_no_endpoint">No endpoint</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
