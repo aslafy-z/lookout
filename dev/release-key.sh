@@ -18,12 +18,22 @@ fi
 mkdir -p "$dir"
 chmod 700 "$dir"
 
-read -rsp "Password for the new release key (keep it in your password manager): " password
-echo
-read -rsp "Again: " again
-echo
-[ "$password" = "$again" ] || { echo "The passwords differ." >&2; exit 1; }
-[ "${#password}" -ge 16 ] || { echo "Use at least 16 characters." >&2; exit 1; }
+if command -v op >/dev/null && [ "${LOOKOUT_RELEASE_1PASSWORD:-1}" = 1 ]; then
+  # 1Password generates the password: it is never typed nor shown.
+  vault=(); [ -n "${LOOKOUT_OP_VAULT:-}" ] && vault=(--vault "$LOOKOUT_OP_VAULT")
+  item=$(op item create --category=password --title="Lookout release key" "${vault[@]}" \
+    --generate-password='letters,digits,40' --format json)
+  ref="op://$(jq -r .vault.id <<<"$item")/$(jq -r .id <<<"$item")/password"
+  password=$(op read "$ref")
+  echo "Password generated in 1Password: item \"Lookout release key\"."
+else
+  read -rsp "Password for the new release key (keep it in your password manager): " password
+  echo
+  read -rsp "Again: " again
+  echo
+  [ "$password" = "$again" ] || { echo "The passwords differ." >&2; exit 1; }
+  [ "${#password}" -ge 16 ] || { echo "Use at least 16 characters." >&2; exit 1; }
+fi
 export LOOKOUT_RELEASE_PASSWORD="$password"
 
 keytool -genkeypair -storetype PKCS12 -keystore "$keystore" -alias "$alias" \
@@ -39,6 +49,10 @@ digest=$(keytool -list -v -keystore "$keystore" -alias "$alias" -storepass:env L
 echo "Release key: $keystore"
 echo "Certificate SHA-256: $digest"
 echo "Lineage: $lineage (public, commit it)"
+if [ -n "${ref:-}" ]; then
+  op document create "$keystore" --title "Lookout release keystore" --file-name release.p12 "${vault[@]}" >/dev/null
+  echo "Keystore saved in 1Password: document \"Lookout release keystore\"."
+fi
 
 read -rp "Set the three secrets on the GitHub repository now with gh? [y/N] " answer
 if [ "$answer" = y ]; then
@@ -47,4 +61,4 @@ if [ "$answer" = y ]; then
   printf '%s' "$alias" | gh secret set LOOKOUT_KEY_ALIAS
   echo "Secrets set."
 fi
-echo "Back up $keystore and its password: without them no update can be published that installs over this one."
+[ -n "${ref:-}" ] || echo "Back up $keystore and its password: without them no update can be published that installs over this one."

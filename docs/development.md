@@ -570,12 +570,16 @@ Creating the key is a one-time step for the owner of the repository:
 mise run release:key
 ```
 
-It asks for a password, writes the key to
+With the 1Password CLI (`op`) signed in, 1Password generates the password
+(item "Lookout release key") and keeps a copy of the keystore (document
+"Lookout release keystore"); `LOOKOUT_OP_VAULT` picks the vault. Without it,
+the script asks for a password. It writes the key to
 `~/.local/share/lookout-release/release.p12` (never into the repository),
 writes `dev/signing-lineage.bin`, prints the certificate SHA-256 and, when
 asked, sets the three secrets with `gh`. Commit the lineage file; the next
-push to `main` publishes the first build signed with the release key. Back up
-the key and its password: without them, no later build installs over it.
+push to `main` publishes the first build signed with the release key.
+Without 1Password, back up the key and its password: without them, no later
+build installs over it.
 
 `mise run release` still signs a local build with a key of your own when
 `LOOKOUT_KEYSTORE`, `LOOKOUT_KEYSTORE_PASSWORD`, `LOOKOUT_KEY_ALIAS` and
