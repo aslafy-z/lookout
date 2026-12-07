@@ -1443,7 +1443,6 @@
     <string name="label_strategy">Strategy</string>
     <string name="label_revision">Revision</string>
     <string name="label_service">Service</string>
-    <string name="label_rollout">Rollout</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
     <string name="label_os">OS</string>
@@ -1575,7 +1574,6 @@
     <string name="page_max_surge">max surge %1$s</string>
     <string name="page_max_unavailable">max unavailable %1$s</string>
     <string name="page_partition">partition %1$s</string>
-    <string name="page_rollout_not_picked_up">a new spec is not picked up yet</string>
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
@@ -1924,4 +1922,8 @@
     <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
     <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
     <string name="rollout_on_delete">OnDelete: a pod takes the new revision when it is deleted</string>
+    <string name="rollout_running">Rolling out</string>
+    <string name="rollout_paused">Paused</string>
+    <string name="rollout_failed">Rollout failed</string>
+    <string name="rollout_complete">Rollout complete</string>
 </resources>

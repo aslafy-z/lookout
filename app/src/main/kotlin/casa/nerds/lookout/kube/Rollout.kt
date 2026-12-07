@@ -50,6 +50,10 @@ data class Rollout(
   val running: Boolean
     get() = phase != RolloutPhase.COMPLETE
 
+  /** What a block that follows the rollout says of it: one whose last pods are not available yet still rolls out. */
+  val told: RolloutPhase
+    get() = if (settling) RolloutPhase.RUNNING else phase
+
   /** How much of it is done, 0 to 1; null while that is not known. */
   val fraction: Float?
     get() = total?.let { if (it <= 0) 1f else (done.toFloat() / it).coerceIn(0f, 1f) }

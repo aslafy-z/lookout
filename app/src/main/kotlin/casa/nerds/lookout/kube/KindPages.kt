@@ -99,7 +99,6 @@ object KindPages {
         row(R.string.label_strategy, how),
         obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) },
         spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
-        status?.at("observedGeneration")?.text()?.takeIf { it != obj.at("metadata", "generation")?.text() }?.let { row(R.string.label_rollout, txt(R.string.page_rollout_not_picked_up)) },
       )
     return KindPage(stats, rows, txt(R.string.list_containers), containers(spec?.at("template", "spec")))
   }

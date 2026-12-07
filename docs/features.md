@@ -136,7 +136,8 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
   (what the headline says is not a tile too: how many pods of a workload
   are ready, a claim's "Bound"):
-  workloads (rollout, strategy, containers with images and resources), Pods
+  workloads (strategy, containers with images and resources, and their
+  rollout, see "A rollout, live" below), Pods
   (containers ready in the headline; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
   scheduler's message or its last warning event, "FailedMount: ..."; a pod
@@ -666,6 +667,49 @@ copy menu next to the name on an object's page and on a machine's page, and
 in the copy menu of the first label of an alert's page.
 [`links.md`](links.md) has the full scheme and examples for ntfy and for an
 Alertmanager receiver.
+
+## A rollout, live
+
+While a Deployment, a StatefulSet or a DaemonSet rolls out, its Overview
+starts with one block that follows it, and nothing else of the page changes
+place:
+
+- **When it shows.** The controller has not picked up the spec yet
+  (`observedGeneration`), fewer pods are updated than wanted, or old pods are
+  still there. For a Deployment also while an old ReplicaSet holds a pod or
+  its `Progressing` condition is not `NewReplicaSetAvailable`; for a
+  StatefulSet while `currentRevision` and `updateRevision` differ. A
+  StatefulSet held by a partition is done once the pods at or above the
+  partition are updated. A workload that rolls nothing has no block.
+- **What it says.** Its state (Rolling out, Paused for a paused Deployment,
+  Rollout failed, Rollout complete), how far it is in words and as a bar, and
+  the new pods against the old ones:
+  - Deployment: the new ReplicaSet and each old one that still has pods, with
+    how many of their pods are ready; a tap opens the ReplicaSet. The bar is
+    the new pods that are ready, of the replicas wanted.
+  - StatefulSet: the pods on the update revision and on the current one, by
+    the names of the revisions. A partition is told by its consequence ("Pods
+    below ordinal 2 keep the current revision").
+  - DaemonSet: pods updated, and pods available, of the number scheduled.
+  - With `OnDelete`, a line says that a pod takes the new revision when it is
+    deleted.
+- **What went wrong.** A condition is shown, reason and message in the
+  cluster's words, when it is not as expected: `Progressing` not True
+  (`ProgressDeadlineExceeded` turns the block to Rollout failed, in the
+  failing color), `Available` False, `ReplicaFailure` True.
+- **Live.** While the block shows and the page is on screen, the workload is
+  watched, and for a Deployment the ReplicaSets of its namespace: the block
+  changes as the cluster does, events gathered for 300 ms. The rest of the
+  page (pods, tiles) is read again as the rollout moves, at most every 5 s.
+  A watch the API server closes or that fails starts again; a cluster that
+  does not let the workload be watched leaves the block to the page's own
+  read, every 30 s. A rollout started elsewhere is seen at that next read, or
+  at a pull.
+- **When it ends.** The block says Rollout complete for 4 s, the page is read
+  once more, the block folds away and the watch stops. A DaemonSet has no
+  condition for it: its rollout is followed until its pods are available
+  again. Nothing is watched for a workload that rolls nothing, or behind a
+  page that is not shown.
 
 ## Writes and the shell
 

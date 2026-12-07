@@ -38,6 +38,7 @@ import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
@@ -495,6 +496,13 @@ class ClusterData(
       .filter { it.ready }
       .startingWithin(WATCH_START) { TxtException(txt(R.string.error_talos_watch_silent, WATCH_START / 1000)) }
       .flowOn(Dispatchers.Default)
+
+  /**
+   * The workload [name] of [type] as it changes, with its ReplicaSets for a Deployment: what a
+   * page shows of a rollout while one runs. Read in its turn, then watched; see [watchWorkload].
+   */
+  fun workloadWatch(type: ResourceType, namespace: String, name: String): Flow<WorkloadLive> =
+    watchWorkload(::kube, { call(Priority.VISIBLE, it) }, type, namespace, name, WATCH_BATCH).flowOn(Dispatchers.Default)
 
   /** [type] as the catalog holds it, read first if needed: what [TalosGate] lets a read be sent with. */
   private suspend fun admitted(type: TalosType): TalosType = TalosGate.admit(talosCatalog.state.value.value ?: readTalosCatalog(), type.type)

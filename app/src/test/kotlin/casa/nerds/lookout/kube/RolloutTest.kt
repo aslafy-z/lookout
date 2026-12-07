@@ -157,6 +157,7 @@ class RolloutTest {
     val r = Rollouts.of("DaemonSet", daemonSet(available = 2))!!
     assertEquals(RolloutPhase.COMPLETE, r.phase)
     assertTrue(r.settling)
+    assertEquals(RolloutPhase.RUNNING, r.told)
     assertFalse(Rollouts.of("DaemonSet", daemonSet())!!.settling)
   }
 

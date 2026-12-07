@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
@@ -24,6 +25,8 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.Rollout
+import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.YamlView
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.ArgoAppKey
@@ -37,6 +40,7 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
@@ -45,6 +49,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +95,8 @@ data class ObjectDetail(
   val actions: List<WriteAction> = emptyList(),
   /** What the targeted edits start from; null when the object has no version to hold them to. */
   val edits: ObjectEdits.Source? = null,
+  /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
+  val rollout: Rollout? = null,
 )
 
 sealed interface ObjectUiState {
@@ -129,6 +140,42 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private var reading: Job? = null
 
+  /** When the last read of the page started. */
+  private var readAt = 0L
+
+  /** The last read found a rollout that runs. */
+  private val rolling = MutableStateFlow(false)
+
+  /**
+   * The rollout as a watch tells it, while one runs and the page collects this: nothing is
+   * watched for a workload that rolls nothing, or behind a page that is not shown. Null when
+   * there is none to follow; the page then shows what its last read found. The rest of the page
+   * is read again as the rollout moves, [LIVE_GAP] ms apart at least, and once more when it ends.
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  val rollout: StateFlow<Rollout?> =
+    rolling
+      .flatMapLatest { on ->
+        val data = data
+        val type = ResourceTypes.forKind(key.kind)
+        val namespace = key.namespace
+        if (!on || data == null || type == null || namespace == null) flowOf<Rollout?>(null)
+        else
+          flow<Rollout?> {
+            var last: Rollout? = null
+            emitAll(
+              followRollout(key.kind, { data.workloadWatch(type, namespace, key.name) }).onEach {
+                last = it
+                if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll()
+              }
+            )
+            // A rollout that was followed to its end leaves a page to read again; a watch the cluster refused leaves the polling.
+            if (last != null) refresh().join()
+            rolling.value = false
+          }
+      }
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
   init {
     refresh()
   }
@@ -158,6 +205,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private fun read(): Job =
     viewModelScope.launch {
+      readAt = System.currentTimeMillis()
       _state.value =
         try {
           val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
@@ -170,6 +218,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
+          rolling.value = detail.rollout?.running == true
           ObjectUiState.Ready(
             detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ArgoAppKey(a.metadata.namespace, a.metadata.name)) } ?: l })
           )
@@ -332,12 +381,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
       page = page,
+      rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
       actions = WorkloadWrites.actions(type.group, key.kind, raw, replicaSets) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
       edits = raw.path("metadata", "resourceVersion")?.str()?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
     )
   }
 
   companion object {
+    /** The least time between two reads of a page whose rollout moves. */
+    private const val LIVE_GAP = 5_000L
+
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
