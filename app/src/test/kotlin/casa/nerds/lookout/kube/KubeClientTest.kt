@@ -38,6 +38,12 @@ class KubeClientTest {
   }
 
   @Test
+  fun anEmptyListTheServerWritesAsNullIsEmpty() = runTest {
+    server.enqueue(MockResponse(body = """{"kind":"PartialObjectMetadataList","apiVersion":"meta.k8s.io/v1","metadata":{"resourceVersion":"524853362"},"items":null}"""))
+    assertEquals(emptyList<IndexedObject>(), client().listMetadata(ResourceType("CephClient", "ceph.rook.io", "v1", "cephclients", namespaced = true)))
+  }
+
+  @Test
   fun asksForTheEventsAboutAnObjectByKindAndName() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"42"},"items":[$eventJson]}"""))
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"42"},"items":[]}"""))

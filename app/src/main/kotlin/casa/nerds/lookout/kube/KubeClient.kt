@@ -274,7 +274,11 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
-    val json = Json { ignoreUnknownKeys = true }
+    /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
+    val json = Json {
+      ignoreUnknownKeys = true
+      coerceInputValues = true
+    }
 
     /** The path of the list of [plural] under the API [prefix]: of [namespace], or of the whole cluster. */
     fun collection(prefix: String, plural: String, namespace: String?): String =
