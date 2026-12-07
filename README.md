@@ -135,9 +135,10 @@ signing and how updates work.
 2. On first start, the introduction offers to add it. Later, use Settings
    (the gear on Now), **Add a kubeconfig**, then **File**, **Paste** or
    **Scan**. Sharing the text or the file to Lookout from another app, or
-   opening the file with it, works too: Lookout shows what the config
-   holds and adds it once you confirm. Every context of the file becomes a
-   cluster.
+   opening the file with it, works too. Whichever way, Lookout shows what
+   the config holds, with what keeps a context from working, its line and
+   the fix, and adds it once you confirm. Every context of the file becomes
+   a cluster.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
    Settings. It is paired by context name when the names match (`admin@lab`
    and `lab`).

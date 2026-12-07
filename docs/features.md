@@ -689,8 +689,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   the API server, which kubeconfig fields are read and the format of the
   codes). Importing a file with the same contexts replaces it. Another app
   can also share a kubeconfig or a talosconfig with Lookout, as text or as a
-  file, or open the file with it. What is shared or scanned waits behind the
-  app lock, then a sheet lists its contexts with where each leads, says when
+  file, or open the file with it. What is picked, pasted, shared or scanned
+  waits behind the app lock, then a sheet lists its contexts with where each
+  leads or what keeps it from working (the field, its line, the fix), says when
   it replaces a stored file and which cluster a talosconfig is paired with,
   and stores it on **Add** only. The scan asks for the camera when it
   opens, takes the codes of a file in any order and says which parts are

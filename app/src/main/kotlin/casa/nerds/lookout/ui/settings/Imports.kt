@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.intake.ScanRequest
 import casa.nerds.lookout.store.PastedConfig
 import kotlinx.coroutines.Dispatchers
@@ -26,11 +27,15 @@ class ConfigImports(
   val pickTalosconfig: (String?) -> Unit,
   /** Whatever config the clipboard holds; a talosconfig is paired like [pickTalosconfig]. */
   val paste: (String?) -> Unit,
-  /** Opens the scan of a QR code; what it reads is shown before it is stored, and a talosconfig is paired like [pickTalosconfig]. */
+  /** Opens the scan of a QR code; a talosconfig it reads is paired like [pickTalosconfig]. */
   val scan: (String?) -> Unit,
 )
 
-/** [onResult] gets a sentence saying what was imported or why it failed. */
+/**
+ * What is picked, pasted or scanned goes to the import sheet, as what another app shares does:
+ * the same check, each context with its own state, stored on Add only. [onResult] gets a
+ * sentence when there is nothing to show there: the clipboard holds no config.
+ */
 @Composable
 fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
   val context = LocalContext.current
@@ -41,21 +46,14 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
   val talosFor = remember { mutableStateOf<String?>(null) }
   val result by rememberUpdatedState(onResult)
 
-  fun report(block: suspend () -> String) =
-    scope.launch { result(try { block() } catch (e: Exception) { context.getString(R.string.fleet_import_failed, e.message ?: e::class.simpleName) }) }
+  fun offer(uri: Uri, cluster: String?) =
+    scope.launch { app.intake.pending.value = withContext(Dispatchers.IO) { Incoming.ofStream(cluster) { context.contentResolver.openInputStream(uri) } } }
 
-  suspend fun read(uri: Uri) = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }
-
-  suspend fun importKube(text: String) = app.importKubeconfig(text).let { context.resources.getQuantityString(R.plurals.fleet_imported, it.size, it.size) }
-
-  suspend fun importTalos(text: String, cluster: String?) =
-    app.talos.import(text, cluster ?: app.clusters.selected.value?.key).let { context.resources.getQuantityString(R.plurals.fleet_talos_imported, it.size, it.size) }
-
-  val kubePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) report { importKube(read(uri)) } }
+  val kubePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) offer(uri, null) }
   val talosPicker =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       val cluster = talosFor.value
-      if (uri != null) report { importTalos(read(uri), cluster) }
+      if (uri != null) offer(uri, cluster)
     }
 
   return remember {
@@ -73,13 +71,7 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
       paste = { cluster ->
         // Read only on a tap, never on its own: the clipboard may hold anything.
         val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-        report {
-          when (PastedConfig.of(text)) {
-            PastedConfig.KUBECONFIG -> importKube(text)
-            PastedConfig.TALOSCONFIG -> importTalos(text, cluster)
-            PastedConfig.UNKNOWN -> context.getString(R.string.fleet_paste_unknown)
-          }
-        }
+        if (PastedConfig.of(text) == PastedConfig.UNKNOWN) result(context.getString(R.string.fleet_paste_unknown)) else app.intake.pending.value = Incoming.ofText(text, cluster)
       },
       scan = { cluster -> app.intake.scan.value = ScanRequest(cluster) },
     )

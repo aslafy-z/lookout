@@ -390,7 +390,6 @@
     <string name="etcd_raft">term %1$d · index %2$d · %3$d to apply</string>
     <string name="etcd_alarm">Alarm: %1$s</string>
     <string name="fleet_empty">No clusters yet.</string>
-    <string name="fleet_import_failed">Import failed: %1$s</string>
     <plurals name="fleet_imported">
         <item quantity="one">Imported %1$d context.</item>
         <item quantity="other">Imported %1$d contexts.</item>

@@ -403,10 +403,10 @@ cluster's page, the same ways. There are three other ways in:
   the command that draws the codes on the computer (see QR codes below),
   with buttons to copy it or send it there.
 
-A shared or scanned config is never stored on its own: once the app is
-unlocked a sheet shows its contexts and where they lead, and **Add** stores
-it. Closing the sheet forgets it. Nothing read that way is logged or sent
-anywhere.
+A config is never stored on its own, whichever way it comes in: once the
+app is unlocked a sheet shows its contexts, where each leads or what keeps it
+from working, and **Add** stores it. Closing the sheet forgets it. Nothing
+read that way is logged or sent anywhere.
 
 ### QR codes
 

@@ -22,19 +22,19 @@ class Incoming private constructor(val text: String?, val refusal: Txt?, val clu
 
     fun refused(why: Txt) = Incoming(null, why, null)
 
-    /** The [bytes] read from what another app handed over, null when they could not be read. */
-    fun ofBytes(bytes: ByteArray?): Incoming =
+    /** The [bytes] read from what another app handed over or a picked file, null when they could not be read. */
+    fun ofBytes(bytes: ByteArray?, cluster: String? = null): Incoming =
       when {
         bytes == null -> refused(txt(R.string.import_unreadable))
         bytes.size > MAX_BYTES -> refused(txt(R.string.import_too_large))
-        else -> ofText(bytes.decodeToString().removePrefix("﻿"))
+        else -> ofText(bytes.decodeToString().removePrefix("﻿"), cluster)
       }
 
     /** What the stream [open] gives holds, read up to [MAX_BYTES] and no further. */
-    fun ofStream(open: () -> InputStream?): Incoming =
+    fun ofStream(cluster: String? = null, open: () -> InputStream?): Incoming =
       try {
         val stream = open() ?: return refused(txt(R.string.import_unreadable))
-        stream.use { it.upTo(MAX_BYTES)?.let(::ofBytes) ?: refused(txt(R.string.import_too_large)) }
+        stream.use { it.upTo(MAX_BYTES)?.let { bytes -> ofBytes(bytes, cluster) } ?: refused(txt(R.string.import_too_large)) }
       } catch (_: Exception) {
         refused(txt(R.string.import_unreadable))
       }
