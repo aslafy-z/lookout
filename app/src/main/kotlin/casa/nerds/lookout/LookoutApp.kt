@@ -232,7 +232,7 @@ fun LookoutApp() {
             entry<SettingsKey> { SettingsScreen(onBack = back, navigate = navigate) }
             entry<ClusterKey> { key -> ClusterScreen(key, onBack = back, navigate = navigate) }
             entry<LicensesKey> { LicensesScreen(onBack = back) }
-            entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate) }
+            entry<TalosKey> { TalosScreen(onBack = back, navigate = navigate, openTab = open) }
             entry<ObjectKey> { key ->
               when (val screen = integrationScreen(key)) {
                 is ArgoAppKey -> ArgoAppScreen(screen, onBack = back, navigate = navigate)

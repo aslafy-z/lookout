@@ -260,7 +260,6 @@
     <string name="settings_add_file">Choose a kubeconfig file</string>
     <string name="config_add_kube">Add a kubeconfig</string>
     <string name="config_add_talos">Add a talosconfig</string>
-    <string name="config_add_talos_text">Optional, for a Talos cluster: machines, services, disks and etcd.</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
     <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads these namespaces only: %1$s.</string>
@@ -333,12 +332,29 @@
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="tab_search">Search</string>
     <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
-    <string name="talos_api">Talos API</string>
-    <string name="talos_unpaired">No talosconfig for this cluster yet. Add one to see machines, services, etcd and disks.</string>
+    <string name="talos_paired">Paired</string>
+    <string name="talos_not_paired">Not paired</string>
+    <string name="talos_none_reported">No node of this cluster reports Talos.</string>
+    <string name="talos_adds">A talosconfig adds what Kubernetes cannot see: each machine\'s services, disks, kernel log and files, and etcd.</string>
     <string name="talos_on_phone">Talosconfigs on this phone</string>
     <string name="talos_pick">Pick the context this cluster uses.</string>
+    <string name="talos_none">None</string>
+    <string name="talos_none_text">Kubernetes nodes only.</string>
+    <string name="talos_reached_api_server">The address of this cluster\'s API server.</string>
+    <string name="talos_certificate_until">valid until %1$s</string>
+    <plurals name="talos_certificate_soon">
+        <item quantity="one">expires in %1$d day</item>
+        <item quantity="other">expires in %1$d days</item>
+    </plurals>
+    <string name="talos_certificate_today">expires today</string>
+    <string name="talos_certificate_over">expired on %1$s</string>
+    <string name="talos_guide">How to reach Talos from a phone</string>
+    <string name="talos_remove_title">Remove this talosconfig?</string>
+    <plurals name="talos_remove_text">
+        <item quantity="one">Deletes this talosconfig from the phone (%2$s). A cluster paired with it goes back to its Kubernetes nodes only.</item>
+        <item quantity="other">Deletes this talosconfig file from the phone, all %1$d contexts in it (%2$s). A cluster paired with one goes back to its Kubernetes nodes only.</item>
+    </plurals>
     <string name="fleet_talos_paired">Talos API: %1$s</string>
-    <string name="fleet_talos_no_endpoint">no endpoint: reached on the paired cluster\'s API server</string>
     <plurals name="fleet_talos_imported">
         <item quantity="one">Imported %1$d Talos context.</item>
         <item quantity="other">Imported %1$d Talos contexts.</item>
@@ -372,7 +388,6 @@
     <string name="scan_pc_then">It shows the current kubectl context as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
     <string name="scan_pc_options">Another context: end it with “bash -s -- -c name”. A talosconfig: “bash -s -- ~/.talos/config”.</string>
     <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
-    <string name="fleet_unpair">Unpair</string>
     <string name="fleet_remove">Remove</string>
     <string name="fleet_remove_title">Remove %1$s?</string>
     <plurals name="fleet_remove_text">
@@ -521,7 +536,7 @@
     <string name="integration_cluster">cluster</string>
     <string name="integration_single_node">single node</string>
     <string name="integration_single_binary">single binary</string>
-    <string name="integration_talos_machines">%1$d of %2$d machines run Talos %3$s</string>
+    <string name="integration_talos_machines">Kubernetes reports Talos %3$s on %1$d of %2$d nodes.</string>
     <string name="integrations_cluster_changed">The cluster changed during discovery</string>
     <string name="view_argo_apps">Argo CD apps</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>

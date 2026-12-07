@@ -140,8 +140,8 @@ signing and how updates work.
    the fix, and adds it once you confirm. Every context of the file becomes
    a cluster.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
-   Settings. It is paired by context name when the names match (`admin@lab`
-   and `lab`).
+   Settings, Talos. It is paired by context name when the names match
+   (`admin@lab` and `lab`); the Talos page picks another context, or none.
 4. Open Now. The cluster pill at the top switches clusters, opens a
    cluster's page and adds another kubeconfig.
 
