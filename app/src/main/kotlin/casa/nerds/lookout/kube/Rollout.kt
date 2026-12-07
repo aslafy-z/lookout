@@ -1,0 +1,192 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** Where the rollout of a workload stands. [COMPLETE] is also a workload that rolls nothing. */
+enum class RolloutPhase {
+  RUNNING,
+  PAUSED,
+
+  /** The Deployment gave up waiting for its new pods (`ProgressDeadlineExceeded`). */
+  FAILED,
+  COMPLETE,
+}
+
+/**
+ * One side of a rollout: the pods of a ReplicaSet or of a revision, or a count of the whole.
+ * [name] is the cluster's (a ReplicaSet, a revision); [target] opens it when it is an object.
+ */
+data class RolloutSide(val label: Txt, val name: String?, val detail: Txt, val target: Ref? = null)
+
+/**
+ * The rollout of a Deployment, a StatefulSet or a DaemonSet, read from its JSON: [summary] and
+ * [done] of [total] are how far it is ([total] null while the controller has not picked up the
+ * spec), [sides] the new pods against the old ones, [notes] what holds it, and [said] what its
+ * conditions say when it is not as expected.
+ */
+data class Rollout(
+  val phase: RolloutPhase,
+  val summary: Txt,
+  val done: Int,
+  val total: Int?,
+  val sides: List<RolloutSide> = emptyList(),
+  val notes: List<Txt> = emptyList(),
+  val said: Txt? = null,
+  /** Every pod is updated and some are not available yet: the end of a rollout that has no condition to tell it. */
+  val settling: Boolean = false,
+) {
+  /** There is something to show: a rollout under way, held or failed. */
+  val running: Boolean
+    get() = phase != RolloutPhase.COMPLETE
+
+  /** How much of it is done, 0 to 1; null while that is not known. */
+  val fraction: Float?
+    get() = total?.let { if (it <= 0) 1f else (done.toFloat() / it).coerceIn(0f, 1f) }
+}
+
+object Rollouts {
+
+  /** The kinds that roll their pods out. */
+  val KINDS = setOf("Deployment", "StatefulSet", "DaemonSet")
+
+  /** The rollout of [obj], of [kind]; [replicaSets] are those of a Deployment's namespace. Null for a kind without rollouts. */
+  fun of(kind: String, obj: JsonObject, replicaSets: List<JsonObject> = emptyList()): Rollout? =
+    when (kind) {
+      "Deployment" -> deployment(obj, replicaSets)
+      "StatefulSet" -> statefulSet(obj)
+      "DaemonSet" -> daemonSet(obj)
+      else -> null
+    }
+
+  private fun deployment(obj: JsonObject, replicaSets: List<JsonObject>): Rollout {
+    val namespace = obj.text("metadata", "namespace")
+    val desired = obj.int("spec", "replicas") ?: 1
+    val updated = obj.int("status", "updatedReplicas") ?: 0
+    val observed = observed(obj)
+    val uid = obj.text("metadata", "uid")
+    val revision = obj.text("metadata", "annotations", WorkloadWrites.REVISION)
+    val owned = replicaSets.filter { rs -> uid != null && (rs.at("metadata", "ownerReferences") as? JsonArray).orEmpty().any { it.text("uid") == uid } }
+    val new = owned.firstOrNull { revision != null && it.text("metadata", "annotations", WorkloadWrites.REVISION) == revision }
+    val old = owned.filter { it !== new && (it.int("status", "replicas") ?: 0) > 0 }.sortedByDescending { it.text("metadata", "annotations", WorkloadWrites.REVISION)?.toLongOrNull() }
+    val conditions = (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    val progressing = conditions.firstOrNull { it.text("type") == "Progressing" }
+    val reason = progressing?.text("reason")
+    val rolling = !observed || updated < desired || old.isNotEmpty() || (obj.int("status", "replicas") ?: 0) > updated || (progressing != null && reason != "NewReplicaSetAvailable")
+    val phase =
+      when {
+        reason == "ProgressDeadlineExceeded" -> RolloutPhase.FAILED
+        obj.text("spec", "paused") == "true" -> RolloutPhase.PAUSED
+        rolling -> RolloutPhase.RUNNING
+        else -> RolloutPhase.COMPLETE
+      }
+    val ready = (new?.int("status", "readyReplicas") ?: if (new == null) updated else 0).coerceAtMost(desired)
+    fun side(label: Int, rs: JsonObject, of: Int): RolloutSide? {
+      val name = rs.text("metadata", "name") ?: return null
+      return RolloutSide(txt(label), name, txt(R.string.object_ready_of, rs.int("status", "readyReplicas") ?: 0, of), Ref("ReplicaSet", namespace, name))
+    }
+    // What is as expected says nothing: a condition speaks when it is not True, and pausing is the title of the block.
+    val said =
+      conditions
+        .filter { c ->
+          when (c.text("type")) {
+            "Progressing" -> c.text("status") != "True" && c.text("reason") !in PAUSE_REASONS
+            "Available" -> c.text("status") == "False"
+            "ReplicaFailure" -> c.text("status") == "True"
+            else -> false
+          }
+        }
+        .sortedBy { if (it.text("type") == "Progressing") 0 else 1 }
+        .mapNotNull { c -> listOfNotNull(c.text("reason"), c.text("message")).joinToString(": ").ifEmpty { null }?.let(::raw) }
+        .takeIf { it.isNotEmpty() }
+        ?.joined("\n")
+    return Rollout(
+      phase,
+      txt(R.string.rollout_new_ready, ready, desired),
+      ready,
+      desired.takeIf { observed },
+      listOfNotNull(new?.let { side(R.string.rollout_side_new, it, it.int("spec", "replicas") ?: 0) }) + old.mapNotNull { side(R.string.rollout_side_old, it, it.int("status", "replicas") ?: 0) },
+      listOfNotNull(txt(R.string.rollout_not_observed).takeIf { !observed }),
+      said,
+    )
+  }
+
+  private fun statefulSet(obj: JsonObject): Rollout {
+    val desired = obj.int("spec", "replicas") ?: 1
+    val strategy = obj.at("spec", "updateStrategy")
+    val onDelete = strategy?.text("type") == "OnDelete"
+    val partition = if (onDelete) 0 else strategy?.int("rollingUpdate", "partition") ?: 0
+    // The pods a rollout reaches: those at or above the partition.
+    val reach = (desired - partition).coerceAtLeast(0)
+    val updated = obj.int("status", "updatedReplicas") ?: 0
+    val current = obj.text("status", "currentRevision")
+    val update = obj.text("status", "updateRevision")
+    val observed = observed(obj)
+    val differ = current != null && update != null && current != update
+    val rolling = !observed || updated < reach || (differ && partition == 0)
+    return Rollout(
+      if (rolling) RolloutPhase.RUNNING else RolloutPhase.COMPLETE,
+      txt(R.string.rollout_updated, updated.coerceAtMost(reach), reach),
+      updated.coerceAtMost(reach),
+      reach.takeIf { observed },
+      listOfNotNull(
+        update?.let { RolloutSide(txt(R.string.rollout_side_update), it, plural(R.plurals.fleet_pods, updated, updated)) },
+        current?.takeIf { differ }?.let { RolloutSide(txt(R.string.rollout_side_current), it, (obj.int("status", "currentReplicas") ?: 0).let { n -> plural(R.plurals.fleet_pods, n, n) }) },
+      ),
+      listOfNotNull(
+        txt(R.string.rollout_not_observed).takeIf { !observed },
+        txt(R.string.rollout_partition, partition).takeIf { partition > 0 },
+        txt(R.string.rollout_on_delete).takeIf { onDelete },
+      ),
+    )
+  }
+
+  private fun daemonSet(obj: JsonObject): Rollout {
+    val desired = obj.int("status", "desiredNumberScheduled") ?: 0
+    val updated = obj.int("status", "updatedNumberScheduled") ?: 0
+    val available = obj.int("status", "numberAvailable") ?: 0
+    val observed = observed(obj)
+    val rolling = !observed || updated < desired
+    return Rollout(
+      if (rolling) RolloutPhase.RUNNING else RolloutPhase.COMPLETE,
+      txt(R.string.rollout_updated, updated.coerceAtMost(desired), desired),
+      updated.coerceAtMost(desired),
+      desired.takeIf { observed },
+      listOf(RolloutSide(txt(R.string.rollout_side_available), null, txt(R.string.rollout_count_of, available, desired))),
+      listOfNotNull(
+        txt(R.string.rollout_not_observed).takeIf { !observed },
+        txt(R.string.rollout_on_delete).takeIf { obj.text("spec", "updateStrategy", "type") == "OnDelete" },
+      ),
+      settling = !rolling && available < desired,
+    )
+  }
+
+  /** Whether the controller has seen the spec as it is; an object that tells no generation is taken as seen. */
+  private fun observed(obj: JsonObject): Boolean {
+    val generation = obj.text("metadata", "generation") ?: return true
+    return obj.text("status", "observedGeneration") == generation
+  }
+
+  /** The reasons of a Progressing condition that only say the Deployment was paused or resumed. */
+  private val PAUSE_REASONS = setOf("DeploymentPaused", "DeploymentResumed")
+
+  private fun JsonElement.at(vararg keys: String): JsonElement? {
+    var current: JsonElement = this
+    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+    return current
+  }
+
+  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+
+  private fun JsonElement.int(vararg keys: String): Int? = text(*keys)?.toIntOrNull()
+}

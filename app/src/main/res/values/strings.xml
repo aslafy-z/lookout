@@ -1913,4 +1913,15 @@
     <string name="yaml_no_secret">A Secret is not edited as YAML</string>
     <string name="yaml_no_resource_version">The object has no resourceVersion to hold the change to</string>
     <string name="search_on_node">on %1$s</string>
+    <string name="rollout_new_ready">%1$d of %2$d new pods ready</string>
+    <string name="rollout_updated">%1$d of %2$d pods updated</string>
+    <string name="rollout_side_new">New</string>
+    <string name="rollout_side_old">Old</string>
+    <string name="rollout_side_update">Update</string>
+    <string name="rollout_side_current">Current</string>
+    <string name="rollout_side_available">Available</string>
+    <string name="rollout_count_of">%1$d of %2$d</string>
+    <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
+    <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
+    <string name="rollout_on_delete">OnDelete: a pod takes the new revision when it is deleted</string>
 </resources>
