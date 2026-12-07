@@ -124,6 +124,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       }
     }
   }
+  // The tab shown, kept here so a read that fails between two that answer does not lose it.
+  var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
@@ -225,6 +227,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val browse = { url: String -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }
         PageBody(
           model,
+          tab,
+          { tab = it },
           Modifier.fillMaxSize(),
           browse = browse,
           pulling = pulling,

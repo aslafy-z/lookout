@@ -94,12 +94,15 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
- * handed to [browse].
+ * handed to [browse]. The [tab] shown, one of [PageTab], is the screen's to keep: it outlives a
+ * read that fails and the page that comes back after it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageBody(
   model: PageModel,
+  tab: String,
+  onTab: (String) -> Unit,
   modifier: Modifier = Modifier,
   pulling: Boolean = false,
   onPull: (() -> Unit)? = null,
@@ -127,7 +130,7 @@ fun PageBody(
           }
           links()
         }
-        PageTabs(model, Modifier.weight(1f), overview, top, metrics, browse)
+        PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse)
         bottom()
       }
     }
@@ -136,16 +139,15 @@ fun PageBody(
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit) {
-  var tab by rememberSaveable { mutableStateOf(TAB_OVERVIEW) }
+private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit) {
   val events = model.events
-  val keys = listOfNotNull(TAB_OVERVIEW, TAB_METRICS.takeIf { metrics != null }, TAB_EVENTS.takeIf { events != null }, TAB_YAML)
+  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   val labels =
     keys.map { k ->
       when (k) {
-        TAB_OVERVIEW -> stringResource(R.string.object_overview)
-        TAB_METRICS -> stringResource(R.string.object_metrics)
-        TAB_EVENTS -> stringResource(R.string.object_events, events.orEmpty().size)
+        PageTab.OVERVIEW -> stringResource(R.string.object_overview)
+        PageTab.METRICS -> stringResource(R.string.object_metrics)
+        PageTab.EVENTS -> stringResource(R.string.object_events, events.orEmpty().size)
         else -> stringResource(R.string.object_yaml)
       }
     }
@@ -162,7 +164,7 @@ private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListSta
     }
   }
   LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
-  LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let { tab = it } }
+  LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let(onTab) }
   if (keys.size > 1) {
     PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex)) {
       labels.forEachIndexed { i, label ->
@@ -180,12 +182,12 @@ private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListSta
   }
   // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
   var metricsSeen by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(pager.currentPage, keys) { if (keys.getOrNull(pager.currentPage) == TAB_METRICS) metricsSeen = true }
+  LaunchedEffect(pager.currentPage, keys) { if (keys.getOrNull(pager.currentPage) == PageTab.METRICS) metricsSeen = true }
   HorizontalPager(pager, modifier, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
     when (keys[page]) {
-      TAB_METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
-      TAB_EVENTS -> Events(events.orEmpty())
-      TAB_YAML -> YamlTab(model.yaml, model.maskedYaml)
+      PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
+      PageTab.EVENTS -> Events(events.orEmpty())
+      PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
       else -> Overview(model, overview, top, browse)
     }
   }
@@ -311,7 +313,10 @@ internal fun YamlTab(yaml: String, masked: String? = null) {
   }
 }
 
-private const val TAB_OVERVIEW = "overview"
-private const val TAB_METRICS = "metrics"
-private const val TAB_EVENTS = "events"
-private const val TAB_YAML = "yaml"
+/** The tabs of an object's page, by what they are: their places move when Metrics or Events come or go. */
+object PageTab {
+  const val OVERVIEW = "overview"
+  const val METRICS = "metrics"
+  const val EVENTS = "events"
+  const val YAML = "yaml"
+}
