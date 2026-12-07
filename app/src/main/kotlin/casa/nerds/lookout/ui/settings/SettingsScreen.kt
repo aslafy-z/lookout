@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import casa.nerds.lookout.ui.cloud.CloudSignInSheet
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
 import casa.nerds.lookout.ui.cloud.short
 import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.text
@@ -59,6 +61,7 @@ import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.launch
 
 /** The stored clusters (add one, open the page of one) and the settings of the app itself. */
 @Composable
@@ -67,6 +70,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
+  val scope = rememberCoroutineScope()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.settings_title), null, onBack)
@@ -79,6 +83,10 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           FlatRows(clusters) { c -> ClusterRow(c) { navigate(ClusterKey(c.key)) } }
           if (clusters.isNotEmpty()) Hairline()
           AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
+          if (clusters.none { it.demo }) {
+            Hairline()
+            DemoOfferRow { scope.launch { app.clusters.addDemo() } }
+          }
         }
       }
       notice?.let { item { ImportNotice(it) } }
@@ -114,7 +122,7 @@ private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
   val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
   Row(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
-      Text(cluster.context, style = MaterialTheme.typography.titleMedium)
+      ClusterName(cluster)
       ContextLine(cluster, status)
     }
     Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -135,7 +143,7 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
   Row(Modifier.fillMaxWidth().clip(Corners.inset).then(pick).heightIn(min = 56.dp).padding(start = if (radio) 0.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     if (radio) RadioButton(selected = isSelected, onClick = null, enabled = usable, modifier = Modifier.padding(horizontal = 12.dp))
     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-      Text(cluster.context, style = MaterialTheme.typography.titleMedium)
+      ClusterName(cluster)
       ContextLine(cluster, status)
       when (status) {
         is ContextStatus.UnknownPlugin -> Details(listOf(status.detail.text()))
@@ -152,12 +160,23 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
   }
 }
 
+/** The name of a cluster in a row, with the demo's tag. */
+@Composable
+private fun ClusterName(cluster: StoredCluster) {
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(cluster.context, style = MaterialTheme.typography.titleMedium)
+    if (cluster.demo) DemoTag()
+  }
+}
+
 /** The second line of a context: its server when it opens, else what stands in the way, in a few plain words. */
 @Composable
 private fun ContextLine(cluster: StoredCluster, status: ContextStatus) {
   val secondary = MaterialTheme.colorScheme.onSurfaceVariant
   when (status) {
-    ContextStatus.Ready -> Text(cluster.server.orEmpty(), style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    ContextStatus.Ready ->
+      if (cluster.demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.bodySmall, color = secondary)
+      else Text(cluster.server.orEmpty(), style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     is ContextStatus.CloudSignIn -> Text(stringResource(R.string.context_cloud_sign_in, status.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
     ContextStatus.OidcSignIn -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
     is ContextStatus.UnknownPlugin -> Text(stringResource(R.string.context_unknown_plugin, status.program), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

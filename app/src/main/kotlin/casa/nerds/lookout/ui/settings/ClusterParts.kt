@@ -69,9 +69,9 @@ object ClusterParts {
 
   /**
    * The parts of the page, in order. While signed out the parts that read the cluster are left
-   * out: the sign-in card says why, once.
+   * out: the sign-in card says why, once. The [demo] has no Talos part.
    */
-  fun of(cloud: CloudProvider?, oidc: Boolean, signIn: OidcStatus?, inUse: Boolean, nowSeconds: Long): List<ClusterPart> {
+  fun of(cloud: CloudProvider?, oidc: Boolean, signIn: OidcStatus?, inUse: Boolean, nowSeconds: Long, demo: Boolean = false): List<ClusterPart> {
     val out = signedOut(cloud, signIn, nowSeconds)
     return buildList {
       if (cloud != null && signIn != null) add(if (out) ClusterPart.SIGN_IN_CARD else ClusterPart.SIGN_IN_ROW)
@@ -80,7 +80,8 @@ object ClusterParts {
         add(ClusterPart.ACCESS)
         add(ClusterPart.VERSIONS)
         add(ClusterPart.INTEGRATIONS)
-        if (cloud !in MANAGED) add(ClusterPart.TALOS)
+        // The demo reaches no machine: it has no talosconfig to pair.
+        if (cloud !in MANAGED && !demo) add(ClusterPart.TALOS)
       }
       if (!inUse) add(ClusterPart.NOT_IN_USE)
       add(ClusterPart.SAFETY)

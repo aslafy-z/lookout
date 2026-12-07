@@ -138,7 +138,9 @@ signing and how updates work.
    opening the file with it, works too. Whichever way, Lookout shows what
    the config holds, with what keeps a context from working, its line and
    the fix, and adds it once you confirm. Every context of the file becomes
-   a cluster.
+   a cluster. Without a cluster at hand, **Explore a demo cluster**: a small
+   homelab held in the app, read-only and offline, tagged "Demo" wherever
+   it shows.
 3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
    Settings. It is paired by context name when the names match (`admin@lab`
    and `lab`).
@@ -371,7 +373,8 @@ Each line opens on its detail. The full description of every screen is in
 
 </details>
 
-Also: light, dark and auto themes, and an introduction on first start.
+Also: light, dark and auto themes, an introduction on first start, and a
+read-only demo cluster held in the app to explore before importing one.
 
 ## Privacy and security
 
@@ -418,15 +421,16 @@ mise run emulator      # start the medium_phone emulator
 mise run run           # build, install and launch
 mise run test          # JVM unit tests
 mise run dev:talos     # a six-machine Talos cluster in Docker
-mise run dev:demo      # a homelab on it: the data of the screenshots
+mise run dev:demo      # a homelab on it: the data of the in-app demo
+mise run shots         # screenshots from the in-app demo, on an emulator
 mise run dev:fixtures  # load sample objects into a local kind cluster
 mise run dev:rollout   # start a slow rollout on its rollout fixtures
 ```
 
 Testing uses local clusters only: a Talos cluster in Docker
 (`mise run dev:talos`, three control planes and three workers) that
-`mise run dev:demo` fills with a homelab, for the Talos API and the
-screenshots, and a `kind` cluster filled by `mise run dev:fixtures` with
+`mise run dev:demo` fills with a homelab, for the Talos API and the data
+of the demo cluster the screenshots are taken on, and a `kind` cluster filled by `mise run dev:fixtures` with
 sample objects of every integration in every state.
 
 | Read | For |

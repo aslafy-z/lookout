@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -291,7 +292,7 @@ private fun NowContent(
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { ClusterPill(s.cluster, s.server, onSwitch) }
+        Box(Modifier.weight(1f)) { ClusterPill(s.cluster, s.server, demo = cluster?.demo == true, onSwitch) }
         IconButton(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp)) {
           Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title))
         }
@@ -674,7 +675,7 @@ private fun SnoozeButton(tint: Color, onClick: () -> Unit, modifier: Modifier = 
 private const val SHOWN_IN_GROUP = 3
 
 @Composable
-private fun ClusterPill(name: String, server: String?, onClick: () -> Unit) {
+private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.pill,
@@ -689,8 +690,12 @@ private fun ClusterPill(name: String, server: String?, onClick: () -> Unit) {
         }
       }
       Column {
-        Text(name, style = MaterialTheme.typography.titleSmall)
-        if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text(name, style = MaterialTheme.typography.titleSmall)
+          if (demo) DemoTag()
+        }
+        if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
   }

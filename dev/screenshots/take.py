@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Retakes the screenshots of docs/screenshots and the demo loop of docs/assets, in both themes.
+"""Records the demo loop of docs/assets (loop-<theme>.gif), in both themes.
+
+The loop opens the history of a log, which the demo held in the app does not have (it has no
+log store), so it is recorded on the live demo homelab. The screenshots come from shots.py.
 
 Before: `mise run dev:talos`, `mise run dev:demo`, `mise run dev:talos:adb`, Lookout installed
 on the emulator with the kubeconfig and the talosconfig of lookout-demo imported, that cluster
 in use and the theme on Auto. ANDROID_SERIAL names the emulator; nothing else is touched.
 
-Needs adb, kubectl, ffmpeg and Pillow. Run from the repository root; compose.py comes next.
+Needs adb, kubectl and ffmpeg. Run from the repository root.
 """
 import os
 import re
@@ -15,10 +18,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-SHOTS = ROOT / "docs/screenshots"
 ASSETS = ROOT / "docs/assets"
 CLUSTER = "admin@lookout-demo"
 KUBECONFIG = Path(os.environ.get("LOOKOUT_DEMO_DIR", Path.home() / ".talos/lookout-demo")) / "kubeconfig"
@@ -83,15 +84,6 @@ def link(target, *then):
     return wait(*then)
 
 
-def shot(name, theme):
-    time.sleep(2)  # Charts and bars finish drawing.
-    path = SHOTS / f"{name}-{theme}.png"
-    path.write_bytes(adb("exec-out", "screencap", "-p", binary=True))
-    image = Image.open(path).convert("RGB")
-    image.resize((image.width // 2, image.height // 2), Image.LANCZOS).save(path, optimize=True)
-    print(path.relative_to(ROOT))
-
-
 def status_bar(on):
     """The demo status bar: 12:00, full Wi-Fi and battery, no notification."""
     demo = lambda *extras: adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", *extras)
@@ -147,42 +139,14 @@ def settled_crash():
     return kubectl("-o", "jsonpath={.items[0].metadata.name}")
 
 
-def calm_host():
-    """A machine in Docker reports the load of the host, and Lookout flags one over twice its CPUs."""
-    limit = 2 * os.cpu_count()
-    for _ in range(90):
-        load = max(os.getloadavg()[:2])
-        if load < limit:
-            return
-        print(f"the host is busy (load {load:.0f}, wanted under {limit}): waiting")
-        time.sleep(10)
-    print("still busy: the machines will carry a load warning")
-
-
-# The soft keyboard would cover Search with its toolbar.
+# The soft keyboard would show over the screens it films.
 keyboard = adb("shell", "settings", "get", "secure", "default_input_method").strip()
-crashing = settled_crash()
-calm_host()
+settled_crash()
 adb("shell", "ime", "disable", keyboard)
 status_bar(True)
 try:
     for theme in ("light", "dark"):
         adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
-        link("now", CLUSTER, "need you", "CrashLoopBackOff", "Logs")
-        shot("now", theme)
-        tap("Machines", "ready", "worker-1", "Talos v")
-        shot("machines", theme)
-        link("now", CLUSTER, "need you")
-        tap("Settings", "Clusters")
-        tap(CLUSTER, "Integrations")
-        shot("cluster", theme)
-        link(f"object/pod/media/{crashing}", "containers ready", "CrashLoopBackOff")
-        shot("object", theme)
-        link("object/Application.argoproj.io/argocd/home", "Argo CD application")
-        shot("argo", theme)
-        link("now", CLUSTER, "need you")
-        tap("Search", "Browse")
-        shot("search", theme)
         loop(theme)
 finally:
     status_bar(False)

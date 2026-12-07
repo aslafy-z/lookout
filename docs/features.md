@@ -895,12 +895,39 @@ opens on it, marked with the time it was read, while fresh data loads.
     never logged or shown again. Removing the kubeconfig deletes them. The
     read-only switch and the path of writes are those of any cluster.
 - **Introduction**: a first start with no cluster opens on two steps: add a
-  kubeconfig and an optional talosconfig, then the app lock and, on a build
+  kubeconfig and an optional talosconfig (or explore the demo cluster), then
+  the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices
   has its own place in Settings. Once a kubeconfig holds more than one
   cluster that opens, its list asks for the "Cluster to open first", with
   a radio button each; with one, the list only tells.
+- **Demo cluster**: "Explore a demo cluster", in the introduction under the
+  configs and in Settings under **Add a kubeconfig**, adds `lookout-demo` and
+  puts it in use: a small homelab held in the app (six machines, media, home
+  automation, monitoring, PostgreSQL, Argo CD, cert-manager, a Gateway, Rook
+  Ceph) with its problems to find: a crash-looping pod, a pod nothing can
+  schedule, a failed backup Job, two firing alerts. It is the Docker Talos
+  demo of `mise run dev:demo` as `dev/demo/capture.py` read it, its times
+  moved at every read so it stays as old as it was then. Every screen runs
+  on it as on a cluster: discovery, Now, workloads, pods with a few log
+  lines per container, events, search, the integrations' pages. It is read
+  only and offline: every change, shell and port-forward is refused with
+  "The demo cluster is read-only", and nothing reaches the network. Its
+  Secrets hold obvious fakes (`demo-fake-<key>`). Its six machines answer
+  as Talos machines with their own talosconfig paired: Machines, each
+  machine's page and tabs, its resources (every type TalosGate admits, all
+  of them on `cp-1` and `worker-1`, the light ones on the others), etcd,
+  services and their logs, events, processes, sockets, mounts, and a few
+  directories and files of each (`/etc`, `/etc/hosts`, a program, of which
+  the Files screen shows its size and type; no machine in Docker holds an
+  image). Reboots, restarts, etcd changes and the debug shell are refused
+  like any change. The kernel log is empty (in Docker it is the host's),
+  and there is no metric or log store (their queries follow a time range a
+  canned answer cannot). A "Demo" tag follows
+  its name on Now, in the cluster sheet, in Settings and on its page, whose
+  Remove takes it out of the list; importing a kubeconfig puts the new
+  cluster in use in its place.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.

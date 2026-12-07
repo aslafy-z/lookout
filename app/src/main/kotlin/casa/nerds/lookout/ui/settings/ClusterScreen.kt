@@ -56,6 +56,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.PageAction
@@ -105,13 +106,16 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var cloudSigningIn by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, cluster?.server.orEmpty()) else cluster?.server, onBack, titleIsData = true, subtitleIsData = true)
+    val where = if (cluster?.demo == true) stringResource(R.string.demo_where) else cluster?.server
+    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, where.orEmpty()) else where, onBack, titleIsData = true, subtitleIsData = cluster?.demo != true) {
+      if (cluster?.demo == true) DemoTag(Modifier.padding(end = 8.dp))
+    }
     if (cluster == null) {
       Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
       return@Column
     }
     val now = System.currentTimeMillis() / 1000
-    val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now)
+    val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now, demo = cluster.demo)
     val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
     // Deletes the stored credentials, not only the token.
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
@@ -170,7 +174,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // Refused credentials stay stored until replaced or deleted: the card signs in again, the menu deletes them.
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
-        PageAction(stringResource(R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
+        // The demo has no kubeconfig to remove: only itself.
+        PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
       notice = if (cleared) stringResource(R.string.cluster_cache_cleared) else null,
     )
@@ -205,7 +210,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     AlertDialog(
       onDismissRequest = { removing = false },
       title = { Text(stringResource(R.string.fleet_remove_title, cluster.context)) },
-      text = { Text(pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
+      text = { Text(if (cluster.demo) stringResource(R.string.demo_remove_text) else pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
       confirmButton = {
         TextButton(onClick = {
           removing = false

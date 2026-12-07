@@ -63,26 +63,13 @@ data class TalosNodeInfo(
 
 /**
  * Read calls to the Talos API (apid) of one talosconfig context. Requests go to the first
- * endpoint; a `node` header makes apid forward them to another machine of the cluster.
+ * endpoint; a `node` header makes apid forward them to another machine of the cluster. Every
+ * call goes through [grpc], which the demo cluster answers from canned messages.
  */
-class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClient()) {
+class TalosClient(private val grpc: Grpc) {
 
-  private val grpc: Grpc
-
-  init {
-    val (host, port) = splitEndpoint(context.endpoints.firstOrNull() ?: throw TalosconfigException(txt(R.string.talosconfig_no_endpoint, context.name)))
-    val (ssl, trust) = tls(context)
-    val http =
-      base
-        .newBuilder()
-        .sslSocketFactory(ssl.socketFactory, trust)
-        .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
-    val authority = if (':' in host) "[$host]" else host
-    grpc = Grpc("https://$authority:$port", http)
-  }
+  /** The client of [context]: its first endpoint, over TLS with its keys. */
+  constructor(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClient()) : this(grpc(context, base))
 
   suspend fun node(node: String?): TalosNodeInfo = coroutineScope {
     val headers = headersFor(node)
@@ -167,7 +154,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
    */
   suspend fun list(namespace: String, type: String, node: String?): List<CosiResource> {
     val request = cosi.resource.StateOuterClass.ListRequest.newBuilder().setNamespace(namespace).setType(type).build().toByteArray()
-    return grpc.serverStream("cosi.resource.State/List", request, headersFor(node)).map { resource(cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource) }
+    return grpc.serverStream("cosi.resource.State/List", request, headersFor(node)).map { resourceOf(cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource) }
   }
 
   /**
@@ -177,7 +164,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
   suspend fun get(namespace: String, type: String, id: String, node: String?): CosiResource? {
     val request = cosi.resource.StateOuterClass.GetRequest.newBuilder().setNamespace(namespace).setType(type).setId(id).build().toByteArray()
     return try {
-      resource(cosi.resource.StateOuterClass.GetResponse.parseFrom(grpc.unary("cosi.resource.State/Get", request, headersFor(node))).resource)
+      resourceOf(cosi.resource.StateOuterClass.GetResponse.parseFrom(grpc.unary("cosi.resource.State/Get", request, headersFor(node))).resource)
     } catch (e: GrpcException) {
       if (e.code == GRPC_NOT_FOUND) null else throw e
     }
@@ -194,7 +181,7 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
     return grpc.follow("cosi.resource.State/Watch", request.build().toByteArray(), headersFor(node)).transform { message ->
       cosi.resource.StateOuterClass.WatchResponse.parseFrom(message).eventList.forEach { e ->
         when (e.eventType) {
-          cosi.resource.StateOuterClass.EventType.CREATED, cosi.resource.StateOuterClass.EventType.UPDATED -> emit(CosiEvent.Put(resource(e.resource)))
+          cosi.resource.StateOuterClass.EventType.CREATED, cosi.resource.StateOuterClass.EventType.UPDATED -> emit(CosiEvent.Put(resourceOf(e.resource)))
           cosi.resource.StateOuterClass.EventType.DESTROYED -> emit(CosiEvent.Gone(e.resource.metadata.id.ifEmpty { id.orEmpty() }))
           cosi.resource.StateOuterClass.EventType.BOOTSTRAPPED -> emit(CosiEvent.Bootstrapped)
           cosi.resource.StateOuterClass.EventType.ERRORED -> emit(CosiEvent.Failed(e.error))
@@ -202,22 +189,6 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
         }
       }
     }
-  }
-
-  private fun resource(r: cosi.resource.ResourceOuterClass.Resource): CosiResource {
-    val m = r.metadata
-    return CosiResource(
-      id = m.id,
-      yamlSpec = r.spec.yamlSpec,
-      namespace = m.namespace,
-      type = m.type,
-      version = m.version,
-      owner = m.owner,
-      phase = m.phase,
-      created = if (m.hasCreated()) Instant.ofEpochSecond(m.created.seconds, m.created.nanos.toLong()) else null,
-      updated = if (m.hasUpdated()) Instant.ofEpochSecond(m.updated.seconds, m.updated.nanos.toLong()) else null,
-      labels = m.labelsMap,
-    )
   }
 
   /** Load, CPU counters and memory of [node], read at once. */
@@ -406,6 +377,39 @@ class TalosClient(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClie
      */
     private val bc = BouncyCastleProvider()
     private val bcJsse = BouncyCastleJsseProvider(bc)
+
+    /** A COSI resource as Lookout reads it. */
+    fun resourceOf(r: cosi.resource.ResourceOuterClass.Resource): CosiResource {
+      val m = r.metadata
+      return CosiResource(
+        id = m.id,
+        yamlSpec = r.spec.yamlSpec,
+        namespace = m.namespace,
+        type = m.type,
+        version = m.version,
+        owner = m.owner,
+        phase = m.phase,
+        created = if (m.hasCreated()) Instant.ofEpochSecond(m.created.seconds, m.created.nanos.toLong()) else null,
+        updated = if (m.hasUpdated()) Instant.ofEpochSecond(m.updated.seconds, m.updated.nanos.toLong()) else null,
+        labels = m.labelsMap,
+      )
+    }
+
+    /** The gRPC channel of [context]: its first endpoint, over TLS with its keys, on [base]'s pool and interceptors. */
+    fun grpc(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClient()): Grpc {
+      val (host, port) = splitEndpoint(context.endpoints.firstOrNull() ?: throw TalosconfigException(txt(R.string.talosconfig_no_endpoint, context.name)))
+      val (ssl, trust) = tls(context)
+      val http =
+        base
+          .newBuilder()
+          .sslSocketFactory(ssl.socketFactory, trust)
+          .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+          .connectTimeout(10, TimeUnit.SECONDS)
+          .readTimeout(15, TimeUnit.SECONDS)
+          .build()
+      val authority = if (':' in host) "[$host]" else host
+      return Grpc("https://$authority:$port", http)
+    }
 
     fun splitEndpoint(endpoint: String): Pair<String, Int> {
       val trimmed = endpoint.removePrefix("https://")

@@ -1,0 +1,111 @@
+package casa.nerds.lookout.demo
+
+import casa.nerds.lookout.integrations.Integration
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.integrations.ServiceRef
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.talos.TalosCatalog
+import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.talos.FileContent
+import casa.nerds.lookout.talos.TalosPath
+import casa.nerds.lookout.text.raw
+import java.io.File
+import java.time.Instant
+import java.util.Base64
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The data set the app ships (`assets/demo/cluster.json`) holds what the demo promises, and reads through the real client. */
+class DemoDataSetTest {
+
+  private fun asset(name: String) = listOf("src/main/assets/demo/$name", "app/src/main/assets/demo/$name").map(::File).first { it.exists() }
+
+  private val data = asset("cluster.json").inputStream().use(DemoData::read)
+  private val kube = KubeClient(DemoHttp.SERVER, DemoHttp.client(OkHttpClient()) { DemoApi(data) { Instant.now() } })
+  private val talos = TalosClient(DemoHttp.talos(OkHttpClient()) { asset("talos.json").inputStream().use { DemoTalos.read(it) } })
+
+  @Test
+  fun holdsWhatTheTalosScreensReadOfEveryMachine() = runBlocking {
+    val catalog = TalosCatalog.of(talos.list(TalosCatalog.DEFINITIONS_NAMESPACE, TalosCatalog.DEFINITIONS_TYPE, null))
+    assertTrue(catalog.types.size > 50)
+    val addresses = kube.listNodes().items.mapNotNull { it.internalIp }
+    assertEquals(6, addresses.size)
+    for (address in addresses) {
+      assertTrue(address, talos.node(address).version.orEmpty().startsWith("v1."))
+      assertEquals(address, FleetHealth.RUNNING, (talos.get("runtime", FleetHealth.MACHINE_STATUS, FleetHealth.MACHINE_STATUS_ID, address)?.yamlSpec ?: "").lineSequence().first { it.startsWith("stage:") }.substringAfter(':').trim())
+      assertTrue(address, talos.processes(address).isNotEmpty())
+    }
+    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    assertEquals(3, talos.etcdMembers(control).size)
+    assertTrue(talos.open(control, "/etc/hosts") is TalosPath.File)
+    assertTrue(((talos.open(control, "/usr/bin/containerd") as TalosPath.File).content) is FileContent.Binary)
+    assertTrue(talos.open(control, "/etc") is TalosPath.Directory)
+  }
+
+  @Test
+  fun leavesOutTheTypesThatHoldKeys() = runBlocking {
+    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    assertTrue(talos.list("controlplane", "Manifests.kubernetes.talos.dev", control).isEmpty())
+    val text = asset("talos.json").readText()
+    val decoded = Regex("\"([A-Za-z0-9+/=]{8,})\"").findAll(text).joinToString("\n") { runCatching { String(Base64.getDecoder().decode(it.groupValues[1]), Charsets.ISO_8859_1) }.getOrDefault("") }
+    for (secret in listOf("PRIVATE KEY", "token-secret")) assertTrue(secret, secret !in decoded)
+  }
+
+  @Test
+  fun holdsTheMachinesAndTheWorkloadsOfAHomelab() = runBlocking {
+    assertEquals(6, kube.listNodes().items.size)
+    val namespaces = kube.raw("/api/v1/namespaces")["items"].let { it as kotlinx.serialization.json.JsonArray }.size
+    assertTrue(namespaces >= 10)
+    for (key in listOf("apps/v1/deployments", "apps/v1/statefulsets", "apps/v1/daemonsets", "batch/v1/jobs", "batch/v1/cronjobs", "v1/configmaps", "v1/persistentvolumeclaims", "v1/events")) {
+      assertTrue(key, data.list(key).orEmpty().isNotEmpty())
+    }
+  }
+
+  @Test
+  fun holdsTheProblemsNowShows() = runBlocking {
+    val states = kube.podSummaries().groupBy { it.state }
+    assertTrue(states[PodState.FAIL].orEmpty().any { it.name.startsWith("immich-machine-learning") })
+    assertTrue(states[PodState.PENDING].orEmpty().any { it.name.startsWith("frigate") && it.unscheduled })
+    assertTrue(data.list("v1/events").orEmpty().any { (it["type"] as? JsonPrimitive)?.content == "Warning" })
+  }
+
+  @Test
+  fun servesTheKindsOfTheIntegrations() = runBlocking {
+    val kinds = kube.discoverKinds().map { "${it.type.group}/${it.kind}" }.toSet()
+    for (kind in listOf("argoproj.io/Application", "cert-manager.io/Certificate", "postgresql.cnpg.io/Cluster", "ceph.rook.io/CephCluster", "gateway.networking.k8s.io/HTTPRoute")) {
+      assertTrue(kind, kind in kinds)
+    }
+    val am = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "alertmanager-operated", 9093))
+    assertTrue(Integrations.alerts(kube, am).isNotEmpty())
+  }
+
+  @Test
+  fun everySecretHoldsAnObviousFake() {
+    val secrets = data.list("v1/secrets").orEmpty()
+    assertTrue(secrets.isNotEmpty())
+    for (secret in secrets) {
+      for ((key, value) in (secret["data"] as? JsonObject).orEmpty()) {
+        val decoded = String(Base64.getDecoder().decode((value as JsonPrimitive).content))
+        assertTrue("$key: $decoded", decoded.startsWith("demo-fake-"))
+      }
+    }
+  }
+
+  @Test
+  fun runningPodsHaveLinesAndTheCrashLoopItsRunBefore() = runBlocking {
+    val running = kube.listPods().items.filter { it.status.phase == "Running" }
+    // A container may write nothing, as a real one may: most do.
+    val silent = running.filter { pod -> kube.logs(pod.metadata.namespace.orEmpty(), pod.metadata.name, pod.spec.containers.first().name, previous = false, tailLines = 5).isBlank() }
+    assertTrue(silent.map { it.metadata.name }.toString(), running.size >= 50 && silent.size <= running.size / 10)
+    val looping = kube.listPods("media").items.first { it.metadata.name.startsWith("immich-machine-learning") }
+    assertTrue(kube.logs("media", looping.metadata.name, null, previous = true, tailLines = 5).isNotBlank())
+  }
+}
