@@ -2,6 +2,7 @@ package casa.nerds.lookout.talos
 
 import java.util.Base64
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,33 @@ class TalosconfigTest {
     assertEquals("fd00::1" to 50000, TalosClient.splitEndpoint("[fd00::1]"))
     assertEquals("fd00::1" to 50001, TalosClient.splitEndpoint("[fd00::1]:50001"))
     assertEquals("fd00::1" to 50000, TalosClient.splitEndpoint("fd00::1"))
+  }
+
+  @Test
+  fun removingOneOfTwoContextsKeepsTheOtherAsItWas() {
+    val left = Talosconfig.parse(Talosconfig.parse(text).without("bare")!!)
+    assertEquals(setOf("lab"), left.contexts.keys)
+    assertEquals("lab", left.context)
+    val lab = left.resolve("lab")
+    assertEquals(listOf("51.158.206.88"), lab.endpoints)
+    assertEquals(listOf("192.168.1.145"), lab.nodes)
+    assertEquals(cert, lab.certificatePem)
+    assertEquals(key, lab.keyPem)
+  }
+
+  @Test
+  fun removingTheContextTheFileNamesDropsThatNameToo() {
+    val left = Talosconfig.parse(Talosconfig.parse(text).without("lab")!!)
+    assertEquals(setOf("bare"), left.contexts.keys)
+    assertNull(left.context)
+    assertEquals(key, left.resolve("bare").keyPem)
+  }
+
+  @Test
+  fun removingTheLastContextLeavesNothingToStore() {
+    val one = Talosconfig.parse(Talosconfig.parse(text).without("bare")!!)
+    assertNull(one.without("lab"))
+    // A name the file does not hold removes nothing.
+    assertEquals(setOf("lab"), Talosconfig.parse(one.without("gone")!!).contexts.keys)
   }
 }

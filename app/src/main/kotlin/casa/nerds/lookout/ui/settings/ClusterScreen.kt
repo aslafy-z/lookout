@@ -149,7 +149,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           ClusterPart.TALOS ->
             item {
               Column {
-                Hairline()
+                Section(stringResource(R.string.talos_title))
                 TalosRow(app, key.clusterKey, integrations) { navigate(TalosKey) }
               }
             }
@@ -391,9 +391,10 @@ private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: 
   val configs by app.talos.configs.collectAsStateWithLifecycle()
   val paired = configs.firstOrNull { it.key == pairs[clusterKey] }
   NavRow(
-    "Talos",
+    // The state in one line: the context in use and the roles of its certificate, as the Talos page tells them.
+    if (paired != null) stringResource(R.string.cluster_talos_paired, (listOf(paired.context) + paired.certificate?.roles.orEmpty()).joinToString()) else stringResource(R.string.talos_not_paired),
     when {
-      paired != null -> stringResource(R.string.fleet_talos_paired, paired.context)
+      paired != null -> ""
       found.orEmpty().any { it.kind == IntegrationKind.TALOS } -> stringResource(R.string.settings_talos_unpaired)
       found == null -> stringResource(R.string.settings_integrations_looking)
       else -> stringResource(R.string.talos_not_detected)

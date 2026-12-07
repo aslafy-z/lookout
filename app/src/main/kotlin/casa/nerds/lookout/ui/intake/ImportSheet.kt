@@ -43,6 +43,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.store.TalosImport
 
 /**
  * The config that came from another app or a scan and waits, shown to its owner once the app is
@@ -117,7 +118,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         preview is ConfigPreview.Talos -> {
-          val replaces = talosConfigs.groupBy { it.fileId }.values.any { stored -> stored.map { it.context to it.endpoints.joinToString().ifEmpty { null } }.toSet() == preview.contexts.map { it.name to it.where }.toSet() }
+          val replaces = TalosImport.plan(talosConfigs, preview.contexts.associate { it.name to it.where?.split(", ").orEmpty() }).replaced.isNotEmpty()
           val paired = clusters.firstOrNull { it.key == pairWith }?.context
           Text(stringResource(R.string.import_title_talos), style = MaterialTheme.typography.headlineSmall)
           Consequence(listOfNotNull(stringResource(if (replaces) R.string.import_replaces_talos else R.string.settings_add_text), paired?.let { stringResource(R.string.import_pairs, it) }).joinToString(" "))

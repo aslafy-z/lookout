@@ -623,16 +623,19 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
-  The Talos page of the cluster in use (its page in Settings, Talos) has
-  three parts:
+  The page of the cluster in use has a Talos section of its own, right
+  after how the cluster is reached and signed in to and before access,
+  versions and integrations: one row, "Paired · lookout-demo, os:admin" (the
+  context and the roles of its certificate) or "Not paired" with whether the
+  nodes report Talos, which opens the Talos page. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
     with or without a talosconfig) and, not paired, what a talosconfig adds.
     Paired, chips under it open what the pairing gives, by name: Machines,
     etcd and the Talos resources of every machine;
-  - "Talosconfigs on this phone": one row per context, flat, the contexts
-    of one file together with its Remove. A row is a radio button, and the
+  - "Talosconfigs on this phone": one row per context, flat, each with its
+    own Remove at its end. A row is a radio button, and the
     one the cluster uses is the one picked; "None" at the end leaves the
     cluster with its Kubernetes nodes only, and that choice is kept: a
     context named like the cluster is not paired in its place. A row has
@@ -642,7 +645,12 @@ opens on it, marked with the time it was read, while fresh data loads.
     Talos roles (`os:admin`, `os:operator`, `os:reader`) and the day it
     ends, flagged as a warning in its last 30 days and as a failure once it
     is over. A context that cannot be used says why and cannot be picked.
-    Remove asks first, naming the contexts that go with the file;
+    Remove takes that context alone off the phone: its talosconfig is stored
+    again without it (the contexts left, with the fields Lookout reads of
+    them and no other: endpoints, nodes, ca, crt, key),
+    and the file goes with its last context. It asks first, naming the
+    context, the contexts that stay in its file or that the file goes too,
+    and the clusters paired with it, which then use none;
   - "Add a talosconfig": File, Paste and Scan side by side, File filled
     while the phone holds no talosconfig, and a link to the Talos part of
     `docs/reaching-a-cluster.md`.
@@ -826,7 +834,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   waits behind the app lock, then a sheet lists its contexts with where each
   leads or what keeps it from working (the field, its line, the fix), says when
   it replaces a stored file and which cluster a talosconfig is paired with,
-  and stores it on **Add** only. The scan asks for the camera when it
+  and stores it on **Add** only. A talosconfig replaces the stored contexts
+  of its names, one by one, wherever they are stored: a context that comes
+  in again takes the place of the stored one and the clusters paired with it
+  keep it, a new one is added, and no context shows twice. Where two stored
+  files hold a context of the same name, the one with the same endpoints is
+  replaced, and none when no endpoints match. The scan asks for the camera when it
   opens, takes the codes of a file in any order and says which parts are
   still missing; under the camera it shows the one-line command that draws
   the codes on the computer, to copy or send there. The `tls-server-name` of a cluster is the
