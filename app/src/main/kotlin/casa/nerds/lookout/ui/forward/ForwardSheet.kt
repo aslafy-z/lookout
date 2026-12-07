@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,9 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -37,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -170,20 +168,12 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
             if (kind != "Service") item(key = "other") { FilterChip(selected = typed != null, onClick = { if (typed == null) { typed = ""; scheme = null } }, label = { Text(stringResource(R.string.forward_other)) }) }
           }
           typed?.let { text ->
-            Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-              Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-                if (text.isEmpty()) Text(stringResource(R.string.forward_other_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                BasicTextField(
-                  value = text,
-                  onValueChange = { new -> typed = new.filter(Char::isDigit).take(5) },
-                  singleLine = true,
-                  textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
-                  cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                  keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                  modifier = Modifier.fillMaxWidth(),
-                )
-              }
-            }
+            InsetField(
+              value = text,
+              onValueChange = { new -> typed = new.filter(Char::isDigit).take(5) },
+              placeholder = stringResource(R.string.forward_other_hint),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
           }
           if (kind != "Pod" && port != null) {
             Selectable { Text(stringResource(R.string.forward_to_pod, pod, port), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
