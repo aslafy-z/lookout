@@ -2050,7 +2050,7 @@
     <string name="helm_link_stored">stored in</string>
 
     <string name="widget_label">Now</string>
-    <string name="widget_description">What needs you in your clusters, as Now last saw it</string>
+    <string name="widget_description">What needs you in your clusters, read in the background</string>
     <string name="widget_as_of">As of %1$s</string>
     <plurals name="widget_failing">
         <item quantity="one">%1$d failing</item>
@@ -2078,6 +2078,16 @@
     <string name="widget_setup_cluster">Clusters</string>
     <string name="widget_setup_all">Every cluster</string>
     <string name="widget_setup_chosen">These clusters</string>
+    <string name="widget_setup_refresh">Background reads</string>
+    <string name="widget_setup_refresh_text">For every widget, while the battery is not low.</string>
+    <string name="widget_setup_refresh_off">Drawn again only when Lookout reads Now.</string>
+    <string name="widget_every_off">Off</string>
+    <string name="widget_every_15">15 min</string>
+    <string name="widget_every_30">30 min</string>
+    <string name="widget_every_60">1 h</string>
+    <string name="widget_every_120">2 h</string>
+    <string name="widget_setup_unmetered">Only on Wi-Fi</string>
+    <string name="widget_setup_unmetered_text">Reads wait for Wi-Fi or another network that is not metered.</string>
     <string name="widget_setup_in_use">The cluster in use</string>
     <string name="widget_setup_names">Names on the home screen</string>
     <string name="widget_setup_names_lock_off">Shown: the app lock is off.</string>

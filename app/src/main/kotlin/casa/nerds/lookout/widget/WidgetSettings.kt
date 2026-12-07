@@ -4,7 +4,8 @@ import android.content.Context
 
 /**
  * What each widget was set to show, by its id: its clusters and whether object names show
- * while the app lock is on. Nothing of a cluster is kept here but its key.
+ * while the app lock is on; and, for every widget, how often they are read in the background.
+ * Nothing of a cluster is kept here but its key.
  */
 class WidgetSettings(context: Context) {
   private val prefs = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
@@ -16,6 +17,20 @@ class WidgetSettings(context: Context) {
   fun set(id: Int, clusters: WidgetClusters, namesWhenLocked: Boolean) = prefs.edit().putString("$id.clusters", clusters.stored).putBoolean("$id.names", namesWhenLocked).apply()
 
   fun forget(ids: IntArray) = prefs.edit().apply { ids.forEach { remove("$it.clusters").remove("$it.names") } }.apply()
+
+  val interval: RefreshInterval
+    get() = RefreshInterval.of(prefs.getInt(INTERVAL, RefreshInterval.DEFAULT.minutes))
+
+  /** Read in the background on an unmetered network (Wi-Fi) only. */
+  val unmeteredOnly: Boolean
+    get() = prefs.getBoolean(UNMETERED, false)
+
+  fun setRefresh(interval: RefreshInterval, unmeteredOnly: Boolean) = prefs.edit().putInt(INTERVAL, interval.minutes).putBoolean(UNMETERED, unmeteredOnly).apply()
+
+  private companion object {
+    const val INTERVAL = "refresh.minutes"
+    const val UNMETERED = "refresh.unmetered"
+  }
 }
 
 /** How the background reads of each cluster went, by cluster key. Times and counts only: nothing of a cluster. */

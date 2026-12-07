@@ -14,9 +14,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The home-screen widgets of Now. They show the snapshots Now saved, decrypted only to draw
- * them; they are drawn again whenever one of those changes, and when what they show does (a
- * snooze, the app lock).
+ * The home-screen widgets of Now. They show the snapshots Now saved, which [NowRefresh] also
+ * saves in the background, decrypted only to draw them; they are drawn again whenever one of
+ * those changes, and when what they show does (a snooze, the app lock).
  */
 object NowWidgets {
   /** Lets a burst of changes (a snapshot and a snooze) settle into one drawing. */
@@ -50,8 +50,13 @@ object NowWidgets {
     return NowWidgetModels.of(reports, hidden)
   }
 
-  /** Draws the widgets again whenever Now saves, a snooze changes, a cluster is put in use or removed, or the app lock turns. */
+  /**
+   * Keeps the widgets current with the app: drawn again whenever a snapshot is saved (by Now or
+   * in the background), a snooze changes, a cluster is put in use or removed, or the app lock
+   * turns; and the background read scheduled as the widgets ask.
+   */
   suspend fun follow(app: LookoutApplication) {
+    NowRefreshJob.sync(app)
     combine(app.nowSnapshots.changes, app.clusters.clusters, app.clusters.selected, app.lock.enabled, app.snoozes.all) { _, _, _, _, _ -> }
       .collectLatest {
         delay(SETTLE)
@@ -60,14 +65,26 @@ object NowWidgets {
   }
 }
 
-/** Receives what the launcher asks of the widgets: a first drawing, a new size, a widget removed. */
+/** Receives what the launcher asks of the widgets: a first drawing, a new size, a widget placed or removed. */
 class NowWidgetReceiver : AppWidgetProvider() {
-  override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, ids)
+  override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    NowRefreshJob.sync(context)
+    draw(context, ids)
+  }
 
   // Below Android 12 one layout is sent per size, picked from the size the launcher gives.
   override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = draw(context, intArrayOf(id))
 
-  override fun onDeleted(context: Context, ids: IntArray) = WidgetSettings(context).forget(ids)
+  /** The first widget placed: its clusters are read soon, not at the end of the first interval. */
+  override fun onEnabled(context: Context) = NowRefreshJob.soon(context)
+
+  override fun onDeleted(context: Context, ids: IntArray) {
+    WidgetSettings(context).forget(ids)
+    NowRefreshJob.sync(context)
+  }
+
+  /** The last widget removed: nothing is read in the background any more. */
+  override fun onDisabled(context: Context) = NowRefreshJob.sync(context)
 
   private fun draw(context: Context, ids: IntArray) {
     val app = context.applicationContext as LookoutApplication

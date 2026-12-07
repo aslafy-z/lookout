@@ -1,0 +1,203 @@
+package casa.nerds.lookout.widget
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.net.NetworkCapabilities
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.Integration
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.oidc.needsSignIn
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+
+/**
+ * The background read of the clusters the widgets report on, for them alone: the lists Now
+ * reads (nodes, pods as table lines, the few troubled pods whole, Jobs, claims, warning events,
+ * and the integrations Now lists items of), each once, with no watch, no log and no metric.
+ * Talos and etcd are not asked: they cost a call per machine.
+ */
+object NowRefresh {
+  /** A cluster that has not answered all of its reads by then counts as unreachable. */
+  private const val READ_TIMEOUT = 60_000L
+
+  /** Reads every cluster a widget reports on and whose wait after failures is over, all at once, then draws the widgets. */
+  suspend fun run(app: LookoutApplication) {
+    app.clusters.awaitLoaded()
+    val settings = WidgetSettings(app)
+    val statuses = ReadStatuses(app)
+    val ids = NowWidgets.ids(app)
+    val clusters = RefreshSchedule.clusters(ids.map { settings.clusters(it) }, app.clusters.clusters.value, app.clusters.selected.value)
+    val interval = settings.interval.millis.takeIf { it > 0 } ?: RefreshInterval.DEFAULT.millis
+    val now = System.currentTimeMillis()
+    coroutineScope {
+      for (cluster in clusters.filter { RefreshSchedule.due(statuses[it.key], now, interval) }) {
+        launch { statuses[cluster.key] = RefreshSchedule.after(statuses[cluster.key], System.currentTimeMillis(), read(app, cluster)) }
+      }
+    }
+    NowWidgets.draw(app)
+  }
+
+  /** Reads [cluster] and saves its Now snapshot; what stopped it, or null when it worked. */
+  suspend fun read(app: LookoutApplication, cluster: StoredCluster): ReadTrouble? {
+    val session = runCatching { app.oidcSession(cluster) }.getOrNull()
+    // A sign-in needs the person: nothing is sent until they sign in, in the app.
+    if (session?.status?.value?.needsSignIn() == true) return ReadTrouble.SIGN_IN
+    return try {
+      withTimeout(READ_TIMEOUT) {
+        val previous = app.nowSnapshots.read(cluster.key)
+        val reads = reads(app.data(cluster), app.integrations.knownFor(cluster.key))
+        app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()))
+      }
+      null
+    } catch (e: TimeoutCancellationException) {
+      ReadTrouble.UNREACHABLE
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      if (session?.status?.value?.needsSignIn() == true) ReadTrouble.SIGN_IN else ReadTrouble.UNREACHABLE
+    }
+  }
+
+  private suspend fun reads(data: ClusterData, known: Pair<List<Integration>?, Set<String>>): NowReads = coroutineScope {
+    val (found, disabled) = known
+    fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
+    val start = System.currentTimeMillis()
+    data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, priority = Priority.BACKGROUND)
+    val nodes = data.nodes.fresh(start)
+    val lines = data.pods.fresh(start).map { it.asPod() }
+    val warnings = async { data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } } }
+    val whole =
+      Attention.troubled(lines).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
+    val failed = mutableSetOf<IntegrationKind>()
+    suspend fun <T> part(kind: IntegrationKind, read: suspend () -> T): T? =
+      if (on(kind) == null) null
+      else
+        try {
+          read()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          failed += kind
+          null
+        }
+    suspend fun <T> listed(kind: IntegrationKind, resource: Resource<T>): T? =
+      part(kind) {
+        val at = System.currentTimeMillis()
+        data.refresh(resource, priority = Priority.BACKGROUND)
+        resource.fresh(at)
+      }
+    val alerts = async { on(IntegrationKind.ALERTMANAGER)?.let { am -> part(IntegrationKind.ALERTMANAGER) { data.call(Priority.BACKGROUND) { Integrations.alerts(it, am) } } } }
+    val apps = async { listed(IntegrationKind.ARGO_CD, data.argoApps) }
+    val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
+    val certificates = async { listed(IntegrationKind.CERT_MANAGER, data.certificateTrouble) }
+    val databases = async { listed(IntegrationKind.CLOUDNATIVE_PG, data.databaseTrouble) }
+    val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
+    val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
+    val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
+    NowReads(
+      nodes = nodes,
+      pods = Attention.withDetails(lines, detailed),
+      cronJobs = data.cronJobsOfJobs.state.value.value.orEmpty(),
+      warnings = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>()),
+      claims = data.pendingClaims.state.value.value.orEmpty(),
+      alerts = alerts.await(),
+      apps = apps.await(),
+      ceph = ceph.await(),
+      certificates = certificates.await(),
+      databases = databases.await(),
+      flux = flux.await(),
+      helm = helm.await(),
+      failed = failed,
+    )
+  }
+
+  /** The value read at [start] or after, or the failure of that read. */
+  private fun <T> Resource<T>.fresh(start: Long): T {
+    val loaded = state.value
+    return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw IllegalStateException(loaded.error)
+  }
+}
+
+/** Runs [NowRefresh] on the schedule the widgets ask for, while the network is up and the battery is not low. */
+class NowRefreshJob : JobService() {
+  private var pass: Job? = null
+
+  override fun onStartJob(params: JobParameters): Boolean {
+    val app = application as LookoutApplication
+    pass =
+      app.appScope.launch {
+        try {
+          NowRefresh.run(app)
+        } finally {
+          jobFinished(params, false)
+        }
+      }
+    return true
+  }
+
+  override fun onStopJob(params: JobParameters): Boolean {
+    pass?.cancel()
+    return false
+  }
+
+  companion object {
+    private const val PERIODIC = 2
+    private const val ONCE = 3
+
+    /**
+     * Schedules the periodic read the widgets on the home screen ask for, or cancels it when
+     * none is left or the refresh is off. A schedule that already matches is kept, so its next
+     * run does not move.
+     */
+    fun sync(context: Context) {
+      val settings = WidgetSettings(context)
+      val scheduler = context.getSystemService(JobScheduler::class.java)
+      val job = RefreshSchedule.job(NowWidgets.ids(context).size, settings.interval, settings.unmeteredOnly) ?: return scheduler.cancel(PERIODIC)
+      val pending = scheduler.getPendingJob(PERIODIC)
+      val unmetered = pending?.requiredNetwork?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+      if (pending != null && pending.intervalMillis == job.intervalMs && unmetered == job.unmeteredOnly) return
+      scheduler.schedule(
+        JobInfo.Builder(PERIODIC, ComponentName(context, NowRefreshJob::class.java))
+          // A run may come a third of an interval early, which lets Android batch it with others.
+          .setPeriodic(job.intervalMs, job.intervalMs / 3)
+          .setRequiredNetworkType(if (job.unmeteredOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
+          .setRequiresBatteryNotLow(true)
+          .setPersisted(true)
+          .build()
+      )
+    }
+
+    /** One read soon, on the same conditions: after a widget is placed or set up. */
+    fun soon(context: Context) {
+      val settings = WidgetSettings(context)
+      if (settings.interval == RefreshInterval.OFF) return
+      context
+        .getSystemService(JobScheduler::class.java)
+        .schedule(
+          JobInfo.Builder(ONCE, ComponentName(context, NowRefreshJob::class.java))
+            .setRequiredNetworkType(if (settings.unmeteredOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
+            .setRequiresBatteryNotLow(true)
+            .build()
+        )
+    }
+  }
+}

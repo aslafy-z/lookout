@@ -119,27 +119,43 @@ opens on it, marked with the time it was read, while fresh data loads.
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
   them.
-- **Home-screen widget**: what Now last saved, with the time it read it
-  ("As of Mon 14:02", the weekday because nothing draws it again at
-  midnight). It is never refreshed in the background: the app draws it
-  again when Now saves a new snapshot, a snooze changes, a cluster is put in
-  use or removed, or the app lock turns on or off, and it reads nothing of
-  a cluster itself (no timer, no network, no job). A tap opens Now on its
-  cluster, which reads again; a tap on an item opens that item's page
-  through its `lookout://` link, so the app lock asks first when it is on,
-  and a widget set to another cluster than the one in use asks to switch.
-  Sizes: small (the count of what needs you, the worst item, the cluster),
-  medium (the three worst items with their glyph, kind and namespace, five
-  when it is a row taller) and large (the tiles for nodes, pods and alerts,
-  and five items). The headline counts them all, as Now does, snoozed
-  items aside. Light and dark follow the phone, in Lookout's own colors.
+- **Home-screen widget**: what needs you in one or several clusters, with
+  the time it was read ("As of Mon 14:02", the weekday because the time
+  alone would read as today). While a widget is on the home screen,
+  Lookout reads its clusters in the background, the one exception to
+  reading nothing in the background: every 30 min by default (15 min,
+  1 h, 2 h or off in the setup, for every widget), on any network or on
+  Wi-Fi only, never while the battery is low, and later when Android defers
+  it (Doze, app standby). Each read asks what Now needs for its list, once:
+  nodes, pods, Jobs, claims, warning events and the integrations Now
+  lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux, Helm);
+  no watch, no log, no metric, and no Talos call: Talos and etcd items stay
+  as Now last saw them. It saves the same encrypted snapshot Now saves, so
+  the app opens on it. The widget is also drawn again whenever Now saves,
+  a snooze changes, a cluster is put in use or removed, or the app lock
+  turns. Removing the last widget stops the reads.
+  A cluster that does not answer keeps its last state with its age and
+  "unreachable"; it is asked less often after each failure (up to every
+  4 h). One whose sign-in lapsed says "sign in needed" and is not asked
+  until the person signs in, in the app.
+  Several clusters (all of them, or a chosen few, in the setup) make one
+  report: the headline counts every item, a line gives each cluster's
+  count (or why it was not read), and the items are mixed worst first,
+  each cluster in turn within a severity, tagged with their cluster.
+  Sizes: small (the count, the worst item, the cluster), medium (the three
+  worst items with their glyph, kind and namespace, five when it is a row
+  taller) and large (the tiles for nodes, pods and alerts, or one tile per
+  cluster, and five items). A tap opens Now; a tap on an item opens that
+  item's page through its `lookout://` link, so the app lock asks first
+  when it is on, and an item of another cluster than the one in use asks
+  to switch. Light and dark follow the phone, in Lookout's own colors.
   Its setup (when it is placed below Android 12, from a long press on it on
-  12 and later) picks the cluster: the one in use, the default, or a stored
-  one. The snapshot stays encrypted on the phone and is decrypted only to
-  draw the widget; nothing of it is written anywhere else. **With the app
-  lock on, the widget shows the counts and the cluster name only, never the
-  name of an object**, since a home screen is seen without the unlock. The
-  setup can show names anyway; turning that on asks for the unlock.
+  12 and later) picks the clusters: the one in use (the default), all, or
+  some. The snapshots stay encrypted on the phone and are decrypted only
+  to draw the widget. **With the app lock on, the widget shows counts and
+  cluster names only, never the name of an object**, since a home screen
+  is seen without the unlock. The setup can show names anyway; turning
+  that on asks for the unlock.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
@@ -773,9 +789,10 @@ opens on it, marked with the time it was read, while fresh data loads.
 
 ## Links
 
-Lookout sends no notification about a cluster and runs nothing in the
-background. A notification from elsewhere (Alertmanager through ntfy, a
-pager, a chat) can carry a `lookout://` link that opens the right page:
+Lookout sends no notification about a cluster and, but for the
+home-screen widget, reads nothing in the background. A notification from
+elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
+`lookout://` link that opens the right page:
 
 - `lookout://now` and `lookout://alerts`;
 - `lookout://alert/<fingerprint>`: the alert's page, or Alerts with a line

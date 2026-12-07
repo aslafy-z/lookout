@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- updatePeriodMillis 0: the widget is drawn again when the app changes what it shows, never on a timer. -->
+<!-- updatePeriodMillis 0: the background read is NowRefreshJob, on the network and battery conditions it sets. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="casa.nerds.lookout.widget.WidgetSetupActivity"
     android:description="@string/widget_description"

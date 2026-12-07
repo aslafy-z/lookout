@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,6 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,9 +61,9 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
 /**
- * The setup of one widget: which clusters it reports on, and whether names show on the home
- * screen while the app lock is on. A FragmentActivity because turning names on asks for the
- * unlock.
+ * The setup of one widget: which clusters it reports on, how often every widget is read in the
+ * background, and whether names show on the home screen while the app lock is on. A
+ * FragmentActivity because turning names on asks for the unlock.
  */
 class WidgetSetupActivity : FragmentActivity() {
   private val app
@@ -108,6 +112,8 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
   }
   var chosen by rememberSaveable { mutableStateOf((initial as? WidgetClusters.Chosen)?.keys.orEmpty().toList()) }
   var names by rememberSaveable { mutableStateOf(settings.namesWhenLocked(id)) }
+  var interval by rememberSaveable { mutableStateOf(settings.interval) }
+  var unmetered by rememberSaveable { mutableStateOf(settings.unmeteredOnly) }
   val scope = rememberCoroutineScope()
   val confirm = stringResource(R.string.lock_confirm)
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -118,6 +124,22 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
       ChoiceRow(stringResource(R.string.widget_setup_all), null, mode == ALL) { mode = ALL }
       ChoiceRow(stringResource(R.string.widget_setup_chosen), null, mode == CHOSEN) { mode = CHOSEN }
       if (mode == CHOSEN) clusters.forEach { c -> ClusterCheckRow(c, c.key in chosen) { on -> chosen = if (on) chosen + c.key else chosen - c.key } }
+      SectionTitle(stringResource(R.string.widget_setup_refresh), Modifier.padding(horizontal = 4.dp))
+      Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+          RefreshInterval.entries.forEachIndexed { i, every ->
+            SegmentedButton(selected = interval == every, onClick = { interval = every }, shape = SegmentedButtonDefaults.itemShape(i, RefreshInterval.entries.size, Corners.inset), icon = {}) {
+              Text(stringResource(EVERY.getValue(every)), maxLines = 1)
+            }
+          }
+        }
+        Text(
+          stringResource(if (interval == RefreshInterval.OFF) R.string.widget_setup_refresh_off else R.string.widget_setup_refresh_text),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      SwitchRow(stringResource(R.string.widget_setup_unmetered), unmetered && interval != RefreshInterval.OFF, { unmetered = it }, supporting = stringResource(R.string.widget_setup_unmetered_text), enabled = interval != RefreshInterval.OFF)
       SectionTitle(stringResource(R.string.lock_section), Modifier.padding(horizontal = 4.dp))
       // Names on a home screen are seen without the unlock: turning them on asks for it.
       SwitchRow(
@@ -145,6 +167,9 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
               else -> WidgetClusters.InUse
             }
           settings.set(id, picked, names)
+          settings.setRefresh(interval, unmetered)
+          NowRefreshJob.sync(app)
+          NowRefreshJob.soon(app)
           // Drawn by the app: the launcher sends no first update to a widget it set up through here.
           app.appScope.launch { NowWidgets.draw(app, intArrayOf(id)) }
           onDone()
@@ -157,6 +182,15 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
 private const val IN_USE = 0
 private const val ALL = 1
 private const val CHOSEN = 2
+
+private val EVERY =
+  mapOf(
+    RefreshInterval.OFF to R.string.widget_every_off,
+    RefreshInterval.MIN_15 to R.string.widget_every_15,
+    RefreshInterval.MIN_30 to R.string.widget_every_30,
+    RefreshInterval.HOUR_1 to R.string.widget_every_60,
+    RefreshInterval.HOURS_2 to R.string.widget_every_120,
+  )
 
 /** One choice of clusters, with [detail] under it when it has one. */
 @Composable
