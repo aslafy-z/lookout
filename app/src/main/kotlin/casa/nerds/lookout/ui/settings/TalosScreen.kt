@@ -103,7 +103,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
     ScreenHeader(stringResource(R.string.talos_title), cluster?.context, onBack)
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp)) {
       item(key = "state") {
-        Surface(shape = Corners.card, color = LookoutTheme.colors.machineContainer, contentColor = LookoutTheme.colors.onMachineContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
           Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(if (paired != null) R.string.talos_paired else R.string.talos_not_paired), style = MaterialTheme.typography.titleLarge)
             // While the nodes are still being read there is nothing to say of them.
