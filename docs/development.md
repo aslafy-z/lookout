@@ -620,6 +620,35 @@ measured), and more where a run allocates a lot, since its garbage
 collector is slower too. A log holds 2000 lines in the app, a fifth of the
 benchmark's.
 
+### Numbers of 2026-12-08: merged logs and a workload's reads
+
+A workload's log listed every pod of its namespace, then read and followed
+all of its own, each followed pod holding one thread of `Dispatchers.IO`
+(64 threads, which every read also needs). It now lists the pods by the
+workload's label selector, reads and follows at most 20 of them (failing
+first, then newest), and streams (followed logs, watches) run on a view of
+`Dispatchers.IO` beyond its 64 threads. An object page of a Deployment,
+StatefulSet or DaemonSet asks for its ReplicaSets or revisions and its pods
+by the same selector, along with the object from its second read on.
+
+`bench:scale` has a new row, "Logs: 20 of 500 pods of a workload picked to
+follow, and their containers", 0.11 ms (budget 100, 155 KiB) on a loaded
+laptop (load average near 30).
+
+Bytes on the wire, kind cluster, a namespace with a Deployment `web` of 25
+pods, a pod in Init:Error and 30 other Deployments (61 ReplicaSets in all),
+`kubectl get --raw | wc -c`:
+
+| Read | Whole namespace | By selector |
+| --- | --- | --- |
+| ReplicaSets of `web`, at each 30 s re-read of its page | 145 719 | 2 769 |
+| Pods of `web`, for its log and its page | 142 954 | 134 736 |
+| Pods of CoreDNS in `kube-system` | 68 880 | 18 080 |
+
+`KubeClientTest.followedLogsLeaveReadsTheirThreads` holds 72 followed logs
+open against a local server and then reads: before the change only 64
+streams ever opened, every thread of `Dispatchers.IO` taken.
+
 ### Numbers of 2026-12-07: long lists on object pages
 
 An object page laid out every row of its lists in one item, so a workload
