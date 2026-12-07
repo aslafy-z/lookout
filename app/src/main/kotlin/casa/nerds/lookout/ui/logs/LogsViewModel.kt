@@ -16,6 +16,9 @@ import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.LabelSelectors
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.kube.PodLogs
@@ -38,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 /**
  * One log line; [source] is the pod it came from when several are merged, [severe] a level the
@@ -270,10 +274,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         _state.update { it.copy(store = store) }
         val pods =
           try {
-            d.call(Priority.USER) { c ->
-              if (key.kind == "Pod") listOf(c.getPod(key.namespace, key.name))
-              else c.listPods(key.namespace).items.filter { it.workload == WorkloadRef(key.kind, key.namespace, key.name) && it.status.phase != "Succeeded" }
-            }
+            d.call(Priority.USER) { c -> if (key.kind == "Pod") listOf(c.getPod(key.namespace, key.name)) else workloadPods(c) }
           } catch (e: KubeApiException) {
             if (e.code != 404 || store == null) throw e
             emptyList()
@@ -296,6 +297,24 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         _state.update { it.copy(loading = false, error = e.message) }
       }
     }
+  }
+
+  /**
+   * The pods of the workload of [key] that have not ended. They are listed by the workload's
+   * label selector, then kept by owner, since selectors of two workloads can overlap; a kind with
+   * no selector to read lists its namespace. None when the workload is gone.
+   */
+  private suspend fun workloadPods(c: KubeClient): List<KubePod> {
+    val workload =
+      ResourceTypes.forKind(key.kind)?.let { type ->
+        try {
+          c.raw(type.path(key.namespace, key.name))
+        } catch (e: KubeApiException) {
+          if (e.code == 404) return emptyList() else throw e
+        }
+      }
+    val selector = LabelSelectors.query((workload?.get("spec") as? JsonObject)?.get("selector"))
+    return c.listPods(key.namespace, selector).items.filter { it.workload == WorkloadRef(key.kind, key.namespace, key.name) && it.status.phase != "Succeeded" }
   }
 
   fun pickContainer(name: String) {
