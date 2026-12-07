@@ -132,6 +132,7 @@ class ClusterData(
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
   readOnly: () -> Boolean,
+  demo: Boolean = false,
 ) : Clients {
   private val connecting = Mutex()
   private var client: KubeClient? = null
@@ -140,7 +141,7 @@ class ClusterData(
   /** The API server's client, for streams; reads go through [call] or [read], changes through [write]. */
   override suspend fun kube(): KubeClient = connecting.withLock { client ?: connect().also { client = it } }
 
-  private val gate = WriteGate(readOnly)
+  private val gate = WriteGate(demo, readOnly)
 
   /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
   suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }

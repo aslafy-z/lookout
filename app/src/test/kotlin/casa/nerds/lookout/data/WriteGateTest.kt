@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -32,5 +33,14 @@ class WriteGateTest {
     assertEquals(3, gate.pass { 3 })
     readOnly = true
     assertTrue(runCatching { gate.pass { 3 } }.exceptionOrNull() is ReadOnlyException)
+  }
+
+  @Test
+  fun refusesEveryActionOnTheDemoWhateverTheSwitchSays() = runTest {
+    var sent = false
+    val error = runCatching { WriteGate(demo = true) { false }.pass { sent = true } }.exceptionOrNull()
+    assertTrue(error is ReadOnlyException)
+    assertEquals(DemoApi.READ_ONLY.en(), error!!.en())
+    assertFalse(sent)
   }
 }
