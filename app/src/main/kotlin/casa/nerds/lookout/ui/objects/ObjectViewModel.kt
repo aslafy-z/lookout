@@ -25,6 +25,7 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
@@ -69,6 +70,15 @@ import kotlinx.serialization.json.jsonObject
 
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
 data class Link(val label: Txt, val name: String, val target: NavKey, val machine: Boolean = false)
+
+/** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, as links to their pages. */
+private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> =
+  if (namespace == null) emptyList()
+  else
+    TemplateRefs.of(TemplateRefs.podSpec(obj, kind), namespace).map { r ->
+      val label = when (r.kind) { "ConfigMap" -> R.string.link_cm; "Secret" -> R.string.link_secret; else -> R.string.link_pvc }
+      Link(txt(label), r.name, ObjectKey(r.kind, r.namespace, r.name))
+    }
 
 data class ObjectDetail(
   val key: ObjectKey,
@@ -287,11 +297,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val w = p.workload
         if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
         p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it), machine = true) }
-        p.spec.volumes.forEach { v ->
-          v.persistentVolumeClaim?.let { links += Link(txt(R.string.link_pvc), it.claimName, ObjectKey("PersistentVolumeClaim", ns, it.claimName)) }
-          v.configMap?.let { if (!it.name.startsWith("kube-root-ca")) links += Link(txt(R.string.link_cm), it.name, ObjectKey("ConfigMap", ns, it.name)) }
-          v.secret?.let { links += Link(txt(R.string.link_secret), it.secretName, ObjectKey("Secret", ns, it.secretName)) }
-        }
+        links += templateLinks(raw, key.kind, ns)
         links += services(serviceList.await(), ns, p.metadata.labels)
       }
       "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
@@ -320,6 +326,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
         if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
       }
+        links += templateLinks(raw, key.kind, ns)
       "PersistentVolumeClaim" -> {
         val users = namespacePods.await().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
         users.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
@@ -349,6 +356,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       else -> {
         // Any other kind, CRDs included: the condition most kinds report, or else the phase.
+        links += templateLinks(raw, key.kind, ns)
         val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val ready = conditions.firstOrNull { it.path("type")?.str() in STATUS_CONDITIONS }
         headline =
