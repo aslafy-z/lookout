@@ -883,7 +883,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   can also share a kubeconfig or a talosconfig with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each
-  leads or what keeps it from working (the field, its line, the fix), says when
+  leads or what keeps it from working (the field, its line, the fix; a file
+  that is not YAML, or holds a character YAML does not allow, such as a
+  pasted control character, is refused with its line), says when
   it replaces a stored file and which cluster a talosconfig is paired with,
   and stores it on **Add** only. A talosconfig replaces the stored contexts
   of its names, one by one, wherever they are stored: a context that comes

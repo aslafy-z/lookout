@@ -1937,6 +1937,8 @@
     <string name="config_line">Line %1$d: %2$s</string>
     <string name="config_empty">The file is empty</string>
     <string name="config_unreadable">The file cannot be read</string>
+    <string name="config_character">YAML does not allow the character U+%1$s</string>
+    <string name="config_fix_character">Delete it, or copy the file again from the original.</string>
     <string name="config_yaml_syntax">Line %1$d, column %2$d is not valid YAML</string>
     <string name="config_field_missing">this entry has no %1$s</string>
     <string name="config_field_unreadable">%1$s cannot be read</string>

@@ -33,8 +33,9 @@ object ConfigYaml {
   private val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))
 
   /** [text] decoded with [serializer], and the tree it was read from; a failure names the line. */
-  fun <T> read(text: String, serializer: DeserializationStrategy<T>, failure: ConfigFailure): Pair<T, YamlNode> =
-    try {
+  fun <T> read(text: String, serializer: DeserializationStrategy<T>, failure: ConfigFailure): Pair<T, YamlNode> {
+    YamlEdit.refused(text)?.let { (line, codePoint) -> throw failure(at(line, txt(R.string.config_character, "%04X".format(codePoint))), null, txt(R.string.config_fix_character), null) }
+    return try {
       val node = yaml.parseToYamlNode(text)
       yaml.decodeFromYamlNode(serializer, node) to node
     } catch (e: EmptyYamlDocumentException) {
@@ -48,7 +49,13 @@ object ConfigYaml {
       throw failure(at(e.line, what), e, null, problem((missing ?: e).message))
     } catch (e: IllegalArgumentException) {
       throw failure(txt(R.string.config_unreadable), e, null, e.message)
+    } catch (e: StackOverflowError) {
+      throw failure(txt(R.string.config_unreadable), e, null, null)
+    } catch (e: Exception) {
+      // What the parser throws past kaml: an unsupported %YAML version, a text over its size limit.
+      throw failure(txt(R.string.config_unreadable), e, null, e.message?.lineSequence()?.first()?.trim()?.ifEmpty { null })
     }
+  }
 
   /**
    * The parser's sentence for the problem, the last of its lines that is not indented: the
