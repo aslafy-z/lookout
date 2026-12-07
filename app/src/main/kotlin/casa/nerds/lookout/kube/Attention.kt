@@ -500,6 +500,17 @@ object Attention {
   }
 
   /**
+   * The pods of [lines] worth reading whole, at most [DETAILED]: the failing and unschedulable
+   * ones (container names, the scheduler's message), then the running ones not ready, whose
+   * table line carries no time.
+   */
+  fun troubled(lines: List<KubePod>): List<KubePod> =
+    (lines.filter { it.problem != null || it.isUnschedulable } + lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } }).take(DETAILED)
+
+  /** At most this many troubled pods are read whole each poll. */
+  const val DETAILED = 20
+
+  /**
    * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
    * line. A line that tells a failure stands when the whole pod tells none: a crash loop read
    * while its container runs for a moment is still a crash loop, as its line worked out.
