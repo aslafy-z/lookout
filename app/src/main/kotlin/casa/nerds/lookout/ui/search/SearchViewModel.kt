@@ -9,7 +9,11 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.kube.WorkloadWarning
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.SearchQuery
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 
 data class SearchUiState(
@@ -125,9 +130,19 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
         val helmOn = combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found.orEmpty().any { it.kind == IntegrationKind.HELM && it.id !in disabled && !it.unread } }.distinctUntilChanged()
         val releases =
           helmOn.flatMapLatest { on -> if (!on) flowOf(emptyList()) else data.helmReleases.state.map { it.value }.distinctUntilChanged { a, b -> a === b }.map { Helm.indexed(it?.releases.orEmpty()) } }
+        // Workloads short of pods with no pod to blame, as Now lists them: read while the query asks for what is failing.
+        val short =
+          query.map { Search.parse(it).failing }.distinctUntilChanged().flatMapLatest { failing ->
+            if (!failing) flowOf(ShortReads())
+            else
+              combine(
+                data.shortWorkloads.state.map { it.value.orEmpty() }.distinctUntilChanged(),
+                data.events.state.map { it.events }.distinctUntilChanged { a, b -> a === b }.map { EventFold.lastWorkloadWarnings(it.orEmpty()) }.onStart { emit(emptyMap()) },
+              ) { counts, warnings -> ShortReads(counts, warnings) }
+          }
         val objects =
-          combine(pods, others, nodeAddresses, releases) { p, o, addr, helm ->
-            if (p == null || o == null) null else Search.index(p, o + helm, addr)
+          combine(pods, others, nodeAddresses, releases, short) { p, o, addr, helm, s ->
+            if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings)
           }
         combine(objects, problem) { o, e -> o to e }
       }
@@ -184,6 +199,8 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
       .flatMapLatest { data -> data?.talosCatalog?.state?.map { TalosTypes(it.value, it.error?.sentence) } ?: flowOf(null) }
 
   private val extras = combine(catalog, custom, talos, talosTypes, uses) { c, l, t, types, u -> Extras(c, l, t, types, u) }
+
+  private class ShortReads(val replicas: List<ReplicaCount> = emptyList(), val warnings: Map<WorkloadRef, WorkloadWarning> = emptyMap())
 
   private class Extras(val catalog: ApiCatalog?, val custom: CustomList?, val talos: Boolean, val talosTypes: TalosTypes?, val uses: UsesRead?)
 

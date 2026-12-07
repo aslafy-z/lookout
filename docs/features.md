@@ -207,9 +207,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   namespace, or in the one of `ns:`. `uses:pvc/data` lists the pods that
   read that ConfigMap, Secret or claim, through volumes, projected volumes,
   env, envFrom and image pull secrets, from the pod specs of its namespace,
-  read while such a search shows. An owner or an object the cluster does
-  not have lists nothing and says so. ReplicaSets are indexed for `of:` and
-  show only where a search asks for them (`of:`, `kind:rs`). `ns:`, `on:`,
+  read while such a search shows. `is:failing` keeps the pods with a
+  problem, the workloads of those pods, and the workloads Now lists as
+  short of pods with no pod to blame (their counts and the warning events
+  are read while such a search shows). An owner or an object the cluster
+  does not have lists nothing and says so. ReplicaSets are indexed for
+  `of:` and show only where a search asks for them (`of:`, `kind:rs`, or
+  `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
   `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
   keyboard. An empty search browses: every indexed kind and every
   namespace with their counts, then pinned and recent objects. Chips take
