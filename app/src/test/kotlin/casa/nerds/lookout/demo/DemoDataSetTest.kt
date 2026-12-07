@@ -6,6 +6,11 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.talos.TalosCatalog
+import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.talos.FileContent
+import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.text.raw
 import java.io.File
 import java.time.Instant
@@ -21,8 +26,38 @@ import org.junit.Test
 /** The data set the app ships (`assets/demo/cluster.json`) holds what the demo promises, and reads through the real client. */
 class DemoDataSetTest {
 
-  private val data = listOf("src/main/assets/demo/cluster.json", "app/src/main/assets/demo/cluster.json").map(::File).first { it.exists() }.inputStream().use(DemoData::read)
+  private fun asset(name: String) = listOf("src/main/assets/demo/$name", "app/src/main/assets/demo/$name").map(::File).first { it.exists() }
+
+  private val data = asset("cluster.json").inputStream().use(DemoData::read)
   private val kube = KubeClient(DemoHttp.SERVER, DemoHttp.client(OkHttpClient()) { DemoApi(data) { Instant.now() } })
+  private val talos = TalosClient(DemoHttp.talos(OkHttpClient()) { asset("talos.json").inputStream().use { DemoTalos.read(it) } })
+
+  @Test
+  fun holdsWhatTheTalosScreensReadOfEveryMachine() = runBlocking {
+    val catalog = TalosCatalog.of(talos.list(TalosCatalog.DEFINITIONS_NAMESPACE, TalosCatalog.DEFINITIONS_TYPE, null))
+    assertTrue(catalog.types.size > 50)
+    val addresses = kube.listNodes().items.mapNotNull { it.internalIp }
+    assertEquals(6, addresses.size)
+    for (address in addresses) {
+      assertTrue(address, talos.node(address).version.orEmpty().startsWith("v1."))
+      assertEquals(address, FleetHealth.RUNNING, (talos.get("runtime", FleetHealth.MACHINE_STATUS, FleetHealth.MACHINE_STATUS_ID, address)?.yamlSpec ?: "").lineSequence().first { it.startsWith("stage:") }.substringAfter(':').trim())
+      assertTrue(address, talos.processes(address).isNotEmpty())
+    }
+    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    assertEquals(3, talos.etcdMembers(control).size)
+    assertTrue(talos.open(control, "/etc/hosts") is TalosPath.File)
+    assertTrue(((talos.open(control, "/usr/bin/containerd") as TalosPath.File).content) is FileContent.Binary)
+    assertTrue(talos.open(control, "/etc") is TalosPath.Directory)
+  }
+
+  @Test
+  fun leavesOutTheTypesThatHoldKeys() = runBlocking {
+    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    assertTrue(talos.list("controlplane", "Manifests.kubernetes.talos.dev", control).isEmpty())
+    val text = asset("talos.json").readText()
+    val decoded = Regex("\"([A-Za-z0-9+/=]{8,})\"").findAll(text).joinToString("\n") { runCatching { String(Base64.getDecoder().decode(it.groupValues[1]), Charsets.ISO_8859_1) }.getOrDefault("") }
+    for (secret in listOf("PRIVATE KEY", "token-secret")) assertTrue(secret, secret !in decoded)
+  }
 
   @Test
   fun holdsTheMachinesAndTheWorkloadsOfAHomelab() = runBlocking {

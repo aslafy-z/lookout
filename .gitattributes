@@ -1,2 +1,3 @@
-# Written by dev/demo/capture.py: one line of JSON, read by the app, not by people.
+# Written by mise run dev:demo:capture: one line of JSON each, read by the app, not by people.
 app/src/main/assets/demo/cluster.json -diff linguist-generated
+app/src/main/assets/demo/talos.json -diff linguist-generated

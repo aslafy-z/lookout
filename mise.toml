@@ -72,8 +72,8 @@ description = "Fill lookout-demo with a homelab (media, home automation, monitor
 run = "dev/demo/apply.sh"
 
 [tasks."dev:demo:capture"]
-description = "Write the in-app demo cluster (app/src/main/assets/demo/cluster.json) from lookout-demo, scrubbed; after dev:demo, wait a few minutes for the crash loop to restart"
-run = "dev/demo/capture.py"
+description = "Write the in-app demo cluster (app/src/main/assets/demo/cluster.json and talos.json) from lookout-demo, scrubbed; after dev:demo, wait a few minutes for the crash loop to restart"
+run = ["dev/demo/capture.py", "LOOKOUT_DEMO_TALOS_CAPTURE=1 ./gradlew :app:testDebugUnitTest --tests casa.nerds.lookout.demo.DemoTalosCapture --rerun"]
 
 [tasks."bench:scale"]
 description = "Time the derivations (search, Now, Machines, events, logs) over a made-up 3000-pod cluster on the JVM"
