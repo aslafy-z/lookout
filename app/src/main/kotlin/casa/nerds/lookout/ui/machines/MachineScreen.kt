@@ -303,7 +303,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
             MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
             MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name) }
-            MachineTab.EVENTS -> detail?.let { Events(it) }
+            MachineTab.EVENTS -> detail?.let { Events(it.events) }
             MachineTab.YAML -> detail?.let { Yaml(it.yaml) }
             null -> Unit
           }

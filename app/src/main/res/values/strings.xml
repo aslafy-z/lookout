@@ -1240,18 +1240,11 @@
     <string name="talos_polled">Every %1$d s</string>
     <string name="talos_resource_none">This machine has no %1$s under this id.</string>
     <string name="talos_resource_gone">No longer on the machine. Showing its last state.</string>
-    <string name="talos_meta_type">Type</string>
     <string name="talos_meta_namespace">Namespace</string>
     <string name="talos_meta_id">ID</string>
     <string name="talos_meta_version">Version</string>
-    <string name="talos_meta_phase">Phase</string>
-    <string name="talos_meta_owner">Owner</string>
-    <string name="talos_meta_created">Created</string>
     <string name="talos_meta_updated">Updated</string>
-    <string name="talos_time_ago">%1$s · %2$s</string>
-    <string name="talos_labels">Labels</string>
     <string name="talos_spec">Spec</string>
-    <string name="talos_spec_masked">Hidden until shown: it is a credential.</string>
     <string name="talos_spec_no_rows">No fields to list. See the YAML.</string>
     <plurals name="talos_spec_fields">
         <item quantity="one">%1$d field</item>
@@ -1261,7 +1254,6 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="talos_yaml">YAML</string>
     <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it, or it holds secrets.</string>
     <string name="sites_no_zone">no zone label</string>
 

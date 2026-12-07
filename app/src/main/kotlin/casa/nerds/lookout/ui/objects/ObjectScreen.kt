@@ -320,7 +320,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 stringResource(R.string.object_yaml) -> Yaml(d.yaml)
                 stringResource(R.string.object_overview) ->
                   Overview(d, rollout, navigate, readOnly, browse = { url -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }) { container -> shell = ShellAsk(shellPods, container) }
-                else -> Events(d)
+                else -> Events(d.events)
               }
             }
             ActionBar(actions, reason = dimmed, notice = notice)
@@ -628,11 +628,11 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false, url
 }
 
 @Composable
-internal fun Events(d: ObjectDetail) {
+internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>) {
   val now = Instant.now()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (d.events.isEmpty()) item { Text(stringResource(R.string.events_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    items(d.events, key = { it.key }) { e ->
+    if (events.isEmpty()) item { Text(stringResource(R.string.events_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    items(events, key = { it.key }) { e ->
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(8.dp))
         Selectable(Modifier.weight(1f)) {
