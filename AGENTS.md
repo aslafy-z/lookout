@@ -44,25 +44,16 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   configuration are never read or shown.
 - Derivation runs off the main thread (`Dispatchers.Default`); streams are
   batched (`data/Batching.kt`).
-- Colors come from theme tokens only (`MaterialTheme.colorScheme`,
-  `LookoutTheme.colors`); light and dark both exist, guarded by
-  `ContrastTest`.
-- Lists are flat: rows lie on the page with a hairline between two
-  (`ui/components/Rows.kt`), and a card is for what must stand apart.
-  Corners come from `Corners` (`ui/theme/Shape.kt`), one radius per role,
-  never a literal radius. `docs/ui.md`, "Lists are flat, containers are
-  few", has the rule.
-- The actions of a page go in the shared bottom bar
-  (`ui/components/ActionBar.kt`); `docs/ui.md` says what goes in it and what
-  stays out.
-- One place per fact: a count, a status, a list or an action shows on the
-  surface that owns it, and other surfaces link to it by name. `docs/ui.md`,
-  "One place per fact", says which surface owns what; check it before adding
-  information to a screen.
-- Every value a person reads can be copied. Only data is selectable: it
-  goes in `Selectable` (`ui/components/Selectable.kt`), and labels, titles,
-  buttons and the rows that open something stay out of it; `docs/ui.md`,
-  "What text can be selected", has the rule.
+- The interface follows `docs/ui.md`, the one rulebook: identity (colors
+  from theme tokens only, guarded by `ContrastTest`; two type families and
+  the slots of `MaterialTheme.typography`; the spacing scale; `Corners`
+  roles, 12 dp for a container, 8 dp for a control, a pill for a state;
+  buttons from `ui/components/Buttons.kt`), layout (page anatomy,
+  `SectionTitle`, flat rows in `ui/components/Rows.kt` and when a card is
+  allowed, sheets, `Details`, the shared `ActionBar`) and content (one
+  place per fact, pills only for exceptions, only data selectable in
+  `Selectable`, the copy rules). Read it before adding or changing a
+  screen, and never write a color, a radius, a font or a size in one.
 - Every word a person reads comes from `res/values/strings.xml`. Code
   outside the UI (`kube/`, `talos/`, `integrations/`, `data/`, view models)
   returns text as data, a `Txt` (`text/Txt.kt`: a string id with its

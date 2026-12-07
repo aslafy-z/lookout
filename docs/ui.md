@@ -1,6 +1,248 @@
 # UI rules
 
-## Where actions go
+The one rulebook of the interface: a new screen can be built from this page
+alone. Identity says what Lookout looks like, Layout and components what a
+page is made of, Content what goes on it and in which words. Each rule
+comes with its reason and, where there is one, the component that
+implements it. Paths are under `app/src/main/kotlin/casa/nerds/lookout/`
+unless they start with `res/`.
+
+Lookout looks like a tool: flat, dense, quiet until something needs a
+person. Nothing on a screen is there to decorate it.
+
+## Identity
+
+### The mark
+
+Two square brackets around a square: a machine in view. The brackets are
+the frame of what is being watched, and the sign of a list in YAML and in a
+shell; the square is one machine of the cluster. The brackets take the
+Kubernetes blue, the square the machine violet, on the dark page color
+(`#0E1012`).
+
+- One geometry, on the 24 dp icon grid, serves every size, so the mark is
+  the same shape wherever it shows: the launcher layers
+  (`res/drawable/ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`
+  for themed icons), the splash screen (`ic_splash.xml`, in the colors of
+  the system theme), the small icon of every notification (`ic_mark.xml`),
+  the mark inside the app (`Mark`, `ui/components/Mark.kt`, in the colors
+  of the app theme) and `docs/assets/logo.svg`.
+- The shapes tell it apart without color: in one color the brackets stay
+  strokes and the square stays filled.
+- It is never drawn with a gradient, a shadow, an outline around it or a
+  tilt, and nothing in the app borrows its shape as an ornament: a mark
+  that is also a decoration stops naming the app.
+
+### Color
+
+A color is a meaning, so a color never shows where its meaning does not
+hold. A screen takes colors from the theme tokens only
+(`MaterialTheme.colorScheme`, `LookoutTheme.colors`; values in
+`ui/theme/Color.kt`), and `ContrastTest` holds every pair, light and dark.
+
+| Role | Token | Light | Dark | Says |
+|---|---|---|---|---|
+| Kubernetes | `primary` | `#1F52C0` | `#8AB4FF` | An object of the API server, and what can be tapped |
+| Machine | `tertiary`, `machine` | `#5F3DC4` | `#B69CFF` | A Talos machine and what was read from it |
+| Healthy | `healthOk` | `#0A6577` | `#5EC2D8` | As expected: a filled circle |
+| Warning | `healthWarn`, glyph `glyphWarn` | `#7A4D00`, `#B36F00` | `#F2B544` | Needs a look: a triangle |
+| Failing | `healthFail` (`error`), glyph `glyphFail` | `#B3360A`, `#D92D20` | `#FF7A45` | Needs a person: a diamond |
+| Pending | `healthPending` | `#454C54` | `#A3ABB3` | Not known yet: a hollow circle |
+| Text | `onSurface`, `onSurfaceVariant`, `textTertiary` | | | What is read first, second, last |
+| Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
+
+- A state is a shape first and a color second (`HealthGlyph`,
+  `ui/components/HealthGlyph.kt`), so it reads without color vision. The
+  glyph colors are brighter than the text colors in light: a shape needs
+  3:1, text 4.5:1.
+- Blue and violet never mean a state, and a health color never decorates.
+  A section title, a label or an icon that cannot be tapped is not blue:
+  blue on something inert teaches people to tap it.
+- `series` colors tell lines of a chart or pods of a log apart and mean
+  nothing else.
+- Dynamic Color is not used: it would replace hues that carry a meaning.
+
+### Type
+
+Two families, each with one job (`ui/theme/Type.kt`).
+
+- **Inter** for every word Lookout says: titles, labels, sentences,
+  numbers. The titles use its display cut (the optical size axis at 28),
+  the rest its text cut.
+- **JetBrains Mono** for what the cluster or a machine said: names,
+  images, addresses, versions, YAML, logs, shell output, requests. Mono
+  means "this is data and it can be copied". A text takes it with
+  `fontFamily = Mono` on the slot that gives its size.
+
+| Role | Style | Slot of `MaterialTheme.typography` |
+|---|---|---|
+| Page title: the name of a tab screen, the headline of Now, a step of the introduction | Inter 600, 28/34 | `headlineMedium` |
+| Title: a pushed screen, a sheet, the headline of an object | Inter 600, 22/28 | `headlineSmall`, `titleLarge` |
+| Number: the value of a tile | Inter 600, 22/28, figures of one width | `number` |
+| Row title | Inter 500, 16/22 | `titleMedium` |
+| Section title | Inter 600, 14/20 | `titleSmall`, through `SectionTitle` |
+| Body: a sentence, a value | Inter 400, 14/20 (16/22 for `bodyLarge`) | `bodyMedium` |
+| Label: a button, a chip, a tab | Inter 500, 14/20 | `labelLarge` |
+| Caption: the second line of a row, a hint, a time | Inter 400 or 500, 12/16 | `bodySmall`, `labelMedium`, `labelSmall` |
+
+Five sizes: 28, 22, 16, 14, 12. A screen names a slot and never a size, a
+weight or a family other than `Mono`: a one-off size is how a scale
+drifts. The terminal and the YAML editor set their own size because the
+person changes it, and a tile shrinks a value that does not fit.
+
+### Spacing
+
+One scale, in dp: 2, 4, 8, 12, 16, 24. A value outside it is a mistake.
+
+- 16: the gutter of every page and every sheet, and the padding inside a
+  card. Text starts on it; a row that takes a pressed shape keeps 4 of the
+  16 for it (a page of such rows pads 12 and its rows 4).
+- 24: under the last row of a list.
+- 16: above a section title (`SectionTitle` brings it).
+- 12: above and below the text of a row, between two cards, between an
+  icon or a glyph and its text.
+- 8: between two rows of a list that has no hairline, two buttons, two
+  chips.
+- 4 and 2: between two lines of the same row or the same card.
+
+A row is at least 48 dp high with one line and 56 dp with two, and so is
+anything that takes a tap. A button is 48 dp high in the action bar and
+56 dp at the bottom of a sheet.
+
+### Corners
+
+A rectangle is a thing or a control; a pill is a state. `Corners`
+(`ui/theme/Shape.kt`) has one radius per role, and a screen names the
+role and never a radius.
+
+| Role | `Corners` | Radius |
+|---|---|---|
+| A container that stands apart: a card, a banner, a sheet | `card`, `tile` for a stat tile | 12 dp |
+| A control (a button, a chip, a field, a segmented choice), a block inside a container (a log excerpt, a value), the pressed shape of a row | `inset` | 8 dp |
+| A state: a status pill, a count, the cluster pill | `pill` | half its height |
+
+Buttons come from `ui/components/Buttons.kt` (`Button`,
+`FilledTonalButton`, `OutlinedButton`, `TextButton`), which give Material's
+buttons the corners of a control; a screen never imports Material's own.
+Chips, fields, menus, cards, dialogs and sheets take their corners from
+`MaterialShapes` in the theme. Switches, radio buttons and the indicator
+of the navigation bar stay as Material draws them.
+
+### Icons
+
+- Drawn on a 24 dp grid with a 2 dp stroke, round caps and round joins, no
+  fill except a dot or the mark's square: one weight, so no icon weighs
+  more than its neighbour.
+- Shown at 24 dp in a header and the navigation bar, at 20 dp inside a
+  row, a chip or a button.
+- Tinted with a text color, or with blue when it can be tapped. Health is
+  a `HealthGlyph`, never an icon.
+- Every icon is a vector of `res/drawable`. No icon font, no icon pack: an
+  icon is added when a screen needs it.
+
+### Never
+
+- Gradients, shadows, blur, glow.
+- Emoji, illustrations, mascots.
+- Motion that carries no information: nothing pulses, shimmers or bounces.
+  What moves is what changed (a page turning, a sheet opening, a bar
+  filling).
+- A card inside a card, a card around one row.
+- A pill, a badge or a color for what is as expected.
+- Uppercase labels, letter-spaced eyebrows, a number in front of a title.
+- A font, a radius, a size or a color written in a screen.
+
+## Layout and components
+
+### A page
+
+From top to bottom, each part only when the page has it:
+
+1. **Header** (`ScreenHeader`, `ui/components/Common.kt`): Back, the title
+   and one line under it. It holds markers of the page's state (the pin)
+   and Copy, never an action. A tab screen (Machines, Events) has a page
+   title and no Back; Now has the cluster pill and Settings.
+2. **Headline**: the state of the thing in a few words ("0 of 1
+   containers ready", "Ready", "13 things need you"), in the Title slot.
+3. **Problem line**: under the headline, what is wrong, in the failing
+   color, in the cluster's own words.
+4. **Links row**: chips that open the objects around this one, by name.
+5. **Tabs**, when the page has more than one view (Overview, Metrics,
+   Events, YAML).
+6. **Content**: sections, each a `SectionTitle` and flat rows or a card.
+7. **Action bar** (`ActionBar`), above the navigation bar.
+
+The order never changes, so the eye finds the same thing at the same
+place on every page. The page of an object is
+`ui/objects/ObjectScreen.kt`; the page of a machine,
+`ui/machines/MachineScreen.kt`, follows it.
+
+### Section titles
+
+Every section title is a `SectionTitle` (`ui/components/SectionTitle.kt`):
+the section title slot in the secondary text color, 16 dp above it, and
+what acts on the whole section (Copy, See all) at the end of its line. A
+screen does not style a title itself: five screens had five titles.
+A title that is data (a namespace, a zone) passes `mono = Mono`.
+
+### Lists are flat, containers are few
+
+A list of rows is one surface: each row lies on the page, a hairline
+(`Hairline`, `FlatRows` in `ui/components/Rows.kt`) between two of them, and
+no card around a row. That holds for the sections of Settings, a cluster's
+page (versions, sign-in, integrations, Talos, safety), the Argo CD apps and
+the items of Now.
+
+A container is for what must stand apart from its page:
+
+- On Now, the stat tiles and the failing card: a failing workload, or the
+  group of them. Every other item, every other group and the items of an
+  open group are flat rows; a failing workload inside its group keeps Logs
+  on its row.
+- Elsewhere, a block that is one thing with its own content (a container of
+  a pod, an alert's labels, a request about to be sent, a machine).
+
+The corners of a container come from `Corners`: see Identity, "Corners".
+
+### Sheets
+
+- A sheet has the 16 dp gutter of a page, its title in the Title slot, and
+  the corners of a card at its top.
+- It says what its action does in one line, with what a person has to know
+  before confirming (what changes, what it reaches, whether it can be
+  undone). The rest goes under a `Details` fold, so the button is in
+  reach without scrolling.
+- Its action is one 56 dp full-width button at the bottom, Cancel under
+  it. "Where actions go" says which sheets keep their buttons in view.
+
+### Details folds
+
+`Details` (`ui/components/Details.kt`) is a "Details" row that unfolds
+what is under it, folded until tapped. It holds what is true but seldom
+needed: the long explanation of a sheet, the requests and limits of a
+container. A page stays short and nothing is lost.
+
+### Loading, empty and failed
+
+- **Loading**: a spinner where the content will be (`LoadContent`,
+  `ui/components/Load.kt`), and nothing else: no skeleton, no sentence.
+- **Empty**: one sentence in the secondary color where the list would be
+  ("No events right now."), with the action that fills it when there is
+  one. No illustration, no title.
+- **Failed**: the message of the failure in the failing color, in the
+  cluster's own words and selectable, with "pull to retry" under it.
+- **Stale**: when a refresh fails over content already shown, the content
+  stays and a banner at the bottom says since when it is old
+  (`RefreshProblem`).
+
+### Tabs
+
+The tabs of a page follow its headline. The selected tab is blue, the
+others in the secondary color. A page remembers its tab by what the tab
+is, not by its position: coming back from a page it opened lands on the
+tab that was left, also when the list of tabs changed meanwhile.
+
+### Where actions go
 
 One rule, so an action is at the same place on every page: **the actions of a
 page sit in one bar at its bottom**, right above the navigation bar, where the
@@ -93,41 +335,9 @@ What stays out of the bar:
   hides, then Review, the editor's one action, at the end of that row where
   the thumb is. What is wrong with the text shows in one line above the row.
 
-## What text can be selected
+## Content
 
-One rule: **only data is selectable**. A long press on data selects it, and
-the selection copies; a long press on anything else selects nothing. Data
-goes in `Selectable` (`ui/components/Selectable.kt`), the one place that
-turns selection on; there is no app-wide selection.
-
-- **Data**: what was read from the cluster or a machine. The name and
-  namespace a page is about (its header), the value of a field, a message,
-  a condition, an event's reason and message, label and annotation keys and
-  values, addresses, versions, image names, revisions, YAML (the text of
-  the YAML editor has the selection of a text field), a diff, log
-  lines, shell output and the request a sheet is about to send, alert
-  labels and annotations, the fields of a Talos resource, the text of a
-  file, what Argo CD or Ceph reports.
-- **Not data**: buttons, chips, tabs, the navigation bar, a screen's own
-  title, section titles, field labels (the "Image" over an image name),
-  status pills, hints and explanations, empty states, the chrome of dialogs
-  and sheets, the action bar and its notice.
-- **Rows and cards that open something** (Now items, Search rows, list rows,
-  event cards on Events, alert rows, a pod of a workload) are tap targets
-  and select nothing: their data is selectable on the page they open.
-- **A labelled value** wraps the value alone, so a long press on the label
-  does nothing. A block that is data throughout (a log, YAML, a label with
-  its value, a condition with its message) shares one `Selectable`, and a
-  selection runs across it.
-- **One selection at a time.** Selecting elsewhere drops it, and so does a
-  tap anywhere outside it (`dropsSelectionOnTapOutside`, on the app's root
-  and on each sheet); a scroll leaves it.
-- **Copy buttons stay** next to what they copy: they take the whole value,
-  the selection takes a part of it.
-- **The terminal** has its own selection, from its emulator: a long press
-  on the grid selects, and nothing in its header or its keys row does.
-
-## One place per fact
+### One place per fact
 
 A fact (a count, a status, a list, an action) is shown where it belongs.
 Another surface links to that place by name, or leaves the fact out. Before
@@ -169,29 +379,7 @@ A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
 
-## Lists are flat, containers are few
-
-A list of rows is one surface: each row lies on the page, a hairline
-(`Hairline`, `FlatRows` in `ui/components/Rows.kt`) between two of them, and
-no card around a row. That holds for the sections of Settings, a cluster's
-page (versions, sign-in, integrations, Talos, safety), the Argo CD apps and
-the items of Now.
-
-A container is for what must stand apart from its page:
-
-- On Now, the stat tiles and the failing card: a failing workload, or the
-  group of them. Every other item, every other group and the items of an
-  open group are flat rows; a failing workload inside its group keeps Logs
-  on its row.
-- Elsewhere, a block that is one thing with its own content (a container of
-  a pod, an alert's labels, a request about to be sent, a machine).
-
-Corners come from `Corners` in `ui/theme/Shape.kt`, one radius per role:
-`card` (20 dp), `tile` (16 dp), `inset` for a block inside a card or a row
-and for the pressed shape of a row (12 dp), `pill`. A screen names the role
-and never a radius.
-
-## A healthy screen says nothing
+### A healthy screen says nothing
 
 A pill, a badge or a status word is for the exception. What is as expected
 gets none:
@@ -209,3 +397,65 @@ gets none:
 - The cluster in use says so in the subtitle of its page, as text.
 - An integration row carries its name, where it was found, and a switch
   when it has one. Being listed is what says it was found.
+
+### What text can be selected
+
+One rule: **only data is selectable**. A long press on data selects it, and
+the selection copies; a long press on anything else selects nothing. Data
+goes in `Selectable` (`ui/components/Selectable.kt`), the one place that
+turns selection on; there is no app-wide selection.
+
+- **Data**: what was read from the cluster or a machine. The name and
+  namespace a page is about (its header), the value of a field, a message,
+  a condition, an event's reason and message, label and annotation keys and
+  values, addresses, versions, image names, revisions, YAML (the text of
+  the YAML editor has the selection of a text field), a diff, log
+  lines, shell output and the request a sheet is about to send, alert
+  labels and annotations, the fields of a Talos resource, the text of a
+  file, what Argo CD or Ceph reports.
+- **Not data**: buttons, chips, tabs, the navigation bar, a screen's own
+  title, section titles, field labels (the "Image" over an image name),
+  status pills, hints and explanations, empty states, the chrome of dialogs
+  and sheets, the action bar and its notice.
+- **Rows and cards that open something** (Now items, Search rows, list rows,
+  event cards on Events, alert rows, a pod of a workload) are tap targets
+  and select nothing: their data is selectable on the page they open.
+- **A labelled value** wraps the value alone, so a long press on the label
+  does nothing. A block that is data throughout (a log, YAML, a label with
+  its value, a condition with its message) shares one `Selectable`, and a
+  selection runs across it.
+- **One selection at a time.** Selecting elsewhere drops it, and so does a
+  tap anywhere outside it (`dropsSelectionOnTapOutside`, on the app's root
+  and on each sheet); a scroll leaves it.
+- **Copy buttons stay** next to what they copy: they take the whole value,
+  the selection takes a part of it.
+- **The terminal** has its own selection, from its emulator: a long press
+  on the grid selects, and nothing in its header or its keys row does.
+
+### Words
+
+Every word a person reads comes from `res/values/strings.xml`, so a text
+is found, reviewed and one day translated in one place. Code outside the
+UI (`kube/`, `talos/`, `integrations/`, `data/`, view models) returns text
+as data, a `Txt` (`text/Txt.kt`: a string id with its arguments, a plural,
+or `raw` for what the cluster said), and a composable puts it in words
+with `Txt.text()`. `TxtGuardTest` and `StringsTest` hold the rule;
+`AGENTS.md` has the details for code.
+
+- **Say it once, in ordinary English.** "No events match", not "The
+  events listed carry none".
+- **No sentence that explains the app to its user**, how it is built, or
+  what it does not do. A caption says a consequence a person has to know
+  ("Stored encrypted on this phone."), never a mechanism.
+- **No hint that repeats its control.** A field named "Image" needs no
+  "The image one container runs" under it.
+- **No paragraph on a sheet**: one consequence line, the rest behind
+  `Details`.
+- **No tour.** The introduction (`ui/onboarding/OnboardingScreen.kt`) is
+  what stands between an install and a cluster: a kubeconfig and an
+  optional talosconfig, then the app lock and automatic updates. A screen
+  explains itself by what is on it.
+- **The cluster's own words stay raw**: a reason, a message, a condition,
+  a kind are shown as the cluster wrote them, in mono when they are a name
+  or a value. People search for those words.
+- **A confirmation says the result**, in a few words ("Cache cleared").
