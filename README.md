@@ -282,7 +282,8 @@ Each line opens on its detail. The full description of every screen is in
   StatefulSet or DaemonSet to a revision picked from its history, pause and
   resume a Deployment's rollout, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
-  one label or annotation), delete a pod (its controller recreates it; a
+  one key of a ConfigMap or a Secret, one plain field of a custom
+  resource's spec, one label or annotation), delete a pod (its controller recreates it; a
   pod nothing owns is gone for good, as the confirmation says), cordon,
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the

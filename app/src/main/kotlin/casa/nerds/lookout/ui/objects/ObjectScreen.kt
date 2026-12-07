@@ -328,7 +328,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
             if (forwarding && ns != null) ForwardSheet(key.kind, ns, key.name, shellPods) { forwarding = false }
             d.edits?.takeIf { editing }?.let { source ->
-              EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.refresh() }) { message ->
+              EditFlow(source, key, viewModel.cluster.orEmpty(), owner, viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }) { message ->
                 editing = false
                 if (message != null) {
                   notice = message

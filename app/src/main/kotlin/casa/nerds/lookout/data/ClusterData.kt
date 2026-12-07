@@ -43,6 +43,8 @@ import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.SchemaField
+import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
@@ -74,6 +76,7 @@ import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.talosCall
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -227,6 +230,7 @@ class ClusterData(
     reconnect()
     events.clear()
     helmHistory.clear()
+    schemas.clear()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
   }
 
@@ -473,6 +477,25 @@ class ClusterData(
 
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
   val catalog: Resource<ApiCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
+
+  private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
+
+  /**
+   * The plain fields of `spec` of the kind [type], for the form that edits one: from the OpenAPI
+   * document the API server publishes for its group, which anyone signed in may read, or from
+   * its CustomResourceDefinition where that document is not served. Read when a form asks and
+   * kept: a schema changes with an upgrade of what defines it.
+   */
+  suspend fun schemaFields(type: ResourceType): List<SchemaField> =
+    schemas.getOrPut("${type.group}/${type.version}/${type.kind}") {
+      call(Priority.USER) { kube ->
+        try {
+          SchemaFields.fromOpenApi(kube.raw(SchemaFields.openApiPath(type.group, type.version)), type.group, type.version, type.kind)
+        } catch (e: KubeApiException) {
+          SchemaFields.fromCrd(kube.raw("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${type.plural}.${type.group}"), type.version)
+        }
+      }
+    }
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
   suspend fun kindOf(kind: String, group: String?): ApiKind? {

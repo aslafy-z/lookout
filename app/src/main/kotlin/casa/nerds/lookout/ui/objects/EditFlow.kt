@@ -1,15 +1,18 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlEdit
 import casa.nerds.lookout.navigation.ObjectKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -30,9 +33,19 @@ object YamlDrafts {
   }
 }
 
+/** The plain fields of `spec` a form offers, from the schema of the kind: being read, read, or not readable. */
+sealed interface SchemaRead {
+  data object Reading : SchemaRead
+
+  data class Ready(val fields: List<SchemaField>) : SchemaRead
+
+  data object Failed : SchemaRead
+}
+
 /**
  * Editing the object [key] of [cluster], read as [source]: the list of its edits, then the form
- * of one or the YAML editor, then [ConfirmWrite] on top of it. Leaving the confirmation without
+ * of one or the YAML editor, then [ConfirmWrite] on top of it. [fields] reads the schema of the
+ * kind when the list opens, for the kinds whose plain `spec` fields get a form. Leaving the confirmation without
  * sending comes back to the form or the text as it was, and [refresh] reads the object again,
  * so an edit refused as stale starts from the object as it is. [onDone] gets what was done to
  * say on the page, or null when nothing was.
@@ -44,6 +57,7 @@ fun EditFlow(
   cluster: String,
   gitOpsOwner: String?,
   write: suspend (WriteAction, dryRun: Boolean) -> Sent,
+  fields: suspend () -> List<SchemaField>,
   refresh: () -> Unit,
   onDone: (String?) -> Unit,
 ) {
@@ -51,6 +65,19 @@ fun EditFlow(
   var yaml by remember { mutableStateOf(YamlDrafts.has(id)) }
   var review by remember { mutableStateOf<WriteAction?>(null) }
   val namespace = key.namespace.orEmpty()
+  var schema by remember { mutableStateOf<SchemaRead>(SchemaRead.Reading) }
+  if (ObjectEdits.Kind.FIELD in source.kinds) {
+    LaunchedEffect(source.path) {
+      schema =
+        try {
+          SchemaRead.Ready(fields())
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          SchemaRead.Failed
+        }
+    }
+  }
   if (yaml) {
     val live = remember(source.obj) { YamlEdit.clean(source.obj) }
     val draft = remember(id) { YamlDrafts.of(id, live) }
@@ -66,7 +93,7 @@ fun EditFlow(
       review = WriteAction.EditYaml(source.path, namespace, key.name, draft.base, edited)
     }
   } else {
-    EditSheet(source, yaml = YamlEdit.editable(key.group.orEmpty(), key.kind), onCancel = { onDone(null) }, onYaml = { yaml = true }) { edit ->
+    EditSheet(source, yaml = YamlEdit.editable(key.group.orEmpty(), key.kind), schema = schema, onCancel = { onDone(null) }, onYaml = { yaml = true }) { edit ->
       review = WriteAction.Edit(source.path, namespace, key.name, source.resourceVersion, edit)
     }
   }

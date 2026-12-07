@@ -816,8 +816,9 @@ ReplicaSet no Deployment owns),
 deleting a pod (recreated by its controller, or gone for good when
 nothing owns it, as its confirmation says), what kubectl does to a node (drain
 included), a
-CronJob and a workload's rollout, edits shown as a diff (one field, or the whole
-object as YAML), and what each integration's own tool does:
+CronJob and a workload's rollout, edits shown as a diff (one field, one key
+of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
+what changed), and what each integration's own tool does:
 
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
@@ -891,10 +892,46 @@ object as YAML), and what each integration's own tool does:
     are refused: Kubernetes and its components own them. The recommended
     labels (`app.kubernetes.io/name`) and node roles
     (`node-role.kubernetes.io/worker`) are meant for people and stay editable.
+  - Data key (ConfigMap, Secret): the value of one key of `data`, in a field
+    of several lines; pick a key of the object, or type a new one to add
+    it, or remove one. A Secret's value is decoded for the form and sent
+    back in base64 by Lookout. It follows the rule of the Secret's page:
+    what is there and what is typed show as dots until Show is tapped, a
+    field of dots offers no copy or cut, the keyboard is asked for a
+    password (so it keeps and suggests nothing), and the value is kept out
+    of the state Android saves of the screen. The request on the
+    confirmation shows `••••••••` in place of each value, and the diff
+    says `<hidden>` for a value that stays and `<hidden, new value>` for
+    one that changes. A value that is not text (a Secret's bytes, a
+    ConfigMap's `binaryData`) is refused, and so is any change to an
+    object marked `immutable`.
+  - Spec field (custom resources, and every built-in kind outside the core
+    group): one plain field directly under `spec`, with the input its
+    schema asks for: a switch for a boolean, a number field for an integer
+    (held to the schema's `minimum` and `maximum`), the list of values of
+    an `enum`, a text field for any other string (a duration such as
+    `interval`, checked against the schema's `pattern`). The schema's
+    description is the help under the input (its first paragraph), with
+    the default when the field is not set, and a field the schema does not
+    require can be removed. The schema is read when the list of edits
+    opens, from the OpenAPI v3 document the API server publishes for the
+    group (`/openapi/v3/apis/<group>/<version>`), which needs no right on
+    CustomResourceDefinitions, or from the CRD itself where that document
+    is not served; it is kept for the session. The form offers at most 16
+    fields: the ones the object sets first, then switches, choices, numbers
+    and text. It leaves out objects, lists and `status` (Edit YAML has
+    them), fields the schema marks as set once (a `self == oldSelf` rule, a
+    description saying immutable or deprecated), and what an action of the
+    page already changes: `suspend` of a Flux object or a CronJob,
+    `replicas` and `paused` of a workload. While the schema is read, or
+    when it has no such field (a CRD that only preserves unknown fields),
+    the line says so and stays off.
 
   Pod template edits are strategic merge patches that name one container
   and one field; labels and annotations are JSON merge patches, which custom
-  resources take too. Each body carries the `resourceVersion` the page read:
+  resources take too; a data key and a spec field are the JSON Patch of the
+  YAML editor below (a `test` of the version, then one operation on the one
+  path). Each body carries the `resourceVersion` the page read:
   an object that changed since is refused, by the app before it sends and by
   the API server if it changes in between, and the sheet says so in plain
   words. The sheet shows a diff of the object as the dry run returned it
@@ -951,7 +988,8 @@ object as YAML), and what each integration's own tool does:
   next diff then shows what the text would undo of the other change) or
   Start over from the object as it is now. An editor nobody typed in follows
   the cluster by itself. Closing an editor with unsent text asks first. A
-  Secret is not opened as YAML: the text would show its values.
+  Secret is not opened as YAML: the text would show its values. Its keys are
+  edited one at a time, with Data key.
 - Argo CD, on the app's page: Refresh and Hard refresh (the
   `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
   server writes, with Prune, Dry run, Only out-of-sync and Force as options),

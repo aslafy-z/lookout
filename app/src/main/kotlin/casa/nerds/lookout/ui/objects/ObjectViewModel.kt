@@ -20,6 +20,8 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.SchemaField
+import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
@@ -144,6 +146,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   val readOnly: StateFlow<Boolean> =
     combine(app.clusters.readOnly, app.clusters.selected) { keys, selected -> selected?.key in keys }
       .stateIn(viewModelScope, SharingStarted.Eagerly, app.clusters.selected.value?.key in app.clusters.readOnly.value)
+
+  /** The plain fields of `spec` a form may offer for the object of [source], from the schema of its kind. */
+  suspend fun schemaFields(source: ObjectEdits.Source): List<SchemaField> =
+    source.type?.let { (data ?: throw TxtException(txt(R.string.error_no_cluster))).schemaFields(it) }.orEmpty()
 
   /** Sends [action] to the cluster this object was read from, or checks it with a dry run. */
   suspend fun write(action: WriteAction, dryRun: Boolean) = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun)
@@ -398,6 +404,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
     if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
 
+    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name))
     ObjectDetail(
       key = key,
       headline = headline,
@@ -418,8 +425,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = page,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
       managedBy = managedBy,
-      actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)),
-      edits = raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let { ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind)) },
+      actions = actions,
+      edits =
+        raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind))
+        },
     )
   }
 

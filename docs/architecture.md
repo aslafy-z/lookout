@@ -39,7 +39,10 @@ package `casa.nerds.lookout`).
   (`kube/YamlEdit.kt`: the text without server-owned fields, its parsing
   with the line of an error, the diff) and sent as a JSON Patch of the
   fields that differ (`kube/JsonPatch.kt`), held to the `resourceVersion`
-  read by a `test` operation. A change
+  read by a `test` operation. A key of the data of a ConfigMap or a Secret
+  and a plain field of `spec` (`kube/SchemaFields.kt`, from the schema read
+  by `ClusterData.schemaFields`) are `Edit`s sent as that same JSON Patch.
+  A change
   to an Alertmanager (a silence, its expiry) goes through
   `ClusterData.alertWrite`, behind the same gate and the same unlock;
   Alertmanager has no dry run, so its request is only built to be shown.

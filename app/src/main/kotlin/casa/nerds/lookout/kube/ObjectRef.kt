@@ -51,8 +51,9 @@ object ResourceTypes {
 /** Renders JSON as YAML for reading. Secret values are replaced, never shown. */
 object YamlView {
 
-  fun render(obj: JsonObject): String {
-    val shown = if ((obj["kind"] as? JsonPrimitive)?.contentOrNull == "Secret") redactSecret(obj) else obj
+  /** [redact] is off only for a Secret whose values the caller replaced already. */
+  fun render(obj: JsonObject, redact: Boolean = true): String {
+    val shown = if (redact && (obj["kind"] as? JsonPrimitive)?.contentOrNull == "Secret") redactSecret(obj) else obj
     return buildString { block(shown, 0) }.trimEnd() + "\n"
   }
 

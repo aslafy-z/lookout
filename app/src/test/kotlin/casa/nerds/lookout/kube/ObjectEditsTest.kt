@@ -34,16 +34,138 @@ class ObjectEditsTest {
     )
 
   @Test
-  fun podTemplateEditsApplyToTheWorkloadsThatRollOneOut() {
-    val all = ObjectEdits.Kind.entries
-    assertEquals(all, ObjectEdits.kinds("apps", "Deployment"))
-    assertEquals(all, ObjectEdits.kinds("apps", "StatefulSet"))
-    assertEquals(all, ObjectEdits.kinds("apps", "DaemonSet"))
+  fun eachKindTakesTheEditsThatApplyToIt() {
     val meta = listOf(ObjectEdits.Kind.LABEL, ObjectEdits.Kind.ANNOTATION)
-    assertEquals(meta, ObjectEdits.kinds("", "ConfigMap"))
+    val template = listOf(ObjectEdits.Kind.IMAGE, ObjectEdits.Kind.ENV, ObjectEdits.Kind.RESOURCES)
+    assertEquals(template + ObjectEdits.Kind.FIELD + meta, ObjectEdits.kinds("apps", "Deployment"))
+    assertEquals(template + ObjectEdits.Kind.FIELD + meta, ObjectEdits.kinds("apps", "StatefulSet"))
+    assertEquals(template + ObjectEdits.Kind.FIELD + meta, ObjectEdits.kinds("apps", "DaemonSet"))
+    assertEquals(listOf(ObjectEdits.Kind.DATA) + meta, ObjectEdits.kinds("", "ConfigMap"))
+    assertEquals(listOf(ObjectEdits.Kind.DATA) + meta, ObjectEdits.kinds("", "Secret"))
     assertEquals(meta, ObjectEdits.kinds("", "Node"))
-    assertEquals(meta, ObjectEdits.kinds("batch", "CronJob"))
-    assertEquals(meta, ObjectEdits.kinds("example.com", "Deployment"))
+    assertEquals(listOf(ObjectEdits.Kind.FIELD) + meta, ObjectEdits.kinds("batch", "CronJob"))
+    assertEquals(listOf(ObjectEdits.Kind.FIELD) + meta, ObjectEdits.kinds("example.com", "Deployment"))
+    assertEquals(listOf(ObjectEdits.Kind.FIELD) + meta, ObjectEdits.kinds("external-secrets.io", "Secret"))
+  }
+
+  private val configMap =
+    obj("""{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"site","namespace":"web","resourceVersion":"41","uid":"u"},"data":{"greeting":"hello","nginx.conf":"server {\n  listen 80;\n}\n"},"binaryData":{"logo":"iVBORw=="}}""")
+
+  // user: "admin", pass: "s3cr3t\n", blob: the bytes ff fe 00.
+  private val secret =
+    obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"web","resourceVersion":"41"},"type":"Opaque","data":{"user":"YWRtaW4=","pass":"czNjcjN0Cg==","blob":"//4A"}}""")
+
+  private fun refusal(o: JsonObject, edit: ObjectEdit) = ObjectEdits.refusal(o, edit)?.en()
+
+  @Test
+  fun aKeyOfAConfigMapIsSetAddedOrRemovedAlone() {
+    assertEquals(mapOf("greeting" to "hello", "nginx.conf" to "server {\n  listen 80;\n}\n"), ObjectEdits.data(configMap))
+    val set = ObjectEdits.patch(configMap, ObjectEdit.Data("nginx.conf", "server {\n  listen 8080;\n}\n"), "41")
+    assertTrue(set.json)
+    assertEquals(
+      "[\n" +
+        """  {"op":"test","path":"/metadata/resourceVersion","value":"41"},""" + "\n" +
+        """  {"op":"replace","path":"/data/nginx.conf","value":"server {\n  listen 8080;\n}\n"}""" + "\n]",
+      set.body,
+    )
+    assertEquals(set.body, set.shown)
+    assertTrue(ObjectEdits.patch(configMap, ObjectEdit.Data("motd", "two\nlines"), "41").body.contains("""{"op":"add","path":"/data/motd","value":"two\nlines"}"""))
+    assertTrue(ObjectEdits.patch(configMap, ObjectEdit.Data("greeting", null), "41").body.contains("""{"op":"remove","path":"/data/greeting"}"""))
+    // A ConfigMap without data yet gets the map with its one key.
+    val empty = JsonObject(configMap - "data")
+    assertTrue(ObjectEdits.patch(empty, ObjectEdit.Data("a", "1"), "41").body.contains("""{"op":"add","path":"/data","value":{"a":"1"}}"""))
+  }
+
+  @Test
+  fun aDataEditThatCannotBeMadeSaysWhy() {
+    assertEquals("Type the key.", refusal(configMap, ObjectEdit.Data(" ", "x")))
+    assertEquals("a/b is not a valid key: at most 253 letters, digits, - _ or .", refusal(configMap, ObjectEdit.Data("a/b", "x")))
+    assertEquals("greeting already has this value.", refusal(configMap, ObjectEdit.Data("greeting", "hello")))
+    assertEquals("This object has no key nope to remove.", refusal(configMap, ObjectEdit.Data("nope", null)))
+    assertEquals("logo holds binary data. Lookout edits text only.", refusal(configMap, ObjectEdit.Data("logo", "x")))
+    assertEquals("blob holds binary data. Lookout edits text only.", refusal(secret, ObjectEdit.Data("blob", "x")))
+    assertNull(refusal(secret, ObjectEdit.Data("blob", null)))
+    assertNull(refusal(configMap, ObjectEdit.Data("greeting", "")))
+    val frozen = JsonObject(configMap + ("immutable" to kotlinx.serialization.json.JsonPrimitive(true)))
+    assertTrue(refusal(frozen, ObjectEdit.Data("greeting", "hi"))!!.startsWith("This object is immutable"))
+  }
+
+  @Test
+  fun aSecretValueGoesThroughBase64BothWays() {
+    assertEquals(mapOf("user" to "admin", "pass" to "s3cr3t\n", "blob" to null), ObjectEdits.data(secret))
+    for (text in listOf("", "plain", "two\nlines\n", "tab\tand spaces  ", "accents: é ü ñ", "emoji \uD83D\uDD11 key", "{\"json\": true}")) {
+      assertEquals(text, ObjectEdits.decoded(ObjectEdits.encoded(text)))
+    }
+    assertEquals("cMOkc3M=", ObjectEdits.encoded("päss"))
+    assertNull(ObjectEdits.decoded("//4A"))
+    assertNull(ObjectEdits.decoded("not base64!"))
+    assertEquals("pass already has this value.", refusal(secret, ObjectEdit.Data("pass", "s3cr3t\n")))
+  }
+
+  @Test
+  fun aSecretEditSendsBase64AndShowsNoValue() {
+    val patch = ObjectEdits.patch(secret, ObjectEdit.Data("pass", "päss"), "41")
+    assertTrue(patch.body.contains("""{"op":"replace","path":"/data/pass","value":"cMOkc3M="}"""))
+    assertEquals(
+      "[\n" + """  {"op":"test","path":"/metadata/resourceVersion","value":"41"},""" + "\n" + """  {"op":"replace","path":"/data/pass","value":"••••••••"}""" + "\n]",
+      patch.shown,
+    )
+    val added = ObjectEdits.patch(secret, ObjectEdit.Data("token", "abc"), "41")
+    assertTrue(added.body.contains("""{"op":"add","path":"/data/token","value":"YWJj"}"""))
+    assertFalse(added.shown.contains("YWJj"))
+    assertFalse(ObjectEdit.Data("pass", "päss").toString().contains("päss"))
+    assertFalse(WriteAction.Edit("/p", "web", "db", "41", ObjectEdit.Data("pass", "päss")).toString().contains("päss"))
+  }
+
+  @Test
+  fun theDiffOfASecretSaysWhichValuesChangeAndShowsNone() {
+    val after = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"web","resourceVersion":"42"},"type":"Opaque","data":{"user":"YWRtaW4=","pass":"cMOkc3M=","token":"YWJj"}}""")
+    val changed = ObjectEdits.diff(secret, after).filter { it.mark == DiffMark.ADDED || it.mark == DiffMark.REMOVED }
+    assertEquals(
+      listOf(
+        DiffLine(DiffMark.REMOVED, "  pass: \"<hidden>\""),
+        DiffLine(DiffMark.REMOVED, "  blob: \"<hidden>\""),
+        DiffLine(DiffMark.ADDED, "  pass: \"<hidden, new value>\""),
+        DiffLine(DiffMark.ADDED, "  token: \"<hidden, new value>\""),
+      ),
+      changed,
+    )
+  }
+
+  private val widget = obj("""{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"w","resourceVersion":"41"},"spec":{"suspend":false,"replicas":2,"mode":"fast","interval":"5m","nested":{"a":1}}}""")
+  private val suspend = SchemaField("suspend", SchemaField.Type.BOOLEAN)
+  private val replicas = SchemaField("replicas", SchemaField.Type.INTEGER, minimum = 1, maximum = 9, required = true)
+  private val mode = SchemaField("mode", SchemaField.Type.CHOICE, choices = listOf("fast", "safe"))
+  private val interval = SchemaField("interval", SchemaField.Type.TEXT, pattern = "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$")
+  private val note = SchemaField("note", SchemaField.Type.TEXT)
+
+  private fun op(edit: ObjectEdit) = ObjectEdits.patch(widget, edit, "41").body.lines()[2].trim()
+
+  @Test
+  fun aSpecFieldIsSentWithTheTypeItsSchemaGives() {
+    assertEquals("""{"op":"replace","path":"/spec/suspend","value":true}""", op(ObjectEdit.Field(suspend, "true")))
+    assertEquals("""{"op":"replace","path":"/spec/replicas","value":3}""", op(ObjectEdit.Field(replicas, " 3 ")))
+    assertEquals("""{"op":"replace","path":"/spec/mode","value":"safe"}""", op(ObjectEdit.Field(mode, "safe")))
+    assertEquals("""{"op":"replace","path":"/spec/interval","value":"1h30m"}""", op(ObjectEdit.Field(interval, "1h30m")))
+    assertEquals("""{"op":"add","path":"/spec/note","value":"42"}""", op(ObjectEdit.Field(note, "42")))
+    assertEquals("""{"op":"remove","path":"/spec/mode"}""", op(ObjectEdit.Field(mode, null)))
+    assertEquals(4, ObjectEdits.patch(widget, ObjectEdit.Field(mode, "safe"), "41").body.lines().size)
+  }
+
+  @Test
+  fun aSpecFieldEditThatCannotBeMadeSaysWhy() {
+    assertEquals("suspend already has this value.", refusal(widget, ObjectEdit.Field(suspend, "false")))
+    assertEquals("replicas already has this value.", refusal(widget, ObjectEdit.Field(replicas, "2")))
+    assertEquals("Type a whole number.", refusal(widget, ObjectEdit.Field(replicas, "two")))
+    assertEquals("Type a whole number.", refusal(widget, ObjectEdit.Field(replicas, "")))
+    assertEquals("replicas is at least 1.", refusal(widget, ObjectEdit.Field(replicas, "0")))
+    assertEquals("replicas is at most 9.", refusal(widget, ObjectEdit.Field(replicas, "10")))
+    assertEquals("The schema requires replicas: it cannot be removed.", refusal(widget, ObjectEdit.Field(replicas, null)))
+    assertEquals("Pick one of the values the schema allows for mode.", refusal(widget, ObjectEdit.Field(mode, "slow")))
+    assertEquals("interval must match ^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$, as the schema says.", refusal(widget, ObjectEdit.Field(interval, "soon")))
+    assertEquals("Type a value, or remove the field.", refusal(widget, ObjectEdit.Field(note, "")))
+    assertEquals("note is not set: there is nothing to remove.", refusal(widget, ObjectEdit.Field(note, null)))
+    assertNull(refusal(widget, ObjectEdit.Field(interval, "90s")))
   }
 
   @Test

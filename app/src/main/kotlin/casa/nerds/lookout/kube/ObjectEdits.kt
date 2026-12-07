@@ -4,6 +4,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
+import java.nio.ByteBuffer
+import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -28,6 +30,15 @@ sealed interface ObjectEdit {
 
   /** The request, or the [limit], of [resource] (`cpu` or `memory`) of [container]. */
   data class Resources(val container: String, val resource: String, val limit: Boolean, val quantity: String?) : ObjectEdit
+
+  /** The [value], as text, of the key [key] of the `data` of a ConfigMap or a Secret; a Secret's is sent in base64. */
+  data class Data(val key: String, val value: String?) : ObjectEdit {
+    /** Without the value, which may be a Secret's. */
+    override fun toString() = "Data(key=$key)"
+  }
+
+  /** The [value] of [field] of `spec`, as its form holds it: `true` or `false`, a whole number, or the text itself. */
+  data class Field(val field: SchemaField, val value: String?) : ObjectEdit
 }
 
 /**
@@ -41,6 +52,8 @@ object ObjectEdits {
     IMAGE,
     ENV,
     RESOURCES,
+    DATA,
+    FIELD,
     LABEL,
     ANNOTATION,
   }
@@ -58,12 +71,51 @@ object ObjectEdits {
    */
   data class Patch(val body: String, val strategic: Boolean, val json: Boolean = false, val shown: String = body)
 
-  /** What the page read to edit from: the object [obj] at [path], the version it was at, and the edits its kind takes. */
-  data class Source(val path: String, val resourceVersion: String, val obj: JsonObject, val kinds: List<Kind>)
+  /**
+   * What the page read to edit from: the object [obj] at [path], the version it was at, and the
+   * edits its kind takes. [type] is where the schema of its kind is read for [Kind.FIELD], and
+   * [taken] the fields of `spec` an action of the page changes already.
+   */
+  data class Source(val path: String, val resourceVersion: String, val obj: JsonObject, val kinds: List<Kind>, val type: ResourceType? = null, val taken: Set<String> = emptySet())
 
-  /** The edits that apply to an object of [kind] in [group]: the pod template ones on the workloads that roll one out, labels and annotations on anything. */
+  /**
+   * The edits that apply to an object of [kind] in [group]: the pod template ones on the
+   * workloads that roll one out, a key of the data of a ConfigMap or a Secret, the plain fields of
+   * `spec` where a schema is read for them ([schemaRead]), labels and annotations on anything.
+   */
   fun kinds(group: String, kind: String): List<Kind> =
-    (if (group == "apps" && kind in KubeWrites.RESTARTABLE) listOf(Kind.IMAGE, Kind.ENV, Kind.RESOURCES) else emptyList()) + listOf(Kind.LABEL, Kind.ANNOTATION)
+    (if (group == "apps" && kind in KubeWrites.RESTARTABLE) listOf(Kind.IMAGE, Kind.ENV, Kind.RESOURCES) else emptyList()) +
+      (if (group.isEmpty() && kind in WITH_DATA) listOf(Kind.DATA) else emptyList()) +
+      (if (schemaRead(group)) listOf(Kind.FIELD) else emptyList()) +
+      listOf(Kind.LABEL, Kind.ANNOTATION)
+
+  /**
+   * Whether the plain fields of `spec` are offered for the kinds of [group]: every group but the
+   * core one, whose kinds have no `spec` (ConfigMap, Secret) or one that is set at creation (Pod,
+   * PersistentVolumeClaim) or changed by an action (Node).
+   */
+  fun schemaRead(group: String): Boolean = group.isNotEmpty()
+
+  /**
+   * The keys of the `data` of a ConfigMap or a Secret with their values as text, a Secret's
+   * decoded. A Secret value that is not text is null: it is not edited here.
+   */
+  fun data(obj: JsonObject): Map<String, String?> {
+    val secret = secret(obj)
+    return (obj.at("data") as? JsonObject).orEmpty().mapValues { (_, v) ->
+      val text = (v as? JsonPrimitive)?.contentOrNull.orEmpty()
+      if (secret) decoded(text) else text
+    }
+  }
+
+  /** [text] as a Secret holds it: its UTF-8 bytes in base64. */
+  fun encoded(text: String): String = Base64.getEncoder().encodeToString(text.toByteArray())
+
+  /** The text a Secret value holds, or null when its bytes are not text (or not base64 at all). */
+  fun decoded(base64: String): String? {
+    val bytes = runCatching { Base64.getDecoder().decode(base64) }.getOrNull() ?: return null
+    return runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()?.takeIf { s -> s.none { it.isISOControl() && it !in "\n\r\t" } }
+  }
 
   /** The containers of a workload's pod template, the main ones first, then the init containers. */
   fun containers(obj: JsonObject): List<Container> =
@@ -126,6 +178,37 @@ object ObjectEdits {
           else -> null
         }
       }
+      is ObjectEdit.Data -> {
+        val now = data(obj)
+        when {
+          obj.at("immutable") == JsonPrimitive(true) -> txt(R.string.edit_refused_immutable)
+          edit.key.isBlank() -> txt(R.string.edit_refused_data_key_blank)
+          !DATA_KEY.matches(edit.key) || edit.key.length > DATA_KEY_MAX -> txt(R.string.edit_refused_data_key_invalid, edit.key)
+          edit.key in (obj.at("binaryData") as? JsonObject).orEmpty() || (edit.key in now && now[edit.key] == null && edit.value != null) -> txt(R.string.edit_refused_data_binary, edit.key)
+          edit.value == null && edit.key !in now -> txt(R.string.edit_refused_data_absent, edit.key)
+          edit.value != null && now[edit.key] == edit.value -> txt(R.string.edit_refused_same_value, edit.key)
+          else -> null
+        }
+      }
+      is ObjectEdit.Field -> {
+        val f = edit.field
+        val now = SchemaFields.value(obj, f)
+        val number = edit.value?.trim()?.toLongOrNull()
+        when {
+          edit.value == null && now == null -> txt(R.string.edit_refused_field_absent, f.name)
+          edit.value == null && f.required -> txt(R.string.edit_refused_field_required, f.name)
+          edit.value == null -> null
+          f.type == SchemaField.Type.BOOLEAN && edit.value !in BOOLEANS -> txt(R.string.edit_refused_field_boolean, f.name)
+          f.type == SchemaField.Type.CHOICE && edit.value !in f.choices -> txt(R.string.edit_refused_field_choice, f.name)
+          f.type == SchemaField.Type.INTEGER && number == null -> txt(R.string.edit_refused_field_integer)
+          f.type == SchemaField.Type.INTEGER && f.minimum != null && number!! < f.minimum -> txt(R.string.edit_refused_field_minimum, f.name, f.minimum)
+          f.type == SchemaField.Type.INTEGER && f.maximum != null && number!! > f.maximum -> txt(R.string.edit_refused_field_maximum, f.name, f.maximum)
+          f.type == SchemaField.Type.TEXT && edit.value.isEmpty() -> txt(R.string.edit_refused_field_blank)
+          f.type == SchemaField.Type.TEXT && f.pattern != null && runCatching { Regex(f.pattern).containsMatchIn(edit.value) }.getOrDefault(true).not() -> txt(R.string.edit_refused_field_pattern, f.name, f.pattern)
+          (if (f.type == SchemaField.Type.INTEGER) number.toString() else edit.value) == now -> txt(R.string.edit_refused_same_value, f.name)
+          else -> null
+        }
+      }
       is ObjectEdit.Resources -> {
         val c = containers(obj).firstOrNull { it.name == edit.container }
         val part = if (edit.limit) "limits" else "requests"
@@ -149,7 +232,8 @@ object ObjectEdits {
    *
    * Pod template edits are strategic merge patches: containers and their variables merge by
    * name, so the body names one container and one field. Labels and annotations are JSON merge
-   * patches, which every kind takes, custom resources included.
+   * patches, which every kind takes, custom resources included. A key of the data and a field of
+   * `spec` are the JSON Patch of [change], from [obj] to [obj] with the edit made.
    */
   fun patch(obj: JsonObject, edit: ObjectEdit, resourceVersion: String): Patch {
     if (obj.text("metadata", "resourceVersion") != resourceVersion) throw TxtException(CONFLICT)
@@ -171,6 +255,7 @@ object ObjectEdits {
         template(obj, resourceVersion, edit.container) {
           putJsonObject("resources") { putJsonObject(if (edit.limit) "limits" else "requests") { put(edit.resource, edit.quantity?.let(::JsonPrimitive) ?: JsonNull) } }
         }
+      is ObjectEdit.Data, is ObjectEdit.Field -> change(obj, applied(obj, edit))
       is ObjectEdit.Meta ->
         Patch(
           buildJsonObject {
@@ -202,6 +287,26 @@ object ObjectEdits {
     return Patch(body, strategic = false, json = true, shown = if (secret(now)) JsonPatch.body(JsonPatch.masked(all, SECRET_VALUES)) else body)
   }
 
+  /** [obj] with [edit] made, for the edits sent as the difference between the two. */
+  private fun applied(obj: JsonObject, edit: ObjectEdit): JsonObject =
+    when (edit) {
+      is ObjectEdit.Data -> {
+        val data = (obj["data"] as? JsonObject).orEmpty()
+        JsonObject(obj + ("data" to JsonObject(if (edit.value == null) data - edit.key else data + (edit.key to JsonPrimitive(if (secret(obj)) encoded(edit.value) else edit.value)))))
+      }
+      is ObjectEdit.Field -> {
+        val spec = (obj["spec"] as? JsonObject).orEmpty()
+        val value =
+          when (edit.field.type) {
+            SchemaField.Type.BOOLEAN -> JsonPrimitive(edit.value == "true")
+            SchemaField.Type.INTEGER -> JsonPrimitive(edit.value?.trim()?.toLongOrNull())
+            SchemaField.Type.CHOICE, SchemaField.Type.TEXT -> JsonPrimitive(edit.value)
+          }
+        JsonObject(obj + ("spec" to JsonObject(if (edit.value == null) spec - edit.field.name else spec + (edit.field.name to value))))
+      }
+      else -> obj
+    }
+
   fun secret(obj: JsonObject): Boolean = obj.text("apiVersion") == "v1" && obj.text("kind") == "Secret"
 
   /**
@@ -209,7 +314,17 @@ object ObjectEdits {
    * values stay hidden, and the counters every write moves ([COUNTERS]) are left out: they would
    * head every diff and say nothing about the edit.
    */
-  fun diff(before: JsonObject, after: JsonObject): List<DiffLine> = LineDiff.of(YamlView.render(settled(before)), YamlView.render(settled(after)))
+  fun diff(before: JsonObject, after: JsonObject): List<DiffLine> =
+    if (secret(before)) LineDiff.of(YamlView.render(settled(hidden(before, before)), redact = false), YamlView.render(settled(hidden(after, before)), redact = false))
+    else LineDiff.of(YamlView.render(settled(before)), YamlView.render(settled(after)))
+
+  /** The Secret [obj] with every value replaced by a word: [HIDDEN], or [HIDDEN_NEW] where it is not the value [before] holds. */
+  private fun hidden(obj: JsonObject, before: JsonObject): JsonObject =
+    JsonObject(
+      obj.mapValues { (field, value) ->
+        if (field in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { (key, v) -> JsonPrimitive(if ((before[field] as? JsonObject)?.get(key) == v) HIDDEN else HIDDEN_NEW) }) else value
+      }
+    )
 
   private fun settled(obj: JsonObject): JsonObject = (obj["metadata"] as? JsonObject)?.let { JsonObject(obj + ("metadata" to JsonObject(it - COUNTERS))) } ?: obj
 
@@ -273,6 +388,12 @@ object ObjectEdits {
 
   private val COUNTERS = setOf("generation", "resourceVersion")
   private val SECRET_VALUES = setOf("data", "stringData")
+  private const val HIDDEN = "<hidden>"
+  private const val HIDDEN_NEW = "<hidden, new value>"
+  private val WITH_DATA = setOf("ConfigMap", "Secret")
+  private val BOOLEANS = setOf("true", "false")
+  private const val DATA_KEY_MAX = 253
+  private val DATA_KEY = Regex("[-._a-zA-Z0-9]+")
   private val LISTS = listOf("containers", "initContainers")
   private val SYSTEM = listOf("kubernetes.io", "k8s.io")
   private val USER_PREFIXES = setOf("app.kubernetes.io", "node-role.kubernetes.io")

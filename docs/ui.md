@@ -269,8 +269,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   in the menu (`PageAction.menu`). Without Talos, Node shell has a button
   too.
 - **One Edit.** The quick edits (image, environment variable, requests
-  and limits, label, annotation) and Edit YAML share one action, Edit, the
-  first change of an object's page. Its sheet (`EditSheet`) lists the ones
+  and limits, data key, spec field, label, annotation) and Edit YAML share
+  one action, Edit, the first change of an object's page. Its sheet (`EditSheet`) lists the ones
   the kind takes, one line each; they never get a button each. A form goes
   back to that list with the arrow next to its title.
 - **Look.**

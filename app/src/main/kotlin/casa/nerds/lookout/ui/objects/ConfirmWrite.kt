@@ -285,6 +285,8 @@ private fun titleOf(a: WriteAction) =
         is ObjectEdit.Image -> R.string.write_edit_image_title
         is ObjectEdit.Env -> if (e.value == null) R.string.write_edit_env_remove_title else R.string.write_edit_env_title
         is ObjectEdit.Resources -> if (e.quantity == null) R.string.write_edit_resources_remove_title else R.string.write_edit_resources_title
+        is ObjectEdit.Data -> if (e.value == null) R.string.write_edit_data_remove_title else R.string.write_edit_data_title
+        is ObjectEdit.Field -> if (e.value == null) R.string.write_edit_field_remove_title else R.string.write_edit_field_title
         is ObjectEdit.Meta ->
           when {
             e.annotation -> if (e.value == null) R.string.write_edit_annotation_remove_title else R.string.write_edit_annotation_title
@@ -328,6 +330,8 @@ private fun effectOf(a: WriteAction) =
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect
-        else -> R.string.write_edit_template_effect
+        is ObjectEdit.Data -> R.string.write_edit_data_effect
+        is ObjectEdit.Field -> R.string.write_edit_field_effect
+        is ObjectEdit.Image, is ObjectEdit.Env, is ObjectEdit.Resources -> R.string.write_edit_template_effect
       }
   }
