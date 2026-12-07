@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -44,7 +45,7 @@ class ResourceTest {
     fail = true
     resource.refresh(Priority.USER).await()
     assertEquals("nodes", resource.state.value.value)
-    assertEquals("timeout", resource.state.value.error)
+    assertEquals(raw("timeout"), resource.state.value.error?.sentence)
   }
 
   @Test

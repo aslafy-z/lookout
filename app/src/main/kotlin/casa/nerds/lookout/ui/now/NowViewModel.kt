@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -81,7 +82,7 @@ sealed interface NowUiState {
     val firstFailureLog: String? = null,
     val summary: NowSummary = NowSummary(),
     /** Why pods or nodes could not be read on the last poll. */
-    val problem: String? = null,
+    val problem: ReadFailure? = null,
     /** Set while the screen shows a snapshot saved by an earlier run: when it was taken. */
     val savedAt: Long? = null,
     /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
@@ -109,11 +110,13 @@ sealed interface NowUiState {
     val alertsOn: Map<String, List<String>> = emptyMap(),
     /** The stored cluster's key: what is kept per cluster on the device goes by it. */
     val key: String = "",
+    /** The kubeconfig's client certificate in its last days or over, from the stored kubeconfig, not from a read. */
+    val kubeconfigCertificate: List<AttentionItem> = emptyList(),
     /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, kubeconfigCertificate) }
   }
 }
 
@@ -150,6 +153,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               shown
                 ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
+            current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000))
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {

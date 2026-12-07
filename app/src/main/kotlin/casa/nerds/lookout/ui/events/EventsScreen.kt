@@ -79,6 +79,8 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.keyboardPadding
+import casa.nerds.lookout.ui.components.line
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -128,7 +130,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     when (val s = state) {
       EventsUiState.NoCluster -> Message(stringResource(R.string.events_no_cluster), stringResource(R.string.events_open_fleet), onOpenSettings)
       is EventsUiState.Loading -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { CircularProgressIndicator() }
-      is EventsUiState.Failed -> Message(stringResource(R.string.events_failed, s.message), null, null)
+      is EventsUiState.Failed -> Message(s.problem.line(R.string.events_failed), null, null)
       is EventsUiState.Live ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::refresh, modifier = Modifier.fillMaxSize()) {
           when {
@@ -274,7 +276,7 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     if (state.problem != null) {
-      item(key = "problem") { Selectable(Modifier.padding(4.dp)) { Text(state.problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
+      item(key = "problem") { Selectable(Modifier.padding(4.dp)) { Text(state.problem.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
     }
     state.talos?.let { talos -> item(key = "talos-state") { TalosNotes(talos) } }
     if (!state.query.isEmpty) {
@@ -364,7 +366,7 @@ private fun TalosNotes(talos: TalosEventsState) {
   if (talos.problems.isEmpty() && talos.followed >= talos.machines) return
   Selectable(Modifier.padding(4.dp)) {
     Column {
-      talos.problems.toSortedMap().forEach { (machine, why) -> Text(stringResource(R.string.events_talos_problem, machine, why), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+      talos.problems.toSortedMap().forEach { (machine, why) -> Text(stringResource(R.string.events_talos_problem, machine, why.text()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
       if (talos.followed < talos.machines) {
         Text(stringResource(R.string.events_talos_capped, talos.followed, talos.machines), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }

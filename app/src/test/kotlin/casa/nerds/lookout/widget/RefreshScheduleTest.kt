@@ -1,5 +1,6 @@
 package casa.nerds.lookout.widget
 
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.store.StoredCluster
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +61,25 @@ class RefreshScheduleTest {
     val signIn = ReadStatus(triedAt = NOW - half, failures = 1, trouble = ReadTrouble.SIGN_IN)
     assertFalse(RefreshSchedule.due(signIn, NOW, half))
     assertTrue(RefreshSchedule.due(signIn, NOW - half + RefreshSchedule.MAX_BACKOFF, half))
+  }
+
+  @Test
+  fun refusedCredentialsWaitTheLongestToo() {
+    assertEquals(RefreshSchedule.MAX_BACKOFF, RefreshSchedule.backoff(1, ReadTrouble.CREDENTIALS, half))
+    assertEquals(half, RefreshSchedule.backoff(1, ReadTrouble.OFFLINE, half))
+    assertEquals(half, RefreshSchedule.backoff(1, ReadTrouble.CERTIFICATE, half))
+  }
+
+  @Test
+  fun aWidgetSaysTheKindNowGivesInFewerWords() {
+    assertEquals(ReadTrouble.OFFLINE, ReadTrouble.of(FailureKind.OFFLINE))
+    assertEquals(ReadTrouble.UNREACHABLE, ReadTrouble.of(FailureKind.NO_NAME))
+    assertEquals(ReadTrouble.UNREACHABLE, ReadTrouble.of(FailureKind.SERVER))
+    assertEquals(ReadTrouble.SIGN_IN, ReadTrouble.of(FailureKind.SIGN_IN))
+    assertEquals(ReadTrouble.CREDENTIALS, ReadTrouble.of(FailureKind.CERTIFICATE_ENDED))
+    assertEquals(ReadTrouble.CREDENTIALS, ReadTrouble.of(FailureKind.CREDENTIALS))
+    assertEquals(ReadTrouble.CERTIFICATE, ReadTrouble.of(FailureKind.WRONG_NAME))
+    assertEquals(ReadTrouble.FORBIDDEN, ReadTrouble.of(FailureKind.FORBIDDEN))
   }
 
   @Test

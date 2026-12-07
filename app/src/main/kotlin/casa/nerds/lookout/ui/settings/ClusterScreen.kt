@@ -20,6 +20,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.ui.components.CertificateLine
+import casa.nerds.lookout.ui.components.ReadProblem
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +66,7 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.SwitchRow
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.cloud.CloudSignInSheet
@@ -119,13 +123,15 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
     // Deletes the stored credentials, not only the token.
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
+    // Why the cluster in use cannot be read, when it is the way or the credentials: told once, under Connection.
+    val connection = connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
         is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
         is ContextStatus.Broken -> item { BrokenNote(status) }
         else -> Unit
       }
-      if (cluster.tlsServerName != null || cluster.proxy != null) item { ConnectionFacts(cluster) }
+      item { ConnectionFacts(cluster, connection, now) }
       for (part in parts) {
         when (part) {
           ClusterPart.SIGN_IN_CARD -> item { CloudSignInCard(cluster) }
@@ -144,13 +150,13 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           ClusterPart.INTEGRATIONS -> {
             item { Section(stringResource(R.string.fleet_integrations)) }
-            item { IntegrationList(app, integrations, navigate) }
+            item { IntegrationList(app, integrations, notRead = connection != null, navigate) }
           }
           ClusterPart.TALOS ->
             item {
               Column {
                 Section(stringResource(R.string.talos_title))
-                TalosRow(app, key.clusterKey, integrations) { navigate(TalosKey) }
+                TalosRow(app, key.clusterKey, integrations, notRead = connection != null) { navigate(TalosKey) }
               }
             }
           ClusterPart.NOT_IN_USE -> item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
@@ -229,11 +235,13 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
  * view opens it; a switch shows where turning it off changes the app.
  */
 @Composable
-private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegrations, navigate: (NavKey) -> Unit) {
-  val problem = (integrations as? ClusterIntegrations.Looking)?.problem ?: (integrations as? ClusterIntegrations.Found)?.problem
+private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegrations, notRead: Boolean, navigate: (NavKey) -> Unit) {
+  // A failure of the way or the credentials is Connection's to tell: here what was found before stays, or "Not read".
+  val problem = integrationsProblem(integrations)?.takeIf { !notRead && !it.kind.connection }
   Column {
-    problem?.let { Text(stringResource(R.string.integrations_problem, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
+    problem?.let { Text(stringResource(R.string.integrations_problem, it.said.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
     when {
+      integrations !is ClusterIntegrations.Found && notRead -> Text(stringResource(R.string.cluster_not_read), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       integrations !is ClusterIntegrations.Found -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       integrations.rows.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       else -> {
@@ -272,18 +280,41 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
   }
 }
 
-/** What the kubeconfig sets about the way to the API server: the name asked of it, and the proxy. A proxy password is masked. */
+/** Why discovery last failed for the cluster of the page. */
+private fun integrationsProblem(integrations: ClusterIntegrations): ReadFailure? = (integrations as? ClusterIntegrations.Looking)?.problem ?: (integrations as? ClusterIntegrations.Found)?.problem
+
+/** Why Now's nodes or pods of the cluster in use could not be read, when it is the way or the credentials; read without asking for a read. */
 @Composable
-private fun ConnectionFacts(cluster: StoredCluster) {
+private fun connectionFailure(app: LookoutApplication, cluster: StoredCluster, inUse: Boolean): ReadFailure? {
+  val data = remember(cluster.key, inUse) { if (inUse) app.data(cluster) else null }
+  val nodes = data?.nodes?.last?.collectAsStateWithLifecycle()?.value
+  val pods = data?.pods?.last?.collectAsStateWithLifecycle()?.value
+  return (nodes?.error ?: pods?.error)?.takeIf { it.kind.connection }
+}
+
+/**
+ * The way to the API server: why the cluster in use cannot be read, the one place that tells the
+ * failure in its own words (under Details), then what the kubeconfig sets about the way: the
+ * name asked of the server, the proxy (its password masked), and until when its client
+ * certificate is valid. Nothing when there is nothing to tell.
+ */
+@Composable
+private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: Long) {
+  val facts =
+    listOfNotNull(
+      cluster.tlsServerName?.let { FactRow(stringResource(if (cluster.skipsTlsVerify) R.string.cluster_tls_server_name_unchecked else R.string.cluster_tls_server_name), it, mono = true) },
+      cluster.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
+    )
+  if (failure == null && facts.isEmpty() && cluster.certificate == null) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
-    FlatRows(
-      listOfNotNull(
-        cluster.tlsServerName?.let { FactRow(stringResource(if (cluster.skipsTlsVerify) R.string.cluster_tls_server_name_unchecked else R.string.cluster_tls_server_name), it, mono = true) },
-        cluster.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
-      )
-    ) {
-      Fact(it)
+    failure?.let { ReadProblem(it, Modifier.padding(horizontal = 4.dp)) }
+    FlatRows(facts) { Fact(it) }
+    cluster.certificate?.let { end ->
+      Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
+        Text(stringResource(R.string.cluster_certificate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        CertificateLine(end, now)
+      }
     }
   }
 }
@@ -357,11 +388,12 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   val scope = rememberCoroutineScope()
   val list = pods.value.orEmpty()
   // A cluster that refuses the list is told only when nothing was read before: most clusters have no such pod.
-  val failed = pods.error?.takeIf { pods.value == null && it.isNotEmpty() }
+  // A failure of the way or the credentials is told once, under Connection.
+  val failed = pods.error?.takeIf { pods.value == null && !it.kind.connection }
   if (list.isEmpty() && failed == null) return
   Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_node_shells, list.size))
-    failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+    failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it.line()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
     if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
     FlatRows(list) { pod ->
       Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,7 +417,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
 }
 
 @Composable
-private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: ClusterIntegrations, onClick: () -> Unit) {
+private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: ClusterIntegrations, notRead: Boolean, onClick: () -> Unit) {
   val found = (integrations as? ClusterIntegrations.Found)?.all
   val pairs by app.talos.pairs.collectAsStateWithLifecycle()
   val configs by app.talos.configs.collectAsStateWithLifecycle()
@@ -396,6 +428,7 @@ private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: 
     when {
       paired != null -> ""
       found.orEmpty().any { it.kind == IntegrationKind.TALOS } -> stringResource(R.string.settings_talos_unpaired)
+      found == null && notRead -> stringResource(R.string.cluster_not_read)
       found == null -> stringResource(R.string.settings_integrations_looking)
       else -> stringResource(R.string.talos_not_detected)
     },

@@ -33,7 +33,8 @@ data class EventsFeedState(
   val events: List<KubeEvent>? = null,
   /** The watch is running: [events] are current. */
   val connected: Boolean = false,
-  val problem: String? = null,
+  /** Why the watch stopped, put in its kind. */
+  val problem: ReadFailure? = null,
   /** [events] come from an earlier list and may miss what happened since. */
   val stale: Boolean = false,
   /** When the stale events were read (epoch milliseconds). */
@@ -58,6 +59,8 @@ class EventsFeed(
   private val snapshots: Snapshots<EventsSnapshot>,
   private val client: suspend () -> KubeClient,
 ) {
+  private val diagnosis = scope.coroutineContext[ReadDiagnosis]
+
   // Kept across restarts of the watch, so a screen opened again shows them at once.
   private val events = LinkedHashMap<String, KubeEvent>()
   private var listedAt: Long? = null
@@ -177,7 +180,7 @@ class EventsFeed(
           current.copy(
             events = events.values.toList().takeIf { events.isNotEmpty() },
             connected = false,
-            problem = e.message ?: e::class.simpleName.orEmpty(),
+            problem = diagnosis?.of(e) ?: ReadFailure.of(e),
             stale = versions == null,
             asOf = listedAt,
             generation = generation,

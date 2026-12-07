@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.TxtException
@@ -187,7 +188,7 @@ data class LogsUiState(
   val filter: String = "",
   val lines: List<LogLine> = emptyList(),
   val loading: Boolean = true,
-  val error: String? = null,
+  val error: ReadFailure? = null,
   /** The log store that is on (its name), which a history can be read from; null without one. */
   val store: String? = null,
   /** Showing what the store kept, over [window], not the live stream. */
@@ -301,7 +302,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), allPods = order.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
         if (key.history && store != null) setHistory(true) else reload()
       } catch (e: Exception) {
-        _state.update { it.copy(loading = false, error = e.message) }
+        _state.update { it.copy(loading = false, error = app.failure(e)) }
       }
     }
   }
@@ -401,7 +402,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
     } catch (e: Exception) {
-      _state.update { it.copy(loading = false, error = e.message ?: e::class.simpleName, older = Older.FAILED) }
+      _state.update { it.copy(loading = false, error = app.failure(e), older = Older.FAILED) }
     }
   }
 
@@ -461,7 +462,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
       } catch (e: Exception) {
-        _state.update { it.copy(lines = emptyList(), loading = false, error = e.message) }
+        _state.update { it.copy(lines = emptyList(), loading = false, error = app.failure(e)) }
       }
     }
   }
@@ -492,7 +493,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: Exception) {
-          _state.update { it.copy(follow = false, error = e.message) }
+          _state.update { it.copy(follow = false, error = app.failure(e)) }
         }
       }
   }

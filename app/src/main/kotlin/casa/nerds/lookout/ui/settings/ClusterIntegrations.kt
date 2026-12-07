@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
@@ -12,10 +13,10 @@ sealed interface ClusterIntegrations {
   data object NotInUse : ClusterIntegrations
 
   /** In use, and what is known is not about it yet: discovery has not answered, or still holds the cluster used before. */
-  data class Looking(val problem: String?) : ClusterIntegrations
+  data class Looking(val problem: ReadFailure?) : ClusterIntegrations
 
   /** [all] is every integration found, Talos included; [rows] the ones listed, each with its switch and the view it opens. */
-  data class Found(val all: List<Integration>, val rows: List<Row>, val problem: String?) : ClusterIntegrations
+  data class Found(val all: List<Integration>, val rows: List<Row>, val problem: ReadFailure?) : ClusterIntegrations
 
   data class Row(val integration: Integration, val enabled: Boolean, val view: View?)
 

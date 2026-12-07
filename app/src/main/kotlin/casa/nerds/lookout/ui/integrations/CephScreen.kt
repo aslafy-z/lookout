@@ -70,6 +70,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.healthOf
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.machines.Note
@@ -304,7 +305,7 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
             }
           }
         }
-        series.state.error?.let { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.metrics_stale, it), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
+        series.state.error?.let { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.metrics_stale, it.line()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
       }
     }
   }
