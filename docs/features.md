@@ -539,7 +539,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     are never logged or shown: not in YAML, not in a copy menu.
 - **Introduction**: a first start with no cluster opens on a short sequence
   (what Lookout is, add a kubeconfig and an optional talosconfig, the app
-  lock), every step skippable, ending on Now. Settings, About shows it again.
+  lock), every step skippable, ending on Now. It is not shown again: each of
+  its choices has its own place in Settings.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
