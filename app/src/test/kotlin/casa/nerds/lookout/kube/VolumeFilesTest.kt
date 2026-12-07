@@ -55,7 +55,9 @@ class VolumeFilesTest {
 
   @Test
   fun theGateLetsTheVolumePathsThrough() {
-    assertNull(TalosFileGate.refusal(VolumeFiles.path("pvc-1", PersistentVolume(PersistentVolumeSpec(csi = CsiVolume("x"))), uid)))
-    assertNull(TalosFileGate.refusal(VolumeFiles.path("pvc-1", null, uid)))
+    listOf(VolumeFiles.path("pvc-1", PersistentVolume(PersistentVolumeSpec(csi = CsiVolume("x"))), uid), VolumeFiles.path("pvc-1", null, uid)).forEach {
+      assertNull(TalosFileGate.refusal(it))
+      assertNull(TalosFileGate.credentials(it))
+    }
   }
 }

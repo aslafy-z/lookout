@@ -27,6 +27,7 @@ import casa.nerds.lookout.talos.FileType
 import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.talos.TalosFileGate
 import casa.nerds.lookout.talos.TalosTransfer
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.UnlockException
@@ -43,8 +44,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A regular file a person may download or share: where it is, its size as listed, and what it is taken for. */
-data class FileTarget(val path: String, val size: Long, val type: FileType) {
+/**
+ * A regular file a person may download or share: where it is, its size as listed, what it is
+ * taken for, and why it holds [credentials] when its path, a link to it or a first read said so.
+ */
+data class FileTarget(val path: String, val size: Long, val type: FileType, val credentials: Txt? = null) {
   val name: String
     get() = path.substringAfterLast('/')
 }
@@ -78,9 +82,11 @@ class FileTransfer internal constructor(private val start: (FileTransfer, FileTa
  * Talos API into a copy in the cache, a chunk at a time, so its size never weighs on memory;
  * the copy then goes to the place picked in the system's file picker, or to the share sheet
  * through the FileProvider. The picker is asked for a document of no particular type, so it
- * keeps the name of the file as it is. A text is judged whole on the way and refused when it holds what
- * the gate refuses. Bytes cannot be judged: they leave only once the device unlock confirmed
- * it, asked before the transfer when the name says so and after it when the bytes did. The copy
+ * keeps the name of the file as it is. A file that holds credentials leaves only once the
+ * device unlock confirmed it, with a prompt that says so: before the transfer when its path
+ * names them, and in the middle of it, the call held open, when a text is found to hold some
+ * on the way. Other bytes cannot be judged: they take the unlock too, asked before the
+ * transfer when the name says so and after it when the bytes did. The copy
  * is deleted once downloaded, when the transfer fails or is cancelled, and, for a share, when
  * the page is left or the next transfer starts.
  */
@@ -146,11 +152,26 @@ private suspend fun run(
   var kept = false
   var done = false
   try {
+    val use = if (share) FileUse.SHARE else FileUse.DOWNLOAD
     val rule = TalosFileGate.actions(target.path, target.type.kind)
     if (!rule.export) throw TxtException(TalosFileGate.refusal(target.path) ?: txt(R.string.files_not_a_file))
-    if (rule.unlock) unlock(context, machine, target, share)
+    // Which unlock was given: the one for credentials covers the whole file, the other only bytes nobody can judge.
+    var forCredentials = false
+    var asked = false
+    if (rule.credentials != null || target.credentials != null) {
+      unlockFile(context, machine, target.name, target.size, use, credentials = true)
+      forCredentials = true
+    } else if (rule.unlock) {
+      unlockFile(context, machine, target.name, target.size, use, credentials = false)
+      asked = true
+    }
     if (!share) destination = pick(target.name) ?: return
     val download = data.talosDownload(node, target.path)
+    // A link the listing did not show may lead to credentials: known only now.
+    if (download.credentials != null && !forCredentials) {
+      unlockFile(context, machine, target.name, download.size, use, credentials = true)
+      forCredentials = true
+    }
     val place = withContext(Dispatchers.IO) { FileTransfers.place(context, target.name) }
     copy = place
     if (withContext(Dispatchers.IO) { place.parentFile?.usableSpace ?: Long.MAX_VALUE } < download.size + SPARE) throw TxtException(txt(R.string.files_no_room))
@@ -159,17 +180,23 @@ private suspend fun run(
     val received =
       withContext(Dispatchers.IO) {
         place.outputStream().buffered(BUFFER).use { out ->
-          TalosTransfer.receive(download.chunks, out) { bytes ->
-            if (bytes - shown >= STEP) {
-              shown = bytes
-              state.running = TransferProgress(target.name, bytes, download.size, share)
-            }
-          }
+          TalosTransfer.receive(
+            download.chunks,
+            out,
+            scan = !forCredentials,
+            progress = { bytes ->
+              if (bytes - shown >= STEP) {
+                shown = bytes
+                state.running = TransferProgress(target.name, bytes, download.size, share)
+              }
+            },
+            // The read waits, open, while the prompt shows: nothing is asked of the machine twice.
+            confirm = { withContext(Dispatchers.Main) { unlockFile(context, machine, target.name, download.size, use, credentials = true) } },
+          )
         }
       }
     state.running = TransferProgress(target.name, received.bytes, maxOf(download.size, received.bytes), share)
-    received.refusal?.let { throw TxtException(it) }
-    if (TalosFileGate.unlockAfter(received, asked = rule.unlock)) unlock(context, machine, target, share)
+    if (TalosFileGate.unlockAfter(received, asked = asked || forCredentials)) unlockFile(context, machine, target.name, received.bytes, use, credentials = false)
     if (share) {
       kept = true
       // A name that promised text over bytes that are none is shared as bytes.
@@ -199,11 +226,29 @@ private suspend fun run(
   }
 }
 
-/** The device unlock before bytes Lookout cannot judge leave the phone; a phone without a screen lock sends none. */
-private suspend fun unlock(context: Context, machine: String, target: FileTarget, share: Boolean) {
-  if (!canUnlock(context)) throw UnlockException(txt(R.string.files_unlock_no_screen_lock))
-  val title = context.getString(if (share) R.string.files_unlock_share else R.string.files_unlock_download)
-  if (!authenticate(context, title, "${target.name} · ${fileSize(target.size)} · $machine")) throw UnlockException(txt(R.string.files_unlock_not_confirmed))
+/** What a file is unlocked for. */
+enum class FileUse {
+  SHOW,
+  DOWNLOAD,
+  SHARE,
+}
+
+/**
+ * The device unlock before a file is used, asked each time: for one that holds [credentials],
+ * with a prompt that says so, before it is shown, downloaded or shared; for bytes Lookout
+ * cannot judge, before they leave the phone. A phone without a screen lock gets neither.
+ */
+suspend fun unlockFile(context: Context, machine: String, name: String, size: Long, use: FileUse, credentials: Boolean) {
+  if (!canUnlock(context)) throw UnlockException(txt(if (credentials) R.string.files_credentials_no_screen_lock else R.string.files_unlock_no_screen_lock))
+  val title =
+    context.getString(
+      when (use) {
+        FileUse.SHOW -> R.string.files_unlock_credentials_show
+        FileUse.DOWNLOAD -> if (credentials) R.string.files_unlock_credentials_download else R.string.files_unlock_download
+        FileUse.SHARE -> if (credentials) R.string.files_unlock_credentials_share else R.string.files_unlock_share
+      }
+    )
+  if (!authenticate(context, title, "$name · ${fileSize(size)} · $machine")) throw UnlockException(txt(R.string.files_unlock_not_confirmed))
 }
 
 /** Removes the document the picker made at [uri], which a transfer that did not finish leaves empty or cut. */

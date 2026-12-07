@@ -242,16 +242,25 @@ class TalosMachineTest {
   }
 
   @Test
-  fun entriesTheGateRefusesSayWhy() {
+  fun entriesThatHoldCredentialsSayWhyAndAreNotRefused() {
     val list = TalosMachine.entries("/system", listOf(info(".", dir = true), info("secrets", dir = true), info("state", dir = true), info("run", dir = true)))
-    assertEquals(listOf("run" to null, "secrets" to "it holds keys or secrets", "state" to "it holds the machine configuration"), list.map { it.name to it.refused?.en() })
+    assertEquals(listOf("run" to null, "secrets" to "it holds keys or secrets", "state" to "it holds the machine configuration"), list.map { it.name to it.credentials?.en() })
+    assertTrue(list.all { it.refused == null })
   }
 
   @Test
-  fun aLinkIntoARefusedPlaceIsRefused() {
+  fun aDeviceEntryIsRefusedAndCarriesNoOtherMark() {
+    val list = TalosMachine.entries("/", listOf(info(".", dir = true), info("dev", dir = true), info("disk", link = "/dev/sda"), info("etc", dir = true)))
+    assertEquals(listOf("dev" to "devices are not files to read", "etc" to null, "disk" to "devices are not files to read"), list.map { it.name to it.refused?.en() })
+    assertTrue(list.all { it.credentials == null })
+  }
+
+  @Test
+  fun aLinkToCredentialsIsMarkedAsCredentials() {
     val list = TalosMachine.entries("/var/run", listOf(info(".", dir = true), info("certs", link = "../../system/secrets/kubernetes"), info("bin", link = "../usr/bin")))
-    assertEquals("it holds keys or secrets", list.first { it.name == "certs" }.refused?.en())
-    assertNull(list.first { it.name == "bin" }.refused)
+    assertEquals("it holds keys or secrets", list.first { it.name == "certs" }.credentials?.en())
+    assertNull(list.first { it.name == "certs" }.refused)
+    assertNull(list.first { it.name == "bin" }.credentials)
     assertEquals("/var/usr/bin", list.first { it.name == "bin" }.target)
   }
 
@@ -291,23 +300,30 @@ class TalosMachineTest {
     assertEquals(null, cut.bytes)
   }
 
+  private fun locked(path: String, text: String) = ((TalosMachine.file(path, text.length.toLong(), text.toByteArray(), complete = true) as TalosPath.File).content as? FileContent.Credentials)?.why?.en()
+
   @Test
-  fun aKeyUnderAnOrdinaryNameIsNotShown() {
-    val refused = TalosMachine.file("/var/data/notes.txt", 36, "-----BEGIN EC PRIVATE KEY-----\nMHc\n".toByteArray(), complete = true)
-    assertEquals(TalosPath.Refused("/var/data/notes.txt", raw("it holds a private key"), read = true, guarded = true), (refused as TalosPath.Refused).let { it.copy(why = raw(it.why.en())) })
+  fun aKeyUnderAnOrdinaryNameIsHeldBackUntilTheUnlock() {
+    val key = "-----BEGIN EC PRIVATE KEY-----\nMHc\n"
+    assertEquals("it holds a private key", locked("/var/data/notes.txt", key))
+    // Nothing of the text stays in what is handed back before the unlock.
+    assertEquals(TalosPath.File("/var/data/notes.txt", 35, FileContent.Credentials(raw("it holds a private key"), FileType(FileKind.TEXT, "text/plain"))), (TalosMachine.file("/var/data/notes.txt", 35, key.toByteArray(), complete = true) as TalosPath.File).let { it.copy(content = (it.content as FileContent.Credentials).let { c -> c.copy(why = raw(c.why.en())) }) })
+    val shown = TalosMachine.file("/var/data/notes.txt", 35, key.toByteArray(), complete = true, unlocked = true) as TalosPath.File
+    assertEquals(FileContent.Text(key, 35, false), shown.content)
   }
 
   /** The files below are the kinds a machine was given to read on a local Talos cluster, under names the path rules let through. */
   @Test
-  fun whatAFileHoldsIsRefusedWhateverItIsCalled() {
-    fun why(name: String, text: String) = (TalosMachine.file("/var/lookout-depth/$name", text.length.toLong(), text.toByteArray(), complete = true) as? TalosPath.Refused)?.why?.en()
+  fun whatAFileHoldsIsToldWhateverItIsCalled() {
+    fun why(name: String, text: String) = locked("/var/lookout-depth/$name", text)
     assertEquals("it holds a private key", why("notes.pem", "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA\n-----END PRIVATE KEY-----\n"))
     assertEquals(
-      "it holds credentials",
+      "it holds a key or a login",
       why("cluster-access.yaml", "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:6443\n  name: kind\nusers:\n- name: kind\n  user:\n    client-certificate-data: LS0t\n    client-key-data: LS0t\n"),
     )
     assertEquals("it holds the machine configuration", why("node.yaml", "version: v1alpha1\nmachine:\n  type: worker\n  token: abcdef.0123456789abcdef\ncluster:\n  id: test\n"))
-    assertEquals("it holds credentials", why("registry.toml", "[plugins.\"io.containerd.grpc.v1.cri\".registry.configs.\"registry.example\".auth]\n  username = \"robot\"\n  password = \"not-a-real-password\"\n"))
+    assertEquals("it holds a key or a login", why("registry.toml", "[plugins.\"io.containerd.grpc.v1.cri\".registry.configs.\"registry.example\".auth]\n  username = \"robot\"\n  password = \"not-a-real-password\"\n"))
     assertEquals(null, why("plain.txt", "a plain file\n"))
   }
+
 }

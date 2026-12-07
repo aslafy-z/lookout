@@ -85,8 +85,11 @@ data class TalosMount(val mountedOn: String, val filesystem: String, val size: L
   }
 }
 
-/** One entry of a directory. [link] is where a symbolic link leads; [refused] why Lookout does not open it. */
-data class TalosFileEntry(val name: String, val path: String, val isDir: Boolean, val size: Long, val link: String?, val refused: Txt?) {
+/**
+ * One entry of a directory. [link] is where a symbolic link leads; [refused] why it is no file
+ * to open; [credentials] why it, or what it leads to, takes the device unlock.
+ */
+data class TalosFileEntry(val name: String, val path: String, val isDir: Boolean, val size: Long, val link: String?, val refused: Txt?, val credentials: Txt? = null) {
   /** The path a tap opens: where a link leads, so the gate judges the real place. */
   val target: String
     get() = link?.let { TalosFileGate.resolve(path.substringBeforeLast('/'), it) } ?: path
@@ -107,6 +110,12 @@ sealed interface FileContent {
 
   /** Bytes Lookout has no view for. */
   data class Binary(override val type: FileType) : FileContent
+
+  /**
+   * A file that holds credentials, by its path or by what a first read found in it ([why]),
+   * with nothing of it kept: it is read again, and shown, once the device unlock confirmed it.
+   */
+  data class Credentials(val why: Txt, override val type: FileType) : FileContent
 }
 
 /** What a path holds: the entries of a directory, or the start of a file. */
@@ -121,12 +130,8 @@ sealed interface TalosPath {
       get() = path.substringAfterLast('/')
   }
 
-  /**
-   * A path the machine answered for and Lookout does not show, with the reason in plain words:
-   * [read] when the file was read and what it holds is refused, [guarded] when [TalosFileGate]
-   * decided (a secret) and not the kind of file (a device). Asking again changes nothing.
-   */
-  data class Refused(override val path: String, val why: Txt, val read: Boolean, val guarded: Boolean) : TalosPath
+  /** A path the machine answered for that is no file to show (a device, a pipe, a socket), with the reason in plain words. */
+  data class Refused(override val path: String, val why: Txt) : TalosPath
 }
 
 /** The Talos machine API's answers as what the Machine screen shows. */
@@ -248,7 +253,7 @@ object TalosMachine {
 
   /**
    * The entries of the directory [dir] out of a listing of it, directories first. The listing
-   * starts with the directory itself, which is left out. A link is judged by where it leads.
+   * starts with the directory itself, which is left out. A link is judged by where it leads too.
    */
   fun entries(dir: String, list: List<Machine.FileInfo>): List<TalosFileEntry> =
     list
@@ -256,8 +261,10 @@ object TalosMachine {
       .map { f ->
         val path = TalosFileGate.normalize("$dir/${f.relativeName}")
         val link = f.link.takeIf { it.isNotEmpty() }
-        val refused = TalosFileGate.refusal(path) ?: link?.let { TalosFileGate.refusal(TalosFileGate.resolve(dir, it)) }
-        TalosFileEntry(f.relativeName, path, f.isDir, f.size, link, refused)
+        val target = link?.let { TalosFileGate.resolve(dir, it) }
+        val refused = TalosFileGate.refusal(path) ?: target?.let(TalosFileGate::refusal)
+        val credentials = if (refused == null) TalosFileGate.credentials(path) ?: target?.let(TalosFileGate::credentials) else null
+        TalosFileEntry(f.relativeName, path, f.isDir, f.size, link, refused, credentials)
       }
       .sortedWith(compareBy({ !it.isDir }, { it.name }))
 
@@ -267,11 +274,12 @@ object TalosMachine {
   fun isSpecial(mode: Int): Boolean = mode and NOT_A_FILE != 0
 
   /**
-   * What [read], the start of the file at [path], is: text, unless the gate refuses what it
-   * holds; an image, whole when [complete]; or bytes without a view. [size] is what the machine
-   * listed.
+   * What [read], the start of the file at [path], is: text; an image, whole when [complete];
+   * or bytes without a view. [size] is what the machine listed. A text that holds credentials
+   * is handed back only when [unlocked]: otherwise it comes back as [FileContent.Credentials],
+   * the text dropped.
    */
-  fun file(path: String, size: Long, read: ByteArray, complete: Boolean): TalosPath {
+  fun file(path: String, size: Long, read: ByteArray, complete: Boolean, unlocked: Boolean = false): TalosPath {
     val type = TalosFiles.sniff(path, read)
     return when (type.kind) {
       FileKind.IMAGE -> TalosPath.File(path, size, FileContent.Image(type, read.takeIf { complete && it.size <= TalosFiles.IMAGE_CAP }))
@@ -279,7 +287,7 @@ object TalosMachine {
       FileKind.TEXT -> {
         val shown = read.copyOf(minOf(read.size, TalosFileGate.READ_CAP))
         val text = shown.toString(Charsets.UTF_8)
-        TalosFileGate.contentRefusal(text)?.let { return TalosPath.Refused(path, it, read = true, guarded = true) }
+        if (!unlocked) TalosFileGate.contentCredentials(text)?.let { return TalosPath.File(path, size, FileContent.Credentials(it, type)) }
         TalosPath.File(path, size, FileContent.Text(text, shown.size, truncated = !complete || read.size > shown.size))
       }
     }
