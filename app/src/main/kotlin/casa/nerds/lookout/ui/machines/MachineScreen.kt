@@ -1,228 +1,352 @@
 package casa.nerds.lookout.ui.machines
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
-import casa.nerds.lookout.kube.ClaimList
-import casa.nerds.lookout.kube.claimsByVolume
+import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
-import casa.nerds.lookout.navigation.TalosResourcesKey
-import casa.nerds.lookout.navigation.TalosTypesKey
-import casa.nerds.lookout.talos.CosiType
-import casa.nerds.lookout.talos.DiskSpec
-import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
-import casa.nerds.lookout.ui.components.Health
-import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.CopyMenu
+import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
-import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.ScreenHeader
-import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
+import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.objects.ConfirmWrite
+import casa.nerds.lookout.ui.objects.DrainSheet
+import casa.nerds.lookout.ui.objects.EditFlow
+import casa.nerds.lookout.ui.objects.Events
+import casa.nerds.lookout.ui.objects.Link
+import casa.nerds.lookout.ui.objects.LinkChip
+import casa.nerds.lookout.ui.objects.ObjectUiState
+import casa.nerds.lookout.ui.objects.ObjectViewModel
+import casa.nerds.lookout.ui.objects.Yaml
+import casa.nerds.lookout.ui.objects.labelOf
+import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
-import casa.nerds.lookout.ui.theme.LookoutTheme
-import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * A Talos machine. The page shows at once with what the Kubernetes node already told; the Talos
- * API then fills live numbers, services, disks, mounts, processes, sockets and resource types,
- * each on its own read and its own line of state, so a machine that does not answer never holds
- * the page back.
+ * One machine of the cluster: its Kubernetes Node and, where a talosconfig is paired and it runs
+ * Talos, what the Talos API tells of it. The Node gives the headline, the Kubernetes facts, the
+ * pods, the events and the YAML; Talos gives the live numbers and the System tab. Each side is
+ * read on its own, so a machine whose Talos API does not answer still shows its Node, and a
+ * Talos machine without a Node still shows what Talos tells.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val data = rememberClusterData()
-  val infoRead = rememberRead("machine|info|${key.node}") { talosCall { talos().node(key.node) } }
-  val disksRead = rememberRead("machine|disks|${key.node}") { talosCall { talos().list(CosiType.DISKS, key.node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
-  val catalogRead = data?.talosCatalog
-  val statsRead = remember(data, key.node) { data?.talosStats(key.node) }
-  val mountsRead = remember(data, key.node) { data?.talosMounts(key.node) }
-  // Processes and sockets are long lists that move: they are read only while their section is open.
-  var processesOpen by rememberSaveable { mutableStateOf(false) }
-  var processSort by rememberSaveable { mutableStateOf(ProcessSort.MEMORY) }
-  var allProcesses by rememberSaveable { mutableStateOf(false) }
-  var socketsOpen by rememberSaveable { mutableStateOf(false) }
-  var allSockets by rememberSaveable { mutableStateOf(false) }
-  val processesRead = if (processesOpen) remember(data, key.node, processSort) { data?.talosProcesses(key.node, processSort) } else null
-  val socketsRead = if (socketsOpen) remember(data, key.node, allSockets) { data?.talosSockets(key.node, allSockets) } else null
+  val nodeKey = remember(key.name) { ObjectKey("Node", null, key.name) }
+  val viewModel: ObjectViewModel = viewModel(key = nodeKey.toString()) { ObjectViewModel(app, nodeKey) }
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  val nodePulling by viewModel.pulling.collectAsStateWithLifecycle()
+  val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  // While the page is on screen it reads the Node again now and then, as the shared lists poll.
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(viewModel) {
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) {
+        delay(Resource.POLL)
+        viewModel.poll()
+      }
+    }
+  }
+  val detail = (state as? ObjectUiState.Ready)?.detail
+  // Only a machine with a Node is found again from Search, by that Node.
+  LaunchedEffect(detail != null) { if (detail != null) app.recents.opened(nodeKey) }
+  val pins by app.recents.pins.collectAsStateWithLifecycle()
+  val pinned = nodeKey in pins
+
+  // The machine is read through Talos when a talosconfig is paired and either the screen that
+  // opened the page read it there already, or its Node says it runs Talos.
+  val paired by produceState<Boolean?>(null, data) { value = data?.hasTalos() == true }
+  val kubeNode = loaded(data?.nodes).value?.firstOrNull { it.metadata.name == key.name }
+  val talos = paired == true && (key.node != null || kubeNode?.runsTalos == true)
+  val address = key.node ?: kubeNode?.internalIp
+  val infoRead = if (talos) rememberRead("machine|info|$address") { talosCall { talos().node(address) } } else null
+  val statsRead = if (talos) remember(data, address) { data?.talosStats(address) } else null
+  val info = loaded(infoRead)
   val stats = loaded(statsRead)
   val cpu = cpuUsage(stats)
-  val mounts = loaded(mountsRead)
-  // The claims name the volumes among the mounts: read only when there is one, and only to name it.
-  val claimsRead = if (mounts.value?.any { it.volume != null } == true) rememberRead("machine|claims-by-volume", ClusterData.SLOW_POLL) { claimsByVolume(kube().get("/api/v1/persistentvolumeclaims?resourceVersion=0", ClaimList.serializer()).items) } else null
-  val claims = loaded(claimsRead).value.orEmpty()
-  val processes = loaded(processesRead)
-  val sockets = loaded(socketsRead)
-  val info = loaded(infoRead)
-  val disks = loaded(disksRead)
-  val catalog = loaded(catalogRead)
-  val kubeNode = loaded(data?.nodes).value?.firstOrNull { it.metadata.name == key.name }
-  // Node metrics are keyed by the Kubernetes node name, which Talos sets to the hostname.
-  // Talos tells this machine's load, CPU and memory now; metrics add something only as charts over
-  // time, from a metrics store, never metrics-server's reading of the same moment.
-  val metrics = metricsSource() == MetricsSource.STORE && app.clusters.selected.value != null
+  // The reads of the System tab, for a pull: they exist only while that tab is composed.
+  val systemReads = remember { mutableSetOf<Resource<*>>() }
 
-  val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
-  val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  val readOnly = selected?.key in readOnlyKeys
+  // The pods on it come from the list Now and Machines share: nothing more is asked of the cluster.
+  val allPods = loaded(data?.pods.takeIf { detail != null })
+  val pods by produceState<List<PodSummary>?>(null, allPods.value, key.name) { value = allPods.value?.let { all -> withContext(Dispatchers.Default) { Fleet.podsOn(key.name, all) } } }
+
+  var pending by remember { mutableStateOf<WriteAction?>(null) }
+  var notice by remember { mutableStateOf<String?>(null) }
+  var nodeShell by remember { mutableStateOf(false) }
+  var draining by remember { mutableStateOf(false) }
+  var editing by rememberSaveable { mutableStateOf(false) }
   var debugShell by remember { mutableStateOf(false) }
   var talosOp by remember { mutableStateOf<TalosOp?>(null) }
-  var notice by remember { mutableStateOf<String?>(null) }
-  val listState = rememberLazyListState()
 
-  var pulling by remember { mutableStateOf(false) }
+  var talosPulling by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val pull: () -> Unit = {
-    pulling = true
-    scope.launch {
-      try {
-        listOfNotNull(infoRead, disksRead, catalogRead, statsRead, mountsRead, processesRead, socketsRead).map { it.refresh(Priority.USER) }.awaitAll()
-      } finally {
-        pulling = false
+    viewModel.pull()
+    val reads = listOfNotNull(infoRead, statsRead) + systemReads
+    if (reads.isNotEmpty()) {
+      talosPulling = true
+      scope.launch {
+        try {
+          reads.map { it.refresh(Priority.USER) }.awaitAll()
+        } finally {
+          talosPulling = false
+        }
       }
     }
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.name, key.node ?: stringResource(R.string.machine_endpoint), onBack, titleIsData = true, subtitleIsData = key.node != null) {
+    ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true) {
       CopyMenu(
         key.name,
         listOfNotNull(
           stringResource(R.string.copy_name) to { key.name },
-          key.node?.let { address -> stringResource(R.string.copy_address) to { address } },
+          address?.let { stringResource(R.string.copy_address) to { it } },
           stringResource(R.string.copy_link) to { Links.text(LinkTarget.Machine(key.name), selected?.context) },
         ),
       )
-    }
-    ScrollEdge(listState)
-    PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.weight(1f)) {
-      LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-          val controlPlane = kubeNode?.isControlPlane ?: info.value?.runsEtcd
-          val role = controlPlane?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
-          Surface(shape = RoundedCornerShape(24.dp), color = LookoutTheme.colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-            Selectable(Modifier.padding(16.dp)) {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(info.value?.version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), style = MaterialTheme.typography.titleLarge, color = LookoutTheme.colors.onMachineContainer)
-                Text(listOfNotNull(info.value?.arch, info.value?.platform, role).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.onMachineContainer)
-              }
-            }
-          }
-        }
-        // Says nothing once the Talos API answered.
-        if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading)) }
-        item { LiveStats(stats, cpu) }
-        if (metrics) item { NodeMetrics(key.name) }
-        item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
-        // Why the services are missing is on the line under the header.
-        if (info.value == null) item { Note(stringResource(if (info.error == null) R.string.machine_reading_services else R.string.machine_not_read)) }
-        items(info.value?.services.orEmpty(), key = { "svc-" + it.id }) { s ->
-          val ok = s.healthy != false && s.state in setOf("Running", "Finished")
-          // A service row opens its log.
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().clickable { navigate(TalosLogKey(key.node, key.name, s.id)) },
-          ) {
-            HealthGlyph(if (ok) Health.OK else Health.WARN)
-            Column(Modifier.weight(1f)) {
-              Text(s.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-              if (s.lastMessage.isNotEmpty()) Text(s.lastMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-            }
-            Text(s.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // A row control: it acts on this service, not on the page.
-            TextButton(onClick = { talosOp = TalosOp.ServiceRestart(key.node, s.id) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.talos_restart)) }
-          }
-        }
-        item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-        if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks)) }
-        if (disks.value?.isEmpty() == true) item { Note(stringResource(R.string.machine_no_disks)) }
-        items(disks.value.orEmpty(), key = { "disk-" + it.devPath }) { d ->
-          Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Selectable(Modifier.padding(12.dp)) {
-              Column {
-                Text("${d.devPath.removePrefix("/dev/")} · ${d.prettySize}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-                Text(listOfNotNull(d.model, d.transport, if (d.rotational) "HDD" else "SSD").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-            }
-          }
-        }
-        mounts(mounts, claims) { navigate(TalosFilesKey(key.node, key.name, it.mountedOn)) }
-        processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true })
-        sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it })
-        item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-        if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types)) }
-        catalog.value?.let { c ->
-          item { ResourceShortcuts(c, onType = { navigate(TalosResourcesKey(key.node, key.name, it.type)) }, onAll = { navigate(TalosTypesKey(key.node, key.name)) }) }
+      if (detail != null) {
+        IconButton(onClick = { app.recents.togglePin(nodeKey) }) {
+          Icon(
+            painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),
+            contentDescription = stringResource(if (pinned) R.string.object_unpin else R.string.object_pin),
+            tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
         }
       }
     }
-    ActionBar(
-      listOf(
-        PageAction(stringResource(R.string.machine_dmesg), ActionRole.READ) { navigate(TalosLogKey(key.node, key.name, null)) },
-        PageAction(stringResource(R.string.machine_files), ActionRole.READ) { navigate(TalosFilesKey(key.node, key.name, "/")) },
-        PageAction(stringResource(R.string.talos_debug), ActionRole.CHANGE, enabled = !readOnly) { debugShell = true },
-        PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = !readOnly) { talosOp = TalosOp.Reboot(key.node) },
-      ),
-      reason = if (readOnly) stringResource(R.string.read_only_reason) else null,
-      notice = notice,
+    val s = state
+    // Without a Node the page still stands on what Talos tells; without either there is no page.
+    if (detail == null && !talos) {
+      when {
+        // Whether Talos can tell of the machine is not known yet either.
+        s is ObjectUiState.Loading || paired == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        s is ObjectUiState.Failed ->
+          PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+            // Scrollable so a pull can read it again.
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(20.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
+          }
+        else ->
+          Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.object_gone_what, nodeKey.kind), style = MaterialTheme.typography.bodyMedium)
+          }
+      }
+      return@Column
+    }
+    // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
+    val collapsing = rememberCollapsingHeader()
+    PullToRefreshBox(isRefreshing = nodePulling || talosPulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
+        Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Selectable {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              val headline =
+                when {
+                  detail != null -> detail.headline
+                  s is ObjectUiState.Loading -> null
+                  s is ObjectUiState.Failed -> txt(R.string.machine_node_not_read)
+                  else -> txt(R.string.machine_no_node)
+                }
+              headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+              val problem = detail?.problem?.text() ?: (s as? ObjectUiState.Failed)?.message
+              if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+              // The Talos version is told here and nowhere else on the page: by the machine itself
+              // when it answers, else as its Node names its image.
+              if (talos || kubeNode?.runsTalos == true) {
+                val version = info.value?.version ?: kubeNode?.status?.nodeInfo?.osImage?.substringAfter('(', "")?.substringBefore(')')?.ifEmpty { null }
+                // The Node tells the architecture and the roles of a machine that has one.
+                val role = info.value?.runsEtcd?.takeIf { detail == null }?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
+                Text(
+                  listOfNotNull(version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), info.value?.arch.takeIf { detail == null }, info.value?.platform, role).joinToString(" · "),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+          val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
+          if (alerts > 0) LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) }
+        }
+        // Charts over time need a metrics store; what the machine uses now is on the Overview.
+        val charts = detail != null && metricsSource() == MetricsSource.STORE
+        val tabs =
+          listOfNotNull(
+            MachineTab.OVERVIEW,
+            MachineTab.PODS.takeIf { detail != null },
+            MachineTab.SYSTEM.takeIf { talos },
+            MachineTab.METRICS.takeIf { charts },
+            MachineTab.EVENTS.takeIf { detail != null },
+            MachineTab.YAML.takeIf { detail != null },
+          )
+        var tab by rememberSaveable { mutableStateOf(MachineTab.OVERVIEW) }
+        // Tabs follow a swipe, and a tap on a tab slides to it.
+        val pager = rememberPagerState(initialPage = tabs.indexOf(tab).coerceAtLeast(0)) { tabs.size }
+        val tabScope = rememberCoroutineScope()
+        // A tab that comes or goes (Talos found, a Node read) leaves the one shown in place.
+        LaunchedEffect(tabs) { tabs.indexOf(tab).takeIf { it >= 0 && it != pager.currentPage }?.let { pager.scrollToPage(it) } }
+        LaunchedEffect(pager.currentPage, tabs) { tabs.getOrNull(pager.currentPage)?.let { tab = it } }
+        PrimaryScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex), edgePadding = 8.dp) {
+          tabs.forEachIndexed { i, t ->
+            val label =
+              when (t) {
+                MachineTab.OVERVIEW -> stringResource(R.string.object_overview)
+                MachineTab.PODS -> pods?.let { stringResource(R.string.machine_tab_pods, it.size) } ?: stringResource(R.string.machine_tab_pods_unknown)
+                MachineTab.SYSTEM -> stringResource(R.string.machine_tab_system)
+                MachineTab.METRICS -> stringResource(R.string.object_metrics)
+                MachineTab.EVENTS -> stringResource(R.string.object_events, detail?.events?.size ?: 0)
+                MachineTab.YAML -> stringResource(R.string.object_yaml)
+              }
+            Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false) })
+          }
+        }
+        // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+        var metricsSeen by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(tab) { if (tab == MachineTab.METRICS) metricsSeen = true }
+        HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+          when (tabs.getOrNull(page)) {
+            MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu)
+            MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
+            MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
+            MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name) }
+            MachineTab.EVENTS -> detail?.let { Events(it) }
+            MachineTab.YAML -> detail?.let { Yaml(it.yaml) }
+            null -> Unit
+          }
+        }
+        // What is used day to day keeps a button; the rest is in the menu.
+        val actions =
+          listOfNotNull(
+            if (talos) PageAction(stringResource(R.string.machine_kernel_log), ActionRole.READ) { navigate(TalosLogKey(address, key.name, null)) } else null,
+            if (talos) PageAction(stringResource(R.string.machine_files), ActionRole.READ, menu = true) { navigate(TalosFilesKey(address, key.name, "/")) } else null,
+          ) +
+            detail?.actions.orEmpty().map { action -> PageAction(stringResource(labelOf(action)), ActionRole.CHANGE, enabled = !readOnly) { pending = action } } +
+            listOfNotNull(
+              if (detail != null) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly) { draining = true } else null,
+              // A change, not a read: it creates a privileged pod on the node.
+              if (detail != null) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly, menu = talos) { nodeShell = true } else null,
+              if (talos) PageAction(stringResource(R.string.talos_debug), ActionRole.CHANGE, enabled = !readOnly, menu = true) { debugShell = true } else null,
+              if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = !readOnly, menu = true) { talosOp = TalosOp.Reboot(address) } else null,
+              detail?.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, menu = true) { editing = true } },
+            )
+        ActionBar(actions, reason = if (readOnly && actions.any { !it.enabled }) stringResource(R.string.read_only_reason) else null, notice = notice)
+      }
+    }
+  }
+  val done: (String?) -> Unit = { message ->
+    if (message != null) {
+      notice = message
+      viewModel.refresh()
+    }
+  }
+  if (nodeShell) {
+    NodeShellSheet(
+      key.name,
+      onOpen = {
+        nodeShell = false
+        navigate(it)
+      },
+      onDelete = {
+        nodeShell = false
+        pending = WriteAction.DeleteNodeShell(it.namespace, it.name)
+      },
+      onCancel = { nodeShell = false },
     )
+  }
+  if (draining) {
+    DrainSheet(key.name) { message ->
+      draining = false
+      done(message)
+    }
+  }
+  detail?.edits?.takeIf { editing }?.let { source ->
+    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel::write, { viewModel.refresh() }) { message ->
+      editing = false
+      done(message)
+    }
+  }
+  pending?.let { action ->
+    ConfirmWrite(action, viewModel.cluster.orEmpty(), null, viewModel::write) { message ->
+      pending = null
+      done(message)
+    }
   }
   talosOp?.let { op ->
     // Only a machine known to hold no etcd member skips the quorum guard: a worker, by its node or by its services.
@@ -242,7 +366,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
   if (debugShell) {
     TalosDebugSheet(
-      key.node,
+      address,
       key.name,
       onOpen = {
         debugShell = false
@@ -251,6 +375,16 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       onCancel = { debugShell = false },
     )
   }
+}
+
+/** The tabs of a machine's page, in their order; a machine shows those it has something for. */
+private enum class MachineTab {
+  OVERVIEW,
+  PODS,
+  SYSTEM,
+  METRICS,
+  EVENTS,
+  YAML,
 }
 
 /** The Talos service whose restart takes a member away from etcd for a moment. */

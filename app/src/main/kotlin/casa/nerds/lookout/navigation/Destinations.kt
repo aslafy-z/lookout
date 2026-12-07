@@ -83,11 +83,12 @@ data class ShellKey(
 
 @Serializable data object CephKey : NavKey
 
-/** A Talos machine; [node] is the Talos `node` header, null for the endpoint itself. */
+/**
+ * A machine of the cluster, by the [name] of its Node. [node] is the address the Talos API reaches
+ * it at, given by a screen that read the machine through Talos; null lets the page find it from
+ * the Node.
+ */
 @Serializable data class MachineKey(val node: String?, val name: String) : NavKey
-
-/** The machine a link names by its node [name]: its Talos page, or its Node page where Talos is not paired. */
-@Serializable data class MachineLinkKey(val name: String) : NavKey
 
 /** The directory or the file at [path] on the Talos machine reached through [node]. */
 @Serializable data class TalosFilesKey(val node: String?, val machine: String, val path: String) : NavKey

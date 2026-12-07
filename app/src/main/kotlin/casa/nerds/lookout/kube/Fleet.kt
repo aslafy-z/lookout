@@ -34,8 +34,6 @@ data class FleetMachine(
   val failing: Int = 0,
   val pending: Int = 0,
   val degraded: Int = 0,
-  /** Pods on it that are not running cleanly, worst first. */
-  val troubled: List<PodSummary> = emptyList(),
   val talosVersion: String? = null,
   val unhealthyServices: List<String> = emptyList(),
   /** KubeSpan link state from the machine answering the Talos API ("up", "down"), with its handshake. */
@@ -112,15 +110,23 @@ object Fleet {
   /** [machine] with the counts of [pods] that run on it (finished pods left out). */
   fun withPods(machine: FleetMachine, pods: List<PodSummary>): FleetMachine {
     val mine = pods.filter { it.node == machine.name && it.state != PodState.DONE }
-    val troubled = mine.filter { it.state != PodState.OK && it.state != PodState.LEAVING }.sortedBy { listOf(PodState.FAIL, PodState.PENDING, PodState.WARN).indexOf(it.state) }
     return machine.copy(
       pods = mine.size,
       failing = mine.count { it.state == PodState.FAIL },
       pending = mine.count { it.state == PodState.PENDING },
       degraded = mine.count { it.state == PodState.WARN },
-      troubled = troubled,
     )
   }
+
+  /**
+   * The pods of [pods] that run on the machine named [machine] (finished pods left out): those
+   * not running cleanly first, the worst of them first, then the others by namespace and name.
+   */
+  fun podsOn(machine: String, pods: List<PodSummary>): List<PodSummary> =
+    pods.filter { it.node == machine && it.state != PodState.DONE }.sortedWith(compareBy<PodSummary> { TROUBLE_ORDER.indexOf(it.state).let { i -> if (i < 0) TROUBLE_ORDER.size else i } }.thenBy { it.namespace }.thenBy { it.name })
+
+  /** The states of a pod that is not running cleanly, worst first. */
+  private val TROUBLE_ORDER = listOf(PodState.FAIL, PodState.PENDING, PodState.WARN)
 
   /** The pods that run on each machine, by its name (finished pods left out), in the order of [pods]. */
   fun podsByMachine(pods: List<PodSummary>): Map<String, List<PodSummary>> {

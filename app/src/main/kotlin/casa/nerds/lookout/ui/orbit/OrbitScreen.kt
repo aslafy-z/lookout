@@ -24,9 +24,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,10 +40,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
 import casa.nerds.lookout.kube.ObjectFacts
-import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.navigation.MachineKey
-import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.talos.LoadLevel
@@ -153,13 +147,15 @@ private fun SiteHeader(site: FleetSite, talos: Boolean) {
   }
 }
 
-/** One machine: what it is and how it is on two lines; tapped, its troubled pods and where to go next. */
+/**
+ * One machine: what it is and how it is. A tap opens its page; a machine known to run Talos
+ * hands over the address the Talos API reaches it at.
+ */
 @Composable
 private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Unit) {
-  var open by rememberSaveable(m.name) { mutableStateOf(false) }
   val colors = LookoutTheme.colors
   val now = Instant.now()
-  Surface(onClick = { open = !open }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = { navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HealthGlyph(
@@ -201,29 +197,6 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
               Text(svc, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
             }
           }
-        }
-      }
-      if (open) {
-        m.troubled.take(12).forEach { p ->
-          Surface(onClick = { navigate(ObjectKey("Pod", p.namespace, p.name)) }, shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              HealthGlyph(
-                when (p.state) {
-                  PodState.FAIL -> Health.FAIL
-                  PodState.PENDING -> Health.PENDING
-                  else -> Health.WARN
-                },
-                size = 10.dp,
-              )
-              Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
-              Text(p.shownStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-          }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          if (talos && m.runsTalos) TextButton(onClick = { navigate(MachineKey(m.address, m.name)) }) { Text(stringResource(R.string.orbit_machine)) }
-          TextButton(onClick = { navigate(ObjectKey("Node", null, m.name)) }) { Text(stringResource(R.string.orbit_node)) }
-          TextButton(onClick = { navigate(SearchKey("on:${m.name} ")) }) { Text(stringResource(R.string.fleet_all_pods)) }
         }
       }
     }

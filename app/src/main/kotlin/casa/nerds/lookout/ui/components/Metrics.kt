@@ -47,10 +47,9 @@ import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-/** The metrics of a machine: the root cgroup of its node, whole. */
+/** The metrics of a machine over time, from the metrics store: the root cgroup of its node, whole. */
 @Composable
 fun NodeMetrics(node: String) {
-  if (metricsSource() != MetricsSource.STORE) return NodeTop(node)
   MetricsPanel { window ->
     UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, coresFormat())
     UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes)

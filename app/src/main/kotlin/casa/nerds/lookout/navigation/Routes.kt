@@ -14,6 +14,9 @@ private val ARGO_LIST_KINDS = setOf("ApplicationSet", "AppProject")
 /** The Alertmanager objects of the Prometheus and VictoriaMetrics operators, each with its group. */
 private val ALERTMANAGERS = mapOf("Alertmanager" to "monitoring.coreos.com", "VMAlertmanager" to "operator.victoriametrics.com")
 
+/** The machine page a Node opens on: a Node and its machine are one page. */
+fun machineScreen(key: ObjectKey): MachineKey? = if (key.kind == "Node" && key.group.isNullOrEmpty()) MachineKey(null, key.name) else null
+
 /**
  * The integration screen an object has, when Lookout has one: an Argo CD Application opens the
  * app detail, a Rook Ceph object the Ceph screen, an Alertmanager its alerts, whichever way it

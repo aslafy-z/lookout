@@ -14,7 +14,7 @@ pager, a chat) can carry a link that opens the right page in Lookout.
 | `lookout://object/<kind>/<namespace>/<name>` | The object's page |
 | `lookout://object/<kind>/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
 | `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the pod's page |
-| `lookout://machine/<node>` | The machine's Talos page, or its Node page where no talosconfig is paired or the node does not run Talos |
+| `lookout://machine/<node>` | The machine's page: its Node, and what Talos tells of it where a talosconfig is paired and the node runs Talos. `lookout://object/Node/<node>` opens the same page |
 
 Two optional parameters:
 
@@ -43,7 +43,8 @@ Rules of writing:
   and `:` is percent-encoded (`my%20lab`). Kubernetes names need none.
 - Every page with a link has it in a copy menu, "Copy link", with the
   cluster in use already in it: next to the name in the header of an
-  object's page and of a machine's page, and on the first label
+  object's page and of a machine's page (which gives the
+  `lookout://machine/<node>` form), and on the first label
   (`alertname`) of an alert's page. Copy one to see the exact form.
 
 ## What a link can and cannot do

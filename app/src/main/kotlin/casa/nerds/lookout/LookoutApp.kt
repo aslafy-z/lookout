@@ -63,7 +63,6 @@ import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
-import casa.nerds.lookout.navigation.MachineLinkKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
@@ -81,6 +80,7 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.integrationScreen
+import casa.nerds.lookout.navigation.machineScreen
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.integrations.AlertScreen
@@ -94,7 +94,6 @@ import casa.nerds.lookout.ui.forward.PortForwardsHost
 import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
 import casa.nerds.lookout.ui.machines.EtcdScreen
-import casa.nerds.lookout.ui.machines.MachineLinkScreen
 import casa.nerds.lookout.ui.machines.MachineScreen
 import casa.nerds.lookout.ui.machines.TalosFilesScreen
 import casa.nerds.lookout.ui.machines.TalosFleetScreen
@@ -216,7 +215,11 @@ fun LookoutApp() {
                 CephKey -> CephScreen(onBack = back)
                 ArgoAppsKey -> ArgoAppsScreen(onBack = back, navigate = navigate)
                 AlertsKey -> AlertsScreen(onBack = back, navigate = navigate)
-                else -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
+                else ->
+                  when (val machine = machineScreen(key)) {
+                    null -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
+                    else -> MachineScreen(machine, onBack = back, navigate = navigate)
+                  }
               }
             }
             entry<LogsKey> { key -> LogsScreen(key, onBack = back) }
@@ -231,10 +234,9 @@ fun LookoutApp() {
             entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
             entry<CephKey> { CephScreen(onBack = back) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
-            entry<MachineLinkKey> { key -> MachineLinkScreen(key, onBack = back, navigate = navigate, openTab = open) }
             entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }
-            entry<EtcdKey> { key -> EtcdScreen(key, onBack = back) }
+            entry<EtcdKey> { key -> EtcdScreen(key, onBack = back, navigate = navigate) }
             entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = back, navigate = navigate) }
             entry<TalosResourcesKey> { key -> TalosResourcesScreen(key, onBack = back, navigate = navigate) }
             entry<TalosResourceKey> { key -> TalosResourceScreen(key, onBack = back) }

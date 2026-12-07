@@ -63,12 +63,11 @@ fun cpuUsage(stats: Loaded<MachineStats>): Double? {
   }
 }
 
-/** Load, CPU and memory as the machine itself counts them right now. */
+/** Load, CPU and memory as the machine itself counts them right now, under the title its page gives them. */
 @Composable
 fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
   val s = stats.value
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(R.string.machine_live), style = MaterialTheme.typography.titleSmall)
     if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live))
     if (s != null) {
       Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {

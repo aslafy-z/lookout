@@ -104,37 +104,45 @@ object KindPages {
     return KindPage(stats, rows, txt(R.string.list_containers), containers(spec?.at("template", "spec")))
   }
 
-  /** A Node: its capacity, what it runs on and where. [pods] is how many pods it runs, [failing] how many fail. */
-  fun node(obj: JsonObject, pods: Int?, failing: Int?): KindPage {
+  /**
+   * A Node as the page of its machine shows it: what it is and what it offers in the rows, its
+   * taints as the list. The rest is told elsewhere on that page and left out here: whether it is
+   * ready is the headline, the name and the first internal address are the header, and a Talos
+   * image is the Talos version under the headline.
+   */
+  fun node(obj: JsonObject): KindPage {
+    val capacity = obj.at("status", "capacity")
     val alloc = obj.at("status", "allocatable")
     val info = obj.at("status", "nodeInfo")
-    val ready = (obj.at("status", "conditions") as? JsonArray).orEmpty().any { it.at("type")?.text() == "Ready" && it.at("status")?.text() == "True" }
-    val maxPods = alloc?.at("pods")?.text()
-    val stats =
-      listOfNotNull(
-        stat(if (ready) "Ready" else "NotReady", R.string.stat_kubelet, !ready),
-        pods?.let { Stat(raw(if (maxPods != null) "$it/$maxPods" else "$it"), if ((failing ?: 0) > 0) txt(R.string.stat_pods_failing, failing ?: 0) else txt(R.string.stat_pods), (failing ?: 0) > 0) },
-        alloc?.at("cpu")?.text()?.let { stat(cores(it), R.string.stat_cpu) },
-        alloc?.at("memory")?.text()?.let { stat(bytes(it), R.string.stat_memory) },
-      )
+    val name = obj.at("metadata", "name")?.text()
     val labels = (obj.at("metadata", "labels") as? JsonObject).orEmpty()
     val roles = labels.keys.filter { it.startsWith("node-role.kubernetes.io/") }.map { raw(it.substringAfter('/')) }.ifEmpty { listOf(txt(R.string.page_role_worker)) }
     val addresses = (obj.at("status", "addresses") as? JsonArray).orEmpty().mapNotNull { a -> a.at("type")?.text()?.let { it to a.at("address")?.text().orEmpty() } }
+    val header = addresses.firstOrNull { it.first == "InternalIP" }
     val taints = (obj.at("spec", "taints") as? JsonArray).orEmpty().map { t -> "${t.at("key")?.text()}${t.at("value")?.text()?.let { "=$it" }.orEmpty()}:${t.at("effect")?.text()}" }
+    // What the machine has, then what is left of it for pods when the two read differently.
+    fun offered(key: String, label: Int, show: (String) -> Txt): Pair<Txt, Txt>? {
+      val has = show(capacity?.at(key)?.text() ?: return null)
+      val forPods = alloc?.at(key)?.text()?.let(show)
+      return row(label, if (forPods == null || forPods == has) has else txt(R.string.page_allocatable, has, forPods))
+    }
     val rows =
       listOfNotNull(
         row(R.string.label_roles, roles.joined(", ")),
         labels["topology.kubernetes.io/zone"]?.text()?.let { row(R.string.label_zone, it) },
-      ) + addresses.map { (type, address) -> raw(type) to raw(address) } +
+      ) + addresses.filter { it !== header && it.second != name }.map { (type, address) -> raw(type) to raw(address) } +
         listOfNotNull(
-          info?.at("osImage")?.text()?.let { row(R.string.label_os, it) },
-          info?.at("kernelVersion")?.text()?.let { row(R.string.label_kernel, it) },
           info?.at("kubeletVersion")?.text()?.let { row(R.string.label_kubelet, it) },
           info?.at("containerRuntimeVersion")?.text()?.let { row(R.string.label_runtime, it) },
-          taints.takeIf { it.isNotEmpty() }?.let { row(R.string.label_taints, it.joinToString("\n")) },
-          (obj.at("spec", "unschedulable")?.text() == "true").takeIf { it }?.let { row(R.string.label_scheduling, txt(R.string.page_cordoned)) },
+          info?.at("osImage")?.text()?.takeUnless { it.startsWith("Talos") }?.let { row(R.string.label_os, it) },
+          info?.at("kernelVersion")?.text()?.let { row(R.string.label_kernel, it) },
+          info?.at("architecture")?.text()?.let { row(R.string.label_architecture, it) },
+          offered("cpu", R.string.label_cpu, ::cores),
+          offered("memory", R.string.label_memory) { raw(bytes(it)) },
+          offered("ephemeral-storage", R.string.label_ephemeral_storage) { raw(bytes(it)) },
+          offered("pods", R.string.label_pods, ::raw),
         )
-    return KindPage(stats, rows)
+    return KindPage(rows = rows, listTitle = txt(R.string.label_taints), entries = taints.map { Entry(it) })
   }
 
   /** A PersistentVolumeClaim, and the pods of its namespace that mount it. */
