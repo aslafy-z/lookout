@@ -559,7 +559,9 @@ What stays out of the bar:
 - **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
-  the thumb is. What is wrong with the text shows in one line above the row. Edit YAML and
+  the thumb is. What is wrong with the text shows in one line above the row.
+  When the keyboard opens or that line shows, the line with the cursor
+  stays in view. Edit YAML and
   Create from YAML share its frame (`YamlEditorWindow`): only the title, the
   line under it and how the text is read differ. A text with nothing in it
   yet says what to write in that line, in the secondary color.

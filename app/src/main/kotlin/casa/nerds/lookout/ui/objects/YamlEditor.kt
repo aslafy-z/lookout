@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
@@ -87,6 +88,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.highlightYaml
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -321,7 +323,16 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
   val pad = 8.dp
   val vertical = rememberScrollState()
   val sideways = rememberScrollState()
-  YamlFindScroll(find, vertical, sideways, with(LocalDensity.current) { pad.toPx() })
+  val padPx = with(LocalDensity.current) { pad.toPx() }
+  YamlFindScroll(find, vertical, sideways, padPx)
+  var focused by remember { mutableStateOf(false) }
+  // The keyboard opening or a problem line showing shortens the editor after the cursor was put: the line typed on stays in view.
+  LaunchedEffect(vertical.viewportSize, focused) {
+    val layout = find.layout
+    if (!focused || layout == null || vertical.viewportSize == 0) return@LaunchedEffect
+    val cursor = layout.getCursorRect(value.selection.end.coerceIn(0, layout.layoutInput.text.length))
+    scrollToShow(cursor.top + padPx, cursor.bottom + padPx, vertical.value, vertical.viewportSize)?.let { vertical.scrollTo(it) }
+  }
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val width = maxWidth
     val height = maxHeight
@@ -344,7 +355,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
           onTextLayout = { find.layout = it },
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
           // At least as wide and as high as the screen, so a tap right of a short line or under a short text lands in the field.
-          modifier = Modifier.widthIn(min = width).heightIn(min = height).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
+          modifier = Modifier.widthIn(min = width).heightIn(min = height).focusRequester(focus).onFocusChanged { focused = it.isFocused }.padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
         )
       }
     }
@@ -377,5 +388,16 @@ private fun RowScope.Key(label: String, name: String, enabled: Boolean = true, p
     Text(label, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false)
   }
 }
+
+/**
+ * Where to scroll a viewport of [viewport] pixels, scrolled to [scroll], so [top] to [bottom]
+ * (in the pixels of what scrolls) shows whole, moving as little as it can; null when it shows.
+ */
+internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int): Int? =
+  when {
+    top < scroll -> top.toInt()
+    bottom > scroll + viewport -> ceil(bottom - viewport).toInt()
+    else -> null
+  }
 
 private const val READ_AFTER_MS = 250L
