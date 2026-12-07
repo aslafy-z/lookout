@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Config
+clusters:
+- name: lab
+  cluster:
+    server: https://10.0.0.1:6443
+   certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUIKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+users:
+- name: admin
+  user:
+    token: abc123
+contexts:
+- name: lab
+  context: {cluster: lab, user: admin}

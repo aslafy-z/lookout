@@ -118,7 +118,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
         is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
-        is ContextStatus.Broken -> item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(status.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+        is ContextStatus.Broken -> item { BrokenNote(status) }
         else -> Unit
       }
       if (cluster.tlsServerName != null || cluster.proxy != null) item { ConnectionFacts(cluster) }
@@ -396,4 +396,15 @@ private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: 
     machine = true,
     onClick = onClick,
   )
+}
+
+/** Why the context cannot open, with its line in the file, then what to do about it. */
+@Composable
+private fun BrokenNote(status: ContextStatus.Broken) {
+  Selectable(Modifier.padding(horizontal = 4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(status.problem.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+      status.fix?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+  }
 }

@@ -54,6 +54,7 @@ import casa.nerds.lookout.ui.cloud.short
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -136,7 +137,11 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
       Text(cluster.context, style = MaterialTheme.typography.titleMedium)
       ContextLine(cluster, status)
-      (status as? ContextStatus.UnknownPlugin)?.let { Details(listOf(it.detail)) }
+      when (status) {
+        is ContextStatus.UnknownPlugin -> Details(listOf(status.detail.text()))
+        is ContextStatus.Broken -> status.fix?.let { Details(listOf(it.text())) }
+        else -> Unit
+      }
     }
     if (status is ContextStatus.CloudSignIn || status is ContextStatus.OidcSignIn) {
       FilledTonalButton(onClick = { signingIn = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.oidc_sign_in)) }
@@ -156,8 +161,8 @@ private fun ContextLine(cluster: StoredCluster, status: ContextStatus) {
     is ContextStatus.CloudSignIn -> Text(stringResource(R.string.context_cloud_sign_in, status.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
     ContextStatus.OidcSignIn -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
     is ContextStatus.UnknownPlugin -> Text(stringResource(R.string.context_unknown_plugin, status.program), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-    // A problem says what to do about it after why: it gets room for both.
-    is ContextStatus.Broken -> Text(status.problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    // Its fix is under Details where the row offers them, on the cluster's page otherwise.
+    is ContextStatus.Broken -> Text(status.problem.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -169,7 +174,7 @@ private fun ContextLine(cluster: StoredCluster, status: ContextStatus) {
 internal fun UnknownPluginNote(status: ContextStatus.UnknownPlugin) {
   Column(Modifier.padding(horizontal = 4.dp)) {
     Text(stringResource(R.string.context_unknown_plugin, status.program), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-    Details { Selectable { Text(status.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+    Details { Selectable { Text(status.detail.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
     PhoneIdentityLink()
   }
 }

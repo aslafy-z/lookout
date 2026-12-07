@@ -119,14 +119,14 @@ class KubeconfigTest {
   fun refusesAProxyUrlItCannotUse() {
     val error = runCatching { Kubeconfig.parse(text).resolve("lost") }.exceptionOrNull()
     assertTrue(error is KubeconfigException)
-    assertEquals("Cluster \"lost\" has a proxy-url Lookout cannot use: it takes http://, https:// or socks5:// and a host", error!!.en())
+    assertEquals("Line 17: Cluster \"lost\" has a proxy-url Lookout cannot use: it takes http://, https:// or socks5:// and a host", error!!.en())
   }
 
   @Test
   fun explainsExecPlugins() {
     val error = runCatching { Kubeconfig.parse(text).resolve("work") }.exceptionOrNull()
     assertTrue(error is ExecPluginException)
-    assertEquals("User \"eks\" signs in with the exec plugin \"aws\", which a phone cannot run. A token or a client certificate embedded in the kubeconfig works.", error!!.en())
+    assertEquals("Line 27: User \"eks\" signs in with the exec plugin \"aws\", which a phone cannot run. A token or a client certificate embedded in the kubeconfig works.", error!!.en())
   }
 
   @Test

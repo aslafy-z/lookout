@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Config
+clusters:
+- name: lab
+  cluster:
+	server: https://10.0.0.1:6443
+users: []
+contexts: []

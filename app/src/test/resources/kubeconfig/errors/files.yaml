@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Config
+clusters:
+- name: minikube
+  cluster:
+    server: https://192.168.49.2:8443
+    certificate-authority: /home/me/.minikube/ca.crt
+- name: lab
+  cluster:
+    server: https://10.0.0.1:6443
+users:
+- name: minikube
+  user:
+    client-certificate: /home/me/.minikube/profiles/minikube/client.crt
+    client-key: /home/me/.minikube/profiles/minikube/client.key
+- name: half-file
+  user:
+    client-certificate-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUIKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+    client-key: /home/me/client.key
+- name: filed-token
+  user:
+    tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+- name: basic
+  user:
+    username: admin
+    password: hunter2
+- name: nothing
+  user: {}
+- name: admin
+  user:
+    token: abc123
+contexts:
+- name: ca-file
+  context: {cluster: minikube, user: admin}
+- name: cert-file
+  context: {cluster: lab, user: minikube}
+- name: key-file
+  context: {cluster: lab, user: half-file}
+- name: token-file
+  context: {cluster: lab, user: filed-token}
+- name: basic
+  context: {cluster: lab, user: basic}
+- name: nothing
+  context: {cluster: lab, user: nothing}

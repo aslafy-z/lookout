@@ -25,9 +25,12 @@ and how to move the config onto it.
 | `namespace` of the context | Used for credentials bound to a namespace |
 | `exec` of a cloud: `aws eks get-token`, `aws-iam-authenticator`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`, `doctl`, `rancher token` | Lookout asks once for credentials of that cloud and makes the token itself, see [Clouds](#clouds) |
 | Any other `exec` | Refused, the cluster says why: a phone cannot run the program. For a program not named kubelogin, it links to [An identity for the phone](#an-identity-for-the-phone) |
-| `auth-provider` | `gcp` is read as `gke-gcloud-auth-plugin`; any other is refused |
-| `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone |
-| `tokenFile`, `username` and `password` | Ignored: the user then has no credentials |
+| `auth-provider` | `gcp` is read as `gke-gcloud-auth-plugin`. `oidc` is refused with the way out, the kubelogin `exec` plugin; `azure` too, with `kubelogin convert-kubeconfig`; any other is refused |
+| `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone. Embed them with `kubectl config view --minify --flatten`, or scan the codes of `scripts/lookout-qr.sh`, which flattens |
+| `tokenFile` | Refused: the file is not on the phone, and flattening does not copy it. Put the token under `token` |
+| `username` and `password` | Refused: Kubernetes no longer takes them |
+| `DATA+OMITTED`, `REDACTED` | Refused: `kubectl config view` without `--flatten` or `--raw` left the data out |
+| `*-data` that is not base64 of PEM | Refused, the context says which: not base64, PEM text not encoded, or base64 of something else (often encoded twice) |
 | `as`, `as-groups` (impersonation) | Ignored: requests go out as the user itself |
 
 Lookout checks the API server's certificate against the host in `server:`,
@@ -41,6 +44,14 @@ The cluster's page shows the name under Connection.
 
 A kubeconfig that relies on impersonation imports without a word and
 connects as the user itself, with other rights than intended.
+
+What is refused is said where the context shows, in the import sheet, the
+context switcher and the cluster's page: the field, its line in the file,
+and the fix in a sentence. A context that cannot be used never keeps the
+others of the file out. A file that is not valid YAML is refused with the
+line and column, and the parser's own words under Details. A
+`current-context` that names no context of the file is pointed out and
+ignored.
 
 ## Ways in, best first
 

@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: Config
+clusters:
+- name: lab
+  cluster:
+    server: https://10.0.0.1:6443
+users:
+- name: teleport
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      command: /usr/local/bin/tsh
+      args: [kube, credentials, --kube-cluster=lab]
+- name: eks
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      command: aws
+      args: [--region, eu-west-1, eks, get-token, --cluster-name, lab]
+- name: legacy-oidc
+  user:
+    auth-provider:
+      name: oidc
+      config:
+        idp-issuer-url: https://dex.example.com
+        client-id: kubernetes
+- name: legacy-azure
+  user:
+    auth-provider:
+      name: azure
+      config:
+        apiserver-id: 6dae42f8-4368-4678-94ff-3960e28e3630
+        tenant-id: 72f988bf-86f1-41af-91ab-2d7cd011db47
+- name: gcp
+  user:
+    auth-provider:
+      name: gcp
+- name: openstack
+  user:
+    auth-provider:
+      name: openstack
+contexts:
+- name: teleport
+  context: {cluster: lab, user: teleport}
+- name: eks
+  context: {cluster: lab, user: eks}
+- name: legacy-oidc
+  context: {cluster: lab, user: legacy-oidc}
+- name: legacy-azure
+  context: {cluster: lab, user: legacy-azure}
+- name: gcp
+  context: {cluster: lab, user: gcp}
+- name: openstack
+  context: {cluster: lab, user: openstack}

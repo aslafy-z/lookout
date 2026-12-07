@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.settings
 import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.settings.ClusterPart.ACCESS
 import casa.nerds.lookout.ui.settings.ClusterPart.INTEGRATIONS
 import casa.nerds.lookout.ui.settings.ClusterPart.NODE_SHELLS
@@ -23,7 +24,7 @@ class ClusterPartsTest {
   private val signedIn = OidcStatus.SignedIn("arn:aws:iam::1:user/ada", now + 900, renews = true)
 
   private fun cluster(cloud: CloudProvider? = null, problem: String? = null, program: String? = null, oidc: String? = null) =
-    StoredCluster("f", "ctx", "https://k", problem, execProgram = program, oidcIssuer = oidc, cloud = cloud)
+    StoredCluster("f", "ctx", "https://k", problem?.let(::raw), execProgram = program, oidcIssuer = oidc, cloud = cloud)
 
   @Test
   fun aRecognizedPluginAsksForItsSignInWithoutAProblem() {
@@ -37,8 +38,8 @@ class ClusterPartsTest {
 
   @Test
   fun anUnknownPluginKeepsItsSentenceForDetails() {
-    assertEquals(ContextStatus.UnknownPlugin("teleport", "User \"u\" signs in with the exec plugin..."), ContextStatus.of(cluster(problem = "User \"u\" signs in with the exec plugin...", program = "teleport"), null, now))
-    assertEquals(ContextStatus.Broken("no CA"), ContextStatus.of(cluster(problem = "no CA"), null, now))
+    assertEquals(ContextStatus.UnknownPlugin("teleport", raw("User \"u\" signs in with the exec plugin...")), ContextStatus.of(cluster(problem = "User \"u\" signs in with the exec plugin...", program = "teleport"), null, now))
+    assertEquals(ContextStatus.Broken(raw("no CA"), null), ContextStatus.of(cluster(problem = "no CA"), null, now))
   }
 
   @Test

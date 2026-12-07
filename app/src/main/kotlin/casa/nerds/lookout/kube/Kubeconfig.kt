@@ -3,17 +3,16 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.cloud.CloudExec
 import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.oidc.ExecUser
 import casa.nerds.lookout.oidc.KubeloginExec
 import casa.nerds.lookout.oidc.OidcConfig
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlConfiguration
-import java.util.Base64
+import com.charleskorn.kaml.YamlMap
+import com.charleskorn.kaml.YamlNode
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** The subset of a kubeconfig file that Lookout reads. */
 @Serializable
@@ -22,52 +21,50 @@ data class Kubeconfig(
   val users: List<NamedUser> = emptyList(),
   val contexts: List<NamedContext> = emptyList(),
   @SerialName("current-context") val currentContext: String? = null,
+  /** The file as it was read, for the line of a field a problem names. */
+  @Transient val node: YamlNode? = null,
 ) {
+  /** What is wrong with `current-context` when it names no context of the file; nothing keeps the file out for it. */
+  val currentContextProblem: Txt?
+    get() {
+      val current = currentContext?.takeIf { it.isNotBlank() } ?: return null
+      if (contexts.any { it.name == current }) return null
+      return ConfigYaml.at(ConfigYaml.line(node as? YamlMap, "current-context"), txt(R.string.kubeconfig_current_context, current))
+    }
+
   /** Resolves a context into what is needed to open a connection. */
   fun resolve(contextName: String): ResolvedContext {
-    val context =
-      contexts.firstOrNull { it.name == contextName }?.context
-        ?: throw KubeconfigException(txt(R.string.kubeconfig_no_context_named, contextName))
-    val cluster =
-      clusters.firstOrNull { it.name == context.cluster }?.cluster
-        ?: throw KubeconfigException(txt(R.string.kubeconfig_missing_cluster, contextName, context.cluster))
-    val user =
-      users.firstOrNull { it.name == context.user }?.user
-        ?: throw KubeconfigException(txt(R.string.kubeconfig_missing_user, contextName, context.user))
+    val context = contexts.firstOrNull { it.name == contextName }?.context ?: throw KubeconfigException(txt(R.string.kubeconfig_no_context_named, contextName))
+    fun contextLine(key: String) = ConfigYaml.line(ConfigYaml.entry(node, "contexts", contextName), "context", key)
+    val export = txt(R.string.kubeconfig_fix_export)
+    if (context.cluster.isBlank()) fail(contextLine("cluster"), txt(R.string.kubeconfig_context_no_cluster, contextName), export)
+    if (context.user.isBlank()) fail(contextLine("user"), txt(R.string.kubeconfig_context_no_user, contextName), export)
+    val cluster = clusters.firstOrNull { it.name == context.cluster }?.cluster ?: fail(contextLine("cluster"), txt(R.string.kubeconfig_missing_cluster, contextName, context.cluster), export)
+    val user = users.firstOrNull { it.name == context.user }?.user ?: fail(contextLine("user"), txt(R.string.kubeconfig_missing_user, contextName, context.user), export)
+    val clusterEntry = ConfigYaml.entry(node, "clusters", context.cluster)
+    fun clusterLine(key: String) = ConfigYaml.line(clusterEntry, "cluster", key)
+    if (cluster.server.isBlank()) fail(clusterLine("server"), txt(R.string.kubeconfig_cluster_no_server, context.cluster), txt(R.string.kubeconfig_fix_server))
 
-    val auth =
+    val auth = auth(context.user, user, cluster.server)
+
+    val caPem =
       when {
-        user.exec != null ->
-          CloudExec.parse(user.exec.command, user.exec.args.orEmpty(), user.exec.env.orEmpty().associate { it.name to it.value }, context.user, cluster.server)?.let(Auth::Cloud)
-            ?: when (val exec = KubeloginExec.parse(user.exec.command, user.exec.args.orEmpty())) {
-              is ExecUser.Oidc -> Auth.Oidc(exec.config)
-              is ExecUser.Unusable -> throw KubeconfigException(txt(R.string.kubeconfig_user_unusable, context.user, exec.reason))
-              ExecUser.Other -> throw ExecPluginException(txt(R.string.kubeconfig_user_exec, context.user, user.exec.command), user.exec.command)
-            }
-        user.authProvider != null ->
-          CloudExec.authProvider(user.authProvider.name, context.user)?.let(Auth::Cloud)
-            ?: throw KubeconfigException(txt(R.string.kubeconfig_user_auth_provider, context.user))
-        user.clientCertificateData != null && user.clientKeyData != null ->
-          Auth.ClientCertificate(decodePem(user.clientCertificateData), decodePem(user.clientKeyData))
-        user.token != null -> Auth.Token(user.token)
-        user.clientCertificate != null || user.clientKey != null ->
-          throw KubeconfigException(txt(R.string.kubeconfig_user_files, context.user))
-        else -> throw KubeconfigException(txt(R.string.kubeconfig_user_no_credentials, context.user))
+        cluster.certificateAuthorityData != null ->
+          ConfigYaml.pem(cluster.certificateAuthorityData, "certificate-authority-data", context.cluster, ConfigYaml.Pem.CERTIFICATE, clusterLine("certificate-authority-data"), ::KubeconfigException)
+        cluster.certificateAuthority != null ->
+          fail(clusterLine("certificate-authority"), txt(R.string.kubeconfig_cluster_ca_file, context.cluster, cluster.certificateAuthority), txt(R.string.kubeconfig_fix_flatten))
+        else -> null
       }
-
-    if (cluster.certificateAuthority != null && cluster.certificateAuthorityData == null) {
-      throw KubeconfigException(txt(R.string.kubeconfig_cluster_ca_file, context.cluster))
-    }
 
     val proxy =
       cluster.proxyUrl?.takeIf { it.isNotBlank() }?.let {
-        ProxyConfig.parse(it) ?: throw KubeconfigException(txt(R.string.kubeconfig_cluster_proxy, context.cluster))
+        ProxyConfig.parse(it) ?: fail(clusterLine("proxy-url"), txt(R.string.kubeconfig_cluster_proxy, context.cluster), null)
       }
 
     return ResolvedContext(
       name = contextName,
       server = cluster.server.trimEnd('/'),
-      caPem = cluster.certificateAuthorityData?.let(::decodePem),
+      caPem = caPem,
       insecureSkipTlsVerify = cluster.insecureSkipTlsVerify,
       tlsServerName = cluster.tlsServerName?.trim()?.takeIf { it.isNotEmpty() },
       proxy = proxy,
@@ -76,30 +73,62 @@ data class Kubeconfig(
     )
   }
 
+  /** How the user [name] signs in, or the failure that says why Lookout cannot sign in as it. */
+  private fun auth(name: String, user: User, server: String): Auth {
+    val entry = ConfigYaml.entry(node, "users", name)
+    fun line(vararg keys: String) = ConfigYaml.line(entry, "user", *keys)
+    fun pem(value: String, field: String, kind: ConfigYaml.Pem) = ConfigYaml.pem(value, field, name, kind, line(field), ::KubeconfigException)
+    val credentials = txt(R.string.kubeconfig_fix_credentials)
+    val flatten = txt(R.string.kubeconfig_fix_flatten)
+    val exec = user.exec
+    val provider = user.authProvider
+    return when {
+      exec != null ->
+        CloudExec.parse(exec.command, exec.args.orEmpty(), exec.env.orEmpty().associate { it.name to it.value }, name, server)?.let(Auth::Cloud)
+          ?: when (val kubelogin = KubeloginExec.parse(exec.command, exec.args.orEmpty())) {
+            is ExecUser.Oidc -> Auth.Oidc(kubelogin.config)
+            is ExecUser.Unusable -> fail(line("exec", "args"), txt(R.string.kubeconfig_user_unusable, name, kubelogin.reason), null)
+            ExecUser.Other ->
+              throw ExecPluginException(ConfigYaml.at(line("exec", "command"), txt(R.string.kubeconfig_user_exec, name, exec.command)), txt(R.string.kubeconfig_fix_identity), exec.command)
+          }
+      provider != null ->
+        CloudExec.authProvider(provider.name, name)?.let(Auth::Cloud)
+          ?: when (provider.name) {
+            "oidc" -> fail(line("auth-provider"), txt(R.string.kubeconfig_user_oidc_provider, name), txt(R.string.kubeconfig_fix_oidc_provider))
+            "azure" -> fail(line("auth-provider"), txt(R.string.kubeconfig_user_azure_provider, name), txt(R.string.kubeconfig_fix_azure_provider))
+            else -> fail(line("auth-provider"), txt(R.string.kubeconfig_user_auth_provider, name, provider.name), credentials)
+          }
+      user.clientCertificateData != null && user.clientKeyData != null ->
+        Auth.ClientCertificate(pem(user.clientCertificateData, "client-certificate-data", ConfigYaml.Pem.CERTIFICATE), pem(user.clientKeyData, "client-key-data", ConfigYaml.Pem.KEY))
+      user.token != null -> {
+        if (ConfigYaml.omitted(user.token)) fail(line("token"), txt(R.string.kubeconfig_data_omitted, "token", name, user.token.trim()), txt(R.string.kubeconfig_fix_keep))
+        Auth.Token(user.token)
+      }
+      user.clientCertificate != null -> fail(line("client-certificate"), txt(R.string.kubeconfig_user_file, name, "client-certificate", user.clientCertificate), flatten)
+      user.clientKey != null -> fail(line("client-key"), txt(R.string.kubeconfig_user_file, name, "client-key", user.clientKey), flatten)
+      user.clientCertificateData != null -> fail(line("client-certificate-data"), txt(R.string.kubeconfig_user_half, name, "client-certificate-data", "client-key-data"), txt(R.string.kubeconfig_fix_export))
+      user.clientKeyData != null -> fail(line("client-key-data"), txt(R.string.kubeconfig_user_half, name, "client-key-data", "client-certificate-data"), txt(R.string.kubeconfig_fix_export))
+      user.tokenFile != null -> fail(line("tokenFile"), txt(R.string.kubeconfig_user_token_file, name, user.tokenFile), txt(R.string.kubeconfig_fix_token_file))
+      user.username != null || user.password != null -> fail(line(if (user.username != null) "username" else "password"), txt(R.string.kubeconfig_user_basic, name), credentials)
+      else -> fail(ConfigYaml.line(entry, "user"), txt(R.string.kubeconfig_user_no_credentials, name), credentials)
+    }
+  }
+
   companion object {
-    private val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))
+    fun parse(text: String): Kubeconfig {
+      val (config, node) = ConfigYaml.read(text, serializer(), ::KubeconfigException)
+      return config.copy(node = node)
+    }
 
-    fun parse(text: String): Kubeconfig =
-      try {
-        yaml.decodeFromString(serializer(), text)
-      } catch (e: Exception) {
-        throw KubeconfigException(txt(R.string.kubeconfig_unreadable, e.message.orEmpty()), e)
-      }
-
-    private fun decodePem(base64: String): String =
-      try {
-        Base64.getMimeDecoder().decode(base64).decodeToString()
-      } catch (e: IllegalArgumentException) {
-        throw KubeconfigException(txt(R.string.kubeconfig_bad_base64), e)
-      }
+    private fun fail(line: Int?, what: Txt, fix: Txt?): Nothing = throw KubeconfigException(ConfigYaml.at(line, what), fix = fix)
   }
 }
 
-@Serializable data class NamedCluster(val name: String, val cluster: Cluster)
+@Serializable data class NamedCluster(val name: String, val cluster: Cluster = Cluster())
 
 @Serializable
 data class Cluster(
-  val server: String,
+  val server: String = "",
   @SerialName("certificate-authority-data") val certificateAuthorityData: String? = null,
   @SerialName("certificate-authority") val certificateAuthority: String? = null,
   @SerialName("insecure-skip-tls-verify") val insecureSkipTlsVerify: Boolean = false,
@@ -109,7 +138,7 @@ data class Cluster(
   override fun toString() = "Cluster(server=$server, <rest redacted>)"
 }
 
-@Serializable data class NamedUser(val name: String, val user: User)
+@Serializable data class NamedUser(val name: String, val user: User = User())
 
 @Serializable
 data class User(
@@ -118,9 +147,14 @@ data class User(
   @SerialName("client-certificate") val clientCertificate: String? = null,
   @SerialName("client-key") val clientKey: String? = null,
   val token: String? = null,
+  val tokenFile: String? = null,
+  val username: String? = null,
+  val password: String? = null,
   val exec: Exec? = null,
   @SerialName("auth-provider") val authProvider: AuthProvider? = null,
-)
+) {
+  override fun toString() = "User(<redacted>)"
+}
 
 @Serializable data class Exec(val command: String = "", val args: List<String>? = null, val env: List<ExecEnv>? = null)
 
@@ -129,10 +163,10 @@ data class User(
 
 @Serializable data class AuthProvider(val name: String = "")
 
-@Serializable data class NamedContext(val name: String, val context: Context)
+@Serializable data class NamedContext(val name: String, val context: Context = Context())
 
 @Serializable
-data class Context(val cluster: String, val user: String, val namespace: String? = null)
+data class Context(val cluster: String = "", val user: String = "", val namespace: String? = null)
 
 data class ResolvedContext(
   val name: String,
@@ -163,10 +197,10 @@ sealed interface Auth {
   data class Cloud(val plugin: CloudPlugin) : Auth
 }
 
-open class KubeconfigException(txt: Txt, cause: Throwable? = null) : TxtException(txt, cause)
+open class KubeconfigException(what: Txt, cause: Throwable? = null, fix: Txt? = null, detail: String? = null) : ConfigException(what, cause, fix, detail)
 
 /** A user that signs in with an exec plugin a phone cannot run, nor Lookout do in its place. */
-class ExecPluginException(txt: Txt, command: String) : KubeconfigException(txt) {
+class ExecPluginException(what: Txt, fix: Txt, command: String) : KubeconfigException(what, fix = fix) {
   /** The program the kubeconfig runs, without its directory. */
   val program: String = command.substringAfterLast('/').substringAfterLast('\\').removeSuffix(".exe")
 }

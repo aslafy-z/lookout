@@ -33,6 +33,7 @@ import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -95,13 +96,21 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
         }
         preview is ConfigPreview.Refused -> {
           Text(stringResource(R.string.import_title_refused), style = MaterialTheme.typography.headlineSmall)
-          Text(preview.why.text(), style = MaterialTheme.typography.bodyMedium)
+          Selectable {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(preview.why.text(), style = MaterialTheme.typography.bodyMedium)
+              preview.fix?.let { Consequence(it.text()) }
+            }
+          }
+          // The parser's own words, for the one who wrote the file.
+          preview.detail?.let { Details(listOf(it)) }
           MainButton(stringResource(R.string.drain_close), onClick = onClose)
         }
         preview is ConfigPreview.Kube -> {
           val replaces = clusters.groupBy { it.fileId }.values.any { stored -> stored.map { it.context to it.server }.toSet() == preview.contexts.map { it.name to it.where }.toSet() }
           Text(stringResource(R.string.import_title_kube), style = MaterialTheme.typography.headlineSmall)
           Consequence(stringResource(if (replaces) R.string.import_replaces_kube else R.string.settings_add_text))
+          preview.note?.let { Consequence(it.text()) }
           Contexts(preview.contexts)
           failure?.let { Failure(it) }
           MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.importKubeconfig(preview.text) } }
@@ -127,7 +136,10 @@ private fun Consequence(text: String) {
   Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** The contexts of the config, each with where it leads; they scroll so the buttons stay in view. */
+/**
+ * The contexts of the config, each with where it leads or what keeps it from working and the fix;
+ * they scroll so the buttons stay in view.
+ */
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<ConfigPreview.Line>) {
   Selectable(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -136,6 +148,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<
         Text(line.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
         line.where?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         line.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        line.fix?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
   }

@@ -1,10 +1,12 @@
 package casa.nerds.lookout.store
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import android.content.Context
 import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.kube.Auth
+import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.ExecPluginException
 import casa.nerds.lookout.kube.KubeconfigException
@@ -23,7 +25,10 @@ data class StoredCluster(
   val fileId: String,
   val context: String,
   val server: String?,
-  val problem: String?,
+  /** What keeps the context from opening, with its line in the file when known. */
+  val problem: Txt?,
+  /** What to do about [problem], in one sentence. */
+  val fix: Txt? = null,
   /** The program of an exec plugin a phone cannot run, nor Lookout do in its place, when that is the [problem]: an identity of its own is the way in. */
   val execProgram: String? = null,
   /** The OpenID Connect issuer this context signs in at, when it does. */
@@ -98,7 +103,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
   suspend fun import(text: String): List<String> =
     withContext(Dispatchers.IO) {
       val config = Kubeconfig.parse(text)
-      if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context))
+      if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context), fix = txt(R.string.kubeconfig_fix_export))
       val shape = config.contexts.map { it.name to runCatching { config.resolve(it.name).server }.getOrNull() }.toSet()
       val id =
         _clusters.value.groupBy { it.fileId }.entries.firstOrNull { (_, cs) -> cs.map { it.context to it.server }.toSet() == shape }?.key
@@ -106,8 +111,9 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
       File(dir, "$id.enc").writeBytes(box.seal(text.toByteArray()))
       refresh()
       if (_selected.value == null) {
-        val pick = config.currentContext ?: config.contexts.first().name
-        _clusters.value.firstOrNull { it.fileId == id && it.context == pick && it.problem == null }?.let(::select)
+        // current-context when it opens, else the first context of the file that does.
+        val usable = _clusters.value.filter { it.fileId == id && it.problem == null }
+        (usable.firstOrNull { it.context == config.currentContext } ?: usable.firstOrNull())?.let(::select)
       }
       config.contexts.map { it.name }
     }
@@ -151,11 +157,13 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
         val config = runCatching { read(id) }.getOrNull() ?: return@flatMap emptyList()
         config.contexts.map { named ->
           val resolved = runCatching { config.resolve(named.name) }
+          val failure = resolved.exceptionOrNull()
           StoredCluster(
             fileId = id,
             context = named.name,
             server = resolved.getOrNull()?.server,
-            problem = resolved.exceptionOrNull()?.message,
+            problem = (failure as? ConfigException)?.what ?: failure?.txt(),
+            fix = (failure as? ConfigException)?.fix,
             execProgram = (resolved.exceptionOrNull() as? ExecPluginException)?.program,
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
             cloud = (resolved.getOrNull()?.auth as? Auth.Cloud)?.plugin?.provider,

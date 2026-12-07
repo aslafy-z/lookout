@@ -9,6 +9,9 @@ class TalosconfigTest {
 
   private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
 
+  private val cert = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+  private val key = "-----BEGIN ED25519 PRIVATE KEY-----\nBBBB\n-----END ED25519 PRIVATE KEY-----\n"
+
   private val text =
     """
     context: lab
@@ -16,14 +19,14 @@ class TalosconfigTest {
       lab:
         endpoints: [51.158.206.88]
         nodes: [192.168.1.145]
-        ca: ${b64("CA")}
-        crt: ${b64("CRT")}
-        key: ${b64("KEY")}
+        ca: ${b64(cert)}
+        crt: ${b64(cert)}
+        key: ${b64(key)}
       bare:
         endpoints: []
-        ca: ${b64("CA")}
-        crt: ${b64("CRT")}
-        key: ${b64("KEY")}
+        ca: ${b64(cert)}
+        crt: ${b64(cert)}
+        key: ${b64(key)}
     """
       .trimIndent()
 
@@ -32,8 +35,8 @@ class TalosconfigTest {
     val ctx = Talosconfig.parse(text).resolve("lab")
     assertEquals(listOf("51.158.206.88"), ctx.endpoints)
     assertEquals(listOf("192.168.1.145"), ctx.nodes)
-    assertEquals("KEY", ctx.keyPem)
-    assertTrue("KEY" !in ctx.toString())
+    assertEquals(key, ctx.keyPem)
+    assertTrue("PRIVATE" !in ctx.toString())
   }
 
   @Test

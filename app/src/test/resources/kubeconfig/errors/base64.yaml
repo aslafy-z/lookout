@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: Config
+clusters:
+- name: lab
+  cluster:
+    server: https://10.0.0.1:6443
+- name: bad-ca
+  cluster:
+    server: https://10.0.0.2:6443
+    certificate-authority-data: LS0t-LS0t
+users:
+- name: bad-key
+  user:
+    client-certificate-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUIKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+    client-key-data: not*base64!
+- name: pem-text
+  user:
+    client-certificate-data: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+    client-key-data: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0MKLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo=
+- name: twice
+  user:
+    client-certificate-data: TFMwdExTMUNSVWRKVGlCRFJWSlVTVVpKUTBGVVJTMHRMUzB0Q2sxSlNVSUtMUzB0TFMxRlRrUWdRMFZTVkVsR1NVTkJWRVV0TFMwdExRbz0=
+    client-key-data: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0MKLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo=
+- name: omitted
+  user:
+    client-certificate-data: DATA+OMITTED
+    client-key-data: DATA+OMITTED
+- name: redacted
+  user:
+    token: REDACTED
+- name: half
+  user:
+    client-certificate-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUIKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+- name: admin
+  user:
+    token: abc123
+contexts:
+- name: bad-key
+  context: {cluster: lab, user: bad-key}
+- name: pem-text
+  context: {cluster: lab, user: pem-text}
+- name: twice
+  context: {cluster: lab, user: twice}
+- name: omitted
+  context: {cluster: lab, user: omitted}
+- name: redacted
+  context: {cluster: lab, user: redacted}
+- name: half
+  context: {cluster: lab, user: half}
+- name: bad-ca
+  context: {cluster: bad-ca, user: admin}

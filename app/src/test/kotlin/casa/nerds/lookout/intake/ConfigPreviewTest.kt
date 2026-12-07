@@ -12,6 +12,7 @@ class ConfigPreviewTest {
   private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
 
   private val pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+  private val keyPem = "-----BEGIN ED25519 PRIVATE KEY-----\nBBBB\n-----END ED25519 PRIVATE KEY-----\n"
 
   private val kubeconfig =
     """
@@ -47,7 +48,7 @@ class ConfigPreviewTest {
         endpoints: [10.0.0.2, 10.0.0.3]
         ca: ${b64(pem)}
         crt: ${b64(pem)}
-        key: ${b64(pem)}
+        key: ${b64(keyPem)}
       half:
         endpoints: [10.0.0.9]
     """
@@ -87,7 +88,7 @@ class ConfigPreviewTest {
   @Test
   fun aConfigTheStoreWouldRefuseIsRefused() {
     assertEquals("This kubeconfig has no context", (ConfigPreview.of("kind: Config\nclusters: []\n") as ConfigPreview.Refused).why.en())
-    assertTrue((ConfigPreview.of("kind: Config\nclusters: [\n") as ConfigPreview.Refused).why.en().startsWith("Not a readable kubeconfig"))
+    assertTrue((ConfigPreview.of("kind: Config\nclusters: [\n") as ConfigPreview.Refused).why.en().endsWith("is not valid YAML"))
     // The context a talosconfig names has to be usable: it is the one paired on import.
     val broken = "context: half\ncontexts:\n  half:\n    endpoints: [10.0.0.9]\n"
     assertTrue(ConfigPreview.of(broken) is ConfigPreview.Refused)

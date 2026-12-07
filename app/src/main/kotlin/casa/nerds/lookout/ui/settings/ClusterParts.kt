@@ -3,6 +3,9 @@ package casa.nerds.lookout.ui.settings
 import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.oidc.needsSignIn
 
 /** What the row of a context says about the way in. */
@@ -17,18 +20,18 @@ sealed interface ContextStatus {
   data object OidcSignIn : ContextStatus
 
   /** An exec plugin Lookout does not know: [program] names it, the long [detail] goes behind Details. */
-  data class UnknownPlugin(val program: String, val detail: String) : ContextStatus
+  data class UnknownPlugin(val program: String, val detail: Txt) : ContextStatus
 
-  /** Anything else that keeps it from opening, in the words of the kubeconfig check. */
-  data class Broken(val problem: String) : ContextStatus
+  /** Anything else that keeps it from opening, in the words of the kubeconfig check, and its [fix]. */
+  data class Broken(val problem: Txt, val fix: Txt?) : ContextStatus
 
   companion object {
     /** [signIn] is the state of its cloud or issuer sign-in, null when it has none or it is not read yet. */
     fun of(cluster: StoredCluster, signIn: OidcStatus?, nowSeconds: Long): ContextStatus {
       val program = cluster.execProgram
       return when {
-        program != null -> UnknownPlugin(program, cluster.problem.orEmpty())
-        cluster.problem != null -> Broken(cluster.problem)
+        program != null -> UnknownPlugin(program, joined(". ", cluster.problem, cluster.fix) ?: raw(program))
+        cluster.problem != null -> Broken(cluster.problem, cluster.fix)
         signIn?.needsSignIn(nowSeconds) != true -> Ready
         cluster.cloud != null -> CloudSignIn(cluster.cloud)
         else -> OidcSignIn
