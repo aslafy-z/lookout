@@ -2225,7 +2225,6 @@
         <item quantity="one">%1$d to look at</item>
         <item quantity="other">%1$d to look at</item>
     </plurals>
-    <string name="widget_names_hidden">Names hidden while the app lock is on</string>
     <string name="widget_as_of_unreachable">As of %1$s · unreachable</string>
     <string name="widget_as_of_sign_in">As of %1$s · sign in needed</string>
     <string name="widget_never_unreachable">The cluster did not answer.</string>

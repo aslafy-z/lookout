@@ -113,8 +113,6 @@ object NowWidgetViews {
       val warn = model.count - model.failing
       if (model.failing > 0) views.count(R.id.widget_fail, res.getQuantityString(R.plurals.widget_failing, model.failing, model.failing))
       if (warn > 0) views.count(R.id.widget_warn, res.getQuantityString(R.plurals.widget_to_look_at, warn, warn))
-      // A small widget of several clusters has room for their counts or this line, not both.
-      if (model.count > 0 && (single != null || size != WidgetSize.SMALL)) views.caption(res.getString(R.string.widget_names_hidden))
       return
     }
     // The line of several clusters takes the room of one row.
