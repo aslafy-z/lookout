@@ -16,6 +16,7 @@ and how to move the config onto it.
 | `server` | Used as written. The phone must resolve and reach it |
 | `certificate-authority-data` | Used. Without it, the CAs of Android are trusted |
 | `insecure-skip-tls-verify` | Used |
+| `tls-server-name` | Used: the name asked of the server (SNI) and checked in its certificate, in place of the host of `server:` |
 | `client-certificate-data` with `client-key-data` | Used |
 | `token` | Used |
 | `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features.md) |
@@ -23,16 +24,22 @@ and how to move the config onto it.
 | Any other `exec` (`aws`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`) | Refused, the cluster says why: a phone cannot run the program |
 | `auth-provider` | Refused |
 | `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone |
-| `tls-server-name` | Ignored |
 | `proxy-url` | Ignored |
 | `tokenFile`, `username` and `password` | Ignored: the user then has no credentials |
 | `as`, `as-groups` (impersonation) | Ignored: requests go out as the user itself |
 
-Two consequences. Lookout checks the API server's certificate against the
-host in `server:` and nothing else, so the certificate must name the address
-the phone uses (a SAN), since `tls-server-name` cannot stand in. And a
-kubeconfig that relies on `proxy-url` or on impersonation imports without a
-word and then fails to connect, or connects with more rights than intended.
+Lookout checks the API server's certificate against the host in `server:`,
+so the certificate must name the address the phone uses (a SAN). When it
+does not, `tls-server-name` gives a name the certificate does carry
+(kubeadm puts `kubernetes` in it): the connection still goes
+to `server:`, the name is sent as SNI and the certificate is checked against
+it. An IP address there is checked and not sent. With
+`insecure-skip-tls-verify` the name is still sent and nothing is checked.
+The cluster's page shows the name under Connection.
+
+A kubeconfig that relies on `proxy-url` or on impersonation imports without
+a word and then fails to connect, or connects with other rights than
+intended.
 
 ## Ways in, best first
 
@@ -143,6 +150,11 @@ calls to the others, as `talosctl -n` does, so the workers need no path from
 the phone. A talosconfig without endpoints falls back to the host of the
 kubeconfig's `server:`; list a control plane machine's own address instead
 when that host is a shared virtual IP or a load balancer.
+
+`tls-server-name` is a field of the kubeconfig and stops at the Kubernetes
+API: the certificate of the Talos API is checked against the endpoint. That
+holds for the fallback too, which takes the host of `server:` and nothing
+else.
 
 KubeSpan does not help: it is a WireGuard mesh between the machines of the
 cluster, and a phone cannot join it.

@@ -272,6 +272,9 @@
     <string name="access_namespace_remove">Remove</string>
     <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
     <string name="cluster_safety">Safety</string>
+    <string name="cluster_connection">Connection</string>
+    <string name="cluster_tls_server_name">TLS server name</string>
+    <string name="cluster_tls_server_name_unchecked">TLS server name, certificate not checked</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>

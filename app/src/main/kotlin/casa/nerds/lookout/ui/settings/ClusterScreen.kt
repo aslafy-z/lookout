@@ -104,6 +104,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       cluster.problem?.let { item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } } }
+      if (cluster.tlsServerName != null) item { ConnectionFacts(cluster) }
       if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
       if (inUse) {
         item { AccessSection(app, cluster) }
@@ -233,6 +234,21 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
   }
 }
 
+/** What the kubeconfig sets about the way to the API server: the name asked of it. */
+@Composable
+private fun ConnectionFacts(cluster: StoredCluster) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Section(stringResource(R.string.cluster_connection))
+    FlatRows(
+      listOfNotNull(
+        cluster.tlsServerName?.let { FactRow(stringResource(if (cluster.skipsTlsVerify) R.string.cluster_tls_server_name_unchecked else R.string.cluster_tls_server_name), it, mono = true) },
+      )
+    ) {
+      Fact(it)
+    }
+  }
+}
+
 /** How the cluster signs people in, and who is signed in until when. Tokens are never shown. */
 @Composable
 private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
@@ -247,14 +263,14 @@ private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
     Section(stringResource(R.string.oidc_section))
     val state =
       when {
-        status == OidcStatus.SignedOut -> SignInRow(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_signed_out))
-        status.needsSignIn(now) -> SignInRow(stringResource(R.string.oidc_state), if (who != null) stringResource(R.string.oidc_state_lapsed, who) else stringResource(R.string.oidc_state_lapsed_unknown))
-        else -> SignInRow(stringResource(R.string.oidc_signed_in_as), who ?: stringResource(R.string.oidc_who_unknown), mono = who != null)
+        status == OidcStatus.SignedOut -> FactRow(stringResource(R.string.oidc_state), stringResource(R.string.oidc_state_signed_out))
+        status.needsSignIn(now) -> FactRow(stringResource(R.string.oidc_state), if (who != null) stringResource(R.string.oidc_state_lapsed, who) else stringResource(R.string.oidc_state_lapsed_unknown))
+        else -> FactRow(stringResource(R.string.oidc_signed_in_as), who ?: stringResource(R.string.oidc_who_unknown), mono = who != null)
       }
     val expires =
       if (status is OidcStatus.SignedIn && !status.needsSignIn(now)) {
         val left = status.expiresAt?.let { it - now }
-        SignInRow(
+        FactRow(
           stringResource(R.string.oidc_expires),
           when {
             left == null -> stringResource(R.string.oidc_expires_unknown)
@@ -264,15 +280,15 @@ private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
           },
         )
       } else null
-    FlatRows(listOfNotNull(SignInRow(stringResource(R.string.oidc_issuer), config.issuer, mono = true), SignInRow(stringResource(R.string.oidc_client), config.clientId, mono = true), state, expires)) { SignInFact(it) }
+    FlatRows(listOfNotNull(FactRow(stringResource(R.string.oidc_issuer), config.issuer, mono = true), FactRow(stringResource(R.string.oidc_client), config.clientId, mono = true), state, expires)) { Fact(it) }
   }
 }
 
-/** One fact of a sign-in: its label, and the value to read and copy. */
-private data class SignInRow(val label: String, val value: String, val mono: Boolean = false)
+/** One fact of a cluster: its label, and the value to read and copy. */
+private data class FactRow(val label: String, val value: String, val mono: Boolean = false)
 
 @Composable
-private fun SignInFact(row: SignInRow) {
+private fun Fact(row: FactRow) {
   Row(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(row.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

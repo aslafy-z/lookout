@@ -23,6 +23,10 @@ class KubeconfigTest {
       cluster:
         server: https://10.0.0.1:6443/
         certificate-authority-data: ${b64(certPem)}
+    - name: far
+      cluster:
+        server: https://10.0.0.1:6443
+        tls-server-name: kubernetes.default.svc
     users:
     - name: admin@lab
       user:
@@ -68,6 +72,8 @@ class KubeconfigTest {
       context: {cluster: lab, user: oidc}
     - name: aks
       context: {cluster: lab, user: azure}
+    - name: far
+      context: {cluster: far, user: robot}
     preferences: {}
     """
       .trimIndent()
@@ -87,6 +93,14 @@ class KubeconfigTest {
   @Test
   fun resolvesTokenContext() {
     assertEquals(Auth.Token("abc123"), Kubeconfig.parse(text).resolve("robot").auth)
+  }
+
+  @Test
+  fun readsTheServerNameOfACluster() {
+    val ctx = Kubeconfig.parse(text).resolve("far")
+    assertEquals("kubernetes.default.svc", ctx.tlsServerName)
+    val plain = Kubeconfig.parse(text).resolve("robot")
+    assertEquals(null, plain.tlsServerName)
   }
 
   @Test

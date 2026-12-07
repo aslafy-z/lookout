@@ -13,11 +13,13 @@ import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
+import okhttp3.internal.tls.OkHostnameVerifier
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
 import org.bouncycastle.openssl.PEMKeyPair
 import org.bouncycastle.openssl.PEMParser
@@ -49,10 +51,12 @@ object KubeTls {
       }
     val ssl = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustManager), SecureRandom()) }
 
+    val sockets = ssl.socketFactory.let { if (context.tlsServerName != null) ServerNameSocketFactory(it, context.tlsServerName) else it }
+
     return base
       .newBuilder()
-      .sslSocketFactory(ssl.socketFactory, trustManager)
-      .apply { if (context.insecureSkipTlsVerify) hostnameVerifier { _, _ -> true } }
+      .sslSocketFactory(sockets, trustManager)
+      .apply { serverVerifier(context)?.let(::hostnameVerifier) }
       .apply {
         val auth = context.auth
         if (auth is Auth.Token) {
@@ -78,6 +82,17 @@ object KubeTls {
       .readTimeout(60, TimeUnit.SECONDS)
       .build()
   }
+
+  /**
+   * Checks the API server's certificate against `tls-server-name` when the context has one, and
+   * not at all with `insecure-skip-tls-verify`. Null leaves the check to the host of `server:`.
+   */
+  internal fun serverVerifier(context: ResolvedContext): HostnameVerifier? =
+    when {
+      context.insecureSkipTlsVerify -> HostnameVerifier { _, _ -> true }
+      context.tlsServerName != null -> HostnameVerifier { _, session -> OkHostnameVerifier.verify(context.tlsServerName, session) }
+      else -> null
+    }
 
   /** An HTTP client for the issuer of [config]: the system CAs, and the CA the kubeconfig gives for it. */
   fun issuerClient(config: OidcConfig, base: OkHttpClient = OkHttpClient()): OkHttpClient {

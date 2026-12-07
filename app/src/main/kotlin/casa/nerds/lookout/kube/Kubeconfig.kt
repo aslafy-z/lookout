@@ -60,6 +60,7 @@ data class Kubeconfig(
       server = cluster.server.trimEnd('/'),
       caPem = cluster.certificateAuthorityData?.let(::decodePem),
       insecureSkipTlsVerify = cluster.insecureSkipTlsVerify,
+      tlsServerName = cluster.tlsServerName?.trim()?.takeIf { it.isNotEmpty() },
       namespace = context.namespace,
       auth = auth,
     )
@@ -92,6 +93,7 @@ data class Cluster(
   @SerialName("certificate-authority-data") val certificateAuthorityData: String? = null,
   @SerialName("certificate-authority") val certificateAuthority: String? = null,
   @SerialName("insecure-skip-tls-verify") val insecureSkipTlsVerify: Boolean = false,
+  @SerialName("tls-server-name") val tlsServerName: String? = null,
 )
 
 @Serializable data class NamedUser(val name: String, val user: User)
@@ -123,6 +125,8 @@ data class ResolvedContext(
   val insecureSkipTlsVerify: Boolean,
   val namespace: String?,
   val auth: Auth,
+  /** The name the API server's certificate is checked against and that TLS asks for (SNI), when it is not the host of [server]. */
+  val tlsServerName: String? = null,
 )
 
 sealed interface Auth {
