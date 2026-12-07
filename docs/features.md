@@ -625,25 +625,79 @@ opens on it, marked with the time it was read, while fresh data loads.
   that reason is shown instead.
 - **Talos files**: "Files" on a machine's page lists a directory and reads a
   file through the Talos API (`talosctl ls` and `read`; on Talos 1.14 an
-  `os:reader` talosconfig may list, and reading a file takes `os:admin`). Each
-  path is a page, so Back returns to the directory it
-  came from, and the path field goes anywhere by typing. A file shows its
-  first 256 KiB as text, says when it was cut, and copies whole; binary
-  files, devices, pipes and sockets are not shown. One gate
-  (`talos/TalosFileGate.kt`) decides what is never asked for: `/system/secrets`,
-  `/system/state` (the machine configuration), `/var/lib/etcd`,
-  `/var/lib/kubelet/pki`, `/etc/kubernetes/pki`, any `pki` directory, any
-  path naming `secret`, service account token volumes, `*.key` and keystore
-  files, kubeconfigs and talosconfigs, `/dev`, and under `/proc` what shows a
-  process's memory, environment or files. Refused entries stay in the
-  listing, dimmed, with the reason. A symbolic link is judged by where it
-  leads. What a file holds is judged again before it is shown: a private key,
-  a machine configuration, a kubeconfig with credentials or a registry login
-  is refused whatever the file is called, and the page says which, with
-  nothing to try again. Limits: a link in the middle of a
-  typed path is resolved by the machine, so only the content check covers
-  it, and application secrets under an unremarkable name and format are not
-  recognised.
+  `os:reader` talosconfig may list, and reading a file takes `os:admin`).
+  Talos files are read-only by design: the Talos API has no call that writes
+  one. Each path is a page, so Back returns to the directory it came from.
+  The path shows whole under the header, in mono, wrapped over as many lines
+  as it takes, its last step in the brighter color; a tap on it, or Go to in
+  the action bar, opens a sheet with every directory above, the nearest
+  first, and a field to type any path into.
+  - **What a file is** is told by its first bytes, not its name: JPEG, PNG,
+    GIF and WebP by their magic numbers, text when the bytes read hold no
+    NUL, bytes without a view otherwise. A text shows its first 256 KiB,
+    says when it was cut, and copies. An image up to 8 MiB is read whole and
+    decoded no larger than 2048 pixels on a side, with its size in pixels; a
+    larger one shows its facts only. Devices, pipes and sockets are not
+    shown.
+  - **Rows.** A file's row carries its size and, at its end, a menu with
+    Preview (for a name that promises text or an image), Download and Share.
+    A tap opens the preview; a file whose name says it has none (audio,
+    video, archives and the like) opens a sheet with its name, size and
+    type, Download and Share. A refused entry says why and has no action.
+  - **Download and Share** read the file whole through the same `read`
+    stream, a chunk at a time as Talos sends it, into a copy in the
+    app's cache, so its size never weighs on memory; a line above the action
+    bar shows the bytes received of the size the machine listed, and Cancel
+    drops the call. Download asks where the file goes first (the system's
+    file picker), then copies the cache copy there; Share hands it to the
+    share sheet through the FileProvider. The cache copy is deleted once
+    downloaded, when the transfer fails or is cancelled, when the page is
+    left or the next transfer starts (a shared copy lives until then, for
+    the app that reads it), and at the next start of the app if one was
+    left. A document the picker made for a transfer that did not finish is
+    removed. The read-only switch of a cluster does not concern them: they
+    are reads, as the page that shows the file is.
+  - **The gate.** One gate (`talos/TalosFileGate.kt`) decides what is never
+    asked for, shown, downloaded or shared: `/system/secrets`,
+    `/system/state` (the machine configuration), `/var/lib/etcd`,
+    `/var/lib/kubelet/pki`, `/etc/kubernetes/pki`, any `pki` directory, any
+    path naming `secret`, service account token volumes, `*.key` and
+    keystore files, kubeconfigs and talosconfigs, `/dev`, and under `/proc`
+    what shows a process's memory, environment or files. Refused entries
+    stay in the listing, dimmed, with the reason. A symbolic link is judged
+    by where it leads, again inside the client at each download. What a text
+    holds is judged before it is shown, and whole, line by line, while it is
+    downloaded or shared, whatever its size: a private key, a machine
+    configuration, a kubeconfig with credentials or a registry login is
+    refused whatever the file is called, the transfer stops there, and the
+    copy is deleted. Bytes cannot be judged, so an image or any other
+    binary file leaves the phone only after the device unlock (fingerprint,
+    face or screen lock) confirmed it, and never from a phone without a
+    screen lock: the unlock is asked before the transfer when the name or
+    the first bytes say the file is not text, and after it, before anything
+    is handed over, for a file that turned out not to be text on the way.
+    An image previews without the unlock: a preview stays on the screen.
+    Nothing read is logged.
+  - **Limits.** A link in the middle of a typed path is resolved by the
+    machine, so only the content check covers it, and application secrets
+    under an unremarkable name and format are not recognised. The Talos API
+    sends a file from its start to the end it has when read: a file being
+    written downloads as it was at that moment, the progress line counts
+    against the size listed before, and a file that shrank or grew ends
+    short of or past it. There is no resume: a transfer that fails starts
+    over. A talosconfig with the `os:reader` role lists and cannot read, so
+    a download fails with what the role may not do. A copy needs as much
+    free space in the app's cache as the file, and a download as much again
+    where it goes.
+- **Files of a claim**: on a cluster with a talosconfig, the page of a
+  PersistentVolumeClaim has "Files". It opens the Files screen of the Talos
+  machine a running pod that mounts the claim is on, at the directory the
+  volume is in: the path of a hostPath or local PersistentVolume, or the
+  kubelet's `pods/<pod uid>/volumes/kubernetes.io~csi/<volume>/mount` for a
+  CSI one (`kube/VolumeFiles.kt`). Nothing runs in the cluster for it: no
+  exec, no helper pod. Everything above applies, the gate included. The
+  action is dimmed with the reason when no running pod mounts the claim,
+  when its pods run on no Talos machine, and for a block volume.
 - **Talos resources**: a machine's System tab ends with what `talosctl get` reads
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All

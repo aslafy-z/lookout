@@ -75,6 +75,8 @@ import casa.nerds.lookout.talos.TalosRefused
 import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.talos.talosWorded
+import casa.nerds.lookout.talos.TalosDownload
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -626,6 +628,14 @@ class ClusterData(
    * the client, which paths are asked for and which contents are handed back.
    */
   fun talosPath(node: String?, path: String): Resource<TalosPath> = read("talos|path|$node|${TalosFileGate.normalize(path)}", SLOW_POLL) { talosCall { talos().open(node, path) } }
+
+  /**
+   * The regular file at [path] on the machine at [node], whole: found within the deadline of a
+   * call, then sent for as long as its bytes are collected. It passes [TalosFileGate] inside the
+   * client, as [talosPath] does. A read, like the page that shows the file: the read-only switch
+   * of the cluster does not concern it.
+   */
+  suspend fun talosDownload(node: String?, path: String): TalosDownload = talosCall { talos().download(node, path) }.let { TalosDownload(it.path, it.size, it.chunks.talosWorded()) }
 
   private val reads = KeyedReads()
 

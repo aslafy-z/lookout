@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.rotate
+import casa.nerds.lookout.ui.machines.rememberVolumeFiles
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -229,6 +230,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             val logPod = d.pod ?: d.pods.firstOrNull()
+            val volumeFiles = rememberVolumeFiles(d.volume)
             val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
             val ns = key.namespace
             val replicas = d.replicas
@@ -256,6 +258,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
                 if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods), menu = true) { forwarding = true } else null,
                 createdJob?.let { job -> PageAction(stringResource(R.string.write_open_job), ActionRole.READ) { navigate(job) } },
+                volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null) { files.open?.let(navigate) } },
                 // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
                 d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
                 createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
@@ -267,6 +270,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
             val dimmed =
               when {
+                volumeFiles?.reason != null -> volumeFiles.reason
                 readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
                 shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
                 else -> null

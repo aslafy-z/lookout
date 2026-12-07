@@ -92,19 +92,39 @@ data class TalosFileEntry(val name: String, val path: String, val isDir: Boolean
     get() = link?.let { TalosFileGate.resolve(path.substringBeforeLast('/'), it) } ?: path
 }
 
+/** What was read of a file, by what its first bytes say it is. */
+sealed interface FileContent {
+  val type: FileType
+
+  /** [text] is the first [TalosFileGate.READ_CAP] bytes at most; [truncated] when the file goes on. */
+  data class Text(val text: String, val bytes: Int, val truncated: Boolean) : FileContent {
+    override val type: FileType
+      get() = FileType(FileKind.TEXT, "text/plain")
+  }
+
+  /** An image whole, encoded as the machine holds it; [bytes] is null when it passes [TalosFiles.IMAGE_CAP]. */
+  class Image(override val type: FileType, val bytes: ByteArray?) : FileContent
+
+  /** Bytes Lookout has no view for. */
+  data class Binary(override val type: FileType) : FileContent
+}
+
 /** What a path holds: the entries of a directory, or the start of a file. */
 sealed interface TalosPath {
   val path: String
 
   data class Directory(override val path: String, val entries: List<TalosFileEntry>) : TalosPath
 
-  /** [text] is the first [TalosFileGate.READ_CAP] bytes at most; [truncated] when the file goes on. */
-  data class File(override val path: String, val text: String, val bytes: Int, val truncated: Boolean) : TalosPath
+  /** A regular file: its [size] as the machine listed it, and what was read of it. */
+  data class File(override val path: String, val size: Long, val content: FileContent) : TalosPath {
+    val name: String
+      get() = path.substringAfterLast('/')
+  }
 
   /**
    * A path the machine answered for and Lookout does not show, with the reason in plain words:
    * [read] when the file was read and what it holds is refused, [guarded] when [TalosFileGate]
-   * decided (a secret) and not the kind of file (a binary, a device). Asking again changes nothing.
+   * decided (a secret) and not the kind of file (a device). Asking again changes nothing.
    */
   data class Refused(override val path: String, val why: Txt, val read: Boolean, val guarded: Boolean) : TalosPath
 }
@@ -246,11 +266,22 @@ object TalosMachine {
 
   fun isSpecial(mode: Int): Boolean = mode and NOT_A_FILE != 0
 
-  /** What was read of a file, as text, or the refusal of content the gate refuses or that is not text. */
-  fun file(path: String, read: ByteArray, truncated: Boolean): TalosPath {
-    if (read.any { it == 0.toByte() }) return TalosPath.Refused(path, txt(R.string.talos_file_not_text), read = true, guarded = false)
-    val text = read.toString(Charsets.UTF_8)
-    TalosFileGate.contentRefusal(text)?.let { return TalosPath.Refused(path, it, read = true, guarded = true) }
-    return TalosPath.File(path, text, read.size, truncated)
+  /**
+   * What [read], the start of the file at [path], is: text, unless the gate refuses what it
+   * holds; an image, whole when [complete]; or bytes without a view. [size] is what the machine
+   * listed.
+   */
+  fun file(path: String, size: Long, read: ByteArray, complete: Boolean): TalosPath {
+    val type = TalosFiles.sniff(path, read)
+    return when (type.kind) {
+      FileKind.IMAGE -> TalosPath.File(path, size, FileContent.Image(type, read.takeIf { complete && it.size <= TalosFiles.IMAGE_CAP }))
+      FileKind.BINARY -> TalosPath.File(path, size, FileContent.Binary(type))
+      FileKind.TEXT -> {
+        val shown = read.copyOf(minOf(read.size, TalosFileGate.READ_CAP))
+        val text = shown.toString(Charsets.UTF_8)
+        TalosFileGate.contentRefusal(text)?.let { return TalosPath.Refused(path, it, read = true, guarded = true) }
+        TalosPath.File(path, size, FileContent.Text(text, shown.size, truncated = !complete || read.size > shown.size))
+      }
+    }
   }
 }

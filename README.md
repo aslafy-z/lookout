@@ -223,8 +223,11 @@ Each line opens on its detail. The full description of every screen is in
   with their fill (flagged above 85 %), processes by memory or CPU time, and
   listening sockets or every connection.
 - Files of a machine, read-only: list a directory, read the first 256 KiB of
-  a text file. Keys, secrets, credentials and the machine configuration are
-  never read, whatever the talosconfig allows.
+  a text file, preview an image, download or share any regular file (bytes
+  Lookout cannot check leave the phone only after the device unlock). Keys,
+  secrets, credentials and the machine configuration are never read,
+  whatever the talosconfig allows. The page of a PersistentVolumeClaim
+  opens the files of its volume the same way.
 - Talos resources, as `talosctl get` reads them, per machine or across the
   fleet, each with a page of its own: metadata, labels, the fields of its
   spec and its YAML. A machine's list and a resource's page follow a watch,
