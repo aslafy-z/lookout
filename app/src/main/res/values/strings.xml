@@ -356,7 +356,7 @@
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>
     <string name="scan_title">Scan a QR code</string>
-    <string name="scan_hint">Point the camera at the code of a kubeconfig or a talosconfig.</string>
+    <string name="scan_hint">Point the camera at the code of a kubeconfig or a talosconfig. No codes yet? Make them on the computer, below.</string>
     <string name="scan_partial">This code holds part of a file split over %2$d codes. Read so far: %1$s. Scan the others.</string>
     <string name="scan_not_config">This code holds no kubeconfig or talosconfig.</string>
     <string name="scan_unreadable">Lookout cannot read this code.</string>
@@ -365,6 +365,12 @@
     <string name="scan_permission">Lookout needs the camera to read a code.</string>
     <string name="scan_permission_settings">Open the phone\'s settings</string>
     <string name="scan_no_camera">No camera to scan with.</string>
+    <string name="scan_pc_title">Make the codes on the computer</string>
+    <string name="scan_pc_command">the command</string>
+    <string name="scan_pc_send">Send the command to the computer</string>
+    <string name="scan_pc_run">In a terminal on the computer that has the kubeconfig (Linux, macOS, or Windows in WSL), run:</string>
+    <string name="scan_pc_then">It shows the current kubectl context as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
+    <string name="scan_pc_options">Another context: end it with “bash -s -- -c name”. A talosconfig: “bash -s -- ~/.talos/config”.</string>
     <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
     <string name="fleet_unpair">Unpair</string>
     <string name="fleet_remove">Remove</string>

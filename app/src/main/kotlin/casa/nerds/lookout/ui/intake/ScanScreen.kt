@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.intake
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -28,7 +29,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -51,15 +56,19 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.ImportActivity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.intake.QrFrame
 import casa.nerds.lookout.intake.QrRead
 import casa.nerds.lookout.intake.ScanRequest
+import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.Mono
 import java.util.concurrent.Executors
 
 /**
@@ -142,10 +151,45 @@ fun ScanScreen(request: ScanRequest) {
             }
           }
         }
+        OnTheComputer()
       }
     }
   }
 }
+
+/** How to draw the codes: the command to run on the computer that has the kubeconfig, to copy or send there. */
+@Composable
+private fun OnTheComputer() {
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
+  val label = stringResource(R.string.scan_pc_command)
+  SectionTitle(stringResource(R.string.scan_pc_title)) {
+    CopyButton(label) { QR_COMMAND }
+    IconButton(
+      onClick = {
+        // The share sheet is a trip of the app's own: coming back must not lock it.
+        app.lock.ownTrip()
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, QR_COMMAND)
+        // Lookout takes shared text itself; the command is for another app.
+        val chooser = Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, ImportActivity::class.java)))
+        context.startActivity(chooser)
+      },
+    ) {
+      Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.scan_pc_send))
+    }
+  }
+  Note(stringResource(R.string.scan_pc_run))
+  Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = Corners.card, modifier = Modifier.fillMaxWidth()) {
+    SelectionContainer {
+      Text(QR_COMMAND, style = MaterialTheme.typography.bodySmall, fontFamily = Mono, modifier = Modifier.padding(12.dp))
+    }
+  }
+  Note(stringResource(R.string.scan_pc_then))
+  Note(stringResource(R.string.scan_pc_options))
+}
+
+/** The script lives in the repository; it draws the codes [casa.nerds.lookout.intake.QrScan] reads. */
+private const val QR_COMMAND = "curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/lookout-qr.sh | bash"
 
 @Composable
 private fun Note(text: String) {

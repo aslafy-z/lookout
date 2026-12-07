@@ -657,7 +657,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   it replaces a stored file and which cluster a talosconfig is paired with,
   and stores it on **Add** only. The scan asks for the camera when it
   opens, takes the codes of a file in any order and says which parts are
-  still missing. The `tls-server-name` of a cluster is the
+  still missing; under the camera it shows the one-line command that draws
+  the codes on the computer, to copy or send there. The `tls-server-name` of a cluster is the
   name asked of the API server and checked in its certificate, and its
   `proxy-url` (`http://`, `https://`, `socks5://`, with a user and a
   password) carries every connection to that API server: lists, watches,
