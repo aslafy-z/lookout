@@ -311,7 +311,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         replicas = raw.path("spec", "replicas")?.int()
         val want = replicas ?: raw.path("status", "desiredNumberScheduled")?.int() ?: pods.size
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
-        headline = txt(R.string.object_ready_of, ready, want)
+        headline = readyOf(ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
         // A Job that ended has no pod to be ready: its headline is how it ended.
         if (key.kind == "Job") {
@@ -432,6 +432,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
+    /**
+     * How many pods of a workload are ready, of how many it wants. During a surge more are ready
+     * than wanted: the headline then says all are, and the rollout block tells new pods from old.
+     */
+    fun readyOf(ready: Int, want: Int): Txt = txt(R.string.object_ready_of, ready.coerceAtMost(want), want)
 
     /** The label of the link to the Argo CD app that manages the object. */
     private val APP_LINK = txt(R.string.link_app)

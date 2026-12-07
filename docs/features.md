@@ -143,7 +143,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   Now.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
   (what the headline says is not a tile too: how many pods of a workload
-  are ready, a claim's "Bound"):
+  are ready, a claim's "Bound"; during a surge the headline says no more
+  ready than wanted, "4 of 4 ready", and the rollout block tells the new
+  pods from the old):
   workloads (strategy, containers with images and resources, and their
   rollout, see "A rollout, live" below), ReplicaSets (pods available, the
   Deployment revision they hold, containers; no strategy, they roll nothing
