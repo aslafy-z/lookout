@@ -4,6 +4,7 @@
     <string name="tab_now">Now</string>
     <string name="tab_orbit">Machines</string>
     <string name="tab_events">Events</string>
+    <string name="pane_empty">What you open on the left shows here.</string>
 
     <string name="now_welcome">Lookout</string>
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
@@ -371,6 +372,7 @@
     <string name="fleet_paste">Paste</string>
     <string name="import_scan">Scan</string>
     <string name="import_unknown">This is not a kubeconfig or a talosconfig.</string>
+    <string name="import_rancher_routes">Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but the phone must reach the cluster\'s own address.</string>
     <string name="import_unreadable">Lookout could not read what was shared.</string>
     <string name="import_too_large">This is too large to be a kubeconfig or a talosconfig.</string>
     <string name="import_title_kube">Add this kubeconfig?</string>
@@ -1008,6 +1010,8 @@
     <string name="shell_no_shell">No shell in this image</string>
     <string name="debug_title">Add a debug container</string>
     <string name="debug_title_running">Open the debug container</string>
+    <string name="debug_action">Debug container</string>
+    <string name="debug_pick">Next to which container? The debug container sees its processes.</string>
     <string name="debug_next_to">Next to container %1$s, sharing its processes</string>
     <string name="debug_warning">Adds a container to this pod. It cannot be removed; it stops after 1 hour and stays listed until the pod is replaced.</string>
     <string name="debug_image">Image</string>
@@ -1908,6 +1912,7 @@
     <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which a phone cannot run</string>
     <string name="cluster_phone_identity">Give the phone its own identity</string>
     <string name="kubeconfig_user_oidc_provider">User \"%1$s\" uses the legacy oidc auth-provider, which Lookout does not run</string>
+    <string name="kubeconfig_user_azure_no_server">User \"%1$s\" runs Azure\'s kubelogin without --server-id, the application of the cluster to sign in for</string>
     <string name="kubeconfig_user_azure_provider">User \"%1$s\" uses the legacy azure auth-provider, which Lookout does not run</string>
     <string name="kubeconfig_user_auth_provider">User \"%1$s\" uses the auth-provider \"%2$s\", which Lookout does not run</string>
     <string name="kubeconfig_user_file">User \"%1$s\" reads %2$s from a file on the computer: %3$s</string>
@@ -1925,6 +1930,7 @@
     <string name="kubeconfig_fix_credentials">Embed a token or a client certificate.</string>
     <string name="kubeconfig_fix_token_file">Put the token itself under token; flattening does not copy it.</string>
     <string name="kubeconfig_fix_oidc_provider">Switch it to the kubelogin exec plugin (kubectl oidc-login): Lookout signs in at the issuer itself.</string>
+    <string name="kubeconfig_fix_azure_convert">Write it again with az aks get-credentials, then kubelogin convert-kubeconfig -l devicecode.</string>
     <string name="kubeconfig_fix_azure_provider">Convert it with kubelogin convert-kubeconfig: Lookout signs in at Microsoft Entra ID itself.</string>
     <string name="config_line">Line %1$d: %2$s</string>
     <string name="config_empty">The file is empty</string>
@@ -2257,7 +2263,6 @@
     <string name="widget_setup_names_lock_off">Shown: the app lock is off.</string>
     <string name="widget_setup_names_hidden">Hidden while the app lock is on: counts and the cluster only.</string>
     <string name="widget_setup_names_shown">Shown with the app lock on: anyone who sees the home screen reads them.</string>
-    <string name="widget_setup_done">Done</string>
     <string name="widget_preview_cluster" translatable="false">admin@lab</string>
     <string name="widget_preview_age">As of 14:02</string>
     <string name="widget_preview_headline">2 things need you</string>
@@ -2335,12 +2340,26 @@
     <string name="cloud_azure_spn">Service principal</string>
     <string name="cloud_azure_user_text">Sign in at Microsoft with a code, as kubelogin --login devicecode does.</string>
     <string name="cloud_azure_spn_text">The client secret of a service principal the cluster lets in, as kubelogin --login spn uses it.</string>
+    <string name="cloud_azure_mode_interactive">On the computer, kubelogin signs you in through the browser. Lookout signs in the same account with a code.</string>
+    <string name="cloud_azure_mode_ropc">On the computer, kubelogin signs you in with your password. Lookout never asks for it: it signs in the same account with a code.</string>
+    <string name="cloud_azure_mode_azurecli">On the computer, kubelogin takes the token of your Azure CLI sign-in (az login). Lookout signs in the same account with a code.</string>
+    <string name="cloud_azure_mode_azd">On the computer, kubelogin takes the token of your Azure Developer CLI sign-in (azd auth login). Lookout signs in the same account with a code.</string>
+    <string name="cloud_azure_mode_certificate">This service principal signs in with a certificate, which Lookout cannot use. Add a client secret to it in Microsoft Entra ID, sign in as a person the cluster lets in, or give the phone its own identity.</string>
+    <string name="cloud_azure_mode_msi">On the computer, kubelogin signs in as the managed identity of the Azure machine it runs on, which a phone does not have. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
+    <string name="cloud_azure_mode_workloadidentity">On the computer, kubelogin signs in as the workload identity of the pod it runs in, which a phone does not have. Sign in as a person, as its application with a client secret, or give the phone its own identity.</string>
+    <string name="cloud_azure_mode_azurepipelines">On the computer, kubelogin signs in as the service connection of an Azure Pipelines job, which a phone does not have. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
+    <string name="cloud_azure_mode_other">Lookout does not know kubelogin --login %1$s. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
     <string name="cloud_field_azure_tenant">Tenant ID</string>
     <string name="cloud_field_azure_client">Client ID</string>
     <string name="cloud_field_azure_secret">Client secret</string>
     <string name="cloud_digitalocean_text">A DigitalOcean API token that can read Kubernetes (control panel, API, Tokens). DigitalOcean trades it for the cluster\'s own token, as doctl does.</string>
     <string name="cloud_field_digitalocean_token">API token</string>
     <string name="cloud_rancher_text">A Rancher API key of %1$s (your avatar, Account &amp; API Keys). Its bearer token, token-xxxxx:…, goes to the cluster through Rancher.</string>
+    <string name="cloud_rancher_direct_text">A Rancher API key of %1$s scoped to cluster %2$s (your avatar, Account &amp; API Keys, Scope). This context goes straight to the cluster\'s authorized cluster endpoint, which takes only a key scoped to it.</string>
+    <string name="cloud_rancher_direct_text_unnamed">A Rancher API key of %1$s scoped to this cluster (your avatar, Account &amp; API Keys, Scope). This context goes straight to the cluster\'s authorized cluster endpoint, which takes only a key scoped to it.</string>
+    <string name="rancher_route_proxy">Through Rancher at %1$s</string>
+    <string name="rancher_route_direct">Straight to the cluster, past Rancher (authorized cluster endpoint)</string>
+    <string name="rancher_ace_tls">The certificate of %1$s does not match the CA Rancher wrote for the cluster\'s authorized cluster endpoint (ACE): %2$s. Use the context through Rancher, or download the kubeconfig again once the endpoint\'s CA is set in Rancher.</string>
     <string name="cloud_field_rancher_key">API key (bearer token)</string>
     <string name="cloud_cluster">Cluster</string>
     <string name="cloud_token_no_expiry">The key is the token, its expiry is not known</string>

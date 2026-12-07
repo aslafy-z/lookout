@@ -1,0 +1,28 @@
+# Azure's kubelogin with its --server-id removed by hand: nothing tells which application the token is for.
+apiVersion: v1
+clusters:
+- cluster:
+    server: https://lab-aks-1a2b3c4d.hcp.westeurope.azmk8s.io:443
+  name: lab-aks
+contexts:
+- context:
+    cluster: lab-aks
+    user: clusterUser_lab_lab-aks
+  name: lab-aks
+current-context: lab-aks
+kind: Config
+users:
+- name: clusterUser_lab_lab-aks
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args:
+      - get-token
+      - --environment
+      - AzurePublicCloud
+      - --tenant-id
+      - 00000000-1111-2222-3333-444444444444
+      - --login
+      - devicecode
+      command: kubelogin
+      env: null

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,10 +28,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
@@ -49,6 +46,7 @@ import casa.nerds.lookout.kube.YamlFold
 import casa.nerds.lookout.kube.YamlLine
 import casa.nerds.lookout.kube.YamlLines
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -175,7 +173,7 @@ private fun YamlRow(line: YamlLine, said: AnnotatedString, gutter: Dp, column: F
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, onClick = toggle).heightIn(min = 48.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
       NotSelectable(number)
       Box(Modifier.weight(1f)) { if (folded) NotSelectable(text) else text() }
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp).size(20.dp).rotate(if (unfolded) 90f else 0f))
+      FoldChevron(unfolded, Modifier.padding(start = 8.dp), describe = false)
     }
   }
 }

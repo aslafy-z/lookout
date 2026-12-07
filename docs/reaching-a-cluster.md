@@ -266,14 +266,71 @@ there encrypted (see [Cloud sign-in](features.md)):
 |---|---|---|
 | EKS | An access key, or IAM Identity Center (start URL, region, account, role) | The key's user or role needs an access entry or an `aws-auth` mapping, as on the laptop. A role in `--role-arn` is assumed with the key. The laptop's `AWS_PROFILE` is not on the phone: its values are in `~/.aws/config` |
 | GKE | The ID and secret of an OAuth client of the Desktop type in a project of yours | Google takes a loopback redirect from a Desktop client only, and Lookout ships no client of its own. The account signs in in the browser, as with `gcloud auth login` |
-| AKS | An Entra ID account (a code to approve, as `--login devicecode`), or a service principal's secret | `--login azurecli`, `msi` and `workloadidentity` are offered the device code flow: those identities are not on a phone. Local accounts (`az aks get-credentials --admin`) hold a certificate and need none of this |
+| AKS | An Entra ID account (a code to approve, as `--login devicecode`), or a service principal's secret | Each `--login` mode is in [Azure's kubelogin](#azures-kubelogin) below. Local accounts (`az aks get-credentials --admin`) hold a certificate and need none of this |
 | DigitalOcean | An API token that can read Kubernetes | DigitalOcean gives the cluster's own token for it, valid for days |
-| Rancher | An API key | Through Rancher's address, `https://<rancher>/k8s/clusters/<id>`. A kubeconfig Rancher generated with its token (the default) needs nothing |
+| Rancher | An API key | Through Rancher's address, `https://<rancher>/k8s/clusters/<id>`, or straight to the cluster, see [Rancher's authorized cluster endpoint](#ranchers-authorized-cluster-endpoint). A kubeconfig Rancher generated with its token (the default) needs nothing |
 
 The cloud still decides who gets in: these are the credentials of a person
 or a robot, and the cluster's RBAC applies to them. For a phone that may be
 lost, [An identity for the phone](#an-identity-for-the-phone) is the
 narrower choice.
+
+### Azure's kubelogin
+
+`kubelogin get-token` signs in one of several ways, chosen by `--login`
+(`kubelogin convert-kubeconfig -l <mode>` writes it). Lookout runs two of
+them itself, the device code and a service principal's secret, and offers
+those for the others. The sign-in sheet says which way the kubeconfig takes
+and what Lookout does instead:
+
+| `--login` | Lookout | The sheet says |
+|---|---|---|
+| `devicecode` (the default) | Runs it: a code to approve in a browser, with the kubeconfig's `--client-id` and `--tenant-id` | Nothing more |
+| `interactive` | The device code, for the same account | That the browser sign-in becomes a code |
+| `ropc` | The device code, for the same account. Lookout never asks for a password | That the password sign-in becomes a code |
+| `azurecli`, `azd` | The device code, for the same account, with kubelogin's own client | That the token of `az login` or `azd auth login` is not on the phone |
+| `spn` with a secret | Runs it: the client ID from the kubeconfig, the secret typed once | Nothing more |
+| `spn` with `--client-certificate` | Cannot: the certificate file is on the computer | Add a client secret to the service principal, sign in as a person, or give the phone its own identity, with the link |
+| `msi` | Cannot: the managed identity belongs to an Azure machine | Sign in as a person or a service principal, or give the phone its own identity, with the link |
+| `workloadidentity` | Cannot: the federated token belongs to a pod | The same, with the application's client ID filled in for a secret of its own |
+| `azurepipelines` | Cannot: the service connection belongs to a pipeline job | The same as `msi` |
+| Any other | Offers both ways | That Lookout does not know the mode, then the same as `msi` |
+
+A person who signs in this way gets the rights of that person, not those of
+the machine, pod or pipeline. A kubeconfig without `--server-id` is refused
+with the fix: write it again with `az aks get-credentials`, then
+`kubelogin convert-kubeconfig -l devicecode`.
+
+### Rancher's authorized cluster endpoint
+
+A kubeconfig Rancher generates has a context through Rancher, named after
+the cluster, whose `server:` is `https://<rancher>/k8s/clusters/<id>`.
+When the cluster's authorized cluster endpoint (ACE) is on (RKE2 and K3s
+clusters), it also has contexts straight to the cluster's API server: one
+per control plane node (`<cluster>-<node>`, at the node's address) or one
+for the endpoint's FQDN (`<cluster>-fqdn`). They carry the cluster's own CA
+and the same user as the context through Rancher; the cluster checks the
+token with Rancher's `kube-api-auth` service on it.
+
+| Context | The import sheet says | Lookout |
+|---|---|---|
+| Through Rancher | Through Rancher at `<rancher>` | Sends the token to Rancher, which passes the request on. Works wherever Rancher answers |
+| Straight to the cluster | Straight to the cluster, past Rancher (authorized cluster endpoint) | Sends the same token to the cluster's address, checked against the CA Rancher wrote. Works when Rancher is down, if the phone reaches that address |
+
+When a file has both, the sheet says so above the contexts, and each
+context is added as its own cluster, so both can be kept and picked from
+the switcher by name. A certificate the CA does not cover, or that does not
+name the address, fails with a sentence naming the authorized cluster
+endpoint and the way round it: the context through Rancher, or a kubeconfig
+downloaded again once the endpoint's CA is set in Rancher (an FQDN behind a
+load balancer serves the balancer's certificate).
+
+With `rancher token` (`kubeconfig-generate-token` off), Lookout asks for an
+API key. A context straight to the cluster takes only a key scoped to that
+cluster (Account & API Keys, Scope), and the sheet says so. Rancher refuses
+a scoped key on its own API, so Lookout checks such a key on the cluster's
+address through Rancher and does not learn whose it is. Each context of the
+file asks for its key once.
 
 ## An identity for the phone
 

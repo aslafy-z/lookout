@@ -80,7 +80,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
 
   val namespace = target.metadata.namespace.orEmpty()
   val name = picked.orEmpty()
-  val status = (target.status.containerStatuses + target.status.ephemeralContainerStatuses).firstOrNull { it.name == name }
+  val status = (target.status.containerStatuses + target.status.initContainerStatuses + target.status.ephemeralContainerStatuses).firstOrNull { it.name == name }
   val running = status?.state?.running != null
   val argv = custom?.let(ShellChoice::argv) ?: ShellChoice.command(shell, terminal)
   val place = ShellPlace(cluster.key, ExecTarget(namespace, target.metadata.name, name))

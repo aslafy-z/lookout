@@ -49,11 +49,26 @@ fun Details(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
         .heightIn(min = 48.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp).rotate(if (open) 90f else 0f))
+      FoldChevron(open, Modifier.padding(end = 8.dp), describe = false)
       Text(stringResource(R.string.details), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (open) {
       Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
     }
   }
+}
+
+/**
+ * The chevron of what unfolds in place: pointing down, up once open, so it is not taken for the
+ * chevron pointing right of a row that opens a page. [describe] names it for a screen reader
+ * where the row it ends has no label of its own.
+ */
+@Composable
+fun FoldChevron(open: Boolean, modifier: Modifier = Modifier, describe: Boolean = true) {
+  Icon(
+    painterResource(R.drawable.ic_chevron),
+    contentDescription = if (describe) stringResource(if (open) R.string.details_fold else R.string.details_unfold) else null,
+    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = modifier.size(20.dp).rotate(if (open) 270f else 90f),
+  )
 }

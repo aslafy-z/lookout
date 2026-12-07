@@ -55,6 +55,7 @@ import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable

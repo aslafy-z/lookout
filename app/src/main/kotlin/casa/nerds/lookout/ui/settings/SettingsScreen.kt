@@ -210,14 +210,14 @@ internal fun PhoneIdentityLink(modifier: Modifier = Modifier) {
 
 /** A row that opens something, behind a chevron: flat on its page, with a [Hairline] between two of them. */
 @Composable
-internal fun NavRow(title: String, subtitle: String, machine: Boolean = false, onClick: () -> Unit) {
+internal fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
-      Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
+      Text(title, style = MaterialTheme.typography.titleMedium)
       if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

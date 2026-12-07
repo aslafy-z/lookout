@@ -17,8 +17,11 @@ object ShellChoice {
       ?: pods.firstOrNull { it.runningContainers.isNotEmpty() }
       ?: pods.firstOrNull()
 
-  /** Every container of [pod], as its spec names them. */
-  fun containers(pod: KubePod): List<String> = pod.spec.containers.map { it.name }.ifEmpty { pod.status.containerStatuses.map { it.name } }
+  /** Every regular container of [pod], as its spec names them, then its sidecars that run. */
+  fun containers(pod: KubePod): List<String> {
+    val sidecars = pod.spec.sidecars.toSet()
+    return pod.spec.containers.map { it.name }.ifEmpty { pod.status.containerStatuses.map { it.name } } + pod.runningContainers.filter { it in sidecars }
+  }
 
   /** The debug containers Lookout added to [pod] that run now: a shell opens in one directly. */
   fun debugContainers(pod: KubePod): List<String> {

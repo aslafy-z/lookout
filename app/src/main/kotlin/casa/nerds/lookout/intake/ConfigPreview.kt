@@ -3,6 +3,7 @@ package casa.nerds.lookout.intake
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.Kubeconfig
+import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.store.PastedConfig
 import casa.nerds.lookout.talos.Talosconfig
 import casa.nerds.lookout.text.Txt
@@ -14,8 +15,14 @@ import casa.nerds.lookout.text.txt
  * None of these prints the text it holds.
  */
 sealed interface ConfigPreview {
-  /** A kubeconfig; [note] is what is wrong with the file that keeps none of its contexts out. */
-  class Kube(val text: String, val contexts: List<Line>, val note: Txt? = null) : ConfigPreview
+  /**
+   * A kubeconfig; [note] is what is wrong with the file that keeps none of its contexts out.
+   * [routes] tells the ways to a cluster of Rancher apart, when the file has both.
+   */
+  class Kube(val text: String, val contexts: List<Line>, val note: Txt? = null) : ConfigPreview {
+    val routes: Txt?
+      get() = txt(R.string.import_rancher_routes).takeIf { contexts.any { it.rancher is RancherRoute.ThroughRancher } && contexts.any { it.rancher is RancherRoute.Direct } }
+  }
 
   class Talos(val text: String, val contexts: List<Line>) : ConfigPreview
 
@@ -24,9 +31,13 @@ sealed interface ConfigPreview {
 
   /**
    * A context by its [name], with [where] it leads (a server, endpoints) or the [problem] that
-   * keeps it from working and its [fix].
+   * keeps it from working and its [fix]. [rancher] is the way it takes to a cluster of Rancher.
    */
-  data class Line(val name: String, val where: String?, val problem: Txt?, val fix: Txt? = null)
+  data class Line(val name: String, val where: String?, val problem: Txt?, val fix: Txt? = null, val rancher: RancherRoute? = null) {
+    /** That way, in plain words. */
+    val route: Txt?
+      get() = rancher?.words
+  }
 
   companion object {
     fun of(text: String): ConfigPreview =
@@ -45,7 +56,7 @@ sealed interface ConfigPreview {
     private fun kubeconfig(text: String): ConfigPreview {
       val config = Kubeconfig.parse(text)
       if (config.contexts.isEmpty()) return Refused(txt(R.string.kubeconfig_no_context), txt(R.string.kubeconfig_fix_export))
-      return Kube(text, config.contexts.map { named -> runCatching { config.resolve(named.name) }.fold({ Line(named.name, it.server, null) }, { problem(named.name, null, it) }) }, config.currentContextProblem)
+      return Kube(text, config.contexts.map { named -> runCatching { config.resolve(named.name) }.fold({ Line(named.name, it.server, null, rancher = it.rancher) },{ problem(named.name, null, it) }) }, config.currentContextProblem)
     }
 
     private fun talosconfig(text: String): ConfigPreview {

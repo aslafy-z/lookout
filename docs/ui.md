@@ -232,7 +232,8 @@ From top to bottom, each part only when the page has it:
 5. **Tabs**, when the page has more than one view (Overview, Metrics,
    Events, YAML).
 6. **Content**: sections, each a `SectionTitle` and flat rows or a card.
-7. **Action bar** (`ActionBar`), above the navigation bar.
+7. **Action bar** (`ActionBar`), above the navigation bar, at the foot of
+   its own pane when there are two.
 
 The order never changes, so the eye finds the same thing at the same
 place on every page. The page of an object is one component,
@@ -246,6 +247,33 @@ with no events (a Talos resource) has no Events tab, and one with no
 metrics no Metrics tab; what only one kind has (a rollout, tiles, pods)
 goes above the sections. The page of a machine,
 `ui/machines/MachineScreen.kt`, follows it.
+
+### Two panes
+
+On a phone every page fills the screen, under the navigation bar. A window
+with room for two phone screens beside the navigation rail (a tablet either
+way up, an unfolded foldable) shows two panes instead of stretching one
+page:
+
+- **Left**: the list a page was opened from, as wide as a large phone
+  (412 dp, at most half the room): a tab (Now, Machines, Events, Search),
+  a page of Search, Alerts, Silences, the Argo CD apps, the Helm releases,
+  Settings, the Talos types, resources and files.
+- **Right**: what it opened, an object, a machine, an alert, a cluster's
+  page, and what that page opens in turn. Before anything is open it says
+  so in one sentence in the secondary color.
+- **Alone**: logs, a shell and a Talos log take the whole window.
+
+A list opened on the right (Alerts from Now) moves to the left once it
+opens something. A hairline (`outlineVariant`) parts the panes. Each pane
+is a page with its own header and its own action bar; the page itself does
+not know where it is. A sheet or a dialog opens over the whole window, as on
+a phone.
+
+Back pops the right pane first, then empties it; then it behaves as on a
+phone (another tab returns to Now, Now leaves the app). A row of the list
+replaces what the right pane shows, whatever was opened over it. The arrow
+of a list on the left closes that list with what it opened.
 
 ### Section titles
 
@@ -282,7 +310,9 @@ route), and its name line ends with a chevron pointing right. A row that
 names nothing to open but has more to tell (a container) unfolds it in place,
 its chevron pointing down, up once open; the long values of `ValueRows` fold
 the same way. A row with neither (a taint, an address without a pod) takes no
-tap and shows no chevron.
+tap and shows no chevron. A row with a control of its own (the browser button
+of a published host) ends with its chevron after the control, in the column
+of the other rows' chevrons.
 
 Keys and their values have one style wherever they show: the labels and
 annotations of an object or a machine, the data of a ConfigMap or a Secret,
@@ -302,9 +332,8 @@ A container is for what must stand apart from its page:
   open group are flat rows; a failing workload inside its group keeps Logs
   on its row.
 - Elsewhere, a block that is one thing with its own content (an alert's
-  labels, a request about to be sent, a machine, the state
-  of the Talos pairing at the top of the Talos page, in the machine color
-  with every text of it in `onMachineContainer`).
+  labels, a request about to be sent, a machine, the state of the Talos
+  pairing at the top of the Talos page).
 
 The corners of a container come from `Corners`: see Identity, "Corners".
 
@@ -333,7 +362,8 @@ person who taps its words.
 ### Details folds
 
 `Details` (`ui/components/Details.kt`) is a "Details" row that unfolds
-what is under it, folded until tapped. It holds what is true but seldom
+what is under it, folded until tapped, its chevron pointing down, up once
+open (`FoldChevron`, the chevron of everything that unfolds in place). It holds what is true but seldom
 needed: the long explanation of a sheet. A row with more to tell (the
 requests, limits and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
 

@@ -126,7 +126,24 @@ package `casa.nerds.lookout`).
 ## Layout
 
 - `app/src/main/kotlin/casa/nerds/lookout/LookoutApp.kt`: navigation suite and
-  the tab back stack (Navigation 3).
+  the tab back stack (Navigation 3). The root of the stack is the tabs, side
+  by side in a pager; every other screen is a key pushed over them. A tab
+  from the bar or the rail clears the stack down to the tabs; a link
+  (`follow`) does the same, then pushes the screens of its route.
+- `navigation/Panes.kt` and `navigation/ListDetailScene.kt`: two panes on a
+  window with room for two phone screens beside the rail (720 dp, in a
+  window at least 480 dp tall: a tablet either way up, an unfolded
+  foldable; never a phone, not even on its side). One back stack serves
+  both layouts: a Navigation 3 `SceneStrategy` shows its top beside the
+  nearest list under it (`twoPanes`), and with one pane `NavDisplay` falls
+  back to its single-pane scene, as before. Each key has a pane (`paneOf`):
+  a list (the tabs, Search, Alerts, Silences, Argo CD apps, Helm releases,
+  Settings, the Talos types, resources and files) holds the left pane, a
+  screen that needs the width (logs, a shell, a Talos log) shows alone,
+  every other screen is a detail. Each screen opens and closes from its
+  own pane (`openFrom`, `closeFrom`): what the list opens replaces what
+  the right pane showed, and the list's own Back closes both. With one
+  pane these are a push and a pop.
 - `navigation/Destinations.kt`: tab keys, labels and icons.
 - `navigation/Routes.kt`: the screen an object opens on when it is not its
   object page: an integration's screen, and for a Node the page of its

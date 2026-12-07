@@ -1,0 +1,11 @@
+image: ""
+replicas: 1
+port: 8080
+host: ""
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+env: {}
+# Each file is written to a ConfigMap mounted at /config, when set.
+config: {}
+# Written to a Secret the container reads as TUNNEL_TOKEN, when set.
+tunnelToken: ""

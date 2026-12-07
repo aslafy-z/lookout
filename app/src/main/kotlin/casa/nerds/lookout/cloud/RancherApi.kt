@@ -12,12 +12,22 @@ import okhttp3.Request
  */
 class RancherApi(private val http: OkHttpClient) {
 
-  /** The username of the key's owner; [CredentialsRefused] when Rancher does not take the key. [base] is `https://<rancher host>`. */
-  fun owner(base: String, apiKey: String): String? {
-    val answer = http.answer(Request.Builder().url("$base/v3/users?me=true").header("Authorization", "Bearer $apiKey").header("Accept", "application/json").get().build())
-    if (answer.code != 200) throw failure(answer, txt(R.string.cloud_what_rancher), decode(Error.serializer(), answer.body)?.message)
-    return decode(Users.serializer(), answer.body)?.data?.firstOrNull()?.let { it.username ?: it.name }
+  /**
+   * The username of the key's owner; [CredentialsRefused] when Rancher does not take the key.
+   * [base] is `https://<rancher host>`. A key scoped to a cluster works only under that
+   * cluster's address, so when Rancher refuses it, it is tried on [clusterId]; its owner is
+   * then not known.
+   */
+  fun owner(base: String, apiKey: String, clusterId: String? = null): String? {
+    val answer = http.answer(get("$base/v3/users?me=true", apiKey))
+    if (answer.code == 200) return decode(Users.serializer(), answer.body)?.data?.firstOrNull()?.let { it.username ?: it.name }
+    val refused = failure(answer, txt(R.string.cloud_what_rancher), decode(Error.serializer(), answer.body)?.message)
+    if (clusterId == null || refused !is CredentialsRefused) throw refused
+    if (http.answer(get("$base/k8s/clusters/$clusterId/api", apiKey)).code != 200) throw refused
+    return null
   }
+
+  private fun get(url: String, apiKey: String) = Request.Builder().url(url).header("Authorization", "Bearer $apiKey").header("Accept", "application/json").get().build()
 
   @Serializable private data class Users(val data: List<User> = emptyList())
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Fills the Talos cluster lookout-demo (mise run dev:talos) with a homelab: media, home
-# automation, monitoring, a PostgreSQL cluster, Argo CD, cert-manager, a Gateway and Rook
-# Ceph, healthy but for a handful of staged problems. Every application is the stand-in of
-# standin/, pushed to the cluster's registry under the name of the real image; what Lookout
-# talks to (VictoriaMetrics, VictoriaLogs, Alertmanager, metrics-server) is the real thing.
-# No operator runs: the objects of the integrations carry the status one would write.
+# automation, monitoring, a PostgreSQL cluster, Argo CD, cert-manager, a Gateway, Rook Ceph and
+# three Helm releases, healthy but for a handful of staged problems. Every application is the
+# stand-in of standin/, pushed to the cluster's registry under the name of the real image; what
+# Lookout talks to (VictoriaMetrics, VictoriaLogs, Alertmanager, metrics-server) is the real
+# thing. No operator runs: the objects of the integrations carry the status one would write.
 set -euo pipefail
 dir=$(cd "$(dirname "$0")" && pwd)
 . "$dir/../talos/env.sh"
@@ -22,7 +22,7 @@ fi
 # name. A label makes each build an image of its own: the same image under two names would
 # show under either name in the status of a pod.
 local_registry=127.0.0.1:$REGISTRY_PORT
-images=$({ cat "$dir"/homelab/*.yaml; "$dir/workloads.sh"; } | sed -n 's/.*image: *"\{0,1\}\([^" ,}]*\/[^" ,}]*\).*/\1/p' | sort -u)
+images=$({ cat "$dir"/homelab/*.yaml "$dir"/helm/values/*.yaml; "$dir/workloads.sh"; } | sed -n 's/.*image: *"\{0,1\}\([^" ,}]*\/[^" ,}]*\).*/\1/p' | sort -u)
 for image in $images; do
   # A registry holds an image under its path, without the host it is asked for.
   tag=$local_registry/${image#*/}
@@ -71,6 +71,9 @@ for ns in media home monitoring databases argocd cert-manager gateway rook-ceph 
     kubectl -n "$ns" rollout status "$workload" --timeout=600s >/dev/null
   done
 done
+
+# Releases installed with the helm CLI, beside what Argo CD deploys.
+"$dir/helm.sh"
 
 # Past runs of the CronJobs, named as the controller names them, after a minute of the past.
 run() {

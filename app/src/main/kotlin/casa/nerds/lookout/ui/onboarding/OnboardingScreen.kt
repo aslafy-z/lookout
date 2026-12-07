@@ -145,7 +145,6 @@ private fun ColumnScope.ClusterStep() {
     onFile = { imports.pickTalosconfig(null) },
     onPaste = { imports.paste(null) },
     onScan = { imports.scan(null) },
-    machine = true,
     // The demo reaches no machine: a talosconfig waits for a real cluster.
     enabled = selected?.demo == false,
   )

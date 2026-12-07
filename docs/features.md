@@ -8,6 +8,10 @@ short list.
 Tabs: Now, Machines, Events, Search, swiped between like every tabbed view (an
 object's tabs). Settings sits behind the gear on Now. Back from another tab
 returns to Now; Back from Now leaves the app.
+On a tablet or an unfolded foldable the bar is a rail on the left, and a
+list keeps the left half while what it opens shows on the right (the rules
+are in [ui.md](ui.md), "Two panes"); logs and shells take the whole
+window. A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet, which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added
@@ -149,8 +153,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   item's page through its `lookout://` link, so the app lock asks first
   when it is on, and an item of another cluster than the one in use asks
   to switch. Light and dark follow the phone, in Lookout's own colors.
-  Its setup opens when it is placed (later, from a long press on it); leaving
-  it without Done places nothing. It picks the clusters: the one in use (the default), all, or
+  Its setup opens when it is placed (later, from a long press on it); each
+  choice is kept as it is made, with no Done to press. It picks the clusters: the one in use (the default), all, or
   some. The snapshots stay encrypted on the phone and are decrypted only
   to draw the widget. **With the app lock on, the widget shows counts and
   cluster names only, never the name of an object**, since a home screen
@@ -204,14 +208,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   rollout, see "A rollout, live" below), ReplicaSets (pods available, the
   Deployment revision they hold, containers; no strategy, they roll nothing
   out), Pods
-  (containers ready in the headline; under it what is wrong: the reason a
+  (containers ready in the headline, its sidecars counted with them as
+  Kubernetes counts them, "2 of 2 containers ready", and plain init
+  containers left out; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
   scheduler's message or its last warning event, "FailedMount: ..."; a pod
   being deleted says for how long first and, once its grace period is over,
   which finalizers hold it; its containers, init containers and sidecars
   first, one row each with its state, restarts and how its last run ended,
   a tap unfolding the full image, requests, limits and ports, and Open a
-  shell on a running one that is neither an init container nor a sidecar;
+  shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
   copyable; a value longer than 3 lines folds to its size and lines until
@@ -1413,8 +1419,8 @@ phone from the alert list (regular expressions as Java reads them, which
 differs from Alertmanager's RE2 only in rare syntax). The silence starts when
 the sheet opened, so the request on screen is the request sent.
 
-A pod or workload page also opens a shell in a running container, from the
-Shell button or a tap on a container card, over the API server's exec
+A pod or workload page also opens a shell in a running container or
+sidecar, from the Shell button or a container's row, over the API server's exec
 WebSocket. The connect sheet names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
 and the container's state. There is no dry run, and Argo CD neither sees nor
@@ -1454,6 +1460,15 @@ and stays listed until the pod is replaced. One that still runs is used again
 instead of adding another, and the connect sheet offers it next to the pod's
 containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
 container's processes but not all of their files.
+
+A debug container is also there when the image has a shell, from three
+places: Debug container in the menu of a Pod's page (it asks next to which
+running container or sidecar when the pod runs more than one), Debug
+container on a running container's unfolded row, next to Open a shell, and
+Add a debug container in the menu of a pod's shell screen. When one already
+runs in the pod, the page's action and the rows read Open the debug
+container and open it again with one unlock. Adding one is a change: a
+read-only cluster and the demo cluster refuse it.
 
 A Talos machine's page opens a debug shell on the machine, from Debug shell
 in its bar, as `talosctl debug` does: a container the Talos API runs

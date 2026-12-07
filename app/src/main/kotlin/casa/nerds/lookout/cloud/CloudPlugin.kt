@@ -1,5 +1,32 @@
 package casa.nerds.lookout.cloud
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.RancherRoute
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
+
+/**
+ * The `--login` modes of Azure's kubelogin. A [person] mode signs in with the client of the
+ * kubeconfig; [elsewhere] is an identity that lives on the machine that runs kubelogin. [note]
+ * says what Lookout does instead, for a mode it does not run as such.
+ */
+enum class AzureLogin(val flag: String, val person: Boolean = false, val elsewhere: Boolean = false, val note: Int? = null) {
+  DEVICE_CODE("devicecode", person = true),
+  INTERACTIVE("interactive", person = true, note = R.string.cloud_azure_mode_interactive),
+  ROPC("ropc", person = true, note = R.string.cloud_azure_mode_ropc),
+  AZURE_CLI("azurecli", note = R.string.cloud_azure_mode_azurecli),
+  AZD("azd", note = R.string.cloud_azure_mode_azd),
+  SPN("spn"),
+  MSI("msi", elsewhere = true, note = R.string.cloud_azure_mode_msi),
+  WORKLOAD_IDENTITY("workloadidentity", elsewhere = true, note = R.string.cloud_azure_mode_workloadidentity),
+  AZURE_PIPELINES("azurepipelines", elsewhere = true, note = R.string.cloud_azure_mode_azurepipelines),
+  OTHER("", elsewhere = true);
+
+  companion object {
+    fun of(flag: String): AzureLogin = entries.firstOrNull { it != OTHER && it.flag == flag } ?: OTHER
+  }
+}
+
 /** The clouds whose exec plugin Lookout stands in for. */
 enum class CloudProvider {
   EKS,
@@ -29,14 +56,42 @@ sealed interface CloudPlugin {
 
   /**
    * Azure's `kubelogin get-token`. [serverId] is the application the token is for; [clientId]
-   * and [tenantId] when the kubeconfig gives them; [login] the `--login` it uses.
+   * and [tenantId] when the kubeconfig gives them; [login] the `--login` it uses; [certificate]
+   * when a service principal signs in with a certificate file rather than a secret.
    */
-  data class Aks(val serverId: String, val clientId: String?, val tenantId: String?, val cloud: AzureCloud, val login: String) : CloudPlugin {
+  data class Aks(val serverId: String, val clientId: String?, val tenantId: String?, val cloud: AzureCloud, val login: String, val certificate: Boolean = false) : CloudPlugin {
     override val provider = CloudProvider.AKS
+
+    val mode: AzureLogin
+      get() = AzureLogin.of(login)
 
     /** Whether the laptop signs in as an application rather than a person. */
     val servicePrincipal: Boolean
-      get() = login == "spn"
+      get() = mode == AzureLogin.SPN
+
+    /**
+     * The laptop signs in as an identity a phone cannot have (a machine's, a pod's, a pipeline's,
+     * a certificate's), so the sheet also points at an identity of the phone's own.
+     */
+    val identityElsewhere: Boolean
+      get() = mode.elsewhere || (servicePrincipal && certificate)
+
+    /** What the sheet says of the way the laptop signs in, when Lookout takes another; null when it does the same. */
+    val note: Txt?
+      get() =
+        when {
+          servicePrincipal && certificate -> txt(R.string.cloud_azure_mode_certificate)
+          mode == AzureLogin.OTHER -> txt(R.string.cloud_azure_mode_other, login)
+          else -> mode.note?.let { txt(it) }
+        }
+
+    /** The client a person signs in with when the kubeconfig names one for a person; null for kubelogin's own. */
+    val personClient: String?
+      get() = clientId.takeIf { mode.person }
+
+    /** The application of a service principal, when the kubeconfig names it. */
+    val principalClient: String?
+      get() = clientId.takeIf { servicePrincipal || mode == AzureLogin.WORKLOAD_IDENTITY }
   }
 
   /** `doctl kubernetes cluster kubeconfig exec-credential <cluster id>`. */
@@ -44,8 +99,11 @@ sealed interface CloudPlugin {
     override val provider = CloudProvider.DIGITALOCEAN
   }
 
-  /** `rancher token` or `rancher auth get-token`, for the Rancher at [host]. */
-  data class Rancher(val host: String, val user: String? = null, val clusterId: String? = null) : CloudPlugin {
+  /**
+   * `rancher token` or `rancher auth get-token`, for the Rancher at [host]. [direct] when the
+   * context goes straight to the cluster's authorized cluster endpoint, not through Rancher.
+   */
+  data class Rancher(val host: String, val user: String? = null, val clusterId: String? = null, val direct: Boolean = false) : CloudPlugin {
     override val provider = CloudProvider.RANCHER
 
     /** The base of Rancher's API. */
@@ -75,7 +133,10 @@ object CloudExec {
         if (flags.positional.take(4) == listOf("kubernetes", "cluster", "kubeconfig", "exec-credential")) flags.positional.getOrNull(4)?.let { CloudPlugin.DigitalOcean(it) } else null
       "rancher" ->
         if (flags.positional.firstOrNull() == "token" || flags.positional.take(2) == listOf("auth", "get-token")) {
-          flags.one("server")?.let { CloudPlugin.Rancher(it, flags.one("user") ?: flags.one("user-id"), flags.one("cluster")) }
+          flags.one("server")?.let {
+            val proxied = RancherRoute.proxied(server)
+            CloudPlugin.Rancher(it, flags.one("user") ?: flags.one("user-id"), flags.one("cluster") ?: proxied?.clusterId, direct = proxied == null)
+          }
         } else null
       else -> null
     }
@@ -107,15 +168,33 @@ object CloudExec {
     if (flags.positional.firstOrNull() != "get-token") return null
     val serverId = flags.one("server-id") ?: env["AAD_SERVER_ID"] ?: return null
     val login = (flags.one("login", "l") ?: env["AAD_LOGIN_METHOD"] ?: "devicecode").lowercase()
-    val clientId = flags.one("client-id") ?: if (login == "spn") env["AAD_SERVICE_PRINCIPAL_CLIENT_ID"] ?: env["AZURE_CLIENT_ID"] else null
+    val mode = AzureLogin.of(login)
+    val fromEnv = mode == AzureLogin.SPN || mode == AzureLogin.WORKLOAD_IDENTITY
+    val clientId = flags.one("client-id") ?: if (fromEnv) env["AAD_SERVICE_PRINCIPAL_CLIENT_ID"] ?: env["AZURE_CLIENT_ID"] else null
     return CloudPlugin.Aks(
       serverId = serverId,
-      clientId = clientId,
-      tenantId = flags.one("tenant-id", "t") ?: env["AZURE_TENANT_ID"],
+      clientId = clientId?.takeIf { it.isNotEmpty() },
+      tenantId = flags.one("tenant-id", "t") ?: env["AZURE_TENANT_ID"]?.takeIf { it.isNotEmpty() },
       cloud = AzureCloud.of(flags.one("environment", "e") ?: env["AZURE_ENVIRONMENT"]),
       login = login,
+      certificate = (flags.one("client-certificate") ?: env["AAD_SERVICE_PRINCIPAL_CLIENT_CERTIFICATE"] ?: env["AZURE_CLIENT_CERTIFICATE_PATH"]).isNullOrEmpty().not(),
     )
   }
+
+  /**
+   * Azure's `kubelogin get-token` without `--server-id`, which Lookout cannot sign in for: told
+   * apart from int128's kubelogin by Azure's flags and variables, and no `--oidc-issuer-url`.
+   */
+  fun azureWithoutServerId(command: String, args: List<String>, env: Map<String, String>): Boolean {
+    val program = command.substringAfterLast('/').substringAfterLast('\\').removeSuffix(".exe")
+    val flags = Flags(args)
+    if (program != "kubelogin" || flags.positional.firstOrNull() != "get-token" || flags.one("oidc-issuer-url") != null) return false
+    if (flags.one("server-id") != null || env["AAD_SERVER_ID"] != null) return false
+    return AZURE_FLAGS.any { flags.one(it) != null } || env.keys.any { it.startsWith("AAD_") || it.startsWith("AZURE_") }
+  }
+
+  /** Flags of Azure's kubelogin that int128's has not. */
+  private val AZURE_FLAGS = listOf("login", "l", "environment", "e", "tenant-id", "t", "client-id")
 
   private val EKS_ARN = Regex("""^arn:aws[a-z-]*:eks:([a-z0-9-]+):(\d{12}):cluster/""")
 

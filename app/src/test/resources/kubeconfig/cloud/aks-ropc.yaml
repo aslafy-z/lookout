@@ -1,0 +1,36 @@
+# Written by `kubelogin convert-kubeconfig -l ropc`: the username and the password come from the environment of the laptop.
+apiVersion: v1
+clusters:
+- cluster:
+    server: https://ops-aks-1a2b3c4d.hcp.westeurope.azmk8s.io:443
+  name: ops-aks
+contexts:
+- context:
+    cluster: ops-aks
+    user: clusterUser_ops_ops-aks
+  name: ops-aks
+current-context: ops-aks
+kind: Config
+users:
+- name: clusterUser_ops_ops-aks
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args:
+      - get-token
+      - --environment
+      - AzurePublicCloud
+      - --server-id
+      - 6dae42f8-4368-4678-94ff-3960e28e3630
+      - --client-id
+      - 80faf920-1908-4b52-b5ef-a8e7bedfc67a
+      - --tenant-id
+      - 00000000-1111-2222-3333-444444444444
+      - --login
+      - ropc
+      command: kubelogin
+      env:
+      - name: AAD_USER_PRINCIPAL_NAME
+        value: ops@example.com
+      - name: AAD_USER_PRINCIPAL_PASSWORD
+        value: ""

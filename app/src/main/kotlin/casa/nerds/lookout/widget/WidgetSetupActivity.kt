@@ -29,6 +29,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,9 +49,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.store.StoredCluster
-import casa.nerds.lookout.ui.components.ActionBar
-import casa.nerds.lookout.ui.components.ActionRole
-import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.SwitchRow
@@ -73,27 +71,33 @@ class WidgetSetupActivity : FragmentActivity() {
     super.onCreate(savedInstanceState)
     val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
     if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
-    // Leaving without Done adds no widget, or leaves one that is set again as it was.
-    setResult(RESULT_CANCELED, result(id))
+    // Every choice is kept as it is made, so leaving, however, places the widget as set.
+    setResult(RESULT_OK, result(id))
     enableEdgeToEdge()
     setContent {
       val mode by app.theme.mode.collectAsStateWithLifecycle()
       LookoutTheme(mode.isDark(isSystemInDarkTheme())) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-          WidgetSetup(id, onBack = ::finish) {
-            setResult(RESULT_OK, result(id))
-            finish()
-          }
+          WidgetSetup(id, onBack = ::finish)
         }
       }
     }
+  }
+
+  override fun onStop() {
+    super.onStop()
+    val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+    NowRefreshJob.sync(app)
+    NowRefreshJob.soon(app)
+    // Drawn by the app: the launcher sends no first update to a widget it set up through here.
+    app.appScope.launch { NowWidgets.draw(app, intArrayOf(id)) }
   }
 
   private fun result(id: Int) = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
 }
 
 @Composable
-private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
+private fun WidgetSetup(id: Int, onBack: () -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val settings = remember { WidgetSettings(app) }
@@ -116,6 +120,17 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
   var unmetered by rememberSaveable { mutableStateOf(settings.unmeteredOnly) }
   val scope = rememberCoroutineScope()
   val confirm = stringResource(R.string.lock_confirm)
+  // Kept as chosen; an empty pick of clusters stands for the one in use until one is ticked.
+  LaunchedEffect(mode, chosen, names, interval, unmetered) {
+    val picked =
+      when {
+        mode == ALL -> WidgetClusters.All
+        mode == CHOSEN && chosen.isNotEmpty() -> WidgetClusters.Chosen(chosen.toSet())
+        else -> WidgetClusters.InUse
+      }
+    settings.set(id, picked, names)
+    settings.setRefresh(interval, unmetered)
+  }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
     ScreenHeader(stringResource(R.string.widget_setup_title), null, onBack)
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
@@ -157,25 +172,6 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit, onDone: () -> Unit) {
         enabled = lockOn,
       )
     }
-    ActionBar(
-      listOf(
-        PageAction(stringResource(R.string.widget_setup_done), ActionRole.CHANGE, primary = true, enabled = mode != CHOSEN || chosen.isNotEmpty()) {
-          val picked =
-            when (mode) {
-              ALL -> WidgetClusters.All
-              CHOSEN -> WidgetClusters.Chosen(chosen.toSet())
-              else -> WidgetClusters.InUse
-            }
-          settings.set(id, picked, names)
-          settings.setRefresh(interval, unmetered)
-          NowRefreshJob.sync(app)
-          NowRefreshJob.soon(app)
-          // Drawn by the app: the launcher sends no first update to a widget it set up through here.
-          app.appScope.launch { NowWidgets.draw(app, intArrayOf(id)) }
-          onDone()
-        }
-      )
-    )
   }
 }
 

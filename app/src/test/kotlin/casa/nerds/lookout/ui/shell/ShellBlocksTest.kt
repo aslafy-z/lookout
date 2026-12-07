@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodSpec
 import casa.nerds.lookout.kube.PodStatus
 import casa.nerds.lookout.kube.StateRunning
+import casa.nerds.lookout.kube.StateTerminated
 import casa.nerds.lookout.kube.StateWaiting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -104,5 +105,33 @@ class ShellBlocksTest {
     assertEquals(listOf("lookout-debug-ab12c"), ShellChoice.debugContainers(withDebug))
     assertEquals("lookout-debug-ab12c", ShellChoice.container(withDebug, "lookout-debug-ab12c"))
     assertEquals(emptyList<String>(), ShellChoice.debugContainers(base))
+  }
+
+  /** A pod with a plain init container that ended, a sidecar in [sidecar] state and a running app. */
+  private fun withSidecar(sidecar: ContainerState) =
+    KubePod(
+      PodMeta(name = "web-0", namespace = "media"),
+      PodSpec(containers = listOf(ContainerSpec("app")), initContainers = listOf(ContainerSpec("migrate"), ContainerSpec("logs", restartPolicy = "Always"))),
+      PodStatus(
+        phase = "Running",
+        initContainerStatuses = listOf(ContainerStatus("migrate", state = ContainerState(terminated = StateTerminated(reason = "Completed"))), ContainerStatus("logs", state = sidecar)),
+        containerStatuses = listOf(ContainerStatus("app", ready = true, state = ContainerState(running = StateRunning()))),
+      ),
+    )
+
+  @Test
+  fun aRunningSidecarIsOfferedAfterTheContainersAndAPlainInitContainerNever() {
+    val pod = withSidecar(ContainerState(running = StateRunning()))
+    assertEquals(listOf("app", "logs"), pod.runningContainers)
+    assertEquals(listOf("app", "logs"), ShellChoice.containers(pod))
+    assertEquals("logs", ShellChoice.container(pod, "logs"))
+    assertEquals("app", ShellChoice.container(pod, "migrate"))
+  }
+
+  @Test
+  fun aSidecarThatDoesNotRunIsNotOffered() {
+    val pod = withSidecar(ContainerState(waiting = StateWaiting("CrashLoopBackOff")))
+    assertEquals(listOf("app"), pod.runningContainers)
+    assertEquals(listOf("app"), ShellChoice.containers(pod))
   }
 }

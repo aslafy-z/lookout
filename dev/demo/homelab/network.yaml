@@ -75,7 +75,7 @@ status:
     - {type: Programmed, status: "True", reason: Programmed}
     - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
   - name: https
-    attachedRoutes: 8
+    attachedRoutes: 10
     conditions:
     - {type: Accepted, status: "True", reason: Accepted}
     - {type: Programmed, status: "True", reason: Programmed}

@@ -35,4 +35,6 @@ media      prowlarr       indexer prowlarr         9696
 home       home-assistant home    home-assistant   8123
 monitoring grafana        grafana grafana          3000
 argocd     argocd         argocd  argocd-server    8080
+home       homepage       dash    homepage         3000
+monitoring uptime-kuma    status  uptime-kuma      3001
 EOF
