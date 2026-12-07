@@ -35,6 +35,15 @@ mise run dev:talos:adb    # reach it from the emulator named by ANDROID_SERIAL
 mise run dev:talos:down   # remove it; --purge also drops what it keeps
 ```
 
+The demo cluster held in the app is this homelab as `mise run dev:demo:capture`
+(`dev/demo/capture.py`) reads it, a few minutes after `dev:demo`: every
+listable kind, the pod table, discovery, the last lines of every container,
+the alerts and silences of the Alertmanager, with Secrets turned to obvious
+fakes and the machine ids, certificates and the warnings about the host's
+disk left out. It fails when the data names the host or the person running
+it. Run it again and commit `app/src/main/assets/demo/cluster.json` when the
+demo or what Lookout reads changes.
+
 `dev:talos` (`dev/talos/up.sh`) needs Docker and `talosctl`, no root. It
 runs three control planes (`cp-1` to `cp-3`, 10.7.0.11 and up) and three
 workers (`worker-1` to `worker-3`, 10.7.0.21 and up) on the Docker network
