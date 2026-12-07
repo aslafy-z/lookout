@@ -224,7 +224,7 @@ class LookoutApplication : Application() {
     talos = TalosStore(this)
     recents = RecentStore(this)
     snoozes = SnoozeStore(this)
-    integrations = Integrations(this)
+    integrations = Integrations(this).also { it.diagnose = ::failure }
     lock = AppLock(this)
     theme = ThemeSetting(this)
     onboarding = Onboarding.of(this)

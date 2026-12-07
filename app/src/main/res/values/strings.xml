@@ -10,6 +10,7 @@
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
     <string name="now_saved_at">As of %1$s · refreshing…</string>
     <string name="now_checking">Checking…</string>
+    <string name="now_not_read">Cluster not read</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -314,6 +315,7 @@
     <string name="cluster_tls_server_name_unchecked">TLS server name, certificate not checked</string>
     <string name="cluster_proxy">Proxy</string>
     <string name="cluster_certificate">Client certificate</string>
+    <string name="cluster_not_read">Not read</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>

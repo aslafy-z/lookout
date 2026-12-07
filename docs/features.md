@@ -102,8 +102,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     or once it has ended (red: the API server answers 401 to it), read from
     the stored kubeconfig and not from the cluster, so it shows whatever the
     reads answer. It opens the cluster page.
-  When the nodes or the pods cannot be read, one red line under the
-  headline says why in one plain sentence with the next step, the same
+  When the nodes or the pods cannot be read, the headline says "Cluster
+  not read" (not "Checking…") and one red line under it says why in one plain sentence with the next step, the same
   words wherever a read fails (Machines, Events, Search, an object's page,
   logs, a machine's page, the widget): the phone is offline, the server's
   name does not resolve (a VPN that is off), nothing answers at its
@@ -922,7 +922,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   logs, shells and port-forwards. Each cluster has its own page: under
   Connection, why the cluster in use cannot be read, when Now's nodes or
   pods failed for a reason of the way or the credentials (the sentence of
-  Now, and the failure in its own words folded under Details), that server
+  Now, and the failure in its own words folded under Details; the other
+  sections then keep what they had or say "Not read" in gray, and do not
+  repeat it; discovery's failures are put in the same kinds), that server
   name and that proxy when the kubeconfig sets them, the proxy's password
   masked, and until when the kubeconfig's client certificate is valid,
   read from the file and never asked of the server, flagged as a warning in

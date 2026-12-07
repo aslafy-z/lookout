@@ -101,7 +101,10 @@ The grammar, in the order a screen is checked against it:
    (`ReadFailure.line()`); a failure of no known kind keeps its own words.
    The page of what failed (the cluster page for the way to the API server,
    a machine's page for its Talos API) shows the sentence with the failure
-   in its own words folded under Details (`ReadProblem`).
+   in its own words folded under Details (`ReadProblem`). A cause is told
+   once a page: when the cluster cannot be read for the way or the
+   credentials, only that place says it, and the other sections keep what
+   they had or say "Not read" in gray.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
    what Now puts first and for a banner; never for a chip in a row.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
