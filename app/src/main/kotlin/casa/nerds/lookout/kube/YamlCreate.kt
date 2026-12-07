@@ -1,0 +1,223 @@
+package casa.nerds.lookout.kube
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** One document of a YAML text, and the line of the whole text it starts on, counted from 1. */
+data class YamlDoc(val line: Int, val text: String)
+
+/**
+ * An object a document asks to create: its [document] (counted from 1) and the [line] that
+ * document starts on, where the kind is served ([type], in the version the document names),
+ * the collection it is sent to ([path]) and the body ([obj]). [name] is the `generateName` when
+ * the document has no name ([generated]); [namespace] is null for a kind of the whole cluster.
+ */
+data class NewObject(val document: Int, val line: Int, val type: ResourceType, val namespace: String?, val name: String, val generated: Boolean, val path: String, val obj: JsonObject)
+
+/** Why a document cannot be created. */
+sealed interface CreateProblem {
+  /** Not YAML, or not the fields of an object. */
+  data class Yaml(val problem: YamlProblem) : CreateProblem
+
+  /** [field] (`apiVersion`, `kind`, `metadata.name`) is not there. */
+  data class Missing(val field: String) : CreateProblem
+
+  /** The cluster serves no [kind] in the group of [apiVersion]. */
+  data class UnknownKind(val apiVersion: String, val kind: String) : CreateProblem
+
+  /** The document names the same object as [document], an earlier one. */
+  data class Twice(val document: Int) : CreateProblem
+}
+
+/** What a YAML text to create gave: every object, in order, or the first document that is not one, and the line where. */
+sealed interface CreateRead {
+  data class Ok(val objects: List<NewObject>) : CreateRead
+
+  data class Bad(val line: Int, val document: Int, val problem: CreateProblem) : CreateRead
+}
+
+/**
+ * Objects created from YAML, one or several documents: how a text splits into documents, where
+ * each one is sent and with which body, and the text a new object starts from (a skeleton of a
+ * kind, or a copy of an object without what the cluster wrote on it).
+ */
+object YamlCreate {
+
+  /** The documents of [text], split on `---` and `...` at the start of a line. Documents with nothing but blanks and comments are left out. */
+  fun split(text: String): List<YamlDoc> {
+    val lines = text.split('\n').toMutableList()
+    val docs = mutableListOf<YamlDoc>()
+    var start = 0
+    fun close(end: Int) {
+      val body = lines.subList(start, end)
+      if (body.any { it.trim().let { t -> t.isNotEmpty() && !t.startsWith("#") } }) docs += YamlDoc(start + 1, body.joinToString("\n"))
+    }
+    for (i in lines.indices) {
+      val line = lines[i].trimEnd('\r')
+      val marker = line.take(3)
+      if ((marker == "---" || marker == "...") && (line.length == 3 || line[3] == ' ' || line[3] == '\t')) {
+        close(i)
+        val rest = line.drop(3).trim()
+        // What follows `---` on its line is the start of the next document, unless it is a comment.
+        if (marker == "---" && rest.isNotEmpty() && !rest.startsWith("#")) {
+          lines[i] = "   " + line.drop(3)
+          start = i
+        } else {
+          start = i + 1
+        }
+      }
+    }
+    close(lines.size)
+    return docs
+  }
+
+  /**
+   * Every object [text] asks to create. A kind is looked up by its group among Lookout's own
+   * kinds, then in [catalog]; a namespaced object without a namespace goes to [namespace], and
+   * its body says so. A kind of the whole cluster loses a namespace written on it, as kubectl
+   * drops it.
+   */
+  fun read(text: String, catalog: ApiCatalog?, namespace: String): CreateRead {
+    val made = mutableListOf<NewObject>()
+    val seen = mutableMapOf<List<String?>, Int>()
+    for ((i, doc) in split(text).withIndex()) {
+      val document = i + 1
+      val at = doc.line - 1
+      val problem: CreateRead.Bad? =
+        YamlEdit.parse(doc.text, { CreateRead.Bad(it.line + at, document, CreateProblem.Yaml(it.problem)) }) { obj, line ->
+          val apiVersion = obj.text("apiVersion") ?: return@parse CreateRead.Bad(line("apiVersion") + at, document, CreateProblem.Missing("apiVersion"))
+          val kind = obj.text("kind") ?: return@parse CreateRead.Bad(line("kind") + at, document, CreateProblem.Missing("kind"))
+          val metadata = obj["metadata"] as? JsonObject
+          val name = metadata?.text("name")
+          val generateName = metadata?.text("generateName")
+          if (name == null && generateName == null) return@parse CreateRead.Bad(line("metadata.name") + at, document, CreateProblem.Missing("metadata.name"))
+          val group = apiVersion.substringBeforeLast('/', "")
+          val version = apiVersion.substringAfterLast('/')
+          val served =
+            ResourceTypes.forKind(kind)?.takeIf { it.group == group } ?: catalog?.find(kind, group)?.type
+              ?: return@parse CreateRead.Bad(line("kind") + at, document, CreateProblem.UnknownKind(apiVersion, kind))
+          val type = served.copy(version = version)
+          val ns = if (type.namespaced) metadata?.text("namespace") ?: namespace else null
+          if (name != null) {
+            val key = listOf(group, kind, ns, name)
+            seen[key]?.let { first -> return@parse CreateRead.Bad(line("metadata.name") + at, document, CreateProblem.Twice(first)) }
+            seen[key] = document
+          }
+          val meta = JsonObject(if (ns == null) metadata!! - "namespace" else metadata!! + ("namespace" to JsonPrimitive(ns)))
+          made += NewObject(document, doc.line, type, ns, name ?: generateName!!, name == null, collection(type, ns), JsonObject(obj + ("metadata" to meta)))
+          null
+        }
+      if (problem != null) return problem
+    }
+    return CreateRead.Ok(made)
+  }
+
+  /** Where objects of [type] are created: its collection, in [namespace] for a namespaced kind. */
+  fun collection(type: ResourceType, namespace: String?): String {
+    val prefix = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
+    return if (type.namespaced && namespace != null) "$prefix/namespaces/$namespace/${type.plural}" else "$prefix/${type.plural}"
+  }
+
+  /** The body of the request that creates [obj]: JSON, indented so the request shown reads as it is sent. */
+  fun body(obj: JsonObject): String = PRETTY.encodeToString(JsonObject.serializer(), obj)
+
+  /** [body] as the confirmation shows it: a Secret's values, and the copy of them `kubectl apply` may keep in an annotation, replaced by a word. */
+  fun shown(obj: JsonObject): String {
+    if (!ObjectEdits.secret(obj)) return body(obj)
+    val hidden = YamlView.withoutApplied(obj).mapValues { (key, value) -> if (key in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(JsonPatch.MASK) }) else value }
+    return body(JsonObject(hidden))
+  }
+
+  /**
+   * [obj] as a new object to create: without what the API server wrote ([YamlEdit.clean]), its
+   * owners, and what a controller set that would tie the copy to the original (a Service's
+   * addresses and node ports, the volume a claim is bound to, the node a pod runs on, the
+   * selector and labels a Job was given, the hash labels a pod got from its workload). Named
+   * `<name>-copy`, so a dry run in the same namespace passes; a name made from `generateName`
+   * is left for the API server to make again.
+   */
+  fun duplicate(obj: JsonObject): JsonObject {
+    val clean = YamlEdit.clean(obj)
+    val kind = clean.text("kind")
+    val core = clean.text("apiVersion") == "v1"
+    val job = clean.text("apiVersion") == "batch/v1" && kind == "Job"
+    val metadata = clean["metadata"] as? JsonObject ?: JsonObject(emptyMap())
+    val generated = metadata.text("generateName") != null
+    val dropLabels = (if (job) JOB_LABELS else emptySet()) + (if (core && kind == "Pod") POD_LABELS else emptySet())
+    val meta =
+      metadata
+        .filterKeys { it != "ownerReferences" && !(generated && it == "name") }
+        .mapValues { (key, value) ->
+          when (key) {
+            "name" -> JsonPrimitive("${metadata.text("name")}-copy")
+            "annotations" -> (value as? JsonObject)?.filterKeys { a -> COPIED_ANNOTATIONS.none { a == it || a.startsWith(it) } }?.let(::JsonObject) ?: value
+            "labels" -> (value as? JsonObject)?.filterKeys { it !in dropLabels }?.let(::JsonObject) ?: value
+            else -> value
+          }
+        }
+        .filterValues { it !is JsonObject || it.isNotEmpty() }
+    val spec = (clean["spec"] as? JsonObject)?.let { spec ->
+      when {
+        core && kind == "Service" ->
+          JsonObject(
+            (spec - setOf("clusterIP", "clusterIPs")).mapValues { (key, value) ->
+              if (key == "ports" && value is JsonArray) JsonArray(value.map { port -> (port as? JsonObject)?.let { JsonObject(it - "nodePort") } ?: port }) else value
+            }
+          )
+        core && kind == "PersistentVolumeClaim" -> JsonObject(spec - "volumeName")
+        core && kind == "Pod" -> JsonObject(spec - "nodeName")
+        job && (spec["manualSelector"] as? JsonPrimitive)?.contentOrNull != "true" ->
+          JsonObject(
+            (spec - "selector").mapValues { (key, value) ->
+              if (key == "template" && value is JsonObject) value.withLabels { it - JOB_LABELS } else value
+            }
+          )
+        else -> spec
+      }
+    }
+    return JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value })
+  }
+
+  /** The text a new object of [type] starts from: its kind and an empty name, in [namespace] for a namespaced kind. Empty without a kind. */
+  fun skeleton(type: ResourceType?, namespace: String?): String {
+    if (type == null) return ""
+    val apiVersion = if (type.group.isEmpty()) type.version else "${type.group}/${type.version}"
+    return buildString {
+      append("apiVersion: $apiVersion\nkind: ${type.kind}\nmetadata:\n  name: \n")
+      if (type.namespaced && namespace != null) append("  namespace: $namespace\n")
+    }
+  }
+
+  private fun JsonObject.withLabels(change: (Map<String, JsonElement>) -> Map<String, JsonElement>): JsonObject {
+    val metadata = this["metadata"] as? JsonObject ?: return this
+    val labels = metadata["labels"] as? JsonObject ?: return this
+    val kept = change(labels)
+    val meta = if (kept.isEmpty()) metadata - "labels" else metadata + ("labels" to JsonObject(kept))
+    return JsonObject(this + ("metadata" to JsonObject(meta)))
+  }
+
+  private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.contentOrNull?.takeIf { it.isNotEmpty() }
+
+  @OptIn(ExperimentalSerializationApi::class)
+  private val PRETTY = Json {
+    prettyPrint = true
+    prettyPrintIndent = "  "
+  }
+
+  private val SECRET_VALUES = setOf("data", "stringData")
+
+  /** Annotations, by name or prefix, that the API server or a controller wrote about the original. */
+  private val COPIED_ANNOTATIONS = listOf(YamlView.LAST_APPLIED, "deployment.kubernetes.io/", "pv.kubernetes.io/", "volume.kubernetes.io/", "volume.beta.kubernetes.io/")
+
+  /** The labels the Job controller puts on a Job and its pods, from the Job's UID. */
+  private val JOB_LABELS = setOf("controller-uid", "job-name", "batch.kubernetes.io/controller-uid", "batch.kubernetes.io/job-name")
+
+  /** The labels a workload's controller puts on its pods, which its selector would find on a copy. */
+  private val POD_LABELS = setOf("pod-template-hash", "controller-revision-hash", "statefulset.kubernetes.io/pod-name", "apps.kubernetes.io/pod-index")
+}
