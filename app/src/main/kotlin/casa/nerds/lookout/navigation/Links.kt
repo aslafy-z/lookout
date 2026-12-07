@@ -75,8 +75,8 @@ object Links {
         "alert" -> if (names.size == 1) LinkTarget.Alert(names[0]) else null
         "object" ->
           when (names.size) {
-            2 -> objectOf(names[0], null, names[1], query["group"])
-            3 -> objectOf(names[0], names[1], names[2], query["group"])
+            2 -> kindOf(names[0], query["group"]).let { (kind, group) -> objectOf(kind, null, names[1], group) }
+            3 -> kindOf(names[0], query["group"]).let { (kind, group) -> objectOf(kind, names[1], names[2], group) }
             else -> null
           }
         "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null
@@ -93,12 +93,13 @@ object Links {
         LinkTarget.Now -> "now"
         LinkTarget.Alerts -> "alerts"
         is LinkTarget.Alert -> "alert/" + encode(target.fingerprint)
-        is LinkTarget.Object -> listOfNotNull("object", target.kind, target.namespace, target.name).joinToString("/") { encode(it) }
+        // The group goes after the kind, as kubectl writes it: CephBlockPool.ceph.rook.io.
+        is LinkTarget.Object ->
+          listOfNotNull("object", target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.namespace, target.name).joinToString("/") { encode(it) }
         is LinkTarget.Logs -> "logs/" + encode(target.namespace) + "/" + encode(target.pod)
         is LinkTarget.Machine -> "machine/" + encode(target.node)
       }
-    val group = (target as? LinkTarget.Object)?.group?.takeIf { it.isNotEmpty() }
-    val query = listOfNotNull(group?.let { "group=" + encode(it) }, cluster?.let { "cluster=" + encode(it) })
+    val query = listOfNotNull(cluster?.let { "cluster=" + encode(it) })
     return "$SCHEME://$path" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
   }
 
@@ -152,6 +153,15 @@ object Links {
   }
 
   /** A built-in kind is taken in any case and in the plural (`pod`, `pods`); any other kind as written. */
+  /**
+   * The kind and API group of a link's kind segment, written as kubectl does (`Certificate.cert-manager.io`,
+   * a kind has no dot); [legacy] is the group of a `?group=` link, which older links carry.
+   */
+  private fun kindOf(segment: String, legacy: String?): Pair<String, String?> {
+    val dot = segment.indexOf('.')
+    return if (dot > 0) segment.substring(0, dot) to segment.substring(dot + 1) else segment to legacy
+  }
+
   private fun objectOf(kind: String, namespace: String?, name: String, group: String?): LinkTarget.Object {
     val wanted = group?.takeIf { it.isNotBlank() }
     val builtIn = ResourceTypes.forWord(kind)?.takeIf { wanted == null || wanted == it.group }

@@ -592,8 +592,9 @@ pager, a chat) can carry a `lookout://` link that opens the right page:
 - `lookout://alert/<fingerprint>`: the alert's page, or Alerts with a line
   saying that Alertmanager no longer lists it;
 - `lookout://object/<kind>/<namespace>/<name>`, and
-  `lookout://object/<kind>/<name>` for a cluster-scoped kind, with
-  `?group=<API group>` for a kind that is not built in. An object of an
+  `lookout://object/<kind>/<name>` for a cluster-scoped kind; a kind that is
+  not built in carries its API group as kubectl writes it,
+  `<kind>.<group>` (`Certificate.cert-manager.io`). An object of an
   integration opens on the integration's screen;
 - `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page;
 - `lookout://machine/<node>`: the machine's page, the same one

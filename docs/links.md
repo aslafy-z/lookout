@@ -25,9 +25,10 @@ Two optional parameters:
   reads nothing from that cluster before the answer. When it names no stored
   cluster, Now opens with a line saying so. Without it, the link opens in
   the cluster in use.
-- `?group=<API group>` on an object link tells kinds of the same name apart,
-  for a kind that is not built in:
-  `lookout://object/Certificate/media/tls?group=cert-manager.io`.
+- An object link names the API group after the kind, as kubectl does, for a
+  kind that is not built in: `lookout://object/Certificate.cert-manager.io/media/tls`.
+  A kind never holds a dot, so the first dot starts the group. Links with
+  `?group=<API group>` still open.
 
 Rules of writing:
 

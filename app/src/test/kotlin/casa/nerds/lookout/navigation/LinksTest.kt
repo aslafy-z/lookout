@@ -118,7 +118,7 @@ class LinksTest {
   @Test
   fun linksReadAsTheDocsShowThem() {
     assertEquals("lookout://alert/3c8f1e0a9b7d2c45?cluster=lab", Links.text(LinkTarget.Alert("3c8f1e0a9b7d2c45"), "lab"))
-    assertEquals("lookout://object/Certificate/media/tls?group=cert-manager.io&cluster=admin@prod", Links.text(ObjectKey("Certificate", "media", "tls", "cert-manager.io"), "admin@prod"))
+    assertEquals("lookout://object/Certificate.cert-manager.io/media/tls?cluster=admin@prod", Links.text(ObjectKey("Certificate", "media", "tls", "cert-manager.io"), "admin@prod"))
     assertEquals("lookout://object/Node/worker-1", Links.text(ObjectKey("Node", null, "worker-1"), null))
     assertEquals("lookout://machine/talos-cp-1?cluster=my%20lab", Links.text(LinkTarget.Machine("talos-cp-1"), "my lab"))
   }
