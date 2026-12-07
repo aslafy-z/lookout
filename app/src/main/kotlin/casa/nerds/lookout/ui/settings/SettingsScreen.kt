@@ -48,7 +48,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.needsSignIn
-import casa.nerds.lookout.ui.oidc.rememberOidcStatus
+import casa.nerds.lookout.ui.cloud.rememberSignInStatus
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -105,7 +105,7 @@ internal fun Section(title: String) {
 @Composable
 private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
   val usable = cluster.problem == null
-  val signedOut = rememberOidcStatus(cluster)?.needsSignIn() == true
+  val signedOut = rememberSignInStatus(cluster)?.needsSignIn() == true
   Row(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(cluster.context, style = MaterialTheme.typography.titleMedium)

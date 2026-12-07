@@ -23,8 +23,9 @@ and how to move the config onto it.
 | `token` | Used |
 | `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features.md) |
 | `namespace` of the context | Used for credentials bound to a namespace |
-| Any other `exec` (`aws`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`) | Refused, the cluster says why: a phone cannot run the program. For a program not named kubelogin, it links to [An identity for the phone](#an-identity-for-the-phone) |
-| `auth-provider` | Refused |
+| `exec` of a cloud: `aws eks get-token`, `aws-iam-authenticator`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`, `doctl`, `rancher token` | Lookout asks once for credentials of that cloud and makes the token itself, see [Clouds](#clouds) |
+| Any other `exec` | Refused, the cluster says why: a phone cannot run the program. For a program not named kubelogin, it links to [An identity for the phone](#an-identity-for-the-phone) |
+| `auth-provider` | `gcp` is read as `gke-gcloud-auth-plugin`; any other is refused |
 | `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone |
 | `tokenFile`, `username` and `password` | Ignored: the user then has no credentials |
 | `as`, `as-groups` (impersonation) | Ignored: requests go out as the user itself |
@@ -240,12 +241,32 @@ Reading a file and the debug shell take `os:admin`, and the other Talos
 actions `os:admin` or `os:operator`; Lookout says so when the role refuses a
 call.
 
+## Clouds
+
+EKS, GKE, AKS, DigitalOcean and Rancher write kubeconfigs that run a
+program of theirs to get a token. A phone cannot run it, so Lookout does
+what the program does, with credentials given once on the phone and kept
+there encrypted (see [Cloud sign-in](features.md)):
+
+| Cloud | Give the phone | Notes |
+|---|---|---|
+| EKS | An access key, or IAM Identity Center (start URL, region, account, role) | The key's user or role needs an access entry or an `aws-auth` mapping, as on the laptop. A role in `--role-arn` is assumed with the key. The laptop's `AWS_PROFILE` is not on the phone: its values are in `~/.aws/config` |
+| GKE | The ID and secret of an OAuth client of the Desktop type in a project of yours | Google takes a loopback redirect from a Desktop client only, and Lookout ships no client of its own. The account signs in in the browser, as with `gcloud auth login` |
+| AKS | An Entra ID account (a code to approve, as `--login devicecode`), or a service principal's secret | `--login azurecli`, `msi` and `workloadidentity` are offered the device code flow: those identities are not on a phone. Local accounts (`az aks get-credentials --admin`) hold a certificate and need none of this |
+| DigitalOcean | An API token that can read Kubernetes | DigitalOcean gives the cluster's own token for it, valid for days |
+| Rancher | An API key | Through Rancher's address, `https://<rancher>/k8s/clusters/<id>`. A kubeconfig Rancher generated with its token (the default) needs nothing |
+
+The cloud still decides who gets in: these are the credentials of a person
+or a robot, and the cluster's RBAC applies to them. For a phone that may be
+lost, [An identity for the phone](#an-identity-for-the-phone) is the
+narrower choice.
+
 ## An identity for the phone
 
 A phone gets lost. Give it its own identity, with the least it needs, that
 can be revoked without touching anyone else's access. A ServiceAccount does
-that on any cluster, EKS, GKE and AKS included, where it replaces the
-provider's exec plugin.
+that on any cluster, EKS, GKE and AKS included, where it stands in for the
+provider's exec plugin and its credentials.
 
 Create the account and let it read:
 
