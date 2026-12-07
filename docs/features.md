@@ -175,8 +175,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
-  Chips link the objects around it (its owner, its node, the configs and
-  claims it mounts, its Services), never one the Overview lists: the pods of
+  Chips link the objects around it (its owner, its node, its Services, and
+  for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
+  its pod spec reads: volumes, projected volumes, env, envFrom, image pull
+  secrets), never one the Overview lists: the pods of
   a workload are under "Pods", once. An "alerts N" chip opens Alerts while
   firing alerts name it.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
