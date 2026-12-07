@@ -173,7 +173,7 @@ class ClusterData(
               emptyList()
             }
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
-          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets)).copy(otherNodes = nodes?.let { Drain.otherSchedulable(node, it) }) }
+          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets), nodes) }
         }
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },

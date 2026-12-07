@@ -58,6 +58,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /**
  * Drains [node] as `kubectl drain` does. The sheet opens on the plan: the cordon, each pod to
@@ -204,8 +205,8 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
       state.cordonRefused,
     )
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
-    // A single-node cluster, or every other node cordoned or down: evicted pods have nowhere to run.
-    if (plan.otherNodes == 0 && evict.isNotEmpty()) Text(stringResource(R.string.drain_nowhere), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    // A single-node cluster, or every other node cordoned, down or tainted against these pods: they have nowhere to run. A look, the drain stays possible.
+    if (plan.otherNodes == 0 && evict.isNotEmpty()) Text(stringResource(R.string.drain_nowhere), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }

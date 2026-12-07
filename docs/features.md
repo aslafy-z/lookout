@@ -1174,7 +1174,10 @@ own tool does:
   cordon, then each pod to evict with its controller; DaemonSet pods and
   static (mirror) pods are left on the node and listed with why; a pod with
   an `emptyDir` volume is flagged, its data is lost for good; a pod a
-  PodDisruptionBudget allows no disruption for names that budget. Pods
+  PodDisruptionBudget allows no disruption for names that budget. When no
+  other node can take the pods to evict (every one cordoned, not Ready, or
+  with a NoSchedule or NoExecute taint none of them tolerates), an amber
+  sentence says they will stay Pending; the drain stays possible. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod
   that has finished is evicted like the others. The cordon and every

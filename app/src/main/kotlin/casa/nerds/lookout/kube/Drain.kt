@@ -67,7 +67,7 @@ data class DrainPlan(
   val node: String,
   val cordoned: Boolean,
   val pods: List<DrainPod>,
-  /** Other nodes that are Ready and not cordoned, so can take what is evicted; null when they could not be read. */
+  /** Other nodes that can take what is evicted (Ready, not cordoned, no taint it does not tolerate); null when they could not be read. */
   val otherNodes: Int? = null,
 ) {
 
@@ -127,19 +127,32 @@ object Drain {
       )
     }
 
-  /** How many nodes other than [node] in [nodes] are Ready and not cordoned. */
-  fun otherSchedulable(node: String, nodes: List<JsonObject>): Int =
+  /**
+   * How many nodes other than [node] in [nodes] can take one of [pods] at least: Ready, not
+   * cordoned, and each of their NoSchedule and NoExecute taints tolerated by that pod.
+   */
+  private fun otherSchedulable(node: String, nodes: List<JsonObject>, pods: List<JsonObject>): Int =
     nodes.count { n ->
+      val taints = (n.at("spec", "taints") as? JsonArray).orEmpty().filter { it.text("effect") in HARD_TAINTS }
       n.text("metadata", "name") != node &&
         n.text("spec", "unschedulable") != "true" &&
-        (n.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == "True" }
+        (n.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == "True" } &&
+        (taints.isEmpty() || pods.any { pod -> taints.all { tolerates(pod, it) } })
     }
 
-  /** The plan for [node], cordoned or not as [cordoned] says, from the pod objects [pods] bound to it. */
-  fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>): DrainPlan =
-    DrainPlan(
-      node,
-      cordoned,
+  /** Whether a toleration of [pod] matches [taint], as the scheduler matches them. */
+  private fun tolerates(pod: JsonElement, taint: JsonElement): Boolean =
+    (pod.at("spec", "tolerations") as? JsonArray).orEmpty().any { t ->
+      val key = t.text("key").orEmpty()
+      val exists = t.text("operator") == "Exists"
+      val effect = t.text("effect").orEmpty()
+      (effect.isEmpty() || effect == taint.text("effect")) &&
+        if (key.isEmpty()) exists else key == taint.text("key") && (exists || t.text("value").orEmpty() == taint.text("value").orEmpty())
+    }
+
+  /** The plan for [node], cordoned or not as [cordoned] says, from the pod objects [pods] bound to it and the cluster's [nodes]. */
+  fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null): DrainPlan {
+    val planned =
       pods
         .mapNotNull { pod ->
           val name = pod.text("metadata", "name") ?: return@mapNotNull null
@@ -166,10 +179,15 @@ object Drain {
             blockedBy = if (finished) emptyList() else budgets.filter { it.allowed <= 0 && it.selects(namespace, labels) }.map { it.name },
           )
         }
-        .sortedWith(compareBy({ it.fate }, { it.namespace }, { it.name })),
-    )
+        .sortedWith(compareBy({ it.fate }, { it.namespace }, { it.name }))
+    // Only the pods a controller starts again need a node: what a DaemonSet's pod tolerates says nothing of them.
+    val moving = planned.filter { it.fate == DrainFate.EVICT }.map { it.uid }.toSet()
+    val evicted = pods.filter { it.text("metadata", "uid") in moving }
+    return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) })
+  }
 
   private val FINISHED = setOf("Succeeded", "Failed")
+  private val HARD_TAINTS = setOf("NoSchedule", "NoExecute")
 
   private fun JsonElement.at(vararg keys: String): JsonElement? {
     var current: JsonElement = this

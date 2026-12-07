@@ -180,7 +180,7 @@
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
-    <string name="drain_nowhere">No other node is Ready and schedulable: the evicted pods stay Pending until this node is uncordoned or another node joins.</string>
+    <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
     <string name="events_state_failed">%1$s · not reachable</string>

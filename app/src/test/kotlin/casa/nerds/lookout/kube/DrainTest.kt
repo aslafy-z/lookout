@@ -32,7 +32,11 @@ class DrainTest {
   private fun pdb(name: String, selector: String?, allowed: Int?, namespace: String = "shop") =
     json("""{"metadata":{"name":"$name","namespace":"$namespace"},"spec":{${selector?.let { "\"selector\":$it" }.orEmpty()}}${allowed?.let { ""","status":{"disruptionsAllowed":$it}""" }.orEmpty()}}""")
 
-  private fun plan(pods: List<JsonObject>, pdbs: List<JsonObject> = emptyList(), cordoned: Boolean = false) = Drain.plan("n1", cordoned, pods, Drain.budgets(pdbs))
+  private fun plan(pods: List<JsonObject>, pdbs: List<JsonObject> = emptyList(), cordoned: Boolean = false, nodes: List<JsonObject>? = null) =
+    Drain.plan("n1", cordoned, pods, Drain.budgets(pdbs), nodes)
+
+  private fun node(name: String, ready: String = "True", cordoned: Boolean = false, taints: String = "[]") =
+    json("""{"metadata":{"name":"$name"},"spec":{"unschedulable":$cordoned,"taints":$taints},"status":{"conditions":[{"type":"Ready","status":"$ready"}]}}""")
 
   @Test
   fun aPodOfAControllerIsEvictedAndNamesItsOwner() {
@@ -171,10 +175,32 @@ class DrainTest {
 
   @Test
   fun otherNodesCountOnlyReadyAndSchedulableOnes() {
-    fun node(name: String, ready: String, cordoned: Boolean) =
-      json("""{"metadata":{"name":"$name"},"spec":{"unschedulable":$cordoned},"status":{"conditions":[{"type":"Ready","status":"$ready"}]}}""")
-    val nodes = listOf(node("a", "True", false), node("b", "True", true), node("c", "False", false), node("d", "True", false))
-    assertEquals(1, Drain.otherSchedulable("a", nodes))
-    assertEquals(0, Drain.otherSchedulable("a", listOf(node("a", "True", false))))
+    val nodes = listOf(node("n1"), node("b", cordoned = true), node("c", ready = "False"), node("d"))
+    assertEquals(1, plan(listOf(pod("web-1")), nodes = nodes).otherNodes)
+    assertEquals(0, plan(listOf(pod("web-1")), nodes = listOf(node("n1"))).otherNodes)
+    assertEquals(null, plan(listOf(pod("web-1"))).otherNodes)
+  }
+
+  @Test
+  fun aNodeTaintedAgainstThePodsToEvictCannotTakeThem() {
+    fun taint(key: String, effect: String, value: String? = null) = """[{"key":"$key"${value?.let { ""","value":"$it"""" }.orEmpty()},"effect":"$effect"}]"""
+    val nodes =
+      listOf(
+        node("n1"),
+        node("cp", taints = taint("node-role.kubernetes.io/control-plane", "NoSchedule")),
+        node("db", taints = taint("dedicated", "NoSchedule", "db")),
+        node("gpu", taints = taint("gpu", "NoExecute")),
+        node("soft", taints = taint("spot", "PreferNoSchedule")),
+      )
+    assertEquals(1, plan(listOf(pod("web-1")), nodes = nodes).otherNodes)
+    val db = pod("db-1", extra = ""","tolerations":[{"key":"dedicated","operator":"Equal","value":"db","effect":"NoSchedule"}]""")
+    assertEquals(2, plan(listOf(pod("web-1"), db), nodes = nodes).otherNodes)
+    val wrongValue = pod("db-2", extra = ""","tolerations":[{"key":"dedicated","value":"cache"}]""")
+    assertEquals(1, plan(listOf(wrongValue), nodes = nodes).otherNodes)
+    val everywhere = pod("agent-1", extra = ""","tolerations":[{"operator":"Exists"}]""")
+    assertEquals(4, plan(listOf(everywhere), nodes = nodes).otherNodes)
+    // What a DaemonSet's or a static pod tolerates says nothing of where the evicted pods can go.
+    val daemon = pod("ds-1", owner = "DaemonSet", extra = ""","tolerations":[{"operator":"Exists"}]""")
+    assertEquals(1, plan(listOf(pod("web-1"), daemon), nodes = nodes).otherNodes)
   }
 }
