@@ -256,6 +256,7 @@
     <string name="object_conditions">Conditions</string>
     <string name="object_labels">Labels</string>
     <string name="object_annotations">Annotations</string>
+    <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
     <string name="settings_clusters">Clusters</string>
     <string name="now_switch_cluster">Switch cluster</string>
@@ -314,12 +315,6 @@
     <string name="updates_check">Check now</string>
     <string name="updates_download">Download and install</string>
     <string name="updates_install">Install</string>
-    <string name="updates_prompt_title">Lookout %1$s is available</string>
-    <string name="updates_prompt_available">You have %1$s. Update downloads the new build and installs it.</string>
-    <string name="updates_prompt_ready">It is downloaded and verified. Android asks you to confirm the install.</string>
-    <string name="updates_prompt_allow">It is downloaded and verified. Android will first ask you to allow Lookout to install apps: it only ever installs its own updates.</string>
-    <string name="updates_prompt_update">Update</string>
-    <string name="updates_prompt_later">Later</string>
     <string name="updates_notify_ready">Lookout %1$s is ready</string>
     <string name="updates_notify_ready_text">Tap to install.</string>
     <string name="updates_notify_done">Lookout was updated to %1$s</string>

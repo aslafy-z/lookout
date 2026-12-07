@@ -129,7 +129,6 @@ import casa.nerds.lookout.ui.settings.ClusterScreen
 import casa.nerds.lookout.ui.settings.LicensesScreen
 import casa.nerds.lookout.ui.settings.SettingsScreen
 import casa.nerds.lookout.ui.settings.TalosScreen
-import casa.nerds.lookout.ui.settings.UpdatePrompt
 import casa.nerds.lookout.ui.shell.ShellScreen
 import kotlinx.coroutines.launch
 
@@ -308,8 +307,6 @@ fun LookoutApp() {
         )
       }
     }
-    // Over whatever screen is open, under the status bar.
-    UpdatePrompt(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp))
     // Over the app, so Now is already loading behind the last step; under the lock.
     when (onboarding) {
       null -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))

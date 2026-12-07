@@ -722,8 +722,8 @@ versionName, channel, apk, sha256, size, signer).
 Lookout updates itself only when it was sideloaded: installed with adb, from
 an APK file through the system package installer, or by an earlier
 self-update. When anything else installed it, that is an app store and the
-store owns the updates: the Settings card, the prompt, the daily job and the
-install are all absent.
+store owns the updates: the Settings card, the dot on the gear, the daily
+job and the install are all absent.
 
 A build belongs to the channel its versionName shows (`edge-...` or `X.Y.Z`)
 and only follows that one; a local build (`dev`) follows none. Edge reads
@@ -740,12 +740,12 @@ not low). A newer APK is downloaded on an unmetered network and kept only if
 its size and SHA-256 match `version.json`. It is then installed without a
 prompt when Android allows it (Android 12 or later, and Lookout installed the
 running build itself, so from the second update on) and the app is not on
-screen, followed by a notification naming the new version. Otherwise the
-app shows a prompt over its screens (Update, or Later until the next app
-start), next to a notification and the Settings card. Android asks to confirm
-that install and, the first time, to allow Lookout to install apps.
+screen, followed by a notification naming the new version. Otherwise a dot
+on the Settings gear of Now and a notification say an update is ready, and
+the Settings card installs it; nothing covers the screens. Android asks to
+confirm that install and, the first time, to allow Lookout to install apps.
 Notifications need the permission asked when the switch is turned on; the
-prompt does not depend on it.
+dot does not depend on it.
 
 The SHA-256 guards against a broken download, not against a forged release:
 `version.json` and the APK come from the same place. What an update can be is

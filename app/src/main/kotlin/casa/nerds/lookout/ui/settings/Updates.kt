@@ -11,13 +11,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Text
-import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,7 +39,6 @@ import casa.nerds.lookout.update.Channel
 import casa.nerds.lookout.update.UpdateState
 import java.time.Instant
 import kotlinx.coroutines.launch
-import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * Turns automatic updates on or off. Turning them on asks once for the notification permission,
@@ -138,46 +139,18 @@ private fun downloadAndInstall(app: LookoutApplication, activity: MainActivity?)
 }
 
 /**
- * The in-app prompt for a newer release, found or already downloaded: Update downloads it if
- * needed and starts the install, Later hides the prompt for that release until the next app
- * start. It shows nothing when there is no update, so it can sit over any screen.
+ * The Settings gear, with a dot while a newer release waits to be downloaded or installed. The
+ * Updates section of Settings is where it is acted on; nothing covers the screen.
  */
 @Composable
-fun UpdatePrompt(modifier: Modifier = Modifier) {
+fun SettingsGear(onClick: () -> Unit, modifier: Modifier = Modifier) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val activity = LocalActivity.current as? MainActivity
   val state by app.updater.state.collectAsStateWithLifecycle()
-  val error by app.updater.error.collectAsStateWithLifecycle()
-  val postponed by app.updater.postponed.collectAsStateWithLifecycle()
-  val release =
-    when (val s = state) {
-      is UpdateState.Available -> s.release
-      is UpdateState.Downloading -> s.release
-      is UpdateState.Ready -> s.release
-      is UpdateState.Installing -> s.release
-      UpdateState.Idle, UpdateState.Checking -> return
-    }
-  if (postponed == release.versionCode) return
   val waiting = state is UpdateState.Available || state is UpdateState.Ready
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp, modifier = modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(stringResource(R.string.updates_prompt_title, release.versionName), style = MaterialTheme.typography.titleMedium)
-      val text =
-        when (val s = state) {
-          is UpdateState.Downloading -> stringResource(R.string.updates_downloading, release.versionName, (s.progress * 100).toInt())
-          is UpdateState.Installing -> stringResource(R.string.updates_installing, release.versionName)
-          is UpdateState.Ready -> stringResource(if (app.packageManager.canRequestPackageInstalls()) R.string.updates_prompt_ready else R.string.updates_prompt_allow)
-          else -> stringResource(R.string.updates_prompt_available, app.updates.installed.versionName)
-        }
-      Text(text, style = MaterialTheme.typography.bodyMedium)
-      error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-      (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
-      if (waiting) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Button(onClick = { if (state is UpdateState.Ready) activity?.installUpdate() else downloadAndInstall(app, activity) }) { Text(stringResource(R.string.updates_prompt_update)) }
-          TextButton(onClick = { app.updater.postpone(release) }) { Text(stringResource(R.string.updates_prompt_later)) }
-        }
-      }
+  val label = stringResource(if (waiting) R.string.settings_update_waiting else R.string.settings_title)
+  IconButton(onClick = onClick, modifier = modifier) {
+    BadgedBox(badge = { if (waiting) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
+      Icon(painterResource(R.drawable.ic_settings), contentDescription = label)
     }
   }
 }

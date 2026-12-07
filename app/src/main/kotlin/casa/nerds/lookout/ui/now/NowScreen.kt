@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
@@ -141,7 +142,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
           Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(stringResource(R.string.now_welcome), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-              IconButton(onClick = { navigate(SettingsKey) }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title)) }
+              SettingsGear(onClick = { navigate(SettingsKey) })
             }
             Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -293,9 +294,7 @@ private fun NowContent(
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { ClusterPill(s.cluster, s.server, demo = cluster?.demo == true, onSwitch) }
-        IconButton(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp)) {
-          Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title))
-        }
+        SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
       }
     }
     item {

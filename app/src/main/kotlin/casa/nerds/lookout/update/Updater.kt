@@ -86,15 +86,6 @@ class Updater(
   /** Why the last check, download or install failed. */
   val error: StateFlow<String?> = _error.asStateFlow()
 
-  private val _postponed = MutableStateFlow<Long?>(null)
-
-  /** The versionCode the owner answered "Later" to. Kept for the life of the process, so the next app start asks again. */
-  val postponed: StateFlow<Long?> = _postponed.asStateFlow()
-
-  fun postpone(release: ReleaseManifest) {
-    _postponed.value = release.versionCode
-  }
-
   @Volatile private var visibleActivities = 0
 
   /** The last install session committed; only its results count. */
