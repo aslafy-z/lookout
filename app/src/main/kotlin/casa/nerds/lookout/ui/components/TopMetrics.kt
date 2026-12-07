@@ -127,7 +127,7 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
 private fun UsageCard(title: String, used: Double?, of: Double?, format: (Double) -> String) {
   ChartCard(title, used?.let(format)) {
     if (used != null && of != null && of > 0) {
-      ProgressBar({ (used / of).toFloat() }, Modifier.padding(top = 8.dp))
+      ProgressBar({ (used / of).toFloat() }, Modifier.padding(top = 8.dp), warnFrom = USAGE_WARN)
       Text(stringResource(R.string.top_of_allocatable, format(of), (used / of * 100).toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
     }
   }
@@ -138,7 +138,7 @@ private fun UsageCard(title: String, used: Double?, of: Double?, format: (Double
 private fun LevelCard(title: String, used: Double?, levels: ResourceLevels, format: (Double) -> String) {
   ChartCard(title, used?.let(format)) {
     val ceiling = levels.limit ?: levels.request
-    if (used != null && ceiling != null && ceiling > 0) ProgressBar({ (used / ceiling).toFloat() }, Modifier.padding(top = 8.dp))
+    if (used != null && ceiling != null && ceiling > 0) ProgressBar({ (used / ceiling).toFloat() }, Modifier.padding(top = 8.dp), warnFrom = USAGE_WARN)
     val request = levels.request?.let { stringResource(R.string.metrics_requests, format(it)) } ?: stringResource(R.string.metrics_no_request)
     val limit =
       when {

@@ -45,7 +45,8 @@ class ContrastTest {
       )
     for ((surface, bg) in surfaces) for ((text, fg) in texts) check(theme, "$text on $surface", fg, bg, TEXT)
 
-    check(theme, "OK pill label", c.onHealthOkContainer, c.healthOkContainer, TEXT)
+    check(theme, "OK pill label", s.onSurfaceVariant, s.surfaceContainerHigh, TEXT)
+    check(theme, "added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
     check(theme, "WARN pill label", c.onHealthWarnContainer, c.healthWarnContainer, TEXT)
     check(theme, "FAIL pill label", s.onErrorContainer, s.errorContainer, TEXT)
     check(theme, "PENDING pill label", c.textTertiary, s.surfaceContainerHigh, TEXT)
@@ -54,11 +55,10 @@ class ContrastTest {
     check(theme, "onMachineContainer on machineContainer", c.onMachineContainer, c.machineContainer, TEXT)
     check(theme, "onError on error", s.onError, s.error, TEXT)
     // The colors of YAML, on the fill that marks what a search found in it.
-    for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant, "primary" to s.primary, "machine" to c.machine, "healthWarn" to c.healthWarn)) {
+    for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant)) {
       check(theme, "$text on a found mark", fg, s.primaryContainer, TEXT)
     }
 
-    check(theme, "OK glyph on its pill", c.healthOk, c.healthOkContainer, GLYPH)
     check(theme, "WARN glyph on its pill", c.glyphWarn, c.healthWarnContainer, GLYPH)
     check(theme, "FAIL glyph on its pill", c.glyphFail, s.errorContainer, GLYPH)
     // Glyphs sit on the page and on every container level a card or row uses.
@@ -71,9 +71,17 @@ class ContrastTest {
         "surfaceContainerHighest" to s.surfaceContainerHighest,
       )
     for ((surface, bg) in under) {
+      check(theme, "OK glyph on $surface", c.glyphOk, bg, GLYPH)
       check(theme, "WARN glyph on $surface", c.glyphWarn, bg, GLYPH)
       check(theme, "FAIL glyph on $surface", c.glyphFail, bg, GLYPH)
     }
+    // A usage bar on its track, neutral and warm, and the lines of a chart on the page and on a card.
+    check(theme, "usage on its track", c.usage, s.surfaceContainerHighest, GLYPH)
+    for ((surface, bg) in mapOf("background" to s.background, "surfaceContainer" to s.surfaceContainer)) {
+      check(theme, "usage on $surface", c.usage, bg, GLYPH)
+      check(theme, "usageSoft on $surface", c.usageSoft, bg, GLYPH)
+    }
+    check(theme, "the two lines of a chart apart", c.usage, c.usageSoft, APART)
     check(theme, "PENDING glyph on its pill", c.healthPending, s.surfaceContainerHigh, GLYPH)
   }
 
@@ -94,5 +102,8 @@ class ContrastTest {
   private companion object {
     const val TEXT = 4.5
     const val GLYPH = 3.0
+
+    /** Two lines of one hue are told apart by their lightness. */
+    const val APART = 1.5
   }
 }

@@ -24,7 +24,10 @@ enum class Health(@StringRes val label: Int) {
   PENDING(R.string.health_pending),
 }
 
-/** A state drawn as a shape first, color second, so it reads without color vision. */
+/**
+ * A state drawn as a shape first, color second, so it reads without color vision. Only the
+ * triangle and the diamond carry a hue: a healthy dot and a pending ring are gray.
+ */
 @Composable
 fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp, describe: Boolean = true) {
   val colors = LookoutTheme.colors
@@ -32,7 +35,7 @@ fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp,
   Canvas(modifier.size(size).then(if (describe) Modifier.semantics { contentDescription = label } else Modifier)) {
     val s = this.size.minDimension
     when (health) {
-      Health.OK -> drawCircle(colors.healthOk, radius = s * 0.36f)
+      Health.OK -> drawCircle(colors.glyphOk, radius = s * 0.36f)
       Health.PENDING -> drawCircle(colors.healthPending, radius = s * 0.30f, style = Stroke(width = s * 0.14f))
       Health.WARN ->
         drawPath(

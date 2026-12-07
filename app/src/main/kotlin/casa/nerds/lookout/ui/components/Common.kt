@@ -61,7 +61,7 @@ fun StatusPill(text: String, health: Health) {
   val colors = LookoutTheme.colors
   val (bg, fg) =
     when (health) {
-      Health.OK -> colors.healthOkContainer to colors.onHealthOkContainer
+      Health.OK -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
       Health.WARN -> colors.healthWarnContainer to colors.onHealthWarnContainer
       Health.FAIL -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
       Health.PENDING -> MaterialTheme.colorScheme.surfaceContainerHigh to colors.textTertiary

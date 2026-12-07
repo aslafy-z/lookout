@@ -9,29 +9,24 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import casa.nerds.lookout.kube.YamlToken
 import casa.nerds.lookout.kube.YamlTokens
-import casa.nerds.lookout.ui.theme.LookoutColors
-import casa.nerds.lookout.ui.theme.LookoutTheme
 
-/** [yaml] with keys, values and markers in theme colors, so it reads in light and dark alike. */
+/** [yaml] with its values in the first text color and its keys and markers in the second. */
 @Composable
 fun highlightedYaml(yaml: String): AnnotatedString {
   val scheme = MaterialTheme.colorScheme
-  val colors = LookoutTheme.colors
-  return remember(yaml, scheme, colors) { highlightYaml(yaml, scheme, colors) }
+  return remember(yaml, scheme) { highlightYaml(yaml, scheme) }
 }
 
-/** [yaml] colored from [scheme] and [colors], for a caller that colors text as it is typed. */
-fun highlightYaml(yaml: String, scheme: ColorScheme, colors: LookoutColors): AnnotatedString =
+/** [yaml] colored from [scheme], for a caller that colors text as it is typed. */
+fun highlightYaml(yaml: String, scheme: ColorScheme): AnnotatedString =
   buildAnnotatedString {
     append(yaml)
     YamlTokens.of(yaml).forEach { span ->
       val color =
         when (span.token) {
-          YamlToken.KEY -> scheme.primary
-          YamlToken.STRING -> scheme.onSurface
-          YamlToken.NUMBER, YamlToken.LITERAL -> colors.machine
-          YamlToken.PUNCT, YamlToken.COMMENT -> scheme.onSurfaceVariant
-          YamlToken.HIDDEN -> colors.healthWarn
+          // Values are what is read; keys, what frames them and what stands in for them step back.
+          YamlToken.STRING, YamlToken.NUMBER, YamlToken.LITERAL -> scheme.onSurface
+          YamlToken.KEY, YamlToken.PUNCT, YamlToken.COMMENT, YamlToken.HIDDEN -> scheme.onSurfaceVariant
         }
       addStyle(SpanStyle(color = color), span.start, span.end)
     }
