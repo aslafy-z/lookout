@@ -817,6 +817,9 @@
     <string name="write_back">Back to the edit</string>
     <string name="write_yaml_title">Change this object?</string>
     <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
+    <string name="create_yaml">Create from YAML</string>
+    <string name="create_title">Create this object?</string>
+    <string name="create_effect">It is created once the API server accepts it in a dry run. An object that exists already is refused, never changed.</string>
     <string name="write_edit_image_title">Change this image?</string>
     <string name="write_edit_env_title">Set this variable?</string>
     <string name="write_edit_env_remove_title">Remove this variable?</string>

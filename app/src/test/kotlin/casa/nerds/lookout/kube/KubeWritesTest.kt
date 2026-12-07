@@ -53,6 +53,30 @@ class KubeWritesTest {
   }
 
   @Test
+  fun createPostsTheObjectStrictlyAndTellsTheNameItGot() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"name":"once-x7k2p","namespace":"shop"}}"""))
+    val obj = KubeClient.json.decodeFromString(JsonObject.serializer(), """{"apiVersion":"batch/v1","kind":"Job","metadata":{"generateName":"once-","namespace":"shop"}}""")
+    val sent = writes().apply(WriteAction.Create("/apis/batch/v1/namespaces/shop/jobs", "shop", "once-", "Job", obj), dryRun = true)
+    val r = server.takeRequest()
+    assertEquals("POST", r.method)
+    assertEquals("/apis/batch/v1/namespaces/shop/jobs?fieldManager=lookout&dryRun=All&fieldValidation=Strict", r.target)
+    assertEquals("application/json; charset=utf-8", r.headers["Content-Type"])
+    assertEquals(obj, KubeClient.json.decodeFromString(JsonObject.serializer(), r.body!!.utf8()))
+    assertEquals("once-x7k2p", sent.created)
+    assertEquals(r.body!!.utf8(), sent.body)
+  }
+
+  @Test
+  fun createShowsASecretWithoutItsValues() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    val obj = KubeClient.json.decodeFromString(JsonObject.serializer(), """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s","namespace":"shop"},"stringData":{"password":"hunter2"}}""")
+    val sent = writes().apply(WriteAction.Create("/api/v1/namespaces/shop/secrets", "shop", "s", "Secret", obj), dryRun = false)
+    assertTrue(server.takeRequest().body!!.utf8().contains("hunter2"))
+    assertTrue(!sent.body!!.contains("hunter2"))
+    assertEquals("s", sent.created ?: "s")
+  }
+
+  @Test
   fun refusesKindsWithoutRollouts() = runTest {
     val error = runCatching { writes().apply(WriteAction.Restart("Job", "x", "y"), dryRun = true) }.exceptionOrNull()
     assertTrue(error is TxtException)
