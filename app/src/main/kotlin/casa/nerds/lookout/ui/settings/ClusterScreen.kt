@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +61,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.integrations.View
@@ -221,19 +219,26 @@ private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit)
 /** [view] is the screen the integration adds while it is on: the row opens it, behind a chevron. */
 @Composable
 private fun IntegrationRow(integration: Integration, enabled: Boolean, view: View?, onOpen: (NavKey) -> Unit, onToggle: (Boolean) -> Unit) {
-  val open = view?.let { Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(R.string.cluster_integration_open, it.title.text())) { onOpen(it.key) } } ?: Modifier
-  Row(Modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  val open = view?.let { { onOpen(it.key) } }
+  val openLabel = view?.let { stringResource(R.string.cluster_integration_open, it.title.text()) }
+  // Cut in the middle so the port stays; selectable where the row opens nothing.
+  val detail: @Composable () -> Unit = {
+    Selectable(enabled = view == null) {
+      Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    }
+  }
+  // What cannot be read adds nothing to turn off.
+  if (integration.kind.switchable && !integration.unread) {
+    SwitchRow(integration.kind.title, enabled, onToggle, titleStyle = MaterialTheme.typography.titleSmall, onOpen = open, openLabel = openLabel, supportingContent = detail)
+    return
+  }
+  val target = open?.let { Modifier.clip(Corners.inset).clickable(onClickLabel = openLabel, onClick = it) } ?: Modifier
+  Row(Modifier.fillMaxWidth().then(target).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Column(Modifier.weight(1f)) {
       Text(integration.kind.title, style = MaterialTheme.typography.titleSmall)
-      // Cut in the middle so the port stays; selectable where the row opens nothing.
-      Selectable(enabled = view == null) {
-        Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-      }
+      detail()
     }
-    // Before the switch, so the switches of every row stay in one column.
     if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    // What cannot be read adds nothing to turn off.
-    if (integration.kind.switchable && !integration.unread) Switch(checked = enabled, onCheckedChange = onToggle)
   }
 }
 
@@ -306,23 +311,7 @@ private fun Fact(row: FactRow) {
 @Composable
 private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
-  ReadOnlySwitchRow(clusterKey in readOnly) { app.clusters.setReadOnly(clusterKey, it) }
-}
-
-/** The whole row is the switch, so a tap on its title or its line turns it too. */
-@Composable
-internal fun ReadOnlySwitchRow(on: Boolean, onChange: (Boolean) -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Corners.inset).toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 4.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Column(Modifier.weight(1f)) {
-      Text(stringResource(R.string.cluster_read_only), style = MaterialTheme.typography.titleSmall)
-      Text(stringResource(R.string.cluster_read_only_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Switch(checked = on, onCheckedChange = null)
-  }
+  SwitchRow(stringResource(R.string.cluster_read_only), clusterKey in readOnly, { app.clusters.setReadOnly(clusterKey, it) }, supporting = stringResource(R.string.cluster_read_only_text), titleStyle = MaterialTheme.typography.titleSmall)
 }
 
 /**
