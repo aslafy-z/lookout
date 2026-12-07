@@ -100,6 +100,6 @@ object LookoutTheme {
 @Composable
 fun LookoutTheme(dark: Boolean, content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalLookoutColors provides if (dark) DarkColors else LightColors) {
-    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = Typography, content = content)
+    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = Typography, shapes = MaterialShapes, content = content)
   }
 }

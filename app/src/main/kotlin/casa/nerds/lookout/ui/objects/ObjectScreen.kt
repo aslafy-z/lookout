@@ -104,7 +104,7 @@ import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import casa.nerds.lookout.ui.theme.SpaceGrotesk
+import casa.nerds.lookout.ui.theme.number
 import java.time.Instant
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.data.Resource
@@ -479,7 +479,7 @@ private fun Stats(stats: List<Stat>) {
       Surface(shape = Corners.tile, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
-          val value = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGrotesk, color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
+          val value = MaterialTheme.typography.number.copy(color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
           Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
           val label = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
           BasicText(s.label.text(), style = label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = label.fontSize))

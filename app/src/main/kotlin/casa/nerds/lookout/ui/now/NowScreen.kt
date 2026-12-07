@@ -103,6 +103,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcStatus
+import casa.nerds.lookout.ui.theme.number
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
@@ -137,7 +138,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         NowUiState.NoCluster ->
           Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Text(stringResource(R.string.now_welcome), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+              Text(stringResource(R.string.now_welcome), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
               IconButton(onClick = { navigate(SettingsKey) }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title)) }
             }
             Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -304,7 +305,7 @@ private fun NowContent(
           0 -> stringResource(R.string.now_quiet)
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
-        style = MaterialTheme.typography.displaySmall,
+        style = MaterialTheme.typography.headlineMedium,
         color = if (count == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
       )
@@ -693,8 +694,8 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
     color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
     modifier = modifier.heightIn(min = 64.dp),
   ) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-      Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFamily = casa.nerds.lookout.ui.theme.SpaceGrotesk), color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+      Text(value, style = MaterialTheme.typography.number, color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
   }

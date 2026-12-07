@@ -8,43 +8,55 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import casa.nerds.lookout.R
 
-// Each family is one variable font file; the weight axis is set per declared weight.
+// Each family is one variable font file; the weight axis is set per declared weight, and the optical size axis where the file has one.
 @OptIn(ExperimentalTextApi::class)
-private fun variable(res: Int, vararg weights: Int) =
-  FontFamily(weights.map { w -> Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w))) })
+private fun variable(res: Int, vararg weights: Int, opticalSize: Float? = null) =
+  FontFamily(
+    weights.map { w ->
+      val axes = listOfNotNull(FontVariation.weight(w), opticalSize?.let { FontVariation.Setting("opsz", it) })
+      Font(res, FontWeight(w), variationSettings = FontVariation.Settings(*axes.toTypedArray()))
+    }
+  )
 
-/** Headlines and numbers worth a glance. */
-val SpaceGrotesk = variable(R.font.space_grotesk, 500, 600, 700)
+/** Every word Lookout says, at reading sizes. */
+val Inter = variable(R.font.inter, 400, 500, 600, opticalSize = 14f)
 
-/** Everything people read. */
-val Inter = variable(R.font.inter, 400, 500, 600, 700)
+/** The same face cut for titles. */
+private val InterDisplay = variable(R.font.inter, 600, opticalSize = 28f)
 
-/** Only names, hashes and log lines people might copy. */
-val Mono = variable(R.font.jetbrains_mono, 400, 500)
+/** What the cluster or a machine said: names, values, logs. Mono marks data that can be copied. */
+val Mono = variable(R.font.jetbrains_mono, 400, 500, 600)
 
-private val base = Typography()
+private fun title(size: Int, line: Int) = TextStyle(fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp, letterSpacing = (-0.01).em)
 
-private fun TextStyle.display() = copy(fontFamily = SpaceGrotesk, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
+private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
-private fun TextStyle.text() = copy(fontFamily = Inter)
+private val pageTitle = title(28, 34)
+private val sheetTitle = title(22, 28)
 
+/** Five sizes: 28, 22, 16, 14, 12. The display slots repeat the page title, so no screen can reach a sixth. */
 val Typography =
   Typography(
-    displayLarge = base.displayLarge.display(),
-    displayMedium = base.displayMedium.display(),
-    displaySmall = base.displaySmall.display(),
-    headlineLarge = base.headlineLarge.display(),
-    headlineMedium = base.headlineMedium.display(),
-    headlineSmall = base.headlineSmall.display(),
-    titleLarge = base.titleLarge.text(),
-    titleMedium = base.titleMedium.text(),
-    titleSmall = base.titleSmall.text(),
-    bodyLarge = base.bodyLarge.text(),
-    bodyMedium = base.bodyMedium.text(),
-    bodySmall = base.bodySmall.text(),
-    labelLarge = base.labelLarge.text(),
-    labelMedium = base.labelMedium.text(),
-    labelSmall = base.labelSmall.text(),
+    displayLarge = pageTitle,
+    displayMedium = pageTitle,
+    displaySmall = pageTitle,
+    headlineLarge = pageTitle,
+    headlineMedium = pageTitle,
+    headlineSmall = sheetTitle,
+    titleLarge = sheetTitle,
+    titleMedium = text(16, 22, FontWeight.Medium),
+    titleSmall = text(14, 20, FontWeight.SemiBold),
+    bodyLarge = text(16, 22),
+    bodyMedium = text(14, 20),
+    bodySmall = text(12, 16),
+    labelLarge = text(14, 20, FontWeight.Medium),
+    labelMedium = text(12, 16, FontWeight.Medium),
+    labelSmall = text(12, 16, FontWeight.Medium),
   )
+
+/** A number worth a glance (a tile value): the title size with figures of one width, so a value does not shift as it changes. */
+val Typography.number: TextStyle
+  get() = titleLarge.copy(fontFeatureSettings = "tnum")
