@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import android.content.Context
 import casa.nerds.lookout.talos.ResolvedTalosContext
+import casa.nerds.lookout.talos.TalosCertificate
 import casa.nerds.lookout.talos.Talosconfig
 import casa.nerds.lookout.talos.TalosconfigException
 import java.io.File
@@ -15,8 +16,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-/** A talosconfig context the user imported, addressed by the file it came from. */
-data class StoredTalos(val fileId: String, val context: String, val endpoints: List<String>, val problem: String?) {
+/**
+ * A talosconfig context the user imported, addressed by the file it came from. [certificate] is
+ * what its client certificate says of itself, null when the context has a [problem].
+ */
+data class StoredTalos(val fileId: String, val context: String, val endpoints: List<String>, val problem: String?, val certificate: TalosCertificate? = null) {
   val key: String
     get() = "$fileId/$context"
 }
@@ -115,7 +119,8 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
         val config = runCatching { Talosconfig.parse(open(id)) }.getOrNull() ?: return@flatMap emptyList()
         config.contexts.keys.map { name ->
           val resolved = runCatching { config.resolve(name) }
-          StoredTalos(id, name, resolved.getOrNull()?.endpoints.orEmpty(), resolved.exceptionOrNull()?.message)
+          val context = resolved.getOrNull()
+          StoredTalos(id, name, context?.endpoints.orEmpty(), resolved.exceptionOrNull()?.message, context?.let { TalosCertificate.read(it.certificatePem) })
         }
       }
     _pairs.value = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
