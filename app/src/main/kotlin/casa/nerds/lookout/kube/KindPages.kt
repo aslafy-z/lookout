@@ -236,7 +236,7 @@ object KindPages {
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_jobs), jobs.map { j -> jobEntry(j, ns) })
+    return KindPage(stats, rows, txt(R.string.list_jobs, jobs.size), jobs.map { j -> jobEntry(j, ns) })
   }
 
   /** A Job: how its runs went and how long it took. */

@@ -1376,7 +1376,7 @@
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
     <string name="list_routes">Routes</string>
-    <string name="list_jobs">Jobs</string>
+    <string name="list_jobs">Jobs (%1$d)</string>
     <string name="list_names">Names</string>
     <string name="list_instances">Instances</string>
     <string name="list_listeners">Listeners</string>
