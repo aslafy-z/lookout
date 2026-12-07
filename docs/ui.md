@@ -213,8 +213,9 @@ flat rows, the key over its value, both data and selected as one block,
 copy in a menu at the end of the row (value, key, `key=value`). A value of
 more than 3 lines or 200 characters folds to what it says of itself (its
 size and lines, how many fields it holds) until the row is tapped. A hidden
-value (a Secret's, a field of a Talos type `TalosGate` masks) shows Show on
-its row, and its copy is marked sensitive.
+value (a Secret's) shows Show on its row, and its copy is marked sensitive.
+The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
+included: one line says it is hidden, and Show sits on its section title.
 
 A container is for what must stand apart from its page:
 

@@ -19,8 +19,8 @@ object TalosPage {
   /**
    * The page of [resource], of [type], read on [machine]: its metadata as facts, its labels, the
    * top-level fields of its spec (what is nested keeps its YAML and folds when long) and its
-   * YAML. A resource has no events and no metrics. The values of a type [TalosGate] masks are
-   * hidden until shown, its YAML too, and its spec does not name it.
+   * YAML. A resource has no events and no metrics. The spec of a type [TalosGate] masks shows
+   * nothing of itself until shown, its YAML neither, and it does not name the resource.
    */
   fun of(type: TalosType, resource: CosiResource, machine: String, now: Instant = Instant.now()): PageModel {
     val masked = TalosGate.masked(type)
@@ -37,12 +37,12 @@ object TalosPage {
         resource.created?.let { Triple(txt(R.string.label_created), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
         resource.updated?.let { Triple(txt(R.string.talos_meta_updated), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
       )
-    val spec = TalosSpecRows.of(resource.yamlSpec).map { field -> value(field, masked) }
+    val spec = TalosSpecRows.of(resource.yamlSpec).map(::value)
     val sections =
       listOfNotNull(
         PageSection.Facts(txt(R.string.object_details), facts.map { (label, shown, _) -> label to shown }, copies = facts.associate { (label, _, copy) -> label to copy }),
         resource.labels.takeIf { it.isNotEmpty() }?.let { labels -> PageSection.Values(txt(R.string.object_labels), labels.toSortedMap().map { (k, v) -> KeyValue(k, v) }) },
-        PageSection.Values(txt(R.string.talos_spec), spec, empty = txt(R.string.talos_spec_no_rows).takeIf { spec.isEmpty() }),
+        PageSection.Values(txt(R.string.talos_spec), spec, empty = txt(R.string.talos_spec_no_rows).takeIf { spec.isEmpty() }, masked = txt(R.string.talos_spec_masked).takeIf { masked }),
       )
     val metadata = resource.metadataYaml()
     return PageModel(
@@ -75,13 +75,13 @@ object TalosPage {
 
   private fun fact(label: Int, value: String): Triple<Txt, Txt, String>? = value.takeIf { it.isNotEmpty() }?.let { Triple(txt(label), raw(it), it) }
 
-  private fun value(field: SpecRow, masked: Boolean): KeyValue {
+  private fun value(field: SpecRow): KeyValue {
     val nested = field.nested
     if (nested != null) {
       val detail = if (field.list) plural(R.plurals.talos_spec_items, field.size, field.size) else plural(R.plurals.talos_spec_fields, field.size, field.size)
-      return KeyValue(field.key, nested, detail = detail, hidden = masked, yaml = true)
+      return KeyValue(field.key, nested, detail = detail, yaml = true)
     }
     val value = field.value.orEmpty()
-    return KeyValue(field.key, value, shown = TalosValues.size(field.key, value)?.let { txt(R.string.talos_size_of, it, value) }, hidden = masked)
+    return KeyValue(field.key, value, shown = TalosValues.size(field.key, value)?.let { txt(R.string.talos_size_of, it, value) })
   }
 }

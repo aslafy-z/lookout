@@ -1249,6 +1249,7 @@
     <string name="talos_meta_version">Version</string>
     <string name="talos_meta_updated">Updated</string>
     <string name="talos_spec">Spec</string>
+    <string name="talos_spec_masked">Hidden until shown: it is a credential.</string>
     <string name="talos_spec_no_rows">No fields to list. See the YAML.</string>
     <plurals name="talos_spec_fields">
         <item quantity="one">%1$d field</item>
