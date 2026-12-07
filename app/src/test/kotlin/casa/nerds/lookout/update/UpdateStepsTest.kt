@@ -191,6 +191,18 @@ class UpdateStepsTest {
   }
 
   @Test
+  fun anApkGoneWhenTheReleaseCannotBeReadAgainLeavesTheDownload() = runTest {
+    val s = steps()
+    answer(manifest(140))
+    s.check()
+    answer(404)
+    answer(500)
+    s.download(release(140))
+    assertEquals(UpdateState.Available(release(140)), s.state.value)
+    assertEquals(Words.say(txt(R.string.update_apk_gone, "lookout-edge-140-abc1234.apk")), s.error.value)
+  }
+
+  @Test
   fun anApkThatDoesNotMatchIsNotKept() = runTest {
     val s = steps()
     answer(manifest(140))

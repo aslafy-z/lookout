@@ -114,8 +114,9 @@ internal class UpdateSteps(
     } catch (e: UpdateException) {
       error.value = e.message
     } finally {
-      // Also when cut short, the state leaves Downloading; a fresh check already set its own.
-      if (newer == null && !checked) settle(release)
+      // Also when cut short, the state leaves Downloading; a fresh check that answered already
+      // set its own, one that failed left the download's.
+      if (newer == null && (!checked || state.value is UpdateState.Downloading)) settle(release)
     }
     newer?.let { download(it, again = true) }
   }
