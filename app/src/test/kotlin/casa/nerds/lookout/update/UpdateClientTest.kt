@@ -26,7 +26,10 @@ class UpdateClientTest {
 
   @After fun stop() = server.close()
 
-  private fun client() = UpdateClient(OkHttpClient(), downloads = server.url("/dl").toString(), api = server.url("/api").toString())
+  /** What the client waited, in milliseconds, between its tries; nothing is slept. */
+  private val waited = mutableListOf<Long>()
+
+  private fun client() = UpdateClient(OkHttpClient(), downloads = server.url("/dl").toString(), api = server.url("/api").toString(), wait = { waited += it })
 
   // SHA-256 of "test".
   private val sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
@@ -60,9 +63,27 @@ class UpdateClientTest {
   }
 
   @Test
+  fun edgeTriesAgainWithinSecondsWhileTheReleaseIsBeingReplaced() = runTest {
+    repeat(2) { server.enqueue(MockResponse(code = 404)) }
+    server.enqueue(MockResponse(body = manifest("edge-141-def5678", "edge")))
+    assertEquals("edge-141-def5678", client().latest(Channel.EDGE)!!.versionName)
+    assertEquals(UpdateClient.EDGE_RETRIES.take(2), waited)
+    assertEquals(3, server.requestCount)
+  }
+
+  @Test
+  fun onlyAMissingManifestIsTriedAgain() {
+    server.enqueue(MockResponse(code = 500))
+    assertTrue(fails { client().latest(Channel.EDGE) }.contains("HTTP 500"))
+    assertEquals(emptyList<Long>(), waited)
+  }
+
+  @Test
   fun saysWhenTheReleaseHasNoManifestOrGithubRefuses() {
-    server.enqueue(MockResponse(code = 404))
+    repeat(UpdateClient.EDGE_RETRIES.size + 1) { server.enqueue(MockResponse(code = 404)) }
     assertEquals("Release edge has no version.json", fails { client().latest(Channel.EDGE) })
+    assertEquals(UpdateClient.EDGE_RETRIES, waited)
+    waited.clear()
     server.enqueue(MockResponse(code = 403))
     assertTrue(fails { client().latest(Channel.STABLE) }.contains("rate limit"))
     server.enqueue(MockResponse(code = 500))

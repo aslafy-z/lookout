@@ -647,6 +647,9 @@ and only follows that one; a local build (`dev`) follows none. Edge reads
 `version.json` of the `edge` release; stable asks the GitHub API for the
 highest `vX.Y.Z` tag, across majors, and reads that release's `version.json`.
 A release is an update when its versionCode is higher than the installed one.
+Each push to `main` deletes the `edge` release and creates it again; a check
+that finds no `version.json` (a 404, nothing else) in between tries again 5,
+15 and 30 seconds later, then fails until the next check.
 
 With automatic updates on, Lookout checks each time it comes to the front, at
 most every 10 minutes, and once a day in the background (unmetered network, battery
