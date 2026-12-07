@@ -3,4 +3,7 @@
     <!-- The background of the Compose color scheme, light then night. -->
     <color name="window_background">#FFF6F7F9</color>
     <bool name="light_bars">true</bool>
+    <!-- The two colors of the mark on the splash screen: kube and machine of the Compose palette. -->
+    <color name="mark_kube">#FF1F52C0</color>
+    <color name="mark_machine">#FF5F3DC4</color>
 </resources>

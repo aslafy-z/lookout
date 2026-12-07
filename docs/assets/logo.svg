@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" width="256" height="256" role="img" aria-labelledby="title">
   <title id="title">Lookout</title>
-  <!-- An orbit: the cluster (blue ring), its control plane (violet core) and one machine. -->
+  <!-- A machine (the violet square) in view, between two square brackets in the Kubernetes blue. -->
   <rect width="72" height="72" rx="16" fill="#0E1012"/>
-  <circle cx="36" cy="36" r="22" fill="none" stroke="#8AB4FF" stroke-width="5"/>
-  <circle cx="36" cy="36" r="9" fill="#B69CFF"/>
-  <circle cx="51.6" cy="20.4" r="6" fill="#8AB4FF"/>
+  <g fill="none" stroke="#8AB4FF" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M28.4,21.75H21.75V50.25H28.4"/>
+    <path d="M43.6,21.75H50.25V50.25H43.6"/>
+  </g>
+  <rect x="29.35" y="29.35" width="13.3" height="13.3" rx="3" fill="#B69CFF"/>
 </svg>

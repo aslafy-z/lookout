@@ -104,7 +104,7 @@ class PortForwardService : Service() {
   }
 
   private fun builder(): Notification.Builder =
-    Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_forward).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE).apply {
+    Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mark).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE).apply {
       // Shown at once: a port that is open is said without the ten seconds Android may wait.
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
     }

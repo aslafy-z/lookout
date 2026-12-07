@@ -2,4 +2,6 @@
 <resources>
     <color name="window_background">#FF0E1012</color>
     <bool name="light_bars">false</bool>
+    <color name="mark_kube">#FF8AB4FF</color>
+    <color name="mark_machine">#FFB69CFF</color>
 </resources>

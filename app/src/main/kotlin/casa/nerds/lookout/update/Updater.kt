@@ -339,7 +339,7 @@ class Updater(
     notifications.notify(
       NOTIFY_READY,
       Notification.Builder(context, NOTIFICATIONS)
-        .setSmallIcon(R.drawable.ic_follow)
+        .setSmallIcon(R.drawable.ic_mark)
         .setContentTitle(context.getString(R.string.updates_notify_ready, release.versionName))
         .setContentText(context.getString(R.string.updates_notify_ready_text))
         .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -356,7 +356,7 @@ class Updater(
     notifications.notify(
       NOTIFY_DONE,
       Notification.Builder(context, NOTIFICATIONS)
-        .setSmallIcon(R.drawable.ic_check)
+        .setSmallIcon(R.drawable.ic_mark)
         .setContentTitle(context.getString(R.string.updates_notify_done, installed.versionName))
         .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         .setAutoCancel(true)

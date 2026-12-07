@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 /** A tab of the navigation bar (phone) or rail (tablet, foldable), in swipe order. */
 enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
   NOW(R.string.tab_now, R.drawable.ic_now),
-  ORBIT(R.string.tab_orbit, R.drawable.ic_orbit),
+  ORBIT(R.string.tab_orbit, R.drawable.ic_machines),
   EVENTS(R.string.tab_events, R.drawable.ic_events),
   SEARCH(R.string.tab_search, R.drawable.ic_search),
 }
