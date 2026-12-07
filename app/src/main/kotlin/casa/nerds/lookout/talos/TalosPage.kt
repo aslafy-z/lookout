@@ -14,8 +14,21 @@ import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 
+/**
+ * A resource as a row of a list shows it: [name] what its spec calls it (null when its id is its
+ * name), [summary] its print columns without that name, [ok] what a status field says of its
+ * health. Each reads the spec as YAML, so rows are built off the main thread.
+ */
+data class TalosRow(val resource: CosiResource, val name: String?, val summary: String, val ok: Boolean?)
+
 /** The page of one resource of a machine, as the page of a Kubernetes object lays it out. */
 object TalosPage {
+  /** The row of [resource], of [type]. A type [TalosGate] masks says nothing of its health. */
+  fun row(type: TalosType, resource: CosiResource): TalosRow {
+    val name = TalosValues.title(type, resource)
+    return TalosRow(resource, name, type.summary(resource, name), if (TalosGate.masked(type)) null else ok(resource))
+  }
+
   /**
    * The page of [resource], of [type], read on [machine]: its metadata as facts, its labels, the
    * top-level fields of its spec (what is nested keeps its YAML and folds when long) and its

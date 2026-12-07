@@ -130,6 +130,16 @@ class TalosPageTest {
   }
 
   @Test
+  fun aRowIsCalledByItsSpecWithoutRepeatingTheName() {
+    val peers = TalosCatalog.parse(Definitions.spec("KubeSpanPeerStatuses.kubespan.talos.dev", "kubespan", listOf("kubespanpeerstatus"), listOf("Label" to "{.label}", "State" to "{.state}")))!!
+    val r = CosiResource("mB6WlFOR66Jx5rtPMIpxJ3s4XHyer9NCzqWPP7idGRo=", "label: wasabi\nstate: up\nready: true\n")
+    assertEquals(TalosRow(r, "wasabi", "State: up", true), TalosPage.row(peers, r))
+    // A masked type says nothing of its health.
+    val tokens = type("UniqueMachineTokens.cluster.talos.dev", "cluster")
+    assertNull(TalosPage.row(tokens, CosiResource("12", "ready: true\n")).ok)
+  }
+
+  @Test
   fun aStatusFieldTellsTheHealthOfARow() {
     assertEquals(true, TalosPage.ok(CosiResource("machine", "stage: running\nstatus:\n    ready: true\n    unmetConditions: []\n")))
     assertEquals(false, TalosPage.ok(CosiResource("kubelet", "running: true\nhealthy: false\n")))
