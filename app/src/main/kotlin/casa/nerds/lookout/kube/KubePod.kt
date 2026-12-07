@@ -76,9 +76,9 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   val readyContainers: Pair<Int, Int>
     get() = readinessStatuses.let { s -> s.count { it.ready } to s.size.coerceAtLeast(spec.containers.size + spec.sidecars.size) }
 
-  /** The containers a command can run in right now. */
+  /** The containers a command can run in right now: the regular ones, then the sidecars. A plain init container is never one. */
   val runningContainers: List<String>
-    get() = status.containerStatuses.filter { it.state.running != null }.map { it.name }
+    get() = readinessStatuses.filter { it.state.running != null }.map { it.name }
 
   val startedAt: Instant?
     get() = (status.startTime ?: metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }

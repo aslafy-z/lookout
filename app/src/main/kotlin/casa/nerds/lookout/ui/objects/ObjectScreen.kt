@@ -342,7 +342,7 @@ private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navig
   }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
-    // The shell sheet opens in the regular containers that run; an init container or a sidecar offers none.
+    // The shell sheet opens in the containers and sidecars that run; a plain init container offers none.
     val shells = d.pod?.runningContainers.orEmpty().toSet()
     rowList("container-rows", d.containers) { c -> ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }) }
   }

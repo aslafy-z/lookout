@@ -213,7 +213,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   which finalizers hold it; its containers, init containers and sidecars
   first, one row each with its state, restarts and how its last run ended,
   a tap unfolding the full image, requests, limits and ports, and Open a
-  shell on a running one that is neither an init container nor a sidecar;
+  shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
   copyable; a value longer than 3 lines folds to its size and lines until
@@ -1415,8 +1415,8 @@ phone from the alert list (regular expressions as Java reads them, which
 differs from Alertmanager's RE2 only in rare syntax). The silence starts when
 the sheet opened, so the request on screen is the request sent.
 
-A pod or workload page also opens a shell in a running container, from the
-Shell button or a tap on a container card, over the API server's exec
+A pod or workload page also opens a shell in a running container or
+sidecar, from the Shell button or a container's row, over the API server's exec
 WebSocket. The connect sheet names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
 and the container's state. There is no dry run, and Argo CD neither sees nor
