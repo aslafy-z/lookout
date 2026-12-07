@@ -1,11 +1,7 @@
-# Sample objects whose status mimics a real Argo CD and Rook Ceph install.
+# Sample Argo CD applications whose status mimics a real install, and an Alertmanager.
 apiVersion: v1
 kind: Namespace
 metadata: {name: argo-system}
----
-apiVersion: v1
-kind: Namespace
-metadata: {name: rook-ceph}
 ---
 apiVersion: v1
 kind: Namespace
@@ -38,34 +34,6 @@ spec:
 status:
   sync: {status: Synced}
   health: {status: Healthy}
----
-apiVersion: ceph.rook.io/v1
-kind: CephCluster
-metadata: {name: rook-ceph, namespace: rook-ceph}
-status:
-  phase: Progressing
-  version: {version: 20.2.5-0}
-  ceph:
-    health: HEALTH_WARN
-    capacity: {bytesUsed: 25994377256960, bytesAvailable: 38959077957632, bytesTotal: 64953455214592}
-    details:
-      OSD_HOST_DOWN: {severity: HEALTH_WARN, message: 1 host (5 osds) down}
-      PG_DEGRADED: {severity: HEALTH_WARN, message: "Degraded data redundancy: 46% objects degraded"}
----
-apiVersion: ceph.rook.io/v1
-kind: CephBlockPool
-metadata: {name: safe-fast, namespace: rook-ceph}
-status: {phase: Ready}
----
-apiVersion: ceph.rook.io/v1
-kind: CephBlockPool
-metadata: {name: unsafe-fast, namespace: rook-ceph}
-status: {phase: Failure}
----
-apiVersion: v1
-kind: Pod
-metadata: {name: rook-ceph-osd-0, namespace: rook-ceph, labels: {app: rook-ceph-osd}}
-spec: {containers: [{name: osd, image: "busybox:1.36", command: [sleep, "1000000"]}]}
 ---
 apiVersion: apps/v1
 kind: Deployment

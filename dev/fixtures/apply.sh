@@ -79,6 +79,7 @@ kubectl apply -f "$dir/crds.yaml"
 crds | kubectl apply -f -
 kubectl wait --for=condition=Established crd --all --timeout=60s
 kubectl apply -f "$dir/objects.yaml"
+kubectl apply -f "$dir/ceph.yaml"
 dated "$dir/integrations.yaml" | kubectl apply -f -
 # Certificates and CloudNativePG clusters keep their status behind the status subresource.
 dated "$dir/integrations-status.yaml" | kubectl apply -f -
