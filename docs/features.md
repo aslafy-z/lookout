@@ -711,6 +711,9 @@ place:
   again. Nothing is watched for a workload that rolls nothing, or behind a
   page that is not shown.
 
+`mise run dev:rollout` starts a slow one on the fixtures of the local kind
+cluster ([`development.md`](development.md)).
+
 ## Writes and the shell
 
 Writes are few and guarded: restart, scale (Deployment, StatefulSet, and a

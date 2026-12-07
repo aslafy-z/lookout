@@ -273,6 +273,7 @@ mise run emulator      # start the medium_phone emulator
 mise run run           # build, install and launch
 mise run test          # JVM unit tests
 mise run dev:fixtures  # load sample objects into a local kind cluster
+mise run dev:rollout   # start a slow rollout on its rollout fixtures
 ```
 
 Testing uses local clusters only: a `kind` cluster filled by

@@ -87,6 +87,7 @@ dated "$dir/integrations-status.yaml" | kubectl apply --server-side --force-conf
 kubectl apply -f "$dir/metrics.yaml"
 kubectl apply -f "$dir/shell.yaml"
 kubectl apply -f "$dir/logs.yaml"
+kubectl apply -f "$dir/rollout.yaml"
 kubectl -n monitoring rollout status deploy/alertmanager --timeout=180s
 kubectl -n monitoring rollout status deploy/vmsingle-lookout --timeout=180s
 kubectl -n shell rollout status deploy/busybox --timeout=180s

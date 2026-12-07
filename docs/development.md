@@ -110,6 +110,16 @@ also creates namespaces to try the shell in. `shell` has a busybox Deployment
 with two replicas and a `pause` pod, whose image has no shell.
 `shell-restricted` enforces the restricted Pod Security Standard on its `pause`
 pod, and in `shell-locked` an admission policy refuses every debug container.
+The namespace `rollout` has a Deployment (`slow-web`, four replicas), a
+StatefulSet (`slow-db`) and a DaemonSet (`slow-agent`) whose pods are ready
+12 seconds after they start, so a rollout lasts long enough to be watched.
+`mise run dev:rollout` starts one on all three (or `mise run dev:rollout
+deployment`, `statefulset`, `daemonset`) by swapping their image between two
+tags of the same busybox, which also gives them revisions to roll back to;
+`mise run dev:rollout fail` gives the Deployment an image that does not
+exist, and after a minute its rollout is `ProgressDeadlineExceeded`. A
+ReplicaSet no Deployment owns (`alone`) is there for the page of one that
+can be scaled.
 
 The log store keeps the lines of pods that are gone. To get one, run a pod
 that writes and delete it; its events stay an hour, so it can still be
