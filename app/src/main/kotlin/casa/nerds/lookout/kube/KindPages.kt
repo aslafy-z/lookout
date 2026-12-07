@@ -37,7 +37,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * One line of a kind's own list: a container, a key, a rule, a job. [value] is shown under it
  * (a ConfigMap value), or kept hidden until asked for when [hidden] (a Secret value).
  */
-/** [facts] are label and value rows under the title; [more] are rows folded until asked for. */
+/** [facts] are label and value rows under the title; [more] are rows folded until asked for. [url] is the address a browser opens for it. */
 data class Entry(
   val title: String,
   val detail: Txt? = null,
@@ -47,12 +47,14 @@ data class Entry(
   val hidden: Boolean = false,
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val more: List<Pair<Txt, Txt>> = emptyList(),
+  val url: String? = null,
 )
 
 /**
  * The designed top of an object's overview: what matters for its kind, read from its JSON.
  * [headline] and [problem] are the state in a few words and what is wrong with it, when the page
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
+ * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -62,6 +64,7 @@ data class KindPage(
   val headline: Txt? = null,
   val problem: Txt? = null,
   val links: List<Pair<Txt, Ref>> = emptyList(),
+  val urls: Map<Txt, String> = emptyMap(),
 )
 
 object KindPages {
@@ -205,11 +208,12 @@ object KindPages {
     return if (s.any { it == '\uFFFD' || (it.isISOControl() && it !in "\n\r\t") }) Base64.getEncoder().encodeToString(bytes) else s
   }
 
-  /** An Ingress: class, address, TLS hosts, and each host and path to its Service. */
+  /** An Ingress: class, address, TLS hosts, and each host and path to its Service, with the address a browser opens for it. */
   fun ingress(obj: JsonObject): KindPage {
     val ns = obj.at("metadata", "namespace")?.text()
     val address = (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { it.at("ip")?.text() ?: it.at("hostname")?.text() }
-    val tls = (obj.at("spec", "tls") as? JsonArray).orEmpty().flatMap { (it.at("hosts") as? JsonArray).orEmpty().mapNotNull { h -> h.text() } }
+    val sections = (obj.at("spec", "tls") as? JsonArray).orEmpty().map { (it.at("hosts") as? JsonArray).orEmpty().mapNotNull { h -> h.text() } }
+    val tls = sections.flatten()
     val rows =
       listOfNotNull(
         (obj.at("spec", "ingressClassName")?.text() ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, it) },
@@ -218,15 +222,17 @@ object KindPages {
       )
     val entries =
       (obj.at("spec", "rules") as? JsonArray).orEmpty().flatMap { rule ->
-        val host = rule.at("host")?.text() ?: "*"
+        val named = rule.at("host")?.text()
+        val host = named ?: "*"
         (rule.at("http", "paths") as? JsonArray).orEmpty().mapNotNull { p ->
           val svc = p.at("backend", "service") ?: return@mapNotNull null
           val name = svc.at("name")?.text() ?: return@mapNotNull null
           val port = svc.at("port", "number")?.text() ?: svc.at("port", "name")?.text()
-          Entry("$host${p.at("path")?.text() ?: "/"}", raw("→ $name${port?.let { ":$it" }.orEmpty()}"), target = Ref("Service", ns, name))
+          val path = p.at("path")?.text()
+          Entry("$host${path ?: "/"}", raw("→ $name${port?.let { ":$it" }.orEmpty()}"), target = Ref("Service", ns, name), url = HostUrl.ingress(named, path, sections))
         }
       }
-    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (tls.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries)
+    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries)
   }
 
   /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */

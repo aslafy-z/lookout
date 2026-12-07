@@ -161,6 +161,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   copyable), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  A published host opens in the browser from a control on its row: each host
+  and path of an Ingress (https when a TLS section of the Ingress covers the
+  host, else http; a path written as a pattern is left out), each hostname
+  of an HTTPRoute (on the scheme and port of the Gateway listener it
+  attaches to, an HTTPS one first; https when the Gateway cannot be read or
+  no listener serves the name), and each address of a LoadBalancer Service
+  on its first port when that port is TCP (http unless the port is 443). A
+  wildcard host (`*.example.com`) and an Ingress rule without a host have no
+  such control. The host stays text to select and copy.
   A Node has no object page: it opens on the page of its machine (see
   "Machine page").
   Kinds of integrations that have no screen get one too, told apart by API

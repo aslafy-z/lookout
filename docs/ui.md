@@ -319,9 +319,10 @@ What stays out of the bar:
   port-forward of the Port forwards sheet). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
-  Retry on a pod a drain could not evict, and every copy button, which sits
-  next to what it copies (the log view's Share, with Share and Save to…,
-  sits next to its Copy).
+  Retry on a pod a drain could not evict, Open in the browser on a published
+  host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
+  every copy button, which sits next to what it copies (the log view's Share,
+  with Share and Save to…, sits next to its Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin),
@@ -427,7 +428,9 @@ turns selection on; there is no app-wide selection.
   and sheets, the action bar and its notice.
 - **Rows and cards that open something** (Now items, Search rows, list rows,
   event cards on Events, alert rows, a pod of a workload) are tap targets
-  and select nothing: their data is selectable on the page they open.
+  and select nothing: their data is selectable on the page they open. One
+  exception: the host of an Ingress rule, on a row that opens its Service,
+  selects on a long press, since no other page shows it.
 - **A labelled value** wraps the value alone, so a long press on the label
   does nothing. A block that is data throughout (a log, YAML, a label with
   its value, a condition with its message) shares one `Selectable`, and a

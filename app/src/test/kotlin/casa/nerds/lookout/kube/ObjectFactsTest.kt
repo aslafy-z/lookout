@@ -25,6 +25,19 @@ class ObjectFactsTest {
       listOf("Type" to "LoadBalancer", "Cluster IP" to "10.96.0.10", "External" to "192.168.22.200", "Port dns" to "53 → 5353/UDP · node 30053", "Selector" to "app=coredns"),
       ObjectFacts.service(svc).en(),
     )
+    // Its first port is UDP: nothing for a browser.
+    assertEquals(emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc))
+  }
+
+  @Test
+  fun aLoadBalancerAddressOpensOnTheFirstPort() {
+    fun svc(type: String, ports: String) =
+      json("""{"spec":{"type":"$type","externalIPs":["10.0.0.9"],"ports":$ports},"status":{"loadBalancer":{"ingress":[{"ip":"192.168.0.241"},{"hostname":"lb.example.com"}]}}}""")
+    val web = svc("LoadBalancer", """[{"port":8096},{"port":443}]""")
+    assertEquals(listOf("External" to "192.168.0.241", "External" to "lb.example.com", "External" to "10.0.0.9"), ObjectFacts.service(web).en().filter { it.first == "External" })
+    assertEquals(mapOf(raw("192.168.0.241") to "http://192.168.0.241:8096", raw("lb.example.com") to "http://lb.example.com:8096"), ObjectFacts.serviceUrls(web))
+    assertEquals("https://192.168.0.241", ObjectFacts.serviceUrls(svc("LoadBalancer", """[{"port":443,"protocol":"TCP"}]"""))[raw("192.168.0.241")])
+    assertEquals(emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc("ClusterIP", """[{"port":80}]""")))
   }
 
   @Test

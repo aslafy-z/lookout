@@ -13,6 +13,7 @@ data class KindPageEn(
   val headline: String?,
   val problem: String?,
   val links: List<Pair<String, Ref>>,
+  val urls: Map<String, String> = emptyMap(),
 )
 
 data class StatEn(val value: String, val label: String, val warn: Boolean = false)
@@ -26,6 +27,7 @@ data class EntryEn(
   val hidden: Boolean = false,
   val facts: List<Pair<String, String>> = emptyList(),
   val more: List<Pair<String, String>> = emptyList(),
+  val url: String? = null,
 )
 
 data class TroubleEn(val message: String, val failing: Boolean)
@@ -34,16 +36,16 @@ data class TroubleEn(val message: String, val failing: Boolean)
 fun Stat(value: String, label: String, warn: Boolean = false) = StatEn(value, label, warn)
 
 /** The line a test expects, in English. */
-fun Entry(title: String, detail: String, ok: Boolean? = null, target: Ref? = null, value: String? = null, hidden: Boolean = false) = EntryEn(title, detail, ok, target, value, hidden)
+fun Entry(title: String, detail: String, ok: Boolean? = null, target: Ref? = null, value: String? = null, hidden: Boolean = false, url: String? = null) = EntryEn(title, detail, ok, target, value, hidden, url = url)
 
 /** The trouble a test expects, in English. */
 fun Trouble(message: String, failing: Boolean) = TroubleEn(message, failing)
 
-fun KindPage.en() = KindPageEn(stats.map { it.en() }, rows.en(), listTitle?.en(), entries.map { it.en() }, headline?.en(), problem?.en(), links.map { it.first.en() to it.second })
+fun KindPage.en() = KindPageEn(stats.map { it.en() }, rows.en(), listTitle?.en(), entries.map { it.en() }, headline?.en(), problem?.en(), links.map { it.first.en() to it.second }, urls.mapKeys { it.key.en() })
 
 fun Stat.en() = StatEn(value.en(), label.en(), warn)
 
-fun Entry.en() = EntryEn(title, detail?.en(), ok, target, value?.en(), hidden, facts.en(), more.en())
+fun Entry.en() = EntryEn(title, detail?.en(), ok, target, value?.en(), hidden, facts.en(), more.en(), url)
 
 fun Trouble.en() = TroubleEn(message.en(), failing)
 

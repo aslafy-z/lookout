@@ -876,6 +876,7 @@
     <string name="forwards_connections">%1$s · %2$d since the start</string>
     <string name="forwards_problem">Last failure: %1$s</string>
     <string name="forwards_open_browser">Open in browser</string>
+    <string name="host_open_browser">Open %1$s in the browser</string>
     <string name="forwards_copy_url">Copy URL</string>
     <string name="forwards_stop">Stop</string>
     <string name="forwards_notify_title">%1$s → %2$s</string>
@@ -1545,7 +1546,7 @@
     <string name="label_description">Description</string>
     <string name="label_parameters">Parameters</string>
     <string name="label_gateway_api_version">Gateway API version</string>
-    <string name="label_hostnames">Hostnames</string>
+    <string name="label_hostname">Hostname</string>
     <string name="label_gateway">Gateway</string>
     <string name="label_version">Version</string>
     <string name="label_shards">Shards</string>

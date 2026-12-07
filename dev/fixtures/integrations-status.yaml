@@ -1,5 +1,6 @@
-# Certificates and CloudNativePG clusters: kinds whose status sits behind the status subresource,
-# as with the real operators. apply.sh applies this file twice, the second time to the status.
+# Certificates, CloudNativePG clusters and a LoadBalancer Service: kinds whose status sits behind
+# the status subresource, as with the real operators and a load balancer controller. apply.sh
+# applies this file twice, the second time to the status.
 # Dates written @+3d@ or @-10h@ are replaced by apply.sh with times relative to now.
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -130,3 +131,18 @@ status:
   phaseReason: "persistentvolumeclaims \"pg-lost-1\" is forbidden: exceeded quota"
   conditions:
   - {type: Ready, status: "False", reason: ClusterIsNotReady, message: Cluster Is Not Ready}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: jellyfin-lb, namespace: media}
+spec:
+  type: LoadBalancer
+  selector: {app: jellyfin}
+  ports:
+  - {name: http, port: 8096}
+  - {name: https, port: 8920}
+status:
+  loadBalancer:
+    ingress:
+    - {ip: 192.168.0.241}
+    - {hostname: tv.lb.example.com}

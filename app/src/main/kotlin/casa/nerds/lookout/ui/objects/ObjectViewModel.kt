@@ -106,6 +106,8 @@ data class ObjectDetail(
   val endpoints: List<Endpoint>? = null,
   /** The designed top of the overview for kinds Lookout knows. */
   val page: KindPage? = null,
+  /** For the value of a row of [facts] that is a published address, what a browser opens. */
+  val urls: Map<Txt, String> = emptyMap(),
   /** What can be done to an object of an integration, each a button. */
   val actions: List<WriteAction> = emptyList(),
   /** What the targeted edits start from; null when the object has no version to hold them to. */
@@ -292,6 +294,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var endpoints: List<Endpoint>? = null
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
+    var urls: Map<Txt, String> = emptyMap()
 
     when (key.kind) {
       "Pod" -> {
@@ -370,6 +373,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       "Service" -> {
         facts = ObjectFacts.service(raw)
+        urls = ObjectFacts.serviceUrls(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
         endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
         val eps = endpoints.orEmpty()
@@ -386,7 +390,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        IntegrationPages.of(type.group, key.kind, raw)?.let { designed ->
+        IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))?.let { designed ->
           page = designed
           designed.headline?.let {
             headline = it
@@ -423,6 +427,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
       page = page,
+      urls = urls,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
       managedBy = managedBy,
       actions = actions,
@@ -431,6 +436,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind))
         },
     )
+  }
+
+  /** The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on. One that cannot be read is left out. */
+  private suspend fun gateways(client: KubeClient, type: ResourceType, route: JsonObject): List<JsonObject> = coroutineScope {
+    if (type.group != IntegrationPages.GATEWAY || key.kind != "HTTPRoute") return@coroutineScope emptyList()
+    // A Gateway is served in the version its routes are.
+    val gateway = type.copy(kind = "Gateway", plural = "gateways")
+    (route.path("spec", "parentRefs") as? kotlinx.serialization.json.JsonArray).orEmpty()
+      .mapNotNull { it as? JsonObject }
+      .filter { (it.path("kind")?.str() ?: "Gateway") == "Gateway" && (it.path("group")?.str() ?: IntegrationPages.GATEWAY) == IntegrationPages.GATEWAY }
+      .mapNotNull { ref -> ref.path("name")?.str()?.let { (ref.path("namespace")?.str() ?: key.namespace) to it } }
+      .distinct()
+      .map { (namespace, name) -> async { runCatching { client.raw(gateway.path(namespace, name)) }.getOrNull() } }
+      .mapNotNull { it.await() }
   }
 
   companion object {
