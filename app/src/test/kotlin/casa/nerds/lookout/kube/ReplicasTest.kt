@@ -124,6 +124,24 @@ class ReplicasTest {
   }
 
   @Test
+  fun aReplicaSetIsCountedOnlyWhenNoControllerOwnsIt() {
+    // From the kind cluster: `alone` was applied on its own, `slow-web-5fb9ffddb4` is a Deployment's.
+    assertEquals(listOf(ReplicaCount(WorkloadRef("ReplicaSet", "rollout", "alone"), 1, 1)), Replicas.parse("ReplicaSet", text("replicasets-table.json")))
+  }
+
+  @Test
+  fun aReplicaSetOfItsOwnShortOfPodsSaysWhyFromItsWarnings() {
+    val alone = WorkloadRef("ReplicaSet", "nr-replicas", "alone")
+    // The quota event of the Deployment's ReplicaSet, as the same failure of one created by hand.
+    val quota = events.single { it.involvedObject.kind == "ReplicaSet" && it.involvedObject.name == "nosa-6d99d8cf8" }
+    val warnings = EventFold.lastWorkloadWarnings(listOf(quota.copy(involvedObject = quota.involvedObject.copy(name = "alone"))))
+    val item = Attention.shortWorkloads(listOf(ReplicaCount(alone, 2, 0)), emptyList(), warnings, failed.plusSeconds(6 * 60)).single() as AttentionItem.ShortWorkload
+    assertEquals(alone, item.workload)
+    assertEquals(Replicas.cause(quota.message!!), item.cause)
+    assertEquals(Severity.FAIL, item.severity)
+  }
+
+  @Test
   fun theCauseDropsWhatOnlyRepeatsItsObject() {
     assertEquals("admission webhook \"deny.example.com\" denied the request: no", Replicas.cause("Error creating: admission webhook \"deny.example.com\" denied the request: no"))
     assertEquals("exceeded quota: q", Replicas.cause("(combined from similar events): Error creating: pods \"web-6f9-abc\" is forbidden: exceeded quota: q"))

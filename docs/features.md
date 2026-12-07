@@ -62,17 +62,18 @@ opens on it, marked with the time it was read, while fresh data loads.
     of them (a failed readiness probe, say);
   - pods still there 10 min after the end of their grace period (stuck
     Terminating, a finalizer or a dead node), one item per workload;
-  - Deployments, StatefulSets and DaemonSets short of available pods while
+  - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
+    Deployment owns them) short of available pods while
     none of their pods is in trouble (failing, waiting, not ready, being
     deleted: such a pod has its own item), with what the cluster says keeps
     them short, in one line: a Deployment whose ReplicaSet fails to create
     pods (ReplicaFailure: a quota exceeded, an admission webhook that
     denies, a missing ServiceAccount) for over 5 min or whose rollout is
-    past its deadline (ProgressDeadlineExceeded), a StatefulSet or a
-    DaemonSet by its last warning event, begun over 5 min ago and seen in
-    the last 30 min. None available is red, fewer than wanted amber; the
+    past its deadline (ProgressDeadlineExceeded), a StatefulSet, a
+    DaemonSet or a ReplicaSet by its last warning event, begun over 5 min
+    ago and seen in the last 30 min. None available is red, fewer than wanted amber; the
     item opens the workload. The counts come from the Table view of the
-    three kinds, read every 2 min while Now shows, and the conditions of a
+    four kinds, read every 2 min while Now shows, and the conditions of a
     short Deployment from the Deployment itself;
   - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
     they ask for and whether the cluster has it. A claim of a class that

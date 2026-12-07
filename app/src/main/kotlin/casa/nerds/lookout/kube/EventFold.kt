@@ -34,9 +34,9 @@ object EventFold {
       .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }
 
   /**
-   * The last warning of each Deployment, StatefulSet and DaemonSet, by the workload. Its series
-   * begins at the first warning of the same reason: a controller that names the pods it fails to
-   * create anew each time leaves one event per try.
+   * The last warning of each Deployment, StatefulSet, DaemonSet and ReplicaSet, by the workload.
+   * Its series begins at the first warning of the same reason: a controller that names the pods
+   * it fails to create anew each time leaves one event per try.
    */
   fun lastWorkloadWarnings(events: Collection<KubeEvent>): Map<WorkloadRef, WorkloadWarning> =
     events
