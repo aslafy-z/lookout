@@ -89,6 +89,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       followEnabled = !state.previous,
       sources = if (pods.size > 1 && state.onlyPod == null) LogSources(::shortPod) { podColor(pods.indexOf(it)) } else null,
       modifier = Modifier.weight(1f).padding(top = 8.dp),
+      exportName = listOf(state.onlyPod ?: key.name, state.container),
       empty = if (state.history) stringResource(R.string.logs_history_empty, state.store.orEmpty(), window) else null,
       older =
         if (!state.history) null

@@ -402,6 +402,11 @@
     <string name="logs_lines">log lines</string>
     <string name="copy_what">Copy %1$s</string>
     <string name="logs_structured">Structured</string>
+    <string name="logs_export">Share or save log lines</string>
+    <string name="logs_share">Share…</string>
+    <string name="logs_save">Save to…</string>
+    <string name="logs_saved">Log saved</string>
+    <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_errors_none">No errors</string>
     <string name="logs_empty">No log lines.</string>
     <plurals name="logs_pods">

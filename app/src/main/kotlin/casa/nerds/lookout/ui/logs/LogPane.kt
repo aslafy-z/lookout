@@ -51,6 +51,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import casa.nerds.lookout.ui.theme.Corners
 
@@ -70,7 +71,8 @@ class LogOlder(val loading: Boolean, val note: String?, val more: (() -> Unit)?)
  * and new lines keep it there; a reader scrolled up keeps the lines they read in place. Follow
  * floats over the lines. A structured line shows its level and message, its fields folded to
  * two lines until tapped. With [older], the log is read back a page at a time as its reader
- * nears the oldest line, or when the filters leave too few lines to scroll.
+ * nears the oldest line, or when the filters leave too few lines to scroll. The lines on screen
+ * can be copied, shared or saved as a file named from [exportName].
  */
 @Composable
 fun LogPane(
@@ -86,11 +88,14 @@ fun LogPane(
   followEnabled: Boolean = true,
   empty: String? = null,
   older: LogOlder? = null,
+  exportName: List<String?> = emptyList(),
   chips: LazyListScope.() -> Unit = {},
 ) {
   var errorsOnly by rememberSaveable { mutableStateOf(false) }
   // JSON and logfmt lines are read into level, message and fields unless the reader asks for raw.
   var raw by rememberSaveable { mutableStateOf(false) }
+  // What the last share or save says, for a few seconds under the filter.
+  var exported by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
   // Reading the lines apart, filtering and counting run off the main thread; the pane shows the
   // last result until the next one is there.
   val reader = remember { LogReader() }
@@ -149,7 +154,15 @@ fun LogPane(
         }
       }
       // The lines as filtered on screen, oldest first, as a terminal would print them.
-      CopyButton(stringResource(R.string.logs_lines)) { shown.joinToString("\n") { l -> listOfNotNull(l.time, l.source, l.level?.uppercase(), l.fullText).joinToString(" ") } }
+      CopyButton(stringResource(R.string.logs_lines)) { LogExport.text(shown, tagged = sources != null) }
+      LogShareMenu(exportName, lines = { LogExport.file(shown, tagged = sources != null) }) { text, failed -> exported = text to failed }
+    }
+    exported?.let { (text, failed) ->
+      LaunchedEffect(exported) {
+        delay(NOTICE_MS)
+        exported = null
+      }
+      Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       when {
@@ -190,6 +203,9 @@ fun LogPane(
     }
   }
 }
+
+/** How long the result of a share or a save stays under the filter. */
+private const val NOTICE_MS = 4_000L
 
 /** How many lines before the oldest one the next page is asked for. */
 private const val OLDER_AHEAD = 40

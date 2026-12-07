@@ -320,7 +320,8 @@ What stays out of the bar:
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
   Retry on a pod a drain could not evict, and every copy button, which sits
-  next to what it copies.
+  next to what it copies (the log view's Share, with Share and Save to…,
+  sits next to its Copy).
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin),

@@ -1,0 +1,136 @@
+package casa.nerds.lookout.ui.logs
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.FileProvider
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import java.io.File
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Share or Save to… for the lines on screen, as a file named from [nameParts]. Both write the
+ * file to the cache first, so the lines are the ones shown at the tap and survive the trip to
+ * the picker; it is deleted once the share sheet or the picker returns. [lines] is asked at the
+ * tap. [onResult] gets what to say: a confirmation, or a failure with true.
+ */
+@Composable
+fun LogShareMenu(nameParts: List<String?>, lines: () -> String, onResult: (String, Boolean) -> Unit) {
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
+  val scope = rememberCoroutineScope()
+  val result by rememberUpdatedState(onResult)
+  var open by rememberSaveable { mutableStateOf(false) }
+  // The file waiting for the share sheet or the picker to return, kept across a recreation.
+  var pending by rememberSaveable { mutableStateOf<String?>(null) }
+
+  fun failed(e: Exception) = result(context.getString(R.string.logs_export_failed, e.message ?: e::class.simpleName), true)
+
+  val share =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      pending?.let { File(it).delete() }
+      pending = null
+    }
+  // A type no extension maps to: with text/plain the picker would name the file `.log.txt`.
+  val save =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-log")) { uri ->
+      val file = pending?.let(::File)
+      pending = null
+      if (file != null) {
+        scope.launch {
+          try {
+            if (uri != null) {
+              withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } } }
+              result(context.getString(R.string.logs_saved), false)
+            }
+          } catch (e: Exception) {
+            failed(e)
+          } finally {
+            withContext(Dispatchers.IO) { file.delete() }
+          }
+        }
+      }
+    }
+
+  fun export(then: (File) -> Unit) {
+    val name = LogExport.fileName(nameParts, Instant.now())
+    val text = lines()
+    scope.launch {
+      try {
+        val file = withContext(Dispatchers.IO) { writeExport(context, name, text) }
+        pending = file.path
+        // The share sheet and the picker are screens of the app's own: coming back must not lock it.
+        app.lock.ownTrip()
+        then(file)
+      } catch (e: Exception) {
+        failed(e)
+      }
+    }
+  }
+
+  Box {
+    IconButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.logs_export)) }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.logs_share)) },
+        onClick = {
+          open = false
+          export { file -> share.launch(shareIntent(context, file)) }
+        },
+      )
+      DropdownMenuItem(
+        text = { Text(stringResource(R.string.logs_save)) },
+        onClick = {
+          open = false
+          export { file -> save.launch(file.name) }
+        },
+      )
+    }
+  }
+}
+
+/** Writes [text] to `exports/[name]` in the cache, after deleting what an earlier export left there. */
+private fun writeExport(context: Context, name: String, text: String): File {
+  val dir = File(context.cacheDir, EXPORTS)
+  dir.listFiles()?.forEach { it.delete() }
+  dir.mkdirs()
+  return File(dir, name).apply { writeText(text) }
+}
+
+/** The share sheet for [file]: the app picked there may read it, and no other. */
+private fun shareIntent(context: Context, file: File): Intent {
+  val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+  val send =
+    Intent(Intent.ACTION_SEND)
+      .setType("text/plain")
+      .putExtra(Intent.EXTRA_STREAM, uri)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  // The clip carries the grant through the chooser to the app picked, and lets the sheet preview the file.
+  send.clipData = ClipData.newRawUri(file.name, uri)
+  return Intent.createChooser(send, null)
+}
+
+/** The directory of the cache the FileProvider serves (`res/xml/file_paths.xml`). */
+private const val EXPORTS = "exports"

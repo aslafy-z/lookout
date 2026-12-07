@@ -57,6 +57,16 @@
                 <data android:scheme="lookout" />
             </intent-filter>
         </activity>
+        <!-- Hands a log file a person shares to the app they pick, for that one share: it reads the cache's exports/ only. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <service
             android:name=".update.UpdateJob"
             android:exported="false"
