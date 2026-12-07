@@ -1,5 +1,6 @@
 package casa.nerds.lookout
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -56,6 +57,7 @@ class MainActivity : FragmentActivity() {
         DisposableEffect(dark, LocalConfiguration.current) {
           styleSystemBars(dark)
           window.setBackgroundDrawable(ColorDrawable(background))
+          paintCover(background)
           onDispose {}
         }
         LookoutApp()
@@ -63,8 +65,21 @@ class MainActivity : FragmentActivity() {
     }
     if (savedInstanceState == null) open(intent)
     // With the lock on, the system keeps no picture of the last screen: it would show it in
-    // Recents and for a moment on return, before the lock is drawn.
+    // Recents and for a moment on return, before the lock is drawn. Android takes that picture
+    // when the app leaves and never again while it is away, so one taken for a short absence
+    // would still be shown after a long one: there is none for any delay.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) lifecycleScope.launch { app.lock.enabled.collect { setRecentsScreenshotEnabled(!it) } }
+  }
+
+  /**
+   * In place of the picture it does not keep, the system fills Recents and the window it shows
+   * on return, until the app has drawn, with the colors of the task description. They are the
+   * app's own background, bars included, so the screen comes back onto its page and not from
+   * under a cover of another color.
+   */
+  private fun paintCover(background: Int) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    setTaskDescription(ActivityManager.TaskDescription.Builder().setBackgroundColor(background).setStatusBarColor(background).setNavigationBarColor(background).build())
   }
 
   /** Edge to edge behind clear bars, with bar icons that read on the app's theme. */

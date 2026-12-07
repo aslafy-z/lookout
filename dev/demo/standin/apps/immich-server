@@ -1,0 +1,12 @@
+PORTS="2283" MEM_MB=49 CPU_MILLI=60 EVERY=50
+--- log
+[Nest] 7  - {ts}     LOG [Microservices:EventRepository] Initialized websocket server
+[Nest] 7  - {ts}     LOG [Microservices:DatabaseRepository] Running migrations, this may take a while
+[Nest] 7  - {ts}     LOG [Api:Bootstrap] Immich Server is listening on http://[::1]:2283 [v2.3.1] [production]
+[Nest] 7  - {ts}     LOG [Microservices:MapRepository] Initializing metadata repository
+--- tick
+[Nest] 7  - {ts}     LOG [Microservices:MetadataService] Extracted metadata for 14 assets
+[Nest] 7  - {ts}    WARN [Microservices:MachineLearningRepository] Machine learning request to "http://immich-machine-learning:3003" failed: fetch failed
+[Nest] 7  - {ts}     LOG [Api:AssetMediaService] Uploaded IMG_20261206_184512.jpg for user lea
+[Nest] 7  - {ts}     LOG [Microservices:LibraryService] Refreshing library 3f1c: 0 new, 0 removed
+[Nest] 7  - {ts}    WARN [Microservices:SmartInfoService] Skipping CLIP encoding: machine learning is unavailable

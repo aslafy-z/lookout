@@ -16,13 +16,11 @@ import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -32,6 +30,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.ProgressBar
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -78,62 +77,54 @@ fun UpdatesSettings() {
   val lastCheck by app.updater.lastCheck.collectAsStateWithLifecycle()
   val toggle = rememberUpdatesToggle()
   val scope = rememberCoroutineScope()
-  Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.updates_setting), style = MaterialTheme.typography.titleMedium)
+  Column(Modifier.fillMaxWidth()) {
+    SwitchRow(stringResource(R.string.updates_setting), enabled, toggle, supporting = if (channel == null) stringResource(R.string.updates_local) else updatesSummary(channel), enabled = channel != null)
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column {
+        Text(stringResource(R.string.updates_installed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-          if (channel == null) stringResource(R.string.updates_local) else updatesSummary(channel),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          if (channel == null) installed.versionName else stringResource(R.string.updates_installed_on, installed.versionName, channel.id),
+          style = MaterialTheme.typography.bodyMedium,
+          fontFamily = Mono,
         )
       }
-      Switch(checked = enabled, onCheckedChange = toggle, enabled = channel != null)
-    }
-    Column {
-      Text(stringResource(R.string.updates_installed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(
-        if (channel == null) installed.versionName else stringResource(R.string.updates_installed_on, installed.versionName, channel.id),
-        style = MaterialTheme.typography.bodyMedium,
-        fontFamily = Mono,
-      )
-    }
-    if (channel == null) return@Column
+      if (channel == null) return@Column
 
-    val status =
-      when (val s = state) {
-        UpdateState.Idle ->
-          when {
-            error != null -> null
-            lastCheck == null -> stringResource(R.string.updates_never)
-            else -> stringResource(R.string.updates_current, agoPhrase(lastCheck?.let(Instant::ofEpochMilli), Instant.now()))
+      val status =
+        when (val s = state) {
+          UpdateState.Idle ->
+            when {
+              error != null -> null
+              lastCheck == null -> stringResource(R.string.updates_never)
+              else -> stringResource(R.string.updates_current, agoPhrase(lastCheck?.let(Instant::ofEpochMilli), Instant.now()))
+            }
+          UpdateState.Checking -> stringResource(R.string.updates_checking)
+          is UpdateState.Available -> stringResource(R.string.updates_available, s.release.versionName)
+          is UpdateState.Downloading -> stringResource(R.string.updates_downloading, s.release.versionName, (s.progress * 100).toInt())
+          is UpdateState.Ready ->
+            stringResource(if (app.packageManager.canRequestPackageInstalls()) R.string.updates_ready else R.string.updates_ready_allow, s.release.versionName)
+          is UpdateState.Installing -> stringResource(R.string.updates_installing, s.release.versionName)
+        }
+      status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+      error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
+
+      when (state) {
+        UpdateState.Idle, UpdateState.Checking ->
+          FilledTonalButton(onClick = { scope.launch { app.updater.check() } }, enabled = state == UpdateState.Idle) { Text(stringResource(R.string.updates_check)) }
+        // Check now stays next to the action: the release found may have been replaced since.
+        is UpdateState.Available ->
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { downloadAndInstall(app, activity) }) { Text(stringResource(R.string.updates_download)) }
+            OutlinedButton(onClick = { scope.launch { app.updater.check() } }) { Text(stringResource(R.string.updates_check)) }
           }
-        UpdateState.Checking -> stringResource(R.string.updates_checking)
-        is UpdateState.Available -> stringResource(R.string.updates_available, s.release.versionName)
-        is UpdateState.Downloading -> stringResource(R.string.updates_downloading, s.release.versionName, (s.progress * 100).toInt())
         is UpdateState.Ready ->
-          stringResource(if (app.packageManager.canRequestPackageInstalls()) R.string.updates_ready else R.string.updates_ready_allow, s.release.versionName)
-        is UpdateState.Installing -> stringResource(R.string.updates_installing, s.release.versionName)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { activity?.installUpdate() }) { Text(stringResource(R.string.updates_install)) }
+            OutlinedButton(onClick = { scope.launch { app.updater.check() } }) { Text(stringResource(R.string.updates_check)) }
+          }
+        is UpdateState.Downloading, is UpdateState.Installing -> Unit
       }
-    status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-    error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-    (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
-
-    when (state) {
-      UpdateState.Idle, UpdateState.Checking ->
-        FilledTonalButton(onClick = { scope.launch { app.updater.check() } }, enabled = state == UpdateState.Idle) { Text(stringResource(R.string.updates_check)) }
-      // Check now stays next to the action: the release found may have been replaced since.
-      is UpdateState.Available ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(onClick = { downloadAndInstall(app, activity) }) { Text(stringResource(R.string.updates_download)) }
-          OutlinedButton(onClick = { scope.launch { app.updater.check() } }) { Text(stringResource(R.string.updates_check)) }
-        }
-      is UpdateState.Ready ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(onClick = { activity?.installUpdate() }) { Text(stringResource(R.string.updates_install)) }
-          OutlinedButton(onClick = { scope.launch { app.updater.check() } }) { Text(stringResource(R.string.updates_check)) }
-        }
-      is UpdateState.Downloading, is UpdateState.Installing -> Unit
     }
   }
 }

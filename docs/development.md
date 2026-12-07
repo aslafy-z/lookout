@@ -21,77 +21,142 @@ The SDK names the platform `android-37.0`, so `app/build.gradle.kts` declares
 
 ## Testing against a local cluster
 
-Writes are never tested against a real cluster. A local Talos cluster in Docker
-covers both APIs:
+Writes are never tested against a real cluster. Two local ones cover the
+app: a Talos cluster in Docker with a homelab in it, for both APIs and for
+the screenshots, and a `kind` cluster with the fixtures, which hold every
+state of every integration.
+
+### The Talos cluster `lookout-demo`
 
 ```bash
-D=~/.talos/lookout-dev
-KUBECONFIG=$D/kubeconfig talosctl cluster create docker --name lookout-dev \
-  --workers 1 --talosconfig-destination $D/talosconfig
+mise run dev:talos        # six Talos machines in Docker, Ready in about 100 s
+mise run dev:demo         # a homelab on them, about 80 s more
+mise run dev:talos:adb    # reach it from the emulator named by ANDROID_SERIAL
+mise run dev:talos:down   # remove it; --purge also drops what it keeps
 ```
 
-The cluster publishes its Kubernetes and Talos APIs on random `127.0.0.1`
-ports (see `docker ps`). On this machine the Talos nodes could not pull images
-(Docker's embedded DNS does not answer inside them), so Kubernetes never came
-up; the Talos API still answers, and a `kind` cluster
-(`kind create cluster --name lookout --kubeconfig <file>`) covers Kubernetes. Forward each one into the emulator with
-`adb reverse tcp:<port> tcp:<port>`, push both files to
-`/sdcard/Download/` with `adb push`, and add them from Settings.
+`dev:talos` (`dev/talos/up.sh`) needs Docker and `talosctl`, no root. It
+runs three control planes (`cp-1` to `cp-3`, 10.7.0.11 and up) and three
+workers (`worker-1` to `worker-3`, 10.7.0.21 and up) on the Docker network
+`lookout-demo`, and writes `kubeconfig` and `talosconfig` to
+`~/.talos/lookout-demo/` (`LOOKOUT_DEMO_DIR`). The APIs of `cp-1` are
+published on `127.0.0.1:26443` (Kubernetes) and `127.0.0.1:25000` (Talos),
+the same at every run. `dev:talos:adb` runs the two `adb reverse` lines for
+them and pushes both files to `/sdcard/Download/`; import them from
+Settings. The talosconfig names the forwarded `cp-1` as its endpoint, and
+the Talos API forwards each call to the machine named by its address, so
+every machine answers through that one port. The certificate authorities of
+the cluster stay in `secrets.yaml` beside the two files: a cluster made
+again is the same one to an emulator that already holds them.
 
-With a registry on the cluster's network that holds every image of
-`talosctl image default` (pull each on the host, push it under its path
-without the registry host), and one `RegistryMirrorConfig` per registry
-(`docker.io`, `ghcr.io`, `registry.k8s.io`, `gcr.io`) given to `cluster
-create` with `--config-patch`, Kubernetes does come up in Docker Talos. Two
-things then differ from a real machine. The kubelet evicts everything when
-the host's disk is nearly full: a `KubeletConfig` patch with
-`config.evictionHard` set to `0%` for `nodefs.available`,
-`nodefs.inodesFree` and `imagefs.available` stops that. And a machine in a
-container refuses `Reboot` ("method is not supported in container mode"),
-as it refuses a restart of `etcd` through the API everywhere: the reboot
-has only been seen up to that answer. `cluster create docker` makes one
-control plane; more of them (to try the quorum guard) are the same
-container run again under another name and address, with the `USERDATA`,
-`PLATFORM` and `TALOSSKU` variables, mounts and labels of the first.
+`talosctl cluster create docker` is not used: it makes one control plane,
+names the machines after the cluster and publishes the APIs on ports that
+change. The script runs the same containers itself, with a configuration
+from `talosctl gen config`. What a Talos machine needs to work in Docker on
+this kind of host is in its patches:
 
-Where Kubernetes does not come up in Docker Talos, the Machines tab still
-needs nodes that say they run Talos at the addresses the Talos API forwards
-to. In a `kind` cluster of your own, a Node object per Talos container does
-it: `kubectl apply` a Node named like the container, then `kubectl patch
-node <name> --subresource=status` with its `InternalIP` (`10.5.0.2`),
-`nodeInfo.osImage` (`Talos (v1.14.6)`), a `kubeletVersion` and a Ready
-condition, and renew a Lease of the same name in `kube-node-lease` every
-10 s so the node controller keeps it Ready. The `kubeletVersion` is free, so
-a skew with the API server can be staged; a machine that never finishes its
-boot (no kubelet image) stages a stage that lasts and its unmet conditions.
-A clock out of sync, Talos versions that differ and a staged upgrade cannot
-be staged in containers: their rules are held by unit tests
-(`FleetHealthTest`).
+- Images. Docker's embedded DNS does not answer inside the machines, so
+  they pull nothing by themselves. A pull-through cache per registry
+  (`registry:2` in proxy mode for `docker.io`, `ghcr.io`,
+  `registry.k8s.io`, `quay.io` and `gcr.io`) runs on the cluster's network,
+  and a `RegistryMirrorConfig` per registry points the machines at it: any
+  image pulls, nothing is pushed beforehand, and the layers stay in Docker
+  volumes for the next cluster (the first one took 500 s to be Ready on a
+  slow link, the next ones 83 to 99 s).
+- Evictions. The kubelet sees the disk of the host and evicts every pod
+  when it is nearly full: `evictionHard` is `0%` for `nodefs.available`,
+  `nodefs.inodesFree` and `imagefs.available`.
+- Services. A host without the `br_netfilter` module (it cannot be loaded
+  without root) drops the answer of a pod reached through a Service from a
+  pod of the same machine, which breaks DNS for every pod beside a CoreDNS:
+  kube-proxy masquerades all Service traffic (`masqueradeAll`).
+- Size. The kubelet also sees the processors and the memory of the host.
+  `systemReserved` takes away what the host has above 4 CPUs and 8 GiB on a
+  control plane, 8 CPUs and 16 GiB on a worker, so the capacity of a machine
+  and what its pods request compare as on a small server.
 
-The debug shell of a machine (`machine.DebugService/ContainerRun`) runs on
-Docker Talos, both profiles. Its image pull needs a registry the node can
-reach: run one on the cluster's Docker network, push the image to it from the
-host, and point `docker.io` at it on the node.
+What Lookout shows of Talos on this cluster, checked on the emulator on
+2026-12-07 (Talos 1.14.6):
 
-```bash
-docker run -d --name lookout-dev-registry --network lookout-dev \
-  --ip 10.5.0.10 -p 127.0.0.1:5005:5000 registry:2
-docker tag busybox:stable 127.0.0.1:5005/library/busybox:stable
-docker push 127.0.0.1:5005/library/busybox:stable
-cat > mirror.yaml <<'EOF'
-apiVersion: v1alpha1
-kind: RegistryMirrorConfig
-name: docker.io
-endpoints:
-  - url: http://10.5.0.10:5000
-skipFallback: true
-EOF
-talosctl --talosconfig $D/talosconfig -n 10.5.0.2 patch mc --patch @mirror.yaml
-```
+| Feature | In Docker | Why, or what was seen |
+|---|---|---|
+| Machines: every node, its role, Talos version and address | works | six machines, grouped by zone |
+| Services, and the restart of one | works | `kubelet` restarted on a worker |
+| etcd: members, quorum, leader, database size | works | three members, quorum 2 |
+| Talos resources, of one machine and of every machine | works | `MachineStatuses`, `Diagnostics` over the six |
+| Files: a directory, a file | works | `/etc`, `/etc/hosts` |
+| Debug shell | works | its image comes through the cache |
+| Node shell | works | in `kube-system`, the one namespace Talos lets a privileged pod in |
+| Metrics of a machine | works | from the VictoriaMetrics of the demo |
+| Kernel log | limited | the kernel is the host's: the same lines on every machine |
+| Load, CPU, memory, processes | limited | the host's numbers: a busy host puts "Load over twice its CPUs" on every machine |
+| Disks and mounts | limited | no disk is reported; the mounts are the host's file system |
+| Reboot | limited | refused: "method is not supported in container mode" |
+| Upgrade, shutdown, etcd hand-off and defragment, network connections | not tested | |
+| A clock out of sync, Talos versions that differ, a staged upgrade | not tested | cannot be staged in containers; `FleetHealthTest` holds their rules |
 
-`ghcr.io/siderolabs/nixybox`, pushed there under `siderolabs/nixybox`, is a
-small image with the Nix layout the `HOST_NS` profile needs; it holds `sh`
-only, so give `sh` as the argument.
+The QEMU provisioner (`talosctl cluster create qemu`) would lift the limits
+of the table, each machine having its own kernel, disks and clock, and a
+reboot or an upgrade that really happens. It sets up its network as root;
+no rootless way was found.
+
+`ghcr.io/siderolabs/nixybox` is a small image with the Nix layout the
+`HOST_NS` profile of the debug shell needs; it holds `sh` only, so give
+`sh` as the argument.
+
+### The demo homelab
+
+`dev:demo` (`dev/demo/apply.sh`) fills `lookout-demo`, and only it, with
+what a homelab runs, healthy overall:
+
+- `media` (Jellyfin, Immich, Sonarr, Radarr, Prowlarr), `home` (Home
+  Assistant, Mosquitto, Zigbee2MQTT, ESPHome), `monitoring`, `databases` (a
+  CloudNativePG cluster of three instances), `argocd`, `cert-manager`,
+  `gateway` (a Gateway and a route per application) and `rook-ceph` (three
+  monitors, six OSDs): about 95 pods, with requests that fill two thirds of
+  the workers, ConfigMaps, Secrets with made-up values, claims, CronJobs
+  and their past runs.
+- Five things for Now, and no more: a pod that crashes on a CUDA error, a
+  pod no machine can take (it asks for a GPU), a backup CronJob whose last
+  run failed, a certificate three days from its end and an Argo CD
+  application out of sync. Two alerts fire, on the first and the fourth.
+
+Every application is one small program, `dev/demo/standin`: a busybox that
+listens on the application's ports, holds some memory, burns some CPU and
+writes the application's log lines, picked by the name of its pod out of
+`dev/demo/standin/apps/`. It is pushed to the cluster's own registry under
+the name of each real image (`ghcr.io/jellyfin/jellyfin:10.11.4`), and the
+mirrors ask that registry first, so the pods carry the real names and no
+application image is pulled. The workloads are a table in
+`dev/demo/workloads.sh`, the routes one in `dev/demo/routes.sh`, the rest
+is YAML in `dev/demo/homelab/`.
+
+What Lookout talks to is real: metrics-server, an Alertmanager, and the
+VictoriaMetrics and VictoriaLogs of the fixtures. The volumes are real too:
+the StorageClasses `ceph-block` and `ceph-filesystem` are served by two
+local-path-provisioners that answer to the names of the Ceph CSI drivers.
+No operator runs: the objects of Argo CD, cert-manager, CloudNativePG, the
+Gateway API and Rook carry the status one would write, with the CRDs and
+the relative dates of the fixtures (`dev/fixtures/lib.sh`).
+
+### Retaking the screenshots
+
+`mise run screenshots` retakes `docs/screenshots/` in both themes, records
+the demo loop and draws the README images of `docs/assets/` (`hero-*`,
+`screens-*`, `loop-*`) from them, under the same file names. It wants the
+demo above in an emulator named by `ANDROID_SERIAL`: Lookout installed, the
+two files of `lookout-demo` imported, that cluster in use, the theme on
+Auto. `dev/screenshots/take.py` walks the app by its links with the demo
+status bar on and waits for a calm host, since a machine in Docker reports
+the host's load; `dev/screenshots/compose.py` needs no device and can be
+run alone to redraw the images. They need Pillow and ffmpeg.
+
+### The fixtures on kind
+
+A `kind` cluster of your own (`kind create cluster --name lookout
+--kubeconfig <file>`) holds the fixtures. Forward its API port into the
+emulator with `adb reverse tcp:<port> tcp:<port>`, push its kubeconfig to
+`/sdcard/Download/` and add it from Settings.
 
 `mise run dev:helm` installs the Helm fixtures with the `helm` CLI from the
 chart in `dev/fixtures/helm/demo`, in the namespace `helm-demo`: `shop`
@@ -144,7 +209,7 @@ kubectl run gone --image=busybox:1.36 --restart=Never -- sh -c 'echo hello; echo
 sleep 15 && kubectl delete pod gone
 ```
 
-A node that cannot pull images (see above) gets the fixtures' images from
+A kind node that cannot pull images gets the fixtures' images from
 the host: `docker pull <image>`, then
 `kind load docker-image <image> --name lookout`. The log store's are
 `victoriametrics/victoria-logs:v1.55.0` and `victoriametrics/vlagent:v1.55.0`.
@@ -303,6 +368,7 @@ mise run test          # JVM unit tests
 mise run test:device   # Compose UI tests on the running emulator
 mise run bench:scale   # time the derivations over a made-up 3000-pod cluster (see below)
 mise run shot          # screenshot to build/shot.png
+mise run screenshots   # retake docs/screenshots and the README images (see above)
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
 
@@ -367,6 +433,18 @@ round trip each in the bursts.
 cluster) makes a busybox pod of the `shell` fixtures write 50 JSON lines a
 second for a minute, to follow in the app.
 
+**A return to the app.** `dev/perf/return.sh <name> <seconds away>` (add
+`recents` to come back through the Recents card) records the screen while
+the task comes back and names every frame at 60 fps: the launcher, the
+app's content, a flat page (the cover the system shows until the app has
+drawn, or the empty lock screen) or something else (a frame of an
+animation). With the app lock on, set a screen lock on the emulator
+(`adb shell locksettings set-pin <pin>`), turn the lock on in Settings, and
+check both sides of the chosen time: a return within it reaches content
+with no frame of another color than the app's background, a return after
+it shows no frame of content at all. The sheet of frames in
+`build/return/` is there to look at.
+
 On the emulator, only main thread numbers mean something. It draws without
 a GPU: every frame waits for the host in the render thread (about 85% of
 that thread's samples sit in the read of the emulator's GL pipe), so frame
@@ -375,6 +453,29 @@ host's load. Compare them between two builds on the same emulator, in
 alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
+
+### Numbers of 2026-12-07: a return with the app lock on
+
+Emulator `medium_phone` (Android 16, no GPU) on a loaded host, screen lock
+set, app lock on with 1 min, Now on the kind cluster with the fixtures.
+
+| Measure | Value |
+| --- | --- |
+| Main thread CPU per return (simpleperf, 8 returns) | 18 ms, 7 ms of it in the frame |
+| Render thread CPU per return, the emulator's GL pipe | 229 ms |
+| `am start -W` `TotalTime` of a return, median of 10 | 310 to 640 ms with the host's load |
+| Frames of content before the lock, return after 75 s, and with Always | 0 of 600, `am start` and Recents |
+| Cover of the system on return and in Recents, dark | `#0E1012`, the app's background |
+| Same, light | `#F6F7F9`, the app's background |
+
+The app has nothing to cut on a return: its main thread works 18 ms, the
+rest is the system bringing the window back and the first draw. With no
+picture kept, what shows meanwhile is the system's cover, which fades into
+the first frame; in the color of the task description it is the page the
+screen then appears on. A build that kept the picture and asked the system
+to drop it 5 s after leaving (`setRecentsScreenshotEnabled(false)` and
+`FLAG_SECURE` on the stopped activity) still showed the last screen in
+Recents and on return: the picture is taken once, when the app leaves.
 
 ### Numbers of 2026-12-05
 

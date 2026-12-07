@@ -227,6 +227,17 @@ A container is for what must stand apart from its page:
 
 The corners of a container come from `Corners`: see Identity, "Corners".
 
+### Switch rows
+
+A setting turned on and off is a `SwitchRow` (`ui/components/Rows.kt`):
+its title, an optional line under it, the switch at the end. The whole row
+is the switch, so a tap on its title or its line turns it, and a screen
+reader reads one switch named by the row's text. A row that also opens a
+page (an integration with its view) opens it on a tap, behind a chevron,
+and its switch keeps its own tap target. A screen never puts a `Switch`
+next to a label itself: a switch that alone takes the tap misses the
+person who taps its words.
+
 ### Sheets
 
 - A sheet has the 16 dp gutter of a page, its title in the Title slot, and

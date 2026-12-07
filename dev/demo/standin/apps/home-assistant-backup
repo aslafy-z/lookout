@@ -1,0 +1,15 @@
+EXIT=0 EXIT_AFTER=6
+--- log
+restic 0.18.1 compiled with go1.25.4 on linux/amd64
+repository 2b7e90c1 opened (version 2, compression level auto)
+using parent snapshot a17f3c0e
+
+Files:          12 new,    38 changed,  4126 unmodified
+Dirs:            0 new,     9 changed,   311 unmodified
+Added to the repository: 18.412 MiB (6.127 MiB stored)
+
+processed 4176 files, 1.204 GiB in 0:05
+snapshot 9d04b6f1 saved
+Applying Policy: keep 7 daily, 4 weekly, 6 monthly snapshots
+1 snapshots have been removed, running prune
+--- tick

@@ -1,0 +1,16 @@
+PORTS="8123" MEM_MB=66 CPU_MILLI=50 EVERY=35
+--- log
+s6-rc: info: service legacy-services: starting
+{ts} INFO (MainThread) [homeassistant.bootstrap] Home Assistant core 2026.11.3 initialized in 1.42s
+{ts} INFO (MainThread) [homeassistant.setup] Setting up mqtt
+{ts} INFO (MainThread) [homeassistant.components.mqtt.client] Connected to MQTT server mosquitto.home.svc:1883 (0)
+{ts} INFO (MainThread) [homeassistant.setup] Setup of domain zha took 0.00 seconds
+{ts} INFO (MainThread) [homeassistant.bootstrap] Home Assistant initialized in 14.87s
+{ts} INFO (MainThread) [homeassistant.core] Starting Home Assistant 2026.11.3
+--- tick
+{ts} INFO (MainThread) [homeassistant.components.automation.hallway_motion_light] Hallway motion light: Running automation actions
+{ts} INFO (MainThread) [homeassistant.components.mqtt.discovery] Found new component: sensor office_th_temperature
+{ts} WARNING (MainThread) [homeassistant.components.sensor.recorder] Entity sensor.boiler_energy has state class total_increasing, but its state is not strictly increasing
+{ts} INFO (MainThread) [homeassistant.components.automation.heating_night_setback] Heating night setback: Executing step call service
+{ts} INFO (SyncWorker_3) [homeassistant.components.recorder.purge] Purged 1840 states and 312 events
+{ts} INFO (MainThread) [homeassistant.components.automation.garage_door_left_open] Garage door left open: Running automation actions

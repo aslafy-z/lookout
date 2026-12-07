@@ -1,0 +1,8 @@
+PORTS="8080 9443" MEM_MB=16 EVERY=90
+--- log
+{"level":"info","ts":"{ts}","logger":"setup","msg":"Starting CloudNativePG Operator","version":"1.27.1","build":{"Version":"1.27.1","Commit":"9f4c2d1e","Date":"2026-10-14"}}
+{"level":"info","ts":"{ts}","logger":"setup","msg":"Operator configuration loaded","configuration":{"webhookCertDir":"/run/secrets/cnpg.io/webhook","inheritedAnnotations":null}}
+{"level":"info","ts":"{ts}","msg":"Starting workers","controller":"cluster","controllerGroup":"postgresql.cnpg.io","controllerKind":"Cluster","worker count":10}
+--- tick
+{"level":"info","ts":"{ts}","msg":"Reconciling Cluster","controller":"cluster","namespace":"databases","name":"pg-main"}
+{"level":"info","ts":"{ts}","msg":"Backup completed","controller":"backup","namespace":"databases","name":"pg-main-daily-20261207020000"}

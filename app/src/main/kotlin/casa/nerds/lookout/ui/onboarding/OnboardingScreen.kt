@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +39,7 @@ import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Mark
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.SignInCard
@@ -155,13 +155,7 @@ private fun ColumnScope.PhoneStep() {
   if (channel != null) {
     val enabled by app.updates.enabled.collectAsStateWithLifecycle()
     val toggle = rememberUpdatesToggle()
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.updates_setting), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(if (channel == Channel.EDGE) R.string.onboarding_updates_edge else R.string.onboarding_updates_stable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      Switch(checked = enabled, onCheckedChange = toggle)
-    }
+    SwitchRow(stringResource(R.string.updates_setting), enabled, toggle, supporting = stringResource(if (channel == Channel.EDGE) R.string.onboarding_updates_edge else R.string.onboarding_updates_stable))
     Hairline()
   }
 }

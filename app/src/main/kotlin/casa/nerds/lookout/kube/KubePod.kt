@@ -147,7 +147,15 @@ data class ContainerStatus(
   val image: String = "",
   val state: ContainerState = ContainerState(),
   val lastState: ContainerState = ContainerState(),
-)
+) {
+  /** Ended on its own with exit code 0, as the container of a finished Job does. */
+  val completed: Boolean
+    get() = state.terminated?.exitCode == 0
+
+  /** Cannot start, or ended with a nonzero exit code. */
+  val failing: Boolean
+    get() = state.waiting?.reason in KubePod.FAILING_WAIT_REASONS || (state.terminated?.let { it.exitCode != 0 } ?: false)
+}
 
 @Serializable
 data class ContainerState(val waiting: StateWaiting? = null, val running: StateRunning? = null, val terminated: StateTerminated? = null)

@@ -1,0 +1,16 @@
+PORTS="8096" MEM_MB=98 CPU_MILLI=220 EVERY=40
+--- log
+[{ts}] [INF] [1] Main: Jellyfin version: 10.11.4
+[{ts}] [INF] [1] Main: Operating system: Linux
+[{ts}] [INF] [1] Main: Web resources path: /usr/share/jellyfin/web
+[{ts}] [INF] [1] Emby.Server.Implementations.ApplicationHost: Loaded plugin: TMDb 10.11.4.0
+[{ts}] [INF] [1] MediaBrowser.MediaEncoding.Encoder.MediaEncoder: FFmpeg: /usr/lib/jellyfin-ffmpeg/ffmpeg
+[{ts}] [INF] [1] Emby.Server.Implementations.ApplicationHost: Core startup complete
+[{ts}] [INF] [1] Main: Startup complete 0:00:08.4127744
+--- tick
+[{ts}] [INF] [42] Jellyfin.Api.Helpers.MediaInfoHelper: User policy for "lea". EnablePlaybackRemuxing: True EnableVideoPlaybackTranscoding: True
+[{ts}] [INF] [37] Jellyfin.Api.Controllers.DynamicHlsController: Current HLS implementation doesn't support non-keyframe breaks but one is requested, ignoring that request
+[{ts}] [INF] [51] Emby.Server.Implementations.Session.SessionManager: Playback started reported by app "Jellyfin Android TV" 0.19.4 playing "The Bear S03E02". Started at 0 ms
+[{ts}] [INF] [29] Emby.Server.Implementations.ScheduledTasks.TaskManager: "Scan Media Library" Completed after 1 minute(s) and 12 seconds
+[{ts}] [INF] [44] Emby.Server.Implementations.Session.SessionManager: Playback stopped reported by app "Jellyfin Web" 10.11.4 playing "Blue Planet II". Stopped at 2841000 ms
+[{ts}] [WRN] [18] MediaBrowser.Providers.TV.SeriesMetadataService: No provider ids found for "Home Videos 2019", skipping refresh

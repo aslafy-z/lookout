@@ -238,11 +238,21 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
         bad?.let { b ->
           val message =
             when (val p = b.problem) {
-              is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line, p.message)
-              YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line)
-              is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line, p.field, p.expected)
+              is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line ?: 1, p.message)
+              is YamlProblem.Character -> stringResource(R.string.yaml_bad_character, b.line ?: 1, "%04X".format(p.codePoint))
+              is YamlProblem.Unreadable -> stringResource(R.string.yaml_bad_unreadable, p.message)
+              YamlProblem.TooDeep -> stringResource(R.string.yaml_bad_too_deep)
+              YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line ?: 1)
+              is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line ?: 1, p.field, p.expected)
             }
           // A tap puts the cursor on the line, which scrolls it into view.
+          val goTo =
+            b.line?.let { line ->
+              Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
+                draft.goTo(line)
+                runCatching { focus.requestFocus() }
+              }
+            } ?: Modifier
           Text(
             message,
             style = MaterialTheme.typography.bodySmall,
@@ -250,10 +260,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
             modifier =
               Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.errorContainer)
-                .clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
-                  draft.goTo(b.line)
-                  runCatching { focus.requestFocus() }
-                }
+                .then(goTo)
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
           )

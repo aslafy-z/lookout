@@ -1,0 +1,9 @@
+PORTS="3300 6789" MEM_MB=24 CPU_MILLI=15 EVERY=45
+--- log
+debug {ts} 7f1c2a4b8700  0 ceph version 20.2.5 (a1b2c3d4e5f60718293a4b5c6d7e8f9012345678) tentacle (stable), process ceph-mon, pid 1
+debug {ts} 7f1c2a4b8700  1 mon.a@0(probing) e3 preinit fsid 4c1f7a2e-9b0d-4e3a-8f65-2d7c1b0a9e84
+debug {ts} 7f1c2a4b8700  0 mon.a@0(leader) e3 handle_command mon_command({"prefix": "status", "format": "json"} v 0)
+--- tick
+cluster {ts} mgr.a (mgr.24113) 48211 : cluster [DBG] pgmap v48213: 177 pgs: 177 active+clean; 5.1 TiB data, 15 TiB used, 29 TiB / 44 TiB avail; 1.2 MiB/s rd, 3.4 MiB/s wr, 212 op/s
+debug {ts} 7f1c2a4b8700  0 log_channel(audit) log [DBG] : from='client.? 10.244.3.2:0/1244012' entity='client.admin' cmd=[{"prefix": "status", "format": "json"}]: dispatch
+cluster {ts} mgr.a (mgr.24113) 48214 : cluster [DBG] pgmap v48216: 177 pgs: 176 active+clean, 1 active+clean+scrubbing; 5.1 TiB data, 15 TiB used, 29 TiB / 44 TiB avail; 840 KiB/s rd, 2.1 MiB/s wr, 148 op/s

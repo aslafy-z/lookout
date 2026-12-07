@@ -1,0 +1,7 @@
+PORTS="6800" MEM_MB=21 CPU_MILLI=10 EVERY=90
+--- log
+debug {ts} 7f3a5b6c7700  0 ceph version 20.2.5 (a1b2c3d4e5f60718293a4b5c6d7e8f9012345678) tentacle (stable), process ceph-mds, pid 1
+debug {ts} 7f3a5b6c7700  1 mds.shared-a Updating MDS map to version 214 from mon.0
+debug {ts} 7f3a5b6c7700  1 mds.0.214 active_start
+--- tick
+debug {ts} 7f3a5b6c7700  1 mds.shared-a Updating MDS map to version 215 from mon.1

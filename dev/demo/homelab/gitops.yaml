@@ -1,0 +1,213 @@
+# Argo CD as a homelab runs it: one Application per namespace out of one repository, made by
+# an ApplicationSet. No controller runs: the status is the fixture. All are synced and healthy
+# but `home`, where someone edited a ConfigMap by hand.
+# Dates written @-10h@ are replaced by apply.sh with times relative to now.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: argocd-cmd-params-cm, namespace: argocd, labels: {app.kubernetes.io/part-of: argocd}}
+data:
+  server.insecure: "true"
+  controller.status.processors: "10"
+  reposerver.parallelism.limit: "4"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: argocd-cm, namespace: argocd, labels: {app.kubernetes.io/part-of: argocd}}
+data:
+  url: https://argocd.lab.example.com
+  kustomize.buildOptions: --enable-helm
+  timeout.reconciliation: 180s
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: homelab, namespace: argocd}
+spec:
+  description: Everything this cluster runs
+  sourceRepos: ["https://github.com/example/homelab.git"]
+  destinations: [{namespace: "*", server: "https://kubernetes.default.svc"}]
+  clusterResourceWhitelist: [{group: "*", kind: "*"}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata: {name: homelab, namespace: argocd}
+spec:
+  generators: [{git: {repoURL: "https://github.com/example/homelab.git", revision: main, directories: [{path: "apps/*"}]}}]
+  template:
+    metadata: {name: "{{path.basename}}"}
+    spec:
+      project: homelab
+      source: {repoURL: "https://github.com/example/homelab.git", targetRevision: main, path: "{{path}}"}
+      destination: {server: "https://kubernetes.default.svc", namespace: "{{path.basename}}"}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: media, namespace: argocd}
+spec:
+  project: homelab
+  destination: {server: "https://kubernetes.default.svc", namespace: media}
+  source: {repoURL: "https://github.com/example/homelab.git", path: apps/media, targetRevision: main}
+  syncPolicy: {automated: {prune: true, selfHeal: true}}
+status:
+  sync: {status: Synced, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}
+  health: {status: Progressing}
+  resources:
+  - {group: apps, kind: Deployment, namespace: media, name: jellyfin, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: media, name: immich-server, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: media, name: immich-machine-learning, status: Synced, health: {status: Progressing, message: "Waiting for rollout to finish: 0 of 1 updated replicas are available..."}}
+  - {group: apps, kind: StatefulSet, namespace: media, name: immich-valkey, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: media, name: sonarr, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: media, name: radarr, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: media, name: prowlarr, status: Synced, health: {status: Healthy}}
+  - {group: batch, kind: CronJob, namespace: media, name: library-backup, status: Synced}
+  - {group: batch, kind: CronJob, namespace: media, name: recyclarr, status: Synced}
+  - {group: "", kind: Service, namespace: media, name: jellyfin, status: Synced, health: {status: Healthy}}
+  - {group: "", kind: Service, namespace: media, name: immich-server, status: Synced, health: {status: Healthy}}
+  - {group: "", kind: ConfigMap, namespace: media, name: immich-config, status: Synced}
+  - {group: "", kind: PersistentVolumeClaim, namespace: media, name: media-library, status: Synced, health: {status: Healthy}}
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: media, name: jellyfin, status: Synced}
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: media, name: photos, status: Synced}
+  history:
+  - id: 86
+    revision: 77d02b1aa5c3e9f0011223344be1a7f0c2d9e1aa
+    deployedAt: "@-6d@"
+    source: {repoURL: "https://github.com/example/homelab.git", path: apps/media, targetRevision: main}
+    initiatedBy: {automated: true}
+  - id: 87
+    revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334
+    deployedAt: "@-26h@"
+    source: {repoURL: "https://github.com/example/homelab.git", path: apps/media, targetRevision: main}
+    initiatedBy: {automated: true}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-26h@", finishedAt: "@-26h@"}
+---
+# Auto-sync is off here, and the broker's configuration no longer matches the repository.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: home, namespace: argocd}
+spec:
+  project: homelab
+  destination: {server: "https://kubernetes.default.svc", namespace: home}
+  source: {repoURL: "https://github.com/example/homelab.git", path: apps/home, targetRevision: main}
+status:
+  sync: {status: OutOfSync, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}
+  health: {status: Healthy}
+  resources:
+  - {group: apps, kind: StatefulSet, namespace: home, name: home-assistant, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: StatefulSet, namespace: home, name: mosquitto, status: Synced, health: {status: Healthy}}
+  - {group: "", kind: ConfigMap, namespace: home, name: mosquitto-config, status: OutOfSync}
+  - {group: apps, kind: Deployment, namespace: home, name: zigbee2mqtt, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: home, name: esphome, status: Synced, health: {status: Healthy}}
+  - {group: batch, kind: CronJob, namespace: home, name: home-assistant-backup, status: Synced}
+  - {group: "", kind: Service, namespace: home, name: home-assistant, status: Synced, health: {status: Healthy}}
+  - {group: "", kind: Service, namespace: home, name: mosquitto, status: Synced, health: {status: Healthy}}
+  - {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: home, name: home-assistant, status: Synced}
+  history:
+  - id: 41
+    revision: 0d93b61e7a25c48f9b300d93b61e7a25c48f9b30
+    deployedAt: "@-19d@"
+    source: {repoURL: "https://github.com/example/homelab.git", path: apps/home, targetRevision: main}
+    initiatedBy: {username: admin}
+  - id: 42
+    revision: 77d02b1aa5c3e9f0011223344be1a7f0c2d9e1aa
+    deployedAt: "@-6d@"
+    source: {repoURL: "https://github.com/example/homelab.git", path: apps/home, targetRevision: main}
+    initiatedBy: {username: admin}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-6d@", finishedAt: "@-6d@"}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: monitoring, namespace: argocd}
+spec:
+  project: homelab
+  destination: {server: "https://kubernetes.default.svc", namespace: monitoring}
+  sources:
+  - {repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, targetRevision: 0.63.2, helm: {valueFiles: ["$values/apps/monitoring/values.yaml"]}}
+  - {repoURL: "https://github.com/example/homelab.git", targetRevision: main, ref: values}
+  syncPolicy: {automated: {prune: true, selfHeal: true}}
+status:
+  sync: {status: Synced, revisions: [0.63.2, 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334]}
+  health: {status: Healthy}
+  resources:
+  - {group: apps, kind: Deployment, namespace: monitoring, name: vmsingle-lookout, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: monitoring, name: alertmanager, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: monitoring, name: grafana, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: monitoring, name: vmagent-homelab, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: DaemonSet, namespace: monitoring, name: node-exporter, status: Synced, health: {status: Healthy}}
+  - {group: operator.victoriametrics.com, kind: VMSingle, namespace: monitoring, name: lookout, status: Synced}
+  - {group: operator.victoriametrics.com, kind: VMRule, namespace: monitoring, name: kubernetes-apps, status: Synced}
+  history:
+  - id: 23
+    revisions: [0.63.2, 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334]
+    deployedAt: "@-3d@"
+    sources:
+    - {repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, targetRevision: 0.63.2, helm: {valueFiles: ["$values/apps/monitoring/values.yaml"]}}
+    - {repoURL: "https://github.com/example/homelab.git", targetRevision: main, ref: values}
+    initiatedBy: {automated: true}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-3d@", finishedAt: "@-3d@"}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: databases, namespace: argocd}
+spec:
+  project: homelab
+  destination: {server: "https://kubernetes.default.svc", namespace: databases}
+  source: {repoURL: "https://github.com/example/homelab.git", path: apps/databases, targetRevision: main}
+  syncPolicy: {automated: {prune: false, selfHeal: true}}
+status:
+  sync: {status: Synced, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}
+  health: {status: Healthy}
+  resources:
+  - {group: postgresql.cnpg.io, kind: Cluster, namespace: databases, name: pg-main, status: Synced, health: {status: Healthy}}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-12d@", finishedAt: "@-12d@"}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: cert-manager, namespace: argocd}
+spec:
+  project: homelab
+  destination: {server: "https://kubernetes.default.svc", namespace: cert-manager}
+  source: {repoURL: "https://charts.jetstack.io", chart: cert-manager, targetRevision: v1.19.1}
+  syncPolicy: {automated: {prune: true, selfHeal: true}}
+status:
+  sync: {status: Synced, revision: v1.19.1}
+  health: {status: Healthy}
+  resources:
+  - {group: apps, kind: Deployment, namespace: cert-manager, name: cert-manager, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: cert-manager, name: cert-manager-cainjector, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: cert-manager, name: cert-manager-webhook, status: Synced, health: {status: Healthy}}
+  - {group: cert-manager.io, kind: ClusterIssuer, name: letsencrypt, status: Synced}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-21d@", finishedAt: "@-21d@"}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: gateway, namespace: argocd}
+spec:
+  project: homelab
+  destination: {server: "https://kubernetes.default.svc", namespace: gateway}
+  source: {repoURL: "https://github.com/example/homelab.git", path: apps/gateway, targetRevision: main}
+  syncPolicy: {automated: {prune: true, selfHeal: true}}
+status:
+  sync: {status: Synced, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}
+  health: {status: Healthy}
+  resources:
+  - {group: apps, kind: Deployment, namespace: gateway, name: envoy-gateway, status: Synced, health: {status: Healthy}}
+  - {group: gateway.networking.k8s.io, kind: Gateway, namespace: gateway, name: main, status: Synced, health: {status: Healthy}}
+  - {group: cert-manager.io, kind: Certificate, namespace: gateway, name: lab-wildcard, status: Synced, health: {status: Healthy}}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-9d@", finishedAt: "@-9d@"}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: rook-ceph, namespace: argocd}
+spec:
+  project: homelab
+  destination: {server: "https://kubernetes.default.svc", namespace: rook-ceph}
+  source: {repoURL: "https://charts.rook.io/release", chart: rook-ceph-cluster, targetRevision: v1.19.0}
+  syncPolicy: {automated: {prune: false, selfHeal: true}}
+status:
+  sync: {status: Synced, revision: v1.19.0}
+  health: {status: Healthy}
+  resources:
+  - {group: ceph.rook.io, kind: CephCluster, namespace: rook-ceph, name: rook-ceph, status: Synced, health: {status: Healthy}}
+  - {group: ceph.rook.io, kind: CephBlockPool, namespace: rook-ceph, name: replicapool, status: Synced, health: {status: Healthy}}
+  - {group: ceph.rook.io, kind: CephFilesystem, namespace: rook-ceph, name: shared, status: Synced, health: {status: Healthy}}
+  - {group: apps, kind: Deployment, namespace: rook-ceph, name: rook-ceph-operator, status: Synced, health: {status: Healthy}}
+  operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-33d@", finishedAt: "@-33d@"}
