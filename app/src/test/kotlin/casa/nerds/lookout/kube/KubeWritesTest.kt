@@ -110,7 +110,7 @@ class KubeWritesTest {
     assertEquals("application/strategic-merge-patch+json; charset=utf-8", patch.headers["Content-Type"])
     assertEquals(sent.body, patch.body!!.utf8())
     assertEquals(
-      listOf(DiffLine(DiffMark.REMOVED, "        image: \"nginx:1.27\""), DiffLine(DiffMark.ADDED, "        image: \"nginx:1.28\"")),
+      listOf(DiffLine(DiffMark.REMOVED, "        image: nginx:1.27"), DiffLine(DiffMark.ADDED, "        image: nginx:1.28")),
       sent.diff!!.filter { it.mark == DiffMark.REMOVED || it.mark == DiffMark.ADDED },
     )
   }

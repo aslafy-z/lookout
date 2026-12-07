@@ -308,7 +308,7 @@ class ObjectEditsTest {
   fun theDiffShowsOnlyWhatTheDryRunChanged() {
     val after = obj(deployment.toString().replace("nginx:1.27", "nginx:1.28"))
     val diff = ObjectEdits.diff(deployment, after)
-    assertEquals(listOf(DiffLine(DiffMark.REMOVED, "        image: \"nginx:1.27\""), DiffLine(DiffMark.ADDED, "        image: \"nginx:1.28\"")), diff.filter { it.mark == DiffMark.REMOVED || it.mark == DiffMark.ADDED })
+    assertEquals(listOf(DiffLine(DiffMark.REMOVED, "        image: nginx:1.27"), DiffLine(DiffMark.ADDED, "        image: nginx:1.28")), diff.filter { it.mark == DiffMark.REMOVED || it.mark == DiffMark.ADDED })
     assertEquals("spec › template › spec › containers › name: web", diff.first().text)
     assertTrue(ObjectEdits.diff(deployment, deployment).isEmpty())
   }
