@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import android.content.Context
+import android.content.SharedPreferences
 import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.CertificateEnd
@@ -58,11 +59,17 @@ data class StoredCluster(
     get() = fileId == ClusterStore.DEMO_FILE
 }
 
-/** Imported kubeconfigs, encrypted at rest, and which context is in use. */
-class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox()) {
+/**
+ * Imported kubeconfigs, encrypted at rest, and which context is in use. The files are kept in
+ * [dir], sealed by [box]; the selection, the read-only set and the added namespaces in [prefs].
+ */
+class ClusterStore internal constructor(private val dir: File, private val prefs: SharedPreferences, private val box: SecretBox) {
 
-  private val dir = File(context.filesDir, "kubeconfigs").apply { mkdirs() }
-  private val prefs = context.getSharedPreferences("clusters", Context.MODE_PRIVATE)
+  constructor(context: Context, box: SecretBox = KeystoreBox()) : this(File(context.filesDir, "kubeconfigs"), context.getSharedPreferences("clusters", Context.MODE_PRIVATE), box)
+
+  init {
+    dir.mkdirs()
+  }
 
   private val _clusters = MutableStateFlow<List<StoredCluster>>(emptyList())
   val clusters: StateFlow<List<StoredCluster>> = _clusters.asStateFlow()
