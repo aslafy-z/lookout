@@ -15,6 +15,7 @@ class PageModelTest {
     // The newline that ends a file is no line of its own, and the row does not draw it.
     assertFalse(KeyValue("app.conf", "a=1\nb=2\nc=3\n").folds)
     assertEquals("a=1\nb=2", KeyValue("app.conf", "a=1\nb=2\n").text)
+    assertEquals("first\r\nsecond", KeyValue("crlf.txt", "first\r\nsecond\r\n").text)
     // A binary value has no text to fold: its size stands for it.
     assertFalse(KeyValue("keystore", null).folds)
   }
