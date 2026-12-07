@@ -1,0 +1,51 @@
+package casa.nerds.lookout.ui.settings
+
+import casa.nerds.lookout.integrations.Integration
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.text.raw
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ClusterIntegrationsTest {
+
+  private val argo = Integration(IntegrationKind.ARGO_CD, raw("argoproj.io"))
+  private val ceph = Integration(IntegrationKind.ROOK_CEPH, raw("ceph.rook.io"))
+  private val certManager = Integration(IntegrationKind.CERT_MANAGER, raw("cert-manager.io"))
+  private val talos = Integration(IntegrationKind.TALOS, raw("Talos"))
+
+  private fun known(cluster: String?, found: List<Integration>?, disabled: Set<String> = emptySet(), problem: String? = null) = Integrations.Known(cluster, found, disabled, problem)
+
+  @Test
+  fun anotherClustersPageListsNothingOfTheClusterInUse() {
+    assertEquals(ClusterIntegrations.NotInUse, ClusterIntegrations.of("b", inUse = "a", known("a", listOf(argo, ceph))))
+    assertEquals(ClusterIntegrations.NotInUse, ClusterIntegrations.of("b", inUse = null, known(null, null)))
+  }
+
+  @Test
+  fun justPutInUseTheClusterWaitsForItsOwnIntegrations() {
+    // Selected, while discovery still holds what the cluster used before had.
+    assertEquals(ClusterIntegrations.Looking(null), ClusterIntegrations.of("b", inUse = "b", known("a", listOf(argo, ceph), problem = "timeout")))
+    assertEquals(ClusterIntegrations.Looking(null), ClusterIntegrations.of("b", inUse = "b", known("b", null)))
+    assertEquals(ClusterIntegrations.Looking("forbidden"), ClusterIntegrations.of("b", inUse = "b", known("b", null, problem = "forbidden")))
+  }
+
+  @Test
+  fun theClusterInUseListsItsIntegrationsWithItsSwitchesAndViews() {
+    val shown = ClusterIntegrations.of("a", inUse = "a", known("a", listOf(talos, argo, ceph, certManager), disabled = setOf(ceph.id))) as ClusterIntegrations.Found
+    assertEquals(listOf(talos, argo, ceph, certManager), shown.all)
+    assertEquals(listOf(argo, ceph, certManager), shown.rows.map { it.integration })
+    assertEquals(listOf(true, false, true), shown.rows.map { it.enabled })
+    // A view is opened only while its integration is on, and cert-manager adds none.
+    assertEquals(listOf(ArgoAppsKey, null, null), shown.rows.map { it.view?.key })
+    assertEquals(ClusterIntegrations.Found(emptyList(), emptyList(), null), ClusterIntegrations.of("a", inUse = "a", known("a", emptyList())))
+  }
+
+  @Test
+  fun aViewFollowsTheSwitchesOfTheClusterShown() {
+    val on = ClusterIntegrations.of("a", inUse = "a", known("a", listOf(ceph))) as ClusterIntegrations.Found
+    assertEquals(CephKey, on.rows.single().view?.key)
+  }
+}

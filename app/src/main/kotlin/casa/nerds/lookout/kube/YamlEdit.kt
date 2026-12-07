@@ -26,13 +26,22 @@ class ObjectChangedException : TxtException(txt(R.string.yaml_object_changed))
 sealed interface YamlRead {
   data class Ok(val obj: JsonObject) : YamlRead
 
-  /** [line] counts from 1. */
-  data class Bad(val line: Int, val problem: YamlProblem) : YamlRead
+  /** [line] counts from 1; null when the parser does not say where it stopped. */
+  data class Bad(val line: Int?, val problem: YamlProblem) : YamlRead
 }
 
 sealed interface YamlProblem {
   /** Not YAML: [message] is the parser's. */
   data class Syntax(val message: String) : YamlProblem
+
+  /** A character YAML cannot hold: a control character, a surrogate alone or a noncharacter. */
+  data class Character(val codePoint: Int) : YamlProblem
+
+  /** The parser stopped without saying where: [message] is its own. */
+  data class Unreadable(val message: String) : YamlProblem
+
+  /** Lists or objects nest deeper than the parser goes. */
+  data object TooDeep : YamlProblem
 
   /** The document is a list or a scalar, not the fields of an object. */
   data object NotAnObject : YamlProblem
@@ -79,12 +88,23 @@ object YamlEdit {
    * field (`metadata.name`) is on, or the line of the closest field above it that is there; or
    * where the text stops being an object, given to [bad].
    */
-  fun <T> parse(text: String, bad: (YamlRead.Bad) -> T, ok: (obj: JsonObject, line: (field: String) -> Int) -> T): T {
+  fun <T> parse(text: String, bad: (YamlRead.Bad) -> T, ok: (obj: JsonObject, line: (field: String) -> Int) -> T): T =
+    try {
+      parseObject(text, bad, ok)
+    } catch (_: StackOverflowError) {
+      bad(YamlRead.Bad(null, YamlProblem.TooDeep))
+    }
+
+  private fun <T> parseObject(text: String, bad: (YamlRead.Bad) -> T, ok: (obj: JsonObject, line: (field: String) -> Int) -> T): T {
+    refused(text)?.let { (line, codePoint) -> return bad(YamlRead.Bad(line, YamlProblem.Character(codePoint))) }
     val root =
       try {
         Yaml.default.parseToYamlNode(text)
       } catch (e: YamlException) {
         return bad(YamlRead.Bad(e.line.coerceIn(1, lineCount(text)), YamlProblem.Syntax(e.message.lineSequence().first().trim().removeSuffix("."))))
+      } catch (e: Exception) {
+        // What the parser throws past kaml: an unsupported %YAML version, a text over its size limit.
+        return bad(YamlRead.Bad(null, YamlProblem.Unreadable(e.message?.lineSequence()?.first()?.trim()?.removeSuffix(".")?.ifEmpty { null } ?: e.javaClass.name)))
       }
     if (root !is YamlMap) return bad(YamlRead.Bad(root.location.line.coerceAtLeast(1), YamlProblem.NotAnObject))
     val obj = clean(root.json(text.split('\n')) as JsonObject)
@@ -210,6 +230,23 @@ object YamlEdit {
   }
 
   private fun lineCount(text: String) = text.count { it == '\n' } + 1
+
+  /**
+   * The line and code point of the first character of [text] outside YAML's printable set
+   * (YAML 1.2, 5.1): the parser throws on most of them and turns a surrogate alone into `?`.
+   */
+  private fun refused(text: String): Pair<Int, Int>? {
+    var line = 1
+    var i = 0
+    while (i < text.length) {
+      val c = text.codePointAt(i)
+      if (c == '\n'.code) line++ else if (!printable(c)) return line to c
+      i += Character.charCount(c)
+    }
+    return null
+  }
+
+  private fun printable(c: Int) = c == 0x9 || c == 0xA || c == 0xD || c in 0x20..0x7E || c == 0x85 || c in 0xA0..0xD7FF || c in 0xE000..0xFFFD || c in 0x10000..0x10FFFF
 
   private val SERVER_METADATA = setOf("managedFields", "resourceVersion", "uid", "generation", "creationTimestamp", "selfLink", "deletionTimestamp", "deletionGracePeriodSeconds")
   private val IDENTITY = listOf("apiVersion", "kind", "metadata.name", "metadata.namespace")

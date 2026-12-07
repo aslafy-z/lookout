@@ -152,6 +152,13 @@ class YamlCreateTest {
   }
 
   @Test
+  fun whatTheParserCannotReadIsRefusedInItsDocument() {
+    val first = "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: a\n---\n"
+    assertEquals(CreateRead.Bad(9, 2, CreateProblem.Yaml(YamlProblem.Character(0x7))), bad(first + "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \u0007\n"))
+    assertEquals(CreateRead.Bad(null, 2, CreateProblem.Yaml(YamlProblem.TooDeep)), bad(first + "data: " + "[".repeat(20_000) + "]".repeat(20_000) + "\n"))
+  }
+
+  @Test
   fun theSameObjectTwiceIsRefused() {
     val twice = bad("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  namespace: shop\n")
     assertEquals(CreateRead.Bad(9, 2, CreateProblem.Twice(1)), twice)

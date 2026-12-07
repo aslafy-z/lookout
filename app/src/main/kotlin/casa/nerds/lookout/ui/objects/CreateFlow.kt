@@ -39,7 +39,6 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.YamlCreate
 import casa.nerds.lookout.kube.YamlEdit
-import casa.nerds.lookout.kube.YamlProblem
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -126,15 +125,10 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
 @Composable
 private fun said(b: CreateRead.Bad): String =
   when (val p = b.problem) {
-    is CreateProblem.Yaml ->
-      when (val y = p.problem) {
-        is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line, y.message)
-        YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line)
-        is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line, y.field, y.expected)
-      }
-    is CreateProblem.Missing -> stringResource(R.string.create_bad_missing, b.line, p.field)
-    is CreateProblem.UnknownKind -> stringResource(R.string.create_bad_kind, b.line, p.kind, p.apiVersion)
-    is CreateProblem.Twice -> stringResource(R.string.create_bad_twice, b.line, p.document)
+    is CreateProblem.Yaml -> yamlProblemText(p.problem, b.line)
+    is CreateProblem.Missing -> stringResource(R.string.create_bad_missing, b.line ?: 1, p.field)
+    is CreateProblem.UnknownKind -> stringResource(R.string.create_bad_kind, b.line ?: 1, p.kind, p.apiVersion)
+    is CreateProblem.Twice -> stringResource(R.string.create_bad_twice, b.line ?: 1, p.document)
   }
 
 /**

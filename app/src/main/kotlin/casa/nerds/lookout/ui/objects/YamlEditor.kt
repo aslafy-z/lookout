@@ -185,15 +185,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
   val changed = remember(live, base) { live != base }
   // Nothing typed yet: the editor follows the cluster.
   LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
-  val problem =
-    bad?.let { b ->
-      b.line to
-        when (val p = b.problem) {
-          is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, b.line, p.message)
-          YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, b.line)
-          is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, b.line, p.field, p.expected)
-        }
-    }
+  val problem = bad?.let { b -> b.line to yamlProblemText(b.problem, b.line) }
   YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null, onClose = onClose, onReview = { edited?.let(onReview) }) {
     if (changed && !draft.untouched) {
       Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
@@ -209,14 +201,26 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
   }
 }
 
+/** [p] in words, at [line] (counted from 1; null when the parser does not say where). */
+@Composable
+internal fun yamlProblemText(p: YamlProblem, line: Int?): String =
+  when (p) {
+    is YamlProblem.Syntax -> stringResource(R.string.yaml_bad_syntax, line ?: 1, p.message)
+    is YamlProblem.Character -> stringResource(R.string.yaml_bad_character, line ?: 1, "%04X".format(p.codePoint))
+    is YamlProblem.Unreadable -> stringResource(R.string.yaml_bad_unreadable, p.message)
+    YamlProblem.TooDeep -> stringResource(R.string.yaml_bad_too_deep)
+    YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, line ?: 1)
+    is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, line ?: 1, p.field, p.expected)
+  }
+
 /**
  * The frame of a YAML editor over the full screen: [title] and [name] in its header with Close
- * and Find, the text with its line numbers, [problem] (a line and what is wrong on it) or else
+ * and Find, the text with its line numbers, [problem] (the line, when known, and what is wrong) or else
  * [hint] above the keys, and Review, on only when [canReview]. [banner] shows under the header.
  * Leaving a text that was typed in asks first.
  */
 @Composable
-internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Unit, banner: @Composable () -> Unit) {
+internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int?, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Unit, banner: @Composable () -> Unit) {
   var leaving by remember { mutableStateOf(false) }
   val close = { if (draft.untouched) onClose() else leaving = true }
   val find = rememberYamlFind(draft.value.text)
@@ -262,6 +266,13 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         }
         problem?.let { (line, message) ->
           // A tap puts the cursor on the line, which scrolls it into view.
+          val goTo =
+            line?.let { at ->
+              Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
+                draft.goTo(at)
+                runCatching { focus.requestFocus() }
+              }
+            } ?: Modifier
           Text(
             message,
             style = MaterialTheme.typography.bodySmall,
@@ -269,10 +280,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
             modifier =
               Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.errorContainer)
-                .clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
-                  draft.goTo(line)
-                  runCatching { focus.requestFocus() }
-                }
+                .then(goTo)
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
           )

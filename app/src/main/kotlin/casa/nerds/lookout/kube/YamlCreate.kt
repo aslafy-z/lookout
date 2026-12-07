@@ -39,7 +39,8 @@ sealed interface CreateProblem {
 sealed interface CreateRead {
   data class Ok(val objects: List<NewObject>) : CreateRead
 
-  data class Bad(val line: Int, val document: Int, val problem: CreateProblem) : CreateRead
+  /** [line] counts from 1; null when the parser does not say where. */
+  data class Bad(val line: Int?, val document: Int, val problem: CreateProblem) : CreateRead
 }
 
 /**
@@ -90,7 +91,7 @@ object YamlCreate {
       val document = i + 1
       val at = doc.line - 1
       val problem: CreateRead.Bad? =
-        YamlEdit.parse(doc.text, { CreateRead.Bad(it.line + at, document, CreateProblem.Yaml(it.problem)) }) { obj, line ->
+        YamlEdit.parse(doc.text, { CreateRead.Bad(it.line?.plus(at), document, CreateProblem.Yaml(it.problem)) }) { obj, line ->
           val apiVersion = obj.text("apiVersion") ?: return@parse CreateRead.Bad(line("apiVersion") + at, document, CreateProblem.Missing("apiVersion"))
           val kind = obj.text("kind") ?: return@parse CreateRead.Bad(line("kind") + at, document, CreateProblem.Missing("kind"))
           val metadata = obj["metadata"] as? JsonObject
