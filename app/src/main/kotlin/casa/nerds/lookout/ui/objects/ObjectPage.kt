@@ -252,6 +252,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false) {
   var shown by rememberSaveable(id) { mutableStateOf(!v.hidden) }
   var open by rememberSaveable("$id|open") { mutableStateOf(false) }
   val value = v.value
+  val text = v.text
   val folds = value != null && shown && v.folds
   Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,8 +264,8 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false) {
             // A hidden value still says its size, as a Secret's keys are listed with theirs.
             !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
             folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            v.yaml -> Text(highlightedYaml(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-            else -> Text(v.shown?.text() ?: value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            v.yaml -> Text(highlightedYaml(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            else -> Text(v.shown?.text() ?: text.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
         }
       }
@@ -280,7 +281,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false) {
     }
     if (folds && open) {
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(value) else AnnotatedString(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+        Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(text.orEmpty()) else AnnotatedString(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }
   }

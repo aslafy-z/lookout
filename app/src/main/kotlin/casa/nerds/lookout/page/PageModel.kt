@@ -21,9 +21,13 @@ data class KeyValue(
   /** The value is YAML, colored when shown. */
   val yaml: Boolean = false,
 ) {
+  /** The value as the row draws it: the newline that ends most files is no line of its own. */
+  val text: String?
+    get() = value?.removeSuffix("\n")
+
   /** Too long to stand under its key: the row shows [detail] until it is tapped. */
   val folds: Boolean
-    get() = value != null && (value.lines().size > FOLD_LINES || value.length > FOLD_CHARS)
+    get() = text?.let { it.lines().size > FOLD_LINES || it.length > FOLD_CHARS } ?: false
 
   companion object {
     /** The most lines a value shows under its key without being folded. */
