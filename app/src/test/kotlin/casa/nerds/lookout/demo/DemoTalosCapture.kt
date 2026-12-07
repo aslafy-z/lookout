@@ -32,17 +32,18 @@ import org.junit.Test
  * Records what the machines of lookout-demo answer the calls Lookout makes, as the demo's Talos
  * data set (`assets/demo/talos.json`): the reads of each machine, every resource of every type
  * that holds no secrets, a few directories and files, service logs and events. The types
- * [TalosGate] locks are never asked for, and neither is the kernel log, which is the host's in Docker. Only `mise run dev:demo:capture` runs it, with
- * LOOKOUT_DEMO_TALOS_CAPTURE set; any other test run skips it.
+ * [TalosGate] locks are never asked for, and neither is the kernel log, which is the host's in Docker.
+ * The figures a machine reads from the host's kernel are turned to its own share ([DemoHostFigures]).
+ * Only `mise run dev:demo:capture` runs it, with LOOKOUT_DEMO_TALOS_CAPTURE set;
+ * LOOKOUT_DEMO_TALOS_REWRITE runs that rewrite alone over the data set held, with no cluster. Any
+ * other test run skips both.
  */
 class DemoTalosCapture {
 
   @Test
   fun capture() = runBlocking {
-    val out = System.getenv("LOOKOUT_DEMO_TALOS_CAPTURE")
-    assumeTrue("set LOOKOUT_DEMO_TALOS_CAPTURE to write the Talos data set", out != null)
-    val root = listOf("", "../").map { File(it) }.first { File(it, "src/main/assets/demo/cluster.json").exists() || File(it, "app/src/main/assets/demo/cluster.json").exists() }
-    val assets = listOf(File(root, "src/main/assets/demo"), File(root, "app/src/main/assets/demo")).first { it.isDirectory }
+    assumeTrue("set LOOKOUT_DEMO_TALOS_CAPTURE to write the Talos data set", System.getenv("LOOKOUT_DEMO_TALOS_CAPTURE") != null)
+    val assets = assets()
     val dir = System.getenv("LOOKOUT_DEMO_DIR") ?: (System.getProperty("user.home") + "/.talos/lookout-demo")
     val config = Talosconfig.parse(File(dir, "talosconfig").readText())
     val context = config.resolve(config.context ?: config.contexts.keys.first())
@@ -88,6 +89,24 @@ class DemoTalosCapture {
         }
       })
     }
+    write(assets, DemoHostFigures.rewrite(recorded, shares(assets)))
+  }
+
+  @Test
+  fun rewrite() {
+    assumeTrue("set LOOKOUT_DEMO_TALOS_REWRITE to rewrite the host's figures in the Talos data set held", System.getenv("LOOKOUT_DEMO_TALOS_REWRITE") != null)
+    val assets = assets()
+    write(assets, DemoHostFigures.rewrite(kotlinx.serialization.json.Json.parseToJsonElement(File(assets, "talos.json").readText()).jsonObject, shares(assets)))
+  }
+
+  private fun assets(): File {
+    val root = listOf("", "../").map { File(it) }.first { File(it, "src/main/assets/demo/cluster.json").exists() || File(it, "app/src/main/assets/demo/cluster.json").exists() }
+    return listOf(File(root, "src/main/assets/demo"), File(root, "app/src/main/assets/demo")).first { it.isDirectory }
+  }
+
+  private fun shares(assets: File) = DemoHostFigures.shares(kotlinx.serialization.json.Json.parseToJsonElement(File(assets, "cluster.json").readText()).jsonObject)
+
+  private fun write(assets: File, recorded: JsonObject) {
     val text = recorded.toString()
     check(text)
     File(assets, "talos.json").writeText(text + "\n")

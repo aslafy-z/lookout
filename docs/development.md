@@ -50,7 +50,19 @@ the others, the software bill of materials on `cp-1` only), a few
 directories and files, service logs and events. The types TalosGate locks
 (the control plane's manifests among them, which hold the bootstrap
 token's Secret) and the kernel log (the host's) are never asked for, and
-`DemoTalos` refuses a read of a locked type even if the data held one. Both steps fail when the data names the host or
+`DemoTalos` refuses a read of a locked type even if the data held one.
+What a machine in Docker reads from the host's kernel is turned to the
+machine's own share, as its Node allocates it (`DemoHostFigures`): the
+CPU count and the CPU counters are its cores, the memory its own with what
+metrics-server saw its pods use, a tmpfs sized from the host's memory is
+sized from the machine's, and the load is a quiet one, 0.1 to 0.4 times
+its cores, seeded by its name. `worker-1`, where Jellyfin and the failing
+library backup run, is the one machine whose load is a reason to look: above
+its 8 CPUs, which marks it amber. `CPUStats` and `MemoryStats`, the host's `/proc` and nothing
+of the machine's, are left out. `LOOKOUT_DEMO_TALOS_REWRITE=1 ./gradlew
+:app:testDebugUnitTest --tests casa.nerds.lookout.demo.DemoTalosCapture
+--rerun` runs that rewrite alone over the `talos.json` held, with no
+cluster. Both steps fail when the data names the host or
 the person running it, and the second when it holds a private key or a
 token secret. Run it again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.
@@ -109,7 +121,7 @@ What Lookout shows of Talos on this cluster, checked on the emulator on
 | Node shell | works | in `kube-system`, the one namespace Talos lets a privileged pod in |
 | Metrics of a machine | works | from the VictoriaMetrics of the demo |
 | Kernel log | limited | the kernel is the host's: the same lines on every machine |
-| Load, CPU, memory, processes | limited | the host's numbers: a busy host puts "Load over twice its CPUs" on every machine |
+| Load, CPU, memory, processes | limited | the host's numbers: a busy host puts "Load over twice its CPUs" on every machine; the in-app demo turns them to each machine's share |
 | Disks and mounts | limited | no disk is reported; the mounts are the host's file system |
 | Reboot | limited | refused: "method is not supported in container mode" |
 | Upgrade, shutdown, etcd hand-off and defragment, network connections | not tested | |
