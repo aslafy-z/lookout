@@ -803,6 +803,9 @@
     <string name="yaml_keep_text">Keep my text</string>
     <string name="yaml_start_over">Start over</string>
     <string name="yaml_bad_syntax">Line %1$d: %2$s</string>
+    <string name="yaml_bad_character">Line %1$d: YAML does not allow the character U+%2$s.</string>
+    <string name="yaml_bad_unreadable">Not readable as YAML: %1$s</string>
+    <string name="yaml_bad_too_deep">Not readable as YAML: lists or objects nest too deep.</string>
     <string name="yaml_bad_root">Line %1$d: an object is written as fields, not as a list or a single value.</string>
     <string name="yaml_bad_identity">Line %1$d: %2$s stays %3$s. An edit does not rename or move an object.</string>
     <string name="yaml_go_to_line">Go to the line</string>
@@ -817,6 +820,51 @@
     <string name="write_back">Back to the edit</string>
     <string name="write_yaml_title">Change this object?</string>
     <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
+    <string name="create_yaml">Create from YAML</string>
+    <string name="create_here">Create in this namespace</string>
+    <string name="create_duplicate">Duplicate as new</string>
+    <string name="create_hint">Paste or write the objects to create, separated by a line of ---. One without a namespace goes to %1$s.</string>
+    <string name="create_reading">Reading the kinds this cluster serves…</string>
+    <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>
+    <string name="create_bad_kind">Line %1$d: this cluster serves no %2$s in %3$s.</string>
+    <string name="create_bad_twice">Line %1$d: document %2$d creates this object already.</string>
+    <string name="create_title">Create this object?</string>
+    <plurals name="create_title_many">
+        <item quantity="one">Create this object?</item>
+        <item quantity="other">Create these %d objects?</item>
+    </plurals>
+    <string name="create_effect">It is created once the API server accepts it in a dry run. An object that exists already is refused, never changed.</string>
+    <string name="create_effect_many">Each one is checked with a dry run, and all must pass. They are then created in this order; the first that fails stops the rest, and what was created stays.</string>
+    <string name="create_detail">Lookout creates, it does not apply: an object that exists already is refused (AlreadyExists) and left as it is. A document that needs an earlier one to exist, such as the namespace it goes in, fails its dry run: create that one first. Nothing created is deleted again when a later document fails. A Secret\'s values show as dots in the request.</string>
+    <string name="create_document">Document %1$d · line %2$d</string>
+    <string name="create_step_checking">Checking with a dry run…</string>
+    <string name="create_step_accepted">Accepted by the dry run</string>
+    <string name="create_step_refused">Refused: %1$s</string>
+    <string name="create_step_waiting">Waiting its turn</string>
+    <string name="create_step_sending">Creating…</string>
+    <string name="create_step_created">Created as %1$s</string>
+    <string name="create_step_failed">Failed: %1$s</string>
+    <string name="create_step_not_sent">Not sent</string>
+    <plurals name="create_status_checking">
+        <item quantity="one">Checking it with a server-side dry run…</item>
+        <item quantity="other">Checking all %d with a server-side dry run…</item>
+    </plurals>
+    <plurals name="create_status_accepted">
+        <item quantity="one">The API server accepts it (dry run).</item>
+        <item quantity="other">The API server accepts all %d (dry run).</item>
+    </plurals>
+    <plurals name="create_status_refused">
+        <item quantity="one">%d document is refused. Go back to the text to fix it.</item>
+        <item quantity="other">%d documents are refused. Go back to the text to fix them.</item>
+    </plurals>
+    <plurals name="create_status_done">
+        <item quantity="one">Created.</item>
+        <item quantity="other">All %d created.</item>
+    </plurals>
+    <string name="create_status_partial">%1$d of %2$d created. Document %3$d failed and nothing after it was sent. Nothing was undone.</string>
+    <string name="create_status_sending">Creating, in order…</string>
+    <string name="create_back">Back to the text</string>
+    <string name="create_open">Open</string>
     <string name="write_edit_image_title">Change this image?</string>
     <string name="write_edit_env_title">Set this variable?</string>
     <string name="write_edit_env_remove_title">Remove this variable?</string>

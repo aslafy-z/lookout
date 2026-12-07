@@ -38,6 +38,20 @@ class Integrations(context: Context) {
   /** The tenant named on every request to the Mimir of the cluster in use. */
   val mimirTenant: StateFlow<String> = _mimirTenant.asStateFlow()
   @Volatile private var cluster: String? = null
+  private val _known = MutableStateFlow(Known(null, null, emptySet(), null))
+
+  /**
+   * [found], [disabled] and [problem] in one value with the cluster they are about, so a screen
+   * about one cluster never shows what was found in another while the one in use changes.
+   */
+  val known: StateFlow<Known> = _known.asStateFlow()
+
+  /** What is known of the integrations of [cluster], the one in use. */
+  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: String?)
+
+  private fun publish() {
+    _known.value = Known(cluster, _found.value, _disabled.value, _problem.value)
+  }
 
   /** Whether the metrics store of the cluster in use answers, as the charts read from it find out. */
   val metricsCircuit = StoreCircuit()
@@ -48,6 +62,7 @@ class Integrations(context: Context) {
     if (this.cluster == cluster) {
       seen = Seen()
       _found.value = null
+      publish()
     }
   }
 
@@ -65,6 +80,7 @@ class Integrations(context: Context) {
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
     _found.value = if (seen.groups != null || seen.services != null || seen.nodeOs != null) integrationsOf(seen) else null
     _disabled.value = cluster?.let { prefs.getStringSet(it, null) }?.toSet() ?: emptySet()
+    publish()
   }
 
   fun isEnabled(i: Integration) = i.id !in _disabled.value
@@ -73,6 +89,7 @@ class Integrations(context: Context) {
     val c = cluster ?: return
     val next = if (enabled) _disabled.value - i.id else _disabled.value + i.id
     _disabled.value = next
+    publish()
     prefs.edit().putStringSet(c, next).apply()
   }
 
@@ -82,6 +99,7 @@ class Integrations(context: Context) {
     _mimirTenant.value = tenant
     prefs.edit().putString(tenantKey(c), tenant).apply()
     _found.value = _found.value?.map { Mimir.withTenant(it, tenant) }
+    publish()
   }
 
   /** The store every chart and usage figure is read from: the first found and on of [MetricsStores.STORES]. */
@@ -120,12 +138,14 @@ class Integrations(context: Context) {
     checkTxt(target == null || cluster == target) { txt(R.string.integrations_cluster_changed) }
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull() ?: h.exceptionOrNull()
     _problem.value = failure?.let { it.message ?: it::class.simpleName }
+    publish()
     seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs, h.getOrNull() ?: seen.helm)
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
     val all = integrationsOf(seen)
     if (_disabled.value.isEmpty() && cluster != null) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
     _found.value = all
+    publish()
     all
   }
 

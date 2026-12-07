@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +63,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.cloud.CloudSignInSheet
@@ -74,7 +72,6 @@ import casa.nerds.lookout.ui.cloud.rememberCloudSession
 import casa.nerds.lookout.ui.cloud.target
 import casa.nerds.lookout.ui.cloud.title
 import casa.nerds.lookout.ui.integrations.View
-import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.oidc.needsSignIn
@@ -97,6 +94,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val cluster = clusters.firstOrNull { it.key == key.clusterKey }
   val inUse = cluster != null && cluster == selected
+  val known by app.integrations.known.collectAsStateWithLifecycle()
+  val integrations = remember(key.clusterKey, selected?.key, known) { ClusterIntegrations.of(key.clusterKey, selected?.key, known) }
   var removing by remember { mutableStateOf(false) }
   var clearing by remember { mutableStateOf(false) }
   var cleared by remember { mutableStateOf(false) }
@@ -134,9 +133,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         item { Section(stringResource(R.string.fleet_integrations)) }
         item {
           Column {
-            IntegrationList(app, navigate)
+            IntegrationList(app, integrations, navigate)
             Hairline()
-            TalosRow(app) { navigate(TalosKey) }
+            TalosRow(app, key.clusterKey, integrations) { navigate(TalosKey) }
           }
         }
       } else {
@@ -208,25 +207,21 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 }
 
 /**
- * What discovery found, Talos aside. A row whose integration adds a view opens it; a switch
- * shows where turning it off changes the app.
+ * What discovery found in the cluster of the page, Talos aside. A row whose integration adds a
+ * view opens it; a switch shows where turning it off changes the app.
  */
 @Composable
-private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit) {
-  val found by app.integrations.found.collectAsStateWithLifecycle()
-  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
-  val problem by app.integrations.problem.collectAsStateWithLifecycle()
-  val views = rememberViews()
-  val list = found?.filter { it.kind != IntegrationKind.TALOS }
+private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegrations, navigate: (NavKey) -> Unit) {
+  val problem = (integrations as? ClusterIntegrations.Looking)?.problem ?: (integrations as? ClusterIntegrations.Found)?.problem
   Column {
     problem?.let { Text(stringResource(R.string.integrations_problem, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp)) }
     when {
-      list == null -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-      list.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      integrations !is ClusterIntegrations.Found -> if (problem == null) Text(stringResource(R.string.settings_integrations_looking), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+      integrations.rows.isEmpty() -> Text(stringResource(R.string.integrations_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
       else -> {
-        FlatRows(list) { integration ->
-          IntegrationRow(integration, enabled = integration.id !in disabled, view = views.firstOrNull { it.kind == integration.kind }, onOpen = navigate) { app.integrations.setEnabled(integration, it) }
-          if (integration.kind == IntegrationKind.MIMIR) MimirTenantRow(app)
+        FlatRows(integrations.rows) { row ->
+          IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }
+          if (row.integration.kind == IntegrationKind.MIMIR) MimirTenantRow(app)
         }
       }
     }
@@ -236,19 +231,26 @@ private fun IntegrationList(app: LookoutApplication, navigate: (NavKey) -> Unit)
 /** [view] is the screen the integration adds while it is on: the row opens it, behind a chevron. */
 @Composable
 private fun IntegrationRow(integration: Integration, enabled: Boolean, view: View?, onOpen: (NavKey) -> Unit, onToggle: (Boolean) -> Unit) {
-  val open = view?.let { Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(R.string.cluster_integration_open, it.title.text())) { onOpen(it.key) } } ?: Modifier
-  Row(Modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  val open = view?.let { { onOpen(it.key) } }
+  val openLabel = view?.let { stringResource(R.string.cluster_integration_open, it.title.text()) }
+  // Cut in the middle so the port stays; selectable where the row opens nothing.
+  val detail: @Composable () -> Unit = {
+    Selectable(enabled = view == null) {
+      Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    }
+  }
+  // What cannot be read adds nothing to turn off.
+  if (integration.kind.switchable && !integration.unread) {
+    SwitchRow(integration.kind.title, enabled, onToggle, titleStyle = MaterialTheme.typography.titleSmall, onOpen = open, openLabel = openLabel, supportingContent = detail)
+    return
+  }
+  val target = open?.let { Modifier.clip(Corners.inset).clickable(onClickLabel = openLabel, onClick = it) } ?: Modifier
+  Row(Modifier.fillMaxWidth().then(target).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Column(Modifier.weight(1f)) {
       Text(integration.kind.title, style = MaterialTheme.typography.titleSmall)
-      // Cut in the middle so the port stays; selectable where the row opens nothing.
-      Selectable(enabled = view == null) {
-        Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-      }
+      detail()
     }
-    // Before the switch, so the switches of every row stay in one column.
     if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    // What cannot be read adds nothing to turn off.
-    if (integration.kind.switchable && !integration.unread) Switch(checked = enabled, onCheckedChange = onToggle)
   }
 }
 
@@ -368,23 +370,7 @@ private fun Fact(row: FactRow) {
 @Composable
 private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
-  ReadOnlySwitchRow(clusterKey in readOnly) { app.clusters.setReadOnly(clusterKey, it) }
-}
-
-/** The whole row is the switch, so a tap on its title or its line turns it too. */
-@Composable
-internal fun ReadOnlySwitchRow(on: Boolean, onChange: (Boolean) -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Corners.inset).toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 4.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Column(Modifier.weight(1f)) {
-      Text(stringResource(R.string.cluster_read_only), style = MaterialTheme.typography.titleSmall)
-      Text(stringResource(R.string.cluster_read_only_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Switch(checked = on, onCheckedChange = null)
-  }
+  SwitchRow(stringResource(R.string.cluster_read_only), clusterKey in readOnly, { app.clusters.setReadOnly(clusterKey, it) }, supporting = stringResource(R.string.cluster_read_only_text), titleStyle = MaterialTheme.typography.titleSmall)
 }
 
 /**
@@ -428,12 +414,11 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
 }
 
 @Composable
-private fun TalosRow(app: LookoutApplication, onClick: () -> Unit) {
-  val cluster by app.clusters.selected.collectAsStateWithLifecycle()
-  val found by app.integrations.found.collectAsStateWithLifecycle()
+private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: ClusterIntegrations, onClick: () -> Unit) {
+  val found = (integrations as? ClusterIntegrations.Found)?.all
   val pairs by app.talos.pairs.collectAsStateWithLifecycle()
   val configs by app.talos.configs.collectAsStateWithLifecycle()
-  val paired = configs.firstOrNull { it.key == pairs[cluster?.key] }
+  val paired = configs.firstOrNull { it.key == pairs[clusterKey] }
   NavRow(
     "Talos",
     when {

@@ -133,13 +133,22 @@ sealed interface WriteAction {
    * if what can be edited of the object is not [base] any more.
    */
   data class EditYaml(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject) : WriteAction
+
+  /**
+   * Creates [obj], a [kind] read from a document of YAML ([YamlCreate.read]), in the collection at
+   * [path]. [name] is the `generateName` when the document has no name; [namespace] is empty for
+   * a kind of the whole cluster.
+   */
+  data class Create(val path: String, override val namespace: String, override val name: String, val kind: String, val obj: JsonObject) : WriteAction
 }
 
 /**
  * A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. An
- * edit also gives [diff], the object as the API server answered it against the object before.
+ * edit also gives [diff], the object as the API server answered it against the object before;
+ * a creation gives [created], the name the API server answered with (made from `generateName`
+ * when the document had no name).
  */
-data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null)
+data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null)
 
 /**
  * The calls that change the objects of a cluster. Each one can run as a server-side dry run
@@ -217,6 +226,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.EditYaml -> {
         val before = get(action.path)
         patch(action.path, before, YamlEdit.patch(before, action.base, action.edited), dryRun, YamlEdit::diff) { ObjectChangedException() }
+      }
+      // Validated strictly, as kubectl creates: a field the kind does not have is refused, not dropped.
+      is WriteAction.Create -> {
+        val answer = exchange("POST", action.path, YamlCreate.body(action.obj), JSON, dryRun, strict = true)
+        val created = runCatching { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }.getOrNull()?.let { ((it["metadata"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content }
+        Sent("POST", action.path, YamlCreate.shown(action.obj), created = created)
       }
     }
 
