@@ -50,6 +50,22 @@ data class Entry(
   val url: String? = null,
 )
 
+/** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
+enum class RowTap {
+  OPEN,
+  UNFOLD,
+  NONE,
+}
+
+/** An entry naming an object opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
+val Entry.tap: RowTap
+  get() =
+    when {
+      target != null -> RowTap.OPEN
+      more.isNotEmpty() -> RowTap.UNFOLD
+      else -> RowTap.NONE
+    }
+
 /**
  * The designed top of an object's overview: what matters for its kind, read from its JSON.
  * [headline] and [problem] are the state in a few words and what is wrong with it, when the page

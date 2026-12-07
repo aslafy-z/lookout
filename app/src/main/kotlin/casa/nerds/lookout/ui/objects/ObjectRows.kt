@@ -36,6 +36,8 @@ import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodContainer
+import casa.nerds.lookout.kube.RowTap
+import casa.nerds.lookout.kube.tap
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.CopyMenu
@@ -100,9 +102,28 @@ private fun FactRow(label: String, value: String, selectable: Boolean) {
   }
 }
 
+/**
+ * The end of the name line of a row that unfolds in place: a chevron pointing down, up once
+ * open, so it is not taken for the chevron of a row that opens a page ([OpensChevron]).
+ */
 @Composable
-private fun Chevron(open: Boolean) {
-  Icon(painterResource(R.drawable.ic_chevron), contentDescription = stringResource(if (open) R.string.details_fold else R.string.details_unfold), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f))
+internal fun FoldChevron(open: Boolean) {
+  Icon(painterResource(R.drawable.ic_chevron), contentDescription = stringResource(if (open) R.string.details_fold else R.string.details_unfold), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (open) 270f else 90f))
+}
+
+/** The end of the name line of a row that opens the object it names: a chevron pointing right. */
+@Composable
+private fun OpensChevron() {
+  Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+}
+
+/** The name line of a row: the name, then the chevron that says what a tap does. */
+@Composable
+private fun NameLine(name: String, end: @Composable () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+    end()
+  }
 }
 
 /**
@@ -125,10 +146,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
       else -> Health.PENDING
     }
   ListRow(onClick = { open = !open }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
-      Chevron(open)
-    }
+    NameLine(name) { FoldChevron(open) }
     c.spec.detail?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     val restarts = s?.restartCount ?: 0
     val state = if (c.state == problem) pluralStringResource(R.plurals.container_restarts, restarts, restarts) else pluralStringResource(R.plurals.container_state, restarts, c.state.text(), restarts)
@@ -150,7 +168,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
 internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
   val health = if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING
   ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
-    Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    NameLine(p.metadata.name) { OpensChevron() }
     Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
   }
 }
@@ -163,7 +181,8 @@ internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
 internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> Unit) {
   val target = e.pod?.let { ObjectKey("Pod", namespace, it) }
   ListRow(onClick = { target?.let(navigate) }, enabled = target != null, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(if (e.ready) Health.OK else Health.WARN) }) {
-    Selectable(enabled = target == null) { Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+    if (target != null) NameLine(e.pod.orEmpty()) { OpensChevron() }
+    else Selectable { Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     if (e.pod != null) Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
@@ -178,14 +197,14 @@ internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> 
 internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
   val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
   // An entry with more to tell and nowhere to go unfolds in place on a tap anywhere on it.
-  val folds = target == null && e.more.isNotEmpty()
+  val folds = e.tap == RowTap.UNFOLD
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   var open by rememberSaveable(e.title + "open") { mutableStateOf(false) }
   val lines = e.lines?.text()
   val health = e.ok?.let { if (it) Health.OK else Health.FAIL } ?: Health.PENDING.takeIf { glyphs }
   ListRow(
     onClick = { if (folds) open = !open else target?.let(navigate) },
-    enabled = target != null || folds,
+    enabled = e.tap != RowTap.NONE,
     modifier = Modifier.bleed(),
     // A published host has its browser control at the end of the row, centered on its two lines.
     verticalAlignment = if (e.url != null) Alignment.CenterVertically else Alignment.Top,
@@ -195,7 +214,8 @@ internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, bro
     Row(verticalAlignment = Alignment.CenterVertically) {
       // A published host is data to take away, on a row that opens its Service too.
       Selectable(Modifier.weight(1f), enabled = target == null || e.url != null) { Text(e.title, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
-      if (folds) Chevron(open)
+      if (folds) FoldChevron(open)
+      if (target != null) OpensChevron()
       // The lines of an entry (the rules of a group) copy as a ConfigMap's value does.
       if (lines != null) CopyMenu(e.title, listOf(stringResource(R.string.copy_value) to { lines }, stringResource(R.string.copy_key) to { e.title }, stringResource(R.string.copy_pair) to { "${e.title}=$lines" }))
     }

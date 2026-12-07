@@ -267,10 +267,13 @@ a hairline between two rows. A list that tells health gives every row a
 glyph, the gray ring to an item that does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a
 workload, the routes) has no glyph. A row reaches 8 dp into the gutter, so its
-pressed shape has room and its text lines up with the section titles. A tap
-opens what the row names (a pod, a Job, the Service of a route); a row that
+pressed shape has room and its text lines up with the section titles. A row
+that names an object opens it on a tap (a pod, a Job, the Service of a
+route), and its name line ends with a chevron pointing right. A row that
 names nothing to open but has more to tell (a container) unfolds it in place,
-its chevron at the end of its name.
+its chevron pointing down, up once open; the long values of `ValueRows` fold
+the same way. A row with neither (a taint, an address without a pod) takes no
+tap and shows no chevron.
 
 Keys and their values have one style wherever they show: the labels and
 annotations of an object or a machine, the data of a ConfigMap or a Secret,

@@ -243,7 +243,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   their own title. Containers, pods, jobs, routes and endpoints are flat
   rows with a hairline between two: the name in mono, a health glyph where
   the list tells health, the line under it, and a tap that opens what the
-  row names. Every kind also shows age, owner, conditions (a pod that
+  row names, behind a chevron pointing right; a container's chevron points
+  down and unfolds it. Every kind also shows age, owner, conditions (a pod that
   succeeded is no longer ready by design: its False conditions show
   neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
