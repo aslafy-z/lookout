@@ -1,6 +1,19 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.ContainerState
+import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodCondition
+import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.PodSpec
+import casa.nerds.lookout.kube.PodStatus
+import casa.nerds.lookout.kube.StateRunning
+import casa.nerds.lookout.kube.StateWaiting
+import casa.nerds.lookout.text.en
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CephTest {
@@ -45,5 +58,109 @@ class CephTest {
   @Test
   fun noCheckGivesNone() {
     assertEquals(emptyList<Pair<String, CephCheck>>(), Ceph.checks(emptyMap()))
+  }
+
+  private fun cluster(namespace: String, health: String?, phase: String? = "Ready", message: String? = null) =
+    CephCluster(ArgoMeta(namespace, namespace), CephClusterStatus(phase, message, CephHealth(health)))
+
+  @Test
+  fun theClusterThatNeedsALookComesFirst() {
+    val clusters = listOf(cluster("a-fine", "HEALTH_OK"), cluster("b-warn", "HEALTH_WARN"), cluster("c-silent", null), cluster("d-err", "HEALTH_ERR"), cluster("a-warn", "HEALTH_WARN"))
+    assertEquals(listOf("d-err", "a-warn", "b-warn", "c-silent", "a-fine"), Ceph.byTrouble(clusters).map { it.metadata.namespace })
+  }
+
+  @Test
+  fun aSettledClusterSaysNothingOfItsPhase() {
+    assertNull(Ceph.state(cluster("a", "HEALTH_OK").status))
+    assertNull(Ceph.state(cluster("a", "HEALTH_OK", "Connected").status))
+    assertEquals("Progressing: Configuring Ceph Mons", Ceph.state(cluster("a", "HEALTH_WARN", "Progressing", "Configuring Ceph Mons").status))
+    assertEquals("Failure", Ceph.state(cluster("a", null, "Failure", "").status))
+  }
+
+  private val running = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("osd", ready = true, state = ContainerState(running = StateRunning()))))
+
+  private fun osdPod(id: Int, node: String? = "n1", status: PodStatus = running, deleting: Boolean = false, suffix: String = "-6d5f7c9b8-abcde", device: String? = "hdd") =
+    KubePod(
+      PodMeta("rook-ceph-osd-$id$suffix", "rook-ceph", labels = mapOf("app" to "rook-ceph-osd", "ceph-osd-id" to "$id") + listOfNotNull(device?.let { "device-class" to it }), deletionTimestamp = if (deleting) "2026-12-06T10:00:00Z" else null),
+      PodSpec(nodeName = node),
+      status,
+    )
+
+  private fun osdDeployment(id: Int, replicas: Int, host: String) =
+    Json.parseToJsonElement(
+        """{"metadata":{"name":"rook-ceph-osd-$id","labels":{"app":"rook-ceph-osd","ceph-osd-id":"$id"}},
+        "spec":{"replicas":$replicas,"template":{"metadata":{"labels":{"device-class":"ssd","topology-location-host":"$host"}},"spec":{"nodeSelector":{"kubernetes.io/hostname":"$host"}}}}}"""
+      )
+      .jsonObject
+
+  @Test
+  fun anOsdSaysWhyItIsDownAsFarAsItsPodTells() {
+    val crashing = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("osd", state = ContainerState(waiting = StateWaiting("CrashLoopBackOff")))))
+    val unplaced = PodStatus(phase = "Pending", conditions = listOf(PodCondition("PodScheduled", "False", "Unschedulable", "0/3 nodes are available")))
+    val starting = PodStatus(phase = "Pending", containerStatuses = listOf(ContainerStatus("osd", state = ContainerState(waiting = StateWaiting("PodInitializing")))))
+    val notReady = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("osd", ready = false, state = ContainerState(running = StateRunning()))))
+    val osds =
+      Ceph.osds(
+        listOf(osdPod(0), osdPod(1, node = "wasabi"), osdPod(2, status = crashing), osdPod(3, node = null, status = unplaced), osdPod(4, status = starting), osdPod(5, deleting = true), osdPod(6, status = notReady)),
+        listOf(osdDeployment(7, 0, "n2"), osdDeployment(8, 1, "n3"), osdDeployment(0, 1, "n1")),
+        notReady = setOf("wasabi"),
+      )
+    assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 0), osds.map { it.id })
+    assertEquals(
+      listOf(
+        "Node wasabi is not ready",
+        "Its pod fails: CrashLoopBackOff",
+        "Its pod is not scheduled: 0/3 nodes are available",
+        "Its pod does not run: PodInitializing",
+        "Its pod is being deleted",
+        "Its pod runs but is not ready",
+        "Its Deployment is scaled to 0",
+        "Its Deployment has no pod",
+        null,
+      ),
+      osds.map { it.why?.en() },
+    )
+    assertEquals(listOf(true, true, true, true, true, true, true, true, false), osds.map { it.down })
+    val healthy = osds.last()
+    assertEquals("osd.0", healthy.name)
+    assertEquals("rook-ceph-osd-0-6d5f7c9b8-abcde", healthy.pod)
+    assertEquals("rook-ceph-osd-0", healthy.deployment)
+    assertEquals("n1" to "hdd", healthy.node to healthy.deviceClass)
+    val scaledDown = osds.first { it.id == 7 }
+    assertEquals(Triple(null, "rook-ceph-osd-7", "n2"), Triple(scaledDown.pod, scaledDown.deployment, scaledDown.node))
+    assertEquals("ssd", scaledDown.deviceClass)
+  }
+
+  @Test
+  fun theMetricsTellAnOsdDownOrOutWhereItsPodDoesNot() {
+    val osds =
+      Ceph.osds(
+        listOf(osdPod(0), osdPod(1), osdPod(2), osdPod(3, node = "wasabi")),
+        emptyList(),
+        notReady = setOf("wasabi"),
+        states = mapOf(0 to OsdState(up = true, isIn = true), 1 to OsdState(up = false, isIn = true), 2 to OsdState(up = true, isIn = false), 3 to OsdState(up = false, isIn = false), 9 to OsdState(up = false)),
+      )
+    assertEquals(listOf(1, 3, 9, 2, 0), osds.map { it.id })
+    assertEquals(
+      listOf("Ceph counts it down while its pod runs", "Node wasabi is not ready · out: Ceph keeps no data on it", "Ceph counts it down", "out: Ceph keeps no data on it", null),
+      osds.map { it.why?.en() },
+    )
+    assertEquals(listOf(true, true, true, false, false), osds.map { it.down })
+    // Known to the metrics alone (a cluster Rook only connects to): nothing to open.
+    assertEquals(null to null, osds.first { it.id == 9 }.let { it.pod to it.deployment })
+  }
+
+  @Test
+  fun aPodNamedLikeAnOsdCountsWithoutItsLabel() {
+    val osds = Ceph.osds(listOf(osdPod(4, suffix = "", device = null).let { it.copy(metadata = it.metadata.copy(labels = mapOf("app" to "rook-ceph-osd"))) }), emptyList(), emptySet())
+    assertEquals(listOf("osd.4"), osds.map { it.name })
+    assertNull(osds.single().why)
+  }
+
+  @Test
+  fun thePodThatStaysTellsTheStateOfAnOsdBeingReplaced() {
+    val osds = Ceph.osds(listOf(osdPod(2, deleting = true, suffix = "-old"), osdPod(2, suffix = "-new")), emptyList(), emptySet())
+    assertEquals("rook-ceph-osd-2-new", osds.single().pod)
+    assertNull(osds.single().why)
   }
 }

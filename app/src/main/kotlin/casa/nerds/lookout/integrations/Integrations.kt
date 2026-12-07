@@ -136,8 +136,5 @@ class Integrations(context: Context) {
     suspend fun argoApps(client: KubeClient): List<ArgoApp> = client.get("/apis/argoproj.io/v1alpha1/applications", ArgoAppList.serializer()).items
 
     suspend fun cephClusters(client: KubeClient): List<CephCluster> = client.get("/apis/ceph.rook.io/v1/cephclusters", CephClusterList.serializer()).items
-
-    /** Rook objects that report a phase: [plural] is cephblockpools, cephfilesystems or cephobjectstores. */
-    suspend fun cephPools(client: KubeClient, plural: String = "cephblockpools"): List<CephPool> = client.get("/apis/ceph.rook.io/v1/$plural", CephPoolList.serializer()).items
   }
 }

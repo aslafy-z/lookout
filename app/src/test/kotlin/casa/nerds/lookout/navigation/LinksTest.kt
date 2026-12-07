@@ -141,7 +141,8 @@ class LinksTest {
   @Test
   fun objectsOfAnIntegrationOpenItsScreen() {
     assertEquals(LinkRoute(TopLevel.NOW, listOf(ArgoAppKey("argocd", "media"))), Links.route(LinkTarget.Object("Application", "argocd", "media", "argoproj.io")))
-    assertEquals(LinkRoute(TopLevel.NOW, listOf(CephKey)), Links.route(LinkTarget.Object("CephCluster", "rook-ceph", "rook-ceph")))
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(CephClusterKey("rook-ceph"))), Links.route(LinkTarget.Object("CephCluster", "rook-ceph", "rook-ceph")))
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(CephPoolKey("CephBlockPool", "rook-ceph", "safe-fast"))), Links.route(LinkTarget.Object("CephBlockPool", "rook-ceph", "safe-fast", "ceph.rook.io")))
     assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Object("Alertmanager", "monitoring", "main", "monitoring.coreos.com")))
   }
 

@@ -129,6 +129,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
 | Argo CD apps synced | Argo CD apps | Now tile |
 | Ceph health and fill | Ceph | Now tile; a chip on Machines and in Search, by name |
+| The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
+| What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
 | Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
@@ -177,6 +179,9 @@ gets none:
 
 - An Argo CD app shows a sync pill only when it is not Synced and a health
   pill only when it is not Healthy; a row without a pill is fine.
+- A Ceph cluster shows its health only when it is not `HEALTH_OK`, a pool
+  its phase only when it is not Ready, and an OSD a glyph and a reason only
+  when it is down or out.
 - The Events header names the cluster and the count; a third part shows only
   while the stream does not follow the cluster ("reconnecting", "updating",
   "as of 14:02, updating").

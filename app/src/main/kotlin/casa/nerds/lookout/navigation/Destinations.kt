@@ -83,6 +83,12 @@ data class ShellKey(
 
 @Serializable data object CephKey : NavKey
 
+/** The Ceph screen on the CephCluster of [namespace]: Rook runs one per namespace. */
+@Serializable data class CephClusterKey(val namespace: String) : NavKey
+
+/** A CephBlockPool, CephFilesystem or CephObjectStore, told apart by [kind]. */
+@Serializable data class CephPoolKey(val kind: String, val namespace: String, val name: String) : NavKey
+
 /** A Talos machine; [node] is the Talos `node` header, null for the endpoint itself. */
 @Serializable data class MachineKey(val node: String?, val name: String) : NavKey
 
