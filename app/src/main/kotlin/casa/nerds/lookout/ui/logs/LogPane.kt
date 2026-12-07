@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
@@ -216,7 +215,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
     Column(Modifier.weight(1f)) {
       if (line.level != null || line.text.isNotEmpty()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          line.level?.let { Text(it.uppercase().take(5), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = levelColor(it, ink)) }
+          line.level?.let { Text(it.uppercase().take(5), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = levelColor(it, ink)) }
           if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink)
         }
       }
@@ -238,7 +237,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
 private fun levelColor(level: String, otherwise: Color): Color =
   when (level.lowercase()) {
     "warn", "warning" -> LookoutTheme.colors.healthWarn
-    "info" -> LookoutTheme.colors.healthOk
+    "info" -> MaterialTheme.colorScheme.onSurfaceVariant
     "debug", "trace" -> LookoutTheme.colors.textTertiary
     else -> otherwise
   }
