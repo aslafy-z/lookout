@@ -144,8 +144,5 @@ class Integrations(context: Context) {
 
     /** Every Rook CephCluster, or those of [namespace]. */
     suspend fun cephClusters(client: KubeClient, namespace: String? = null): List<CephCluster> = client.get(KubeClient.collection("/apis/ceph.rook.io/v1", "cephclusters", namespace), CephClusterList.serializer()).items
-
-    /** Rook objects that report a phase: [plural] is cephblockpools, cephfilesystems or cephobjectstores. */
-    suspend fun cephPools(client: KubeClient, plural: String = "cephblockpools"): List<CephPool> = client.get("/apis/ceph.rook.io/v1/$plural", CephPoolList.serializer()).items
   }
 }

@@ -9,6 +9,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -68,9 +69,9 @@ object Views {
   fun apps(apps: List<ArgoApp>) =
     AppsLine(apps.count { it.sync == "Synced" }, apps.size, apps.any { it.health == "Degraded" || it.health == "Missing" || it.sync == "OutOfSync" })
 
-  /** The first CephCluster, as Rook runs one per cluster; null when there is none. */
+  /** The CephCluster that needs a look first, the one the Ceph screen opens on; null when none reports its health. */
   fun ceph(clusters: List<CephCluster>): CephLine? {
-    val ceph = clusters.firstOrNull()?.status?.ceph ?: return null
+    val ceph = Ceph.byTrouble(clusters).firstOrNull()?.status?.ceph ?: return null
     val health = ceph.health ?: return null
     val capacity = ceph.capacity
     return CephLine(health.removePrefix("HEALTH_"), if (capacity.bytesTotal > 0) (capacity.bytesUsed * 100 / capacity.bytesTotal).toInt() else null, health != "HEALTH_OK")

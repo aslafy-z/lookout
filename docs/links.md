@@ -40,8 +40,9 @@ Rules of writing:
   Namespace, PersistentVolumeClaim and the like) are also taken in lower
   case and in the plural: `pod`, `pods`.
 - An object of an integration opens on the integration's screen, as it does
-  everywhere in the app: an Argo CD Application on its app page, a Rook Ceph
-  object on Ceph, an Alertmanager object on Alerts.
+  everywhere in the app: an Argo CD Application on its app page, a
+  CephCluster on Ceph, a Ceph pool, filesystem or object store on its page,
+  an Alertmanager object on Alerts.
 - A name with a character outside letters, digits, `-`, `.`, `_`, `~`, `@`
   and `:` is percent-encoded (`my%20lab`). Kubernetes names need none.
 - Every page with a link has it in a copy menu, "Copy link", with the

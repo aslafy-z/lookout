@@ -18,8 +18,10 @@ class RoutesTest {
   }
 
   @Test
-  fun cephClustersOpenTheCephScreen() {
-    assertEquals(CephKey, integrationScreen(ObjectKey("CephCluster", "rook-ceph", "rook-ceph", "ceph.rook.io")))
+  fun aCephClusterOpensTheCephScreenOnIt() {
+    assertEquals(CephClusterKey("rook-ceph"), integrationScreen(ObjectKey("CephCluster", "rook-ceph", "rook-ceph", "ceph.rook.io")))
+    assertEquals(CephClusterKey("ceph-lab"), integrationScreen(ObjectKey("CephCluster", "ceph-lab", "lab")))
+    assertEquals(CephKey, integrationScreen(ObjectKey("CephCluster", null, "rook-ceph")))
   }
 
   @Test
@@ -28,10 +30,11 @@ class RoutesTest {
   }
 
   @Test
-  fun cephPoolsFilesystemsAndObjectStoresOpenTheCephScreen() {
+  fun cephPoolsFilesystemsAndObjectStoresOpenTheirPage() {
     for (kind in listOf("CephBlockPool", "CephFilesystem", "CephObjectStore")) {
-      assertEquals(kind, CephKey, integrationScreen(ObjectKey(kind, "rook-ceph", "safe-fast", "ceph.rook.io")))
-      assertEquals(kind, CephKey, integrationScreen(ObjectKey(kind, "rook-ceph", "safe-fast")))
+      assertEquals(kind, CephPoolKey(kind, "rook-ceph", "safe-fast"), integrationScreen(ObjectKey(kind, "rook-ceph", "safe-fast", "ceph.rook.io")))
+      assertEquals(kind, CephPoolKey(kind, "rook-ceph", "safe-fast"), integrationScreen(ObjectKey(kind, "rook-ceph", "safe-fast")))
+      assertEquals(kind, CephKey, integrationScreen(ObjectKey(kind, null, "safe-fast")))
     }
   }
 

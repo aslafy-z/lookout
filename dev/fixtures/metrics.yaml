@@ -1,6 +1,7 @@
 # A single-node VictoriaMetrics scraping cAdvisor and the kubelet (volume stats) of each node,
 # labelled with `node` the way victoria-metrics-k8s-stack does, and a kube-state-metrics that
-# only watches pods (restart counts), so Lookout's metric panels have data. VictoriaMetrics
+# only watches pods (restart counts), so Lookout's metric panels have data. It also scrapes the
+# ceph-mgr stand-ins of ceph.yaml. VictoriaMetrics
 # keeps its data on a claim and has requests and limits, so its own page shows every chart.
 apiVersion: v1
 kind: ServiceAccount
@@ -51,6 +52,11 @@ data:
       - {source_labels: [__meta_kubernetes_node_name], target_label: node}
     - job_name: kube-state-metrics
       static_configs: [{targets: ['kube-state-metrics.monitoring.svc:8080']}]
+    # The ceph-mgr stand-ins of ceph.yaml, each labelled with the namespace of its CephCluster.
+    - job_name: ceph-mgr
+      static_configs:
+      - {targets: ['rook-ceph-mgr.rook-ceph.svc:9283'], labels: {namespace: rook-ceph}}
+      - {targets: ['rook-ceph-mgr.ceph-lab.svc:9283'], labels: {namespace: ceph-lab}}
 ---
 # A local volume, not a hostPath one: the kubelet measures only the first.
 apiVersion: v1

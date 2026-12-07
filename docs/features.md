@@ -367,13 +367,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   else the single binary),
   Alertmanager (alerts, their silences), Argo CD (apps, resources, history),
   Rook Ceph
-  (health, capacity, OSDs, pools, filesystems, object stores), plus
+  (every CephCluster: health, capacity, placement groups, OSDs, and a page
+  per pool, filesystem and object store), plus
   cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
   the screen that knows it, from Search, Events or a link: an Argo CD
-  Application on its app, an ApplicationSet or AppProject on the apps, a Ceph
-  pool, filesystem or object store on Ceph, an Alertmanager or VMAlertmanager
-  on the alerts. The ones that add screens, tiles or panels (metrics,
+  Application on its app, an ApplicationSet or AppProject on the apps, a
+  CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
+  object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found".
@@ -405,6 +406,51 @@ opens on it, marked with the time it was read, while fresh data loads.
   (each source and its revision), when, who started it, and Roll back.
   Messages and revisions copy, and so do the sync results and the resources
   as tab-separated lines.
+- **Rook Ceph**: one screen for every CephCluster. With several, a chip per
+  cluster (its namespace, a glyph when it is not healthy) chooses, and the
+  one that needs a look first shows: errors, warnings, then the healthy.
+  Now's tile reads that same cluster. A cluster shows its namespace and
+  version, its health only when that is not `HEALTH_OK`, its phase and
+  message while Rook is not done with it, and its health checks by what
+  they threaten (data out of reach, then lost copies and daemons, slow
+  operations, settings last). Capacity reads in fitting binary units (GiB,
+  TiB): used, total, free.
+  - **Placement groups**, with a metrics store in use that scrapes the
+    Prometheus module of the ceph-mgr: how many there are, are active and
+    are clean, then one line per state that is not the good one, worst
+    first (inactive, down, incomplete, stale, inconsistent; then degraded,
+    undersized; then peering, recovering, backfilling, remapped), the
+    recovery rate in objects and bytes per second, and the objects
+    degraded, misplaced and unfound. One query reads it all
+    (`ceph_pg_*`, `ceph_osd_up`, `ceph_osd_in`, `ceph_pool_*`,
+    `ceph_num_objects_*`); series are matched to a cluster by their
+    `namespace` label, and a single cluster takes them whatever their
+    labels. Without a store the section says so in a line, and the health
+    checks carry what the CephCluster reports; a store without Ceph series
+    says that the ceph-mgr is not scraped.
+  - **OSDs**: how many are up, then one row each, the ones that are down
+    first. A row names the OSD, its machine and device class, and says why
+    it is down as far as Rook's pods tell: its node is not ready, its pod
+    is being deleted, cannot be scheduled (with the scheduler's words),
+    fails (CrashLoopBackOff), has not started or is not ready, or its
+    Deployment is scaled to 0 or has no pod. The metrics add what the pods
+    cannot: an OSD Ceph counts down while its pod runs, and one that is
+    out. A row opens the OSD's pod, or its Deployment when it has none.
+    Past 12 OSDs, the ones without trouble wait behind a row.
+  - **Block pools, filesystems, object stores**: a row each with its layout
+    ("3 replicas · host · ssd", "Erasure coding 2+1"), what it stores when
+    the metrics tell, and its phase as a pill only when it is not Ready.
+    A row opens the object's page: what Rook says is wrong (its message or
+    its failing condition), a chip back to its cluster, its spec
+    (replication or erasure coding, failure domain, device class, CRUSH
+    root, quota, compression, mirroring, other parameters; the metadata
+    and data pools and the metadata servers of a filesystem; the pools,
+    gateway and endpoints of an object store), the usage of each Ceph pool
+    behind it (stored, free, how full, objects, and its placement groups
+    when some are not active and clean), the StorageClasses that provision
+    from it (RBD by `pool` or `dataPool`, CephFS by `fsName`, buckets by
+    `objectStoreName`), each opening its page, and its conditions. Each of
+    those parts is a read of its own with its own line of state.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and

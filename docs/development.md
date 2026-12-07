@@ -96,7 +96,10 @@ only, so give `sh` as the argument.
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
-operators, Flux) in good and bad states, an Alertmanager with two test alerts
+operators, Flux) in good and bad states (`ceph.yaml` has two CephClusters,
+pools of each kind, their StorageClasses, OSDs that crash, cannot be
+scheduled or are scaled down, and a stand-in for the metrics of each
+ceph-mgr), an Alertmanager with two test alerts
 and a single-node VictoriaMetrics scraping cAdvisor, the kubelet (volume
 stats) and a kube-state-metrics that watches pods, and in the namespace
 `logging` a single-node VictoriaLogs fed by a vlagent that reads the

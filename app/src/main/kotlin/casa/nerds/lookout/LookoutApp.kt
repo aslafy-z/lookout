@@ -53,7 +53,9 @@ import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.CephClusterKey
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.CephPoolKey
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LicensesKey
@@ -87,6 +89,7 @@ import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
+import casa.nerds.lookout.ui.integrations.CephPoolScreen
 import casa.nerds.lookout.ui.integrations.CephScreen
 import casa.nerds.lookout.ui.integrations.SilenceScreen
 import casa.nerds.lookout.ui.integrations.SilencesScreen
@@ -222,7 +225,9 @@ fun LookoutApp() {
             entry<ObjectKey> { key ->
               when (val screen = integrationScreen(key)) {
                 is ArgoAppKey -> ArgoAppScreen(screen, onBack = back, navigate = navigate)
-                CephKey -> CephScreen(onBack = back)
+                CephKey -> CephScreen(onBack = back, navigate = navigate)
+                is CephClusterKey -> CephScreen(onBack = back, navigate = navigate, wanted = screen)
+                is CephPoolKey -> CephPoolScreen(screen, onBack = back, navigate = navigate)
                 ArgoAppsKey -> ArgoAppsScreen(onBack = back, navigate = navigate)
                 AlertsKey -> AlertsScreen(onBack = back, navigate = navigate)
                 else ->
@@ -242,7 +247,9 @@ fun LookoutApp() {
             entry<SilenceKey> { key -> SilenceScreen(key, onBack = back, navigate = navigate) }
             entry<ArgoAppsKey> { ArgoAppsScreen(onBack = back, navigate = navigate) }
             entry<ArgoAppKey> { key -> ArgoAppScreen(key, onBack = back, navigate = navigate) }
-            entry<CephKey> { CephScreen(onBack = back) }
+            entry<CephKey> { CephScreen(onBack = back, navigate = navigate) }
+            entry<CephClusterKey> { key -> CephScreen(onBack = back, navigate = navigate, wanted = key) }
+            entry<CephPoolKey> { key -> CephPoolScreen(key, onBack = back, navigate = navigate) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
             entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }

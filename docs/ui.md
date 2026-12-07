@@ -146,6 +146,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
 | Argo CD apps synced | Argo CD apps | Now tile, which warns when an app has an item on Now |
 | Ceph health and fill | Ceph | Now tile; a chip on Machines and in Search, by name |
+| The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
+| What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
 | Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |
 | The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
@@ -198,6 +200,9 @@ gets none:
   pill only when it is not Healthy; a row without a pill is fine. The pills
   sit under the name, never beside it, and an Unknown one names its state
   ("Sync Unknown", "Health Unknown").
+- A Ceph cluster shows its health only when it is not `HEALTH_OK`, a pool
+  its phase only when it is not Ready, and an OSD a glyph and a reason only
+  when it is down or out.
 - The Events header names the cluster and the count; a third part shows only
   while the stream does not follow the cluster ("reconnecting", "updating",
   "as of 14:02, updating").

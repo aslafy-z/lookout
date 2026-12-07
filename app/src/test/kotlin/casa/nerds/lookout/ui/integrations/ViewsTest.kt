@@ -90,4 +90,11 @@ class ViewsTest {
     assertNull(Views.ceph(emptyList()))
     assertFalse(Views.apps(listOf(app("Synced", "Healthy"))).warn)
   }
+
+  @Test
+  fun cephReadsTheClusterThatNeedsALookFirst() {
+    val fine = CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_OK", capacity = CephCapacity(bytesUsed = 10, bytesTotal = 100))))
+    val failing = CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_ERR", capacity = CephCapacity(bytesUsed = 90, bytesTotal = 100))))
+    assertEquals(CephLine("ERR", 90, warn = true), Views.ceph(listOf(fine, failing)))
+  }
 }

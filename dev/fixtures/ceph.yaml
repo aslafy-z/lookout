@@ -1,0 +1,336 @@
+# Rook Ceph as Lookout reads it, without an operator: two CephClusters, pools of each kind in
+# good and bad states, the StorageClasses that provision from them, OSDs with staged trouble,
+# and a stand-in for the Prometheus module of each ceph-mgr, scraped by the VictoriaMetrics of
+# metrics.yaml.
+apiVersion: v1
+kind: Namespace
+metadata: {name: rook-ceph}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: ceph-lab}
+---
+# A cluster that lost OSDs: placement groups inactive, data short of copies.
+apiVersion: ceph.rook.io/v1
+kind: CephCluster
+metadata: {name: rook-ceph, namespace: rook-ceph}
+status:
+  phase: Ready
+  version: {version: 20.2.5-0}
+  ceph:
+    health: HEALTH_WARN
+    capacity: {bytesUsed: 25994377256960, bytesAvailable: 38959077957632, bytesTotal: 64953455214592}
+    details:
+      AUTH_INSECURE_KEYS_ALLOWED: {severity: HEALTH_WARN, message: Monitors are configured to allow auth using insecure key types}
+      OSD_DOWN: {severity: HEALTH_WARN, message: 3 osds down}
+      PG_AVAILABILITY: {severity: HEALTH_WARN, message: "Reduced data availability: 11 pgs inactive, 7 pgs down, 4 pgs peering"}
+      PG_DEGRADED: {severity: HEALTH_WARN, message: "Degraded data redundancy: 3000/6000 objects degraded (50.000%), 61 pgs degraded, 72 pgs undersized"}
+---
+# A second, healthy cluster in its own namespace, small enough to read in GiB.
+apiVersion: ceph.rook.io/v1
+kind: CephCluster
+metadata: {name: lab, namespace: ceph-lab}
+status:
+  phase: Ready
+  version: {version: 19.2.3-0}
+  ceph:
+    health: HEALTH_OK
+    capacity: {bytesUsed: 128849018880, bytesAvailable: 193273528320, bytesTotal: 322122547200}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata: {name: scratch, namespace: ceph-lab}
+spec:
+  failureDomain: osd
+  replicated: {size: 2}
+status: {phase: Ready}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata: {name: safe-fast, namespace: rook-ceph}
+spec:
+  failureDomain: host
+  deviceClass: ssd
+  replicated: {size: 3}
+  parameters: {compression_mode: aggressive}
+  quotas: {maxSize: 8Ti}
+status:
+  phase: Ready
+  conditions:
+  - {type: Ready, status: "True", reason: ReconcileSucceeded, message: Reconcile succeeded}
+---
+# A pool Rook refuses: one copy, without the switch that allows it.
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata: {name: unsafe-fast, namespace: rook-ceph}
+spec:
+  failureDomain: osd
+  deviceClass: ssd
+  replicated: {size: 1}
+status:
+  phase: Failure
+  conditions:
+  - {type: Failure, status: "True", reason: ReconcileFailed, message: "failed to create pool \"unsafe-fast\": error creating replicated pool with size 1: requireSafeReplicaSize must be set to false"}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata: {name: cold, namespace: rook-ceph}
+spec:
+  failureDomain: host
+  deviceClass: hdd
+  erasureCoded: {dataChunks: 2, codingChunks: 1}
+status: {phase: Ready}
+---
+# The pool of the ceph-mgr, which Rook manages under another name than Ceph gives it.
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata: {name: builtin-mgr, namespace: rook-ceph}
+spec:
+  name: .mgr
+  failureDomain: host
+  replicated: {size: 3}
+status: {phase: Ready}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephFilesystem
+metadata: {name: shared, namespace: rook-ceph}
+spec:
+  metadataPool: {failureDomain: host, replicated: {size: 3}}
+  dataPools:
+  - {name: replicated, failureDomain: host, replicated: {size: 3}}
+  metadataServer: {activeCount: 1, activeStandby: true}
+status: {phase: Ready}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephObjectStore
+metadata: {name: objects, namespace: rook-ceph}
+spec:
+  metadataPool: {failureDomain: host, replicated: {size: 3}}
+  dataPool: {failureDomain: host, erasureCoded: {dataChunks: 2, codingChunks: 1}}
+  gateway: {instances: 2, port: 80}
+status:
+  phase: Failure
+  message: "failed to create object store deployments: gateway pods are not ready"
+  endpoints:
+    insecure: ["http://rook-ceph-rgw-objects.rook-ceph.svc:80"]
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: ceph-block}
+provisioner: rook-ceph.rbd.csi.ceph.com
+parameters: {clusterID: rook-ceph, pool: safe-fast}
+---
+# An erasure-coded class: images keep their metadata in a replicated pool.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: ceph-block-cold}
+provisioner: rook-ceph.rbd.csi.ceph.com
+parameters: {clusterID: rook-ceph, pool: safe-fast, dataPool: cold}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: ceph-filesystem}
+provisioner: rook-ceph.cephfs.csi.ceph.com
+parameters: {clusterID: rook-ceph, fsName: shared, pool: shared-replicated}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: ceph-bucket}
+provisioner: rook-ceph.ceph.rook.io/bucket
+parameters: {objectStoreName: objects, objectStoreNamespace: rook-ceph}
+---
+# OSDs. osd.0 runs.
+apiVersion: v1
+kind: Pod
+metadata: {name: rook-ceph-osd-0, namespace: rook-ceph, labels: {app: rook-ceph-osd, ceph-osd-id: "0", device-class: ssd}}
+spec: {containers: [{name: osd, image: "busybox:1.36", command: [sleep, "1000000"]}]}
+---
+# osd.1 was taken out by hand: its Deployment has no replica.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rook-ceph-osd-1, namespace: rook-ceph, labels: {app: rook-ceph-osd, ceph-osd-id: "1"}}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: rook-ceph-osd, ceph-osd-id: "1"}}
+  template:
+    metadata: {labels: {app: rook-ceph-osd, ceph-osd-id: "1", device-class: ssd, topology-location-host: wasabi}}
+    spec: {containers: [{name: osd, image: "busybox:1.36", command: [sleep, "1000000"]}]}
+---
+# osd.2 crashes at start.
+apiVersion: v1
+kind: Pod
+metadata: {name: rook-ceph-osd-2, namespace: rook-ceph, labels: {app: rook-ceph-osd, ceph-osd-id: "2", device-class: hdd}}
+spec: {containers: [{name: osd, image: "busybox:1.36", command: [sh, -c, "echo 'bluestore: failed to open the block device'; exit 1"]}]}
+---
+# osd.3 is bound to a machine that is gone: nothing can place its pod.
+apiVersion: v1
+kind: Pod
+metadata: {name: rook-ceph-osd-3, namespace: rook-ceph, labels: {app: rook-ceph-osd, ceph-osd-id: "3", device-class: hdd, topology-location-host: wasabi}}
+spec:
+  nodeSelector: {kubernetes.io/hostname: wasabi}
+  containers: [{name: osd, image: "busybox:1.36", command: [sleep, "1000000"]}]
+---
+# osd.4 runs, and the metrics below count it out.
+apiVersion: v1
+kind: Pod
+metadata: {name: rook-ceph-osd-4, namespace: rook-ceph, labels: {app: rook-ceph-osd, ceph-osd-id: "4", device-class: hdd}}
+spec: {containers: [{name: osd, image: "busybox:1.36", command: [sleep, "1000000"]}]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: rook-ceph-osd-0, namespace: ceph-lab, labels: {app: rook-ceph-osd, ceph-osd-id: "0", device-class: ssd}}
+spec: {containers: [{name: osd, image: "busybox:1.36", command: [sleep, "1000000"]}]}
+---
+# What the Prometheus module of the ceph-mgr serves on :9283 for the cluster above: placement
+# groups per pool and state, usage per pool, OSD states, recovery.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: ceph-mgr-metrics, namespace: rook-ceph}
+data:
+  metrics: |
+    ceph_pool_metadata{pool_id="1",name=".mgr"} 1
+    ceph_pool_metadata{pool_id="2",name="safe-fast"} 1
+    ceph_pool_metadata{pool_id="3",name="cold"} 1
+    ceph_pool_metadata{pool_id="4",name="shared-metadata"} 1
+    ceph_pool_metadata{pool_id="5",name="shared-replicated"} 1
+    ceph_pool_metadata{pool_id="6",name="objects.rgw.buckets.data"} 1
+    ceph_pg_total{pool_id="1"} 1
+    ceph_pg_total{pool_id="2"} 64
+    ceph_pg_total{pool_id="3"} 32
+    ceph_pg_total{pool_id="4"} 16
+    ceph_pg_total{pool_id="5"} 32
+    ceph_pg_total{pool_id="6"} 32
+    ceph_pg_active{pool_id="1"} 1
+    ceph_pg_active{pool_id="2"} 53
+    ceph_pg_active{pool_id="3"} 32
+    ceph_pg_active{pool_id="4"} 16
+    ceph_pg_active{pool_id="5"} 32
+    ceph_pg_active{pool_id="6"} 32
+    ceph_pg_clean{pool_id="1"} 1
+    ceph_pg_clean{pool_id="2"} 4
+    ceph_pg_clean{pool_id="3"} 20
+    ceph_pg_clean{pool_id="4"} 16
+    ceph_pg_clean{pool_id="5"} 32
+    ceph_pg_clean{pool_id="6"} 32
+    ceph_pg_down{pool_id="2"} 7
+    ceph_pg_peering{pool_id="2"} 4
+    ceph_pg_degraded{pool_id="2"} 49
+    ceph_pg_degraded{pool_id="3"} 12
+    ceph_pg_degraded{pool_id="5"} 0
+    ceph_pg_undersized{pool_id="2"} 60
+    ceph_pg_undersized{pool_id="3"} 12
+    ceph_pg_recovering{pool_id="2"} 3
+    ceph_pg_remapped{pool_id="2"} 10
+    ceph_pg_backfill_wait{pool_id="3"} 6
+    ceph_pg_scrubbing{pool_id="5"} 2
+    ceph_pool_stored{pool_id="1"} 5242880
+    ceph_pool_stored{pool_id="2"} 4200000000000
+    ceph_pool_stored{pool_id="3"} 9800000000000
+    ceph_pool_stored{pool_id="4"} 2100000000
+    ceph_pool_stored{pool_id="5"} 640000000000
+    ceph_pool_stored{pool_id="6"} 330000000000
+    ceph_pool_max_avail{pool_id="1"} 9000000000000
+    ceph_pool_max_avail{pool_id="2"} 9000000000000
+    ceph_pool_max_avail{pool_id="3"} 18000000000000
+    ceph_pool_max_avail{pool_id="4"} 9000000000000
+    ceph_pool_max_avail{pool_id="5"} 9000000000000
+    ceph_pool_max_avail{pool_id="6"} 18000000000000
+    ceph_pool_objects{pool_id="1"} 2
+    ceph_pool_objects{pool_id="2"} 1204311
+    ceph_pool_objects{pool_id="3"} 2411020
+    ceph_pool_objects{pool_id="4"} 38112
+    ceph_pool_objects{pool_id="5"} 164000
+    ceph_pool_objects{pool_id="6"} 81200
+    ceph_pool_percent_used{pool_id="1"} 0.000001
+    ceph_pool_percent_used{pool_id="2"} 0.318
+    ceph_pool_percent_used{pool_id="3"} 0.352
+    ceph_pool_percent_used{pool_id="4"} 0.0002
+    ceph_pool_percent_used{pool_id="5"} 0.066
+    ceph_pool_percent_used{pool_id="6"} 0.018
+    ceph_pool_recovering_objects_per_sec{pool_id="2"} 42
+    ceph_pool_recovering_bytes_per_sec{pool_id="2"} 160000000
+    ceph_num_objects_degraded 3000
+    ceph_num_objects_misplaced 120
+    ceph_num_objects_unfound 0
+    ceph_osd_up{ceph_daemon="osd.0"} 1
+    ceph_osd_up{ceph_daemon="osd.1"} 0
+    ceph_osd_up{ceph_daemon="osd.2"} 0
+    ceph_osd_up{ceph_daemon="osd.3"} 0
+    ceph_osd_up{ceph_daemon="osd.4"} 1
+    ceph_osd_in{ceph_daemon="osd.0"} 1
+    ceph_osd_in{ceph_daemon="osd.1"} 0
+    ceph_osd_in{ceph_daemon="osd.2"} 1
+    ceph_osd_in{ceph_daemon="osd.3"} 1
+    ceph_osd_in{ceph_daemon="osd.4"} 0
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: ceph-mgr-metrics, namespace: ceph-lab}
+data:
+  metrics: |
+    ceph_pool_metadata{pool_id="1",name=".mgr"} 1
+    ceph_pool_metadata{pool_id="2",name="scratch"} 1
+    ceph_pg_total{pool_id="1"} 1
+    ceph_pg_total{pool_id="2"} 32
+    ceph_pg_active{pool_id="1"} 1
+    ceph_pg_active{pool_id="2"} 32
+    ceph_pg_clean{pool_id="1"} 1
+    ceph_pg_clean{pool_id="2"} 32
+    ceph_pg_degraded{pool_id="2"} 0
+    ceph_pool_stored{pool_id="2"} 64424509440
+    ceph_pool_max_avail{pool_id="2"} 96636764160
+    ceph_pool_objects{pool_id="2"} 16384
+    ceph_pool_percent_used{pool_id="2"} 0.4
+    ceph_num_objects_degraded 0
+    ceph_num_objects_misplaced 0
+    ceph_num_objects_unfound 0
+    ceph_osd_up{ceph_daemon="osd.0"} 1
+    ceph_osd_in{ceph_daemon="osd.0"} 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rook-ceph-mgr-a, namespace: rook-ceph}
+spec:
+  selector: {matchLabels: {app: rook-ceph-mgr}}
+  template:
+    metadata: {labels: {app: rook-ceph-mgr}}
+    spec:
+      containers:
+      - name: mgr
+        image: busybox:1.36
+        command: [httpd, -f, -p, "9283", -h, /www]
+        ports: [{containerPort: 9283}]
+        volumeMounts: [{name: metrics, mountPath: /www}]
+      volumes:
+      - {name: metrics, configMap: {name: ceph-mgr-metrics}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: rook-ceph-mgr, namespace: rook-ceph}
+spec:
+  selector: {app: rook-ceph-mgr}
+  ports: [{name: http-metrics, port: 9283, targetPort: 9283}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rook-ceph-mgr-a, namespace: ceph-lab}
+spec:
+  selector: {matchLabels: {app: rook-ceph-mgr}}
+  template:
+    metadata: {labels: {app: rook-ceph-mgr}}
+    spec:
+      containers:
+      - name: mgr
+        image: busybox:1.36
+        command: [httpd, -f, -p, "9283", -h, /www]
+        ports: [{containerPort: 9283}]
+        volumeMounts: [{name: metrics, mountPath: /www}]
+      volumes:
+      - {name: metrics, configMap: {name: ceph-mgr-metrics}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: rook-ceph-mgr, namespace: ceph-lab}
+spec:
+  selector: {app: rook-ceph-mgr}
+  ports: [{name: http-metrics, port: 9283, targetPort: 9283}]

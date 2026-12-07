@@ -189,7 +189,7 @@ data class ArgoSyncResource(
 @Serializable data class CephCluster(val metadata: ArgoMeta = ArgoMeta(), val status: CephClusterStatus = CephClusterStatus())
 
 @Serializable
-data class CephClusterStatus(val phase: String? = null, val ceph: CephHealth = CephHealth(), val version: CephVersion? = null)
+data class CephClusterStatus(val phase: String? = null, val message: String? = null, val ceph: CephHealth = CephHealth(), val version: CephVersion? = null)
 
 @Serializable
 data class CephHealth(
@@ -203,12 +203,6 @@ data class CephHealth(
 @Serializable data class CephCapacity(val bytesUsed: Long = 0, val bytesAvailable: Long = 0, val bytesTotal: Long = 0)
 
 @Serializable data class CephVersion(val version: String? = null)
-
-@Serializable data class CephPoolList(val items: List<CephPool> = emptyList())
-
-@Serializable data class CephPool(val metadata: ArgoMeta = ArgoMeta(), val status: CephPoolStatus? = null)
-
-@Serializable data class CephPoolStatus(val phase: String? = null)
 
 // Discovery.
 

@@ -660,13 +660,93 @@
     <string name="argo_resources">Resources %1$d</string>
     <string name="argo_history">Last syncs</string>
     <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
-    <string name="ceph_subtitle">Rook · CephCluster status</string>
-    <string name="ceph_capacity">%1$s of %2$s used</string>
-    <string name="ceph_osds">OSDs by machine</string>
+    <string name="ceph_subtitle">Rook</string>
+    <string name="ceph_capacity">%1$s of %2$s used · %3$s free</string>
+    <string name="ceph_osds">OSDs</string>
     <string name="ceph_osd_count">%1$d of %2$d up</string>
+    <string name="ceph_osds_reading">Reading the OSD pods…</string>
+    <string name="ceph_osds_none">No OSD pod or Deployment in this namespace.</string>
+    <plurals name="ceph_osds_fine">
+        <item quantity="one">%1$d OSD without trouble</item>
+        <item quantity="other">%1$d OSDs without trouble</item>
+    </plurals>
+    <string name="ceph_osd_node_not_ready">Node %1$s is not ready</string>
+    <string name="ceph_osd_pod_terminating">Its pod is being deleted</string>
+    <string name="ceph_osd_not_scheduled">Its pod is not scheduled</string>
+    <string name="ceph_osd_pod_failing">Its pod fails: %1$s</string>
+    <string name="ceph_osd_pod_phase">Its pod does not run: %1$s</string>
+    <string name="ceph_osd_pod_not_ready">Its pod runs but is not ready</string>
+    <string name="ceph_osd_scaled_down">Its Deployment is scaled to 0</string>
+    <string name="ceph_osd_no_pod">Its Deployment has no pod</string>
+    <string name="ceph_osd_down_pod_runs">Ceph counts it down while its pod runs</string>
+    <string name="ceph_osd_down">Ceph counts it down</string>
+    <string name="ceph_osd_out">out: Ceph keeps no data on it</string>
     <string name="ceph_pools">Block pools</string>
     <string name="ceph_filesystems">Filesystems</string>
     <string name="ceph_object_stores">Object stores</string>
+    <string name="ceph_pools_reading">Reading the pools…</string>
+    <string name="ceph_pools_none">No block pool, filesystem or object store.</string>
+    <string name="ceph_stored">%1$s stored</string>
+    <string name="ceph_pgs">Placement groups</string>
+    <plurals name="ceph_pgs_fine">
+        <item quantity="one">%1$d placement group, active and clean</item>
+        <item quantity="other">%1$d placement groups, all active and clean</item>
+    </plurals>
+    <string name="ceph_pgs_summary">%1$d placement groups · %2$d active · %3$d clean</string>
+    <string name="ceph_pgs_no_store">Placement group states and recovery come from a metrics store, and none is in use. The health checks tell what the CephCluster reports.</string>
+    <string name="ceph_pgs_no_series">%1$s has no ceph_pg series for this cluster: the Prometheus module of its ceph-mgr is not scraped.</string>
+    <string name="ceph_metrics_reading">Asking %1$s…</string>
+    <string name="ceph_recovering">Recovering %1$s objects/s, %2$s/s</string>
+    <string name="ceph_recovery_objects">Objects: %1$d degraded · %2$d misplaced · %3$d unfound</string>
+    <plurals name="ceph_replicas">
+        <item quantity="one">%1$d replica</item>
+        <item quantity="other">%1$d replicas</item>
+    </plurals>
+    <plurals name="ceph_data_pools">
+        <item quantity="one">%1$d data pool</item>
+        <item quantity="other">%1$d data pools</item>
+    </plurals>
+    <plurals name="ceph_mds_active">
+        <item quantity="one">%1$d active metadata server</item>
+        <item quantity="other">%1$d active metadata servers</item>
+    </plurals>
+    <plurals name="ceph_gateways">
+        <item quantity="one">%1$d gateway</item>
+        <item quantity="other">%1$d gateways</item>
+    </plurals>
+    <plurals name="ceph_objects">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <string name="ceph_erasure_coding">Erasure coding %1$d+%2$d</string>
+    <string name="ceph_mds_standby">with a hot standby each</string>
+    <string name="ceph_port">port %1$s</string>
+    <string name="ceph_secure_port">secure port %1$s</string>
+    <string name="ceph_label_replication">Replication</string>
+    <string name="ceph_label_failure_domain">Failure domain</string>
+    <string name="ceph_label_device_class">Device class</string>
+    <string name="ceph_label_crush_root">CRUSH root</string>
+    <string name="ceph_label_quota">Quota</string>
+    <string name="ceph_label_compression">Compression</string>
+    <string name="ceph_label_mirroring">Mirroring</string>
+    <string name="ceph_label_parameters">Parameters</string>
+    <string name="ceph_label_ceph_pool">Ceph pool</string>
+    <string name="ceph_label_metadata_pool">Metadata pool</string>
+    <string name="ceph_label_data_pool">Data pool</string>
+    <string name="ceph_label_data_pool_named">Data pool %1$s</string>
+    <string name="ceph_label_metadata_servers">Metadata servers</string>
+    <string name="ceph_label_gateway">Gateway</string>
+    <string name="ceph_label_endpoints">Endpoints</string>
+    <string name="ceph_pool_cluster">Ceph cluster</string>
+    <string name="ceph_pool_usage">Usage</string>
+    <string name="ceph_pool_usage_line">%1$s stored · %2$s free</string>
+    <string name="ceph_pool_fill">%1$d%% used</string>
+    <string name="ceph_pool_no_store">Usage comes from a metrics store, and none is in use.</string>
+    <string name="ceph_pool_no_series">%1$s has no ceph_pool series for it.</string>
+    <string name="ceph_pool_classes">Storage classes</string>
+    <string name="ceph_pool_classes_none">No StorageClass provisions from it.</string>
+    <string name="ceph_pool_classes_reading">Reading the storage classes…</string>
+    <string name="ceph_pool_unknown_kind">Lookout has no page for the kind %1$s.</string>
 
     <string name="write_restart">Restart</string>
     <string name="write_scale">Scale</string>
