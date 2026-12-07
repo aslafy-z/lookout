@@ -360,7 +360,7 @@ class IntegrationPagesTest {
       ).en()
     assertEquals("3 rules in 2 groups", page.headline)
     assertEquals(listOf(Stat("2", "groups"), Stat("2", "alerts"), Stat("1", "records")), page.stats)
-    assertEquals(Entry("kubernetes-apps", "2 alerts · 1 record · every 30s", value = "KubePodCrashLooping · warning · for 15m\nKubePodNotReady\npod:restarts:rate5m (record)"), page.entries[0])
+    assertEquals(Entry("kubernetes-apps", "2 alerts · 1 record · every 30s", lines = "KubePodCrashLooping · warning · for 15m\nKubePodNotReady\npod:restarts:rate5m (record)"), page.entries[0])
     assertEquals(Entry("empty", ""), page.entries[1])
   }
 

@@ -1,0 +1,43 @@
+package casa.nerds.lookout.ui.objects
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.Links
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.page.PageModel
+import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.text.txt
+
+/** What the header of [key]'s page says under its name: its kind and namespace. */
+fun ObjectKey.subtitle(): String = listOfNotNull(kind, namespace).joinToString(" · ")
+
+/** What the header of [key]'s page copies: its name, and its `lookout://` link in [cluster]. */
+fun ObjectKey.copies(cluster: String?): List<PageCopy> = listOf(PageCopy(txt(R.string.copy_name), name), PageCopy(txt(R.string.copy_link), Links.text(this, cluster)))
+
+/**
+ * The page of a Kubernetes object, from what [ObjectViewModel] read of it in [cluster]: the
+ * keys and values of its kind (a ConfigMap's, a Secret's, each hidden until shown), its details,
+ * its conditions, its labels and annotations, its events and its YAML. What only its kind has
+ * (tiles, containers, pods, endpoints, a rollout) is drawn above these by the screen.
+ */
+fun ObjectDetail.model(cluster: String?): PageModel {
+  val kind = page
+  return PageModel(
+    title = key.name,
+    subtitle = key.subtitle(),
+    copies = key.copies(cluster),
+    headline = headline,
+    problem = problem,
+    sections =
+      listOfNotNull(
+        kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
+        PageSection.Facts(txt(R.string.object_details), facts, urls),
+        PageSection.Conditions(txt(R.string.object_conditions), conditions),
+        PageSection.Values(txt(R.string.object_labels), labels.map { (k, v) -> KeyValue(k, v) }),
+        PageSection.Values(txt(R.string.object_annotations), annotations.map { (k, v) -> KeyValue(k, v) }),
+      ),
+    yaml = yaml,
+    events = events,
+  )
+}

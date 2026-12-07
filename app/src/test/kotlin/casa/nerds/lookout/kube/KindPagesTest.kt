@@ -62,16 +62,18 @@ class KindPagesTest {
   @Test
   fun aSecretKeepsItsValuesHidden() {
     val page = KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"aGVsbG8=","bin":"AAEC"}}""")).en()
-    assertEquals(listOf("tls.crt", "bin"), page.entries.map { it.title })
-    assertEquals(Entry("tls.crt", "5 B", value = "hello", hidden = true), page.entries[0])
-    assertEquals("AAEC", page.entries[1].value)
+    assertEquals(listOf("tls.crt", "bin"), page.values.map { it.key })
+    assertEquals(KeyValueEn("tls.crt", "hello", "5 B", hidden = true), page.values[0])
+    // A binary value is given back as base64.
+    assertEquals("AAEC", page.values[1].value)
     assertEquals("tls", page.stats[1].value)
   }
 
   @Test
   fun aConfigMapShowsItsValues() {
-    val page = KindPages.configMap(json("""{"data":{"app.conf":"a=1\nb=2"}}""")).en()
-    assertEquals(Entry("app.conf", "7 B · 2 lines", value = "a=1\nb=2"), page.entries.single())
+    val page = KindPages.configMap(json("""{"data":{"app.conf":"a=1\nb=2"},"binaryData":{"logo.png":"AAEC"}}""")).en()
+    assertEquals(listOf(KeyValueEn("app.conf", "a=1\nb=2", "7 B · 2 lines"), KeyValueEn("logo.png", null, "binary · 3 B")), page.values)
+    assertEquals("Keys", page.listTitle)
   }
 
   @Test

@@ -93,7 +93,8 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * Events when the model has them, and YAML. The Overview holds [top], what only one kind has (a
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
- * goes under the tabs (the action bar and its sheets).
+ * goes under the tabs (the action bar and its sheets). A published host among the details is
+ * handed to [browse].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,6 +108,7 @@ fun PageBody(
   links: @Composable () -> Unit = {},
   top: LazyListScope.() -> Unit = {},
   metrics: (@Composable () -> Unit)? = null,
+  browse: (String) -> Unit = {},
   bottom: @Composable () -> Unit = {},
 ) {
   val collapsing = rememberCollapsingHeader()
@@ -125,7 +127,7 @@ fun PageBody(
           }
           links()
         }
-        PageTabs(model, Modifier.weight(1f), overview, top, metrics)
+        PageTabs(model, Modifier.weight(1f), overview, top, metrics, browse)
         bottom()
       }
     }
@@ -134,7 +136,7 @@ fun PageBody(
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?) {
+private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit) {
   var tab by rememberSaveable { mutableStateOf(TAB_OVERVIEW) }
   val events = model.events
   val keys = listOfNotNull(TAB_OVERVIEW, TAB_METRICS.takeIf { metrics != null }, TAB_EVENTS.takeIf { events != null }, TAB_YAML)
@@ -184,13 +186,13 @@ private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListSta
       TAB_METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
       TAB_EVENTS -> Events(events.orEmpty())
       TAB_YAML -> YamlTab(model.yaml, model.maskedYaml)
-      else -> Overview(model, overview, top)
+      else -> Overview(model, overview, top, browse)
     }
   }
 }
 
 @Composable
-private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit) {
+private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
   LazyColumn(state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     top()
     model.sections.forEachIndexed { i, section ->
@@ -198,7 +200,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
         is PageSection.Facts ->
           if (section.rows.isNotEmpty()) {
             item(key = "s$i") { SectionTitle(section.title.text()) }
-            item(key = "s$i-facts") { Facts(section.rows) }
+            item(key = "s$i-facts") { Facts(section.rows, section.urls, browse) }
           }
         is PageSection.Conditions ->
           if (section.conditions.isNotEmpty()) {
@@ -242,7 +244,8 @@ fun ValueRow(v: KeyValue) {
           Text(v.key, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           when {
             value == null -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            !shown -> Text(MASK, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            // A hidden value still says its size, as a Secret's keys are listed with theirs.
+            !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
             folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             v.yaml -> Text(highlightedYaml(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
             else -> Text(v.shown?.text() ?: value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
@@ -267,21 +270,44 @@ fun ValueRow(v: KeyValue) {
   }
 }
 
-/** The YAML of an object, whole, with its copy; a masked part stays masked until shown. */
+/**
+ * The YAML of an object, whole, with its copy, under a field that finds text in it: the
+ * occurrences are marked, and the one in hand is brought into view when it is not on screen. A
+ * [masked] form is shown until a person asks for the YAML.
+ */
 @Composable
-private fun YamlTab(yaml: String, masked: String?) {
+internal fun YamlTab(yaml: String, masked: String? = null) {
   var shown by rememberSaveable { mutableStateOf(masked == null) }
   val text = if (shown || masked == null) yaml else masked
-  LazyColumn(contentPadding = PaddingValues(16.dp)) {
-    item {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.weight(1f))
-        if (masked != null) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-        CopyButton("YAML", sensitive = masked != null) { yaml }
-      }
+  val find = rememberYamlFind(text)
+  val list = rememberLazyListState()
+  LaunchedEffect(find) {
+    find.visible = {
+      val info = list.layoutInfo
+      // The text is the second item; scrolled away, it has no place and nothing of it is drawn.
+      val top = info.visibleItemsInfo.firstOrNull { it.index == 1 }?.offset
+      if (top == null) 0f..0f else (info.viewportStartOffset - top).toFloat()..(info.viewportEndOffset - top).toFloat()
     }
-    // Long lines wrap: a sideways drag in a tab always means the next tab.
-    item { Selectable { Text(highlightedYaml(text), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+  }
+  LaunchedEffect(find.jump) {
+    val at = find.place() ?: return@LaunchedEffect
+    val part = find.visible()
+    // Brought to the upper third, clear of the keyboard.
+    if (at.top < part.start || at.bottom > part.start + (part.endInclusive - part.start) / 2) list.scrollToItem(1, (at.top - (part.endInclusive - part.start) / 3).toInt().coerceAtLeast(0))
+  }
+  Column {
+    YamlFindField(find)
+    LazyColumn(state = list, contentPadding = PaddingValues(16.dp), modifier = Modifier.weight(1f)) {
+      item {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Spacer(Modifier.weight(1f))
+          if (masked != null) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+          CopyButton("YAML", sensitive = masked != null) { yaml }
+        }
+      }
+      // Long lines wrap: a sideways drag in a tab always means the next tab.
+      item { Selectable { Text(highlightedYaml(text), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, onTextLayout = { find.layout = it }, modifier = Modifier.yamlFindMarks(find)) } }
+    }
   }
 }
 

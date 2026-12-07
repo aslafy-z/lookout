@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -34,17 +35,16 @@ fun row(@StringRes label: Int, value: Txt): Pair<Txt, Txt> = txt(label) to value
 data class Ref(val kind: String, val namespace: String?, val name: String, val group: String? = null)
 
 /**
- * One line of a kind's own list: a container, a key, a rule, a job. [value] is shown under it
- * (a ConfigMap value), or kept hidden until asked for when [hidden] (a Secret value).
+ * One line of a kind's own list: a container, a group of rules, a job. [lines] is a block under
+ * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
+ * folded until asked for. [url] is the address a browser opens for it.
  */
-/** [facts] are label and value rows under the title; [more] are rows folded until asked for. [url] is the address a browser opens for it. */
 data class Entry(
   val title: String,
   val detail: Txt? = null,
   val ok: Boolean? = null,
   val target: Ref? = null,
-  val value: Txt? = null,
-  val hidden: Boolean = false,
+  val lines: Txt? = null,
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val more: List<Pair<Txt, Txt>> = emptyList(),
   val url: String? = null,
@@ -55,6 +55,8 @@ data class Entry(
  * [headline] and [problem] are the state in a few words and what is wrong with it, when the page
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
+ * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
+ * [listTitle].
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -65,6 +67,7 @@ data class KindPage(
   val problem: Txt? = null,
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
+  val values: List<KeyValue> = emptyList(),
 )
 
 object KindPages {
@@ -179,14 +182,14 @@ object KindPages {
     return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.map { Entry(it, target = Ref("Pod", ns, it)) })
   }
 
-  /** A ConfigMap: its keys, each unfolding to its value. */
+  /** A ConfigMap: its keys and their values; a binary value by its size. */
   fun configMap(obj: JsonObject): KindPage {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
     val binary = (obj.at("binaryData") as? JsonObject).orEmpty().mapValues { decodedSize(it.value.text().orEmpty()) }
     val size = data.values.sumOf { it.toByteArray().size } + binary.values.sum()
-    val entries =
-      data.map { (k, v) -> Entry(k, plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size), value = raw(v)) } + binary.map { (k, n) -> Entry(k, txt(R.string.page_binary_bytes, n)) }
-    return KindPage(listOf(stat("${entries.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), entries = entries)
+    val values =
+      data.map { (k, v) -> KeyValue(k, v, detail = plural(R.plurals.page_bytes_lines, v.lines().size, v.toByteArray().size, v.lines().size)) } + binary.map { (k, n) -> KeyValue(k, null, detail = txt(R.string.page_binary_bytes, n)) }
+    return KindPage(listOf(stat("${values.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
   }
 
   /** A Secret: type and keys with their sizes; each value hidden until asked for. */
@@ -196,7 +199,7 @@ object KindPages {
     return KindPage(
       listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
       listTitle = txt(R.string.list_keys),
-      entries = data.map { (k, bytes) -> Entry(k, raw("${bytes.size} B"), value = raw(text(bytes)), hidden = true) },
+      values = data.map { (k, bytes) -> KeyValue(k, text(bytes), detail = raw("${bytes.size} B"), hidden = true) },
     )
   }
 
