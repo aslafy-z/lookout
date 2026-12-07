@@ -95,6 +95,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
     put(
       when (form) {
         ObjectEdits.Kind.IMAGE -> of?.image.orEmpty()
+        ObjectEdits.Kind.SIZE -> ObjectEdits.size(source.obj).orEmpty()
         ObjectEdits.Kind.RESOURCES -> of?.resources?.get(SLOTS[at].key).orEmpty()
         else -> ""
       }
@@ -115,12 +116,13 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
           source.kinds.forEach { k ->
             val reason =
               when {
+                k == ObjectEdits.Kind.SIZE -> ObjectEdits.sizeBlocked(source.expansion)?.text()
                 k != ObjectEdits.Kind.FIELD || offered.isNotEmpty() -> null
-                schema is SchemaRead.Reading -> R.string.edit_field_reading
-                schema is SchemaRead.Failed -> R.string.edit_field_failed
-                else -> R.string.edit_field_none
+                schema is SchemaRead.Reading -> stringResource(R.string.edit_field_reading)
+                schema is SchemaRead.Failed -> stringResource(R.string.edit_field_failed)
+                else -> stringResource(R.string.edit_field_none)
               }
-            Choice(stringResource(titleOf(k)), enabled = reason == null, reason = reason?.let { stringResource(it) }) {
+            Choice(stringResource(titleOf(k)), enabled = reason == null, reason = reason) {
               start(k, picked)
               kind = k
             }
@@ -137,6 +139,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
             ObjectEdits.Kind.ENV -> ObjectEdit.Env(container, name.trim(), value.text.takeIf { !remove })
             ObjectEdits.Kind.LABEL, ObjectEdits.Kind.ANNOTATION -> ObjectEdit.Meta(form == ObjectEdits.Kind.ANNOTATION, name.trim(), value.text.takeIf { !remove })
             ObjectEdits.Kind.RESOURCES -> ObjectEdit.Resources(container, SLOTS[slot].resource, SLOTS[slot].limit, value.text.trim().takeIf { !remove })
+            ObjectEdits.Kind.SIZE -> ObjectEdit.Size(value.text.trim())
           }
         val refusal = remember(source.obj, edit) { edit?.let { ObjectEdits.refusal(source.obj, it) } }
         // A refusal is about the name or key when another value would be refused too; it shows under that field.
@@ -160,8 +163,12 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
           }
           // The one field of a form takes the keyboard when the form opens.
           val first = remember { FocusRequester() }
-          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES) LaunchedEffect(form, slot, container, remove) { if (!remove) runCatching { first.requestFocus() } }
+          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES || form == ObjectEdits.Kind.SIZE) LaunchedEffect(form, slot, container, remove) { if (!remove) runCatching { first.requestFocus() } }
           when (form) {
+            ObjectEdits.Kind.SIZE -> {
+              Field(R.string.edit_field_size, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; touched = true }
+              Text(stringResource(R.string.edit_size_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             ObjectEdits.Kind.IMAGE -> Field(R.string.edit_field_image, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; touched = true }
             ObjectEdits.Kind.ENV -> {
               val env = picked?.env.orEmpty()
@@ -382,7 +389,7 @@ private fun aboutName(obj: kotlinx.serialization.json.JsonObject, edit: ObjectEd
     is ObjectEdit.Env -> edit.value == null || ObjectEdits.refusal(obj, edit.copy(value = PROBE)) != null
     is ObjectEdit.Meta -> edit.value == null || ObjectEdits.refusal(obj, edit.copy(value = PROBE)) != null
     is ObjectEdit.Data -> edit.value == null || ObjectEdits.refusal(obj, edit.copy(value = PROBE)) != null
-    is ObjectEdit.Image, is ObjectEdit.Resources, is ObjectEdit.Field -> false
+    is ObjectEdit.Image, is ObjectEdit.Resources, is ObjectEdit.Field, is ObjectEdit.Size -> false
   }
 
 /** One of the four numbers of a container's resources. */
@@ -405,6 +412,7 @@ private val ON_CONTAINER = setOf(ObjectEdits.Kind.IMAGE, ObjectEdits.Kind.ENV, O
 
 private fun titleOf(kind: ObjectEdits.Kind) =
   when (kind) {
+    ObjectEdits.Kind.SIZE -> R.string.edit_size
     ObjectEdits.Kind.IMAGE -> R.string.edit_image
     ObjectEdits.Kind.ENV -> R.string.edit_env
     ObjectEdits.Kind.RESOURCES -> R.string.edit_resources

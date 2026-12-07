@@ -39,6 +39,9 @@ sealed interface ObjectEdit {
 
   /** The [value] of [field] of `spec`, as its form holds it: `true` or `false`, a whole number, or the text itself. */
   data class Field(val field: SchemaField, val value: String?) : ObjectEdit
+
+  /** The storage a PersistentVolumeClaim asks for, `spec.resources.requests.storage`, raised to [quantity]. */
+  data class Size(val quantity: String) : ObjectEdit
 }
 
 /**
@@ -49,6 +52,7 @@ sealed interface ObjectEdit {
 object ObjectEdits {
 
   enum class Kind {
+    SIZE,
     IMAGE,
     ENV,
     RESOURCES,
@@ -76,7 +80,35 @@ object ObjectEdits {
    * edits its kind takes. [type] is where the schema of its kind is read for [Kind.FIELD], and
    * [taken] the fields of `spec` an action of the page changes already.
    */
-  data class Source(val path: String, val resourceVersion: String, val obj: JsonObject, val kinds: List<Kind>, val type: ResourceType? = null, val taken: Set<String> = emptySet())
+  data class Source(
+    val path: String,
+    val resourceVersion: String,
+    val obj: JsonObject,
+    val kinds: List<Kind>,
+    val type: ResourceType? = null,
+    val taken: Set<String> = emptySet(),
+    /** For a PersistentVolumeClaim, whether its StorageClass lets it grow. */
+    val expansion: Expansion? = null,
+  )
+
+  /**
+   * Whether a claim of [storageClass] may be given more room: [allowed] is the class's
+   * `allowVolumeExpansion`, null when the class could not be read (the dry run then tells).
+   * [storageClass] is null or empty for a claim bound to a volume made by hand.
+   */
+  data class Expansion(val storageClass: String?, val allowed: Boolean?)
+
+  /** Why a claim cannot be given more room at all, whatever the size: null when it may be. */
+  fun sizeBlocked(expansion: Expansion?): Txt? =
+    when {
+      expansion == null -> null
+      expansion.storageClass.isNullOrEmpty() -> txt(R.string.edit_size_no_class)
+      expansion.allowed == false -> txt(R.string.edit_size_not_allowed, expansion.storageClass)
+      else -> null
+    }
+
+  /** The storage [obj], a claim, asks for now. */
+  fun size(obj: JsonObject): String? = obj.text("spec", "resources", "requests", "storage")
 
   /**
    * The edits that apply to an object of [kind] in [group]: the pod template ones on the
@@ -84,7 +116,8 @@ object ObjectEdits {
    * `spec` where a schema is read for them ([schemaRead]), labels and annotations on anything.
    */
   fun kinds(group: String, kind: String): List<Kind> =
-    (if (group == "apps" && kind in KubeWrites.RESTARTABLE) listOf(Kind.IMAGE, Kind.ENV, Kind.RESOURCES) else emptyList()) +
+    (if (group.isEmpty() && kind == "PersistentVolumeClaim") listOf(Kind.SIZE) else emptyList()) +
+      (if (group == "apps" && kind in KubeWrites.RESTARTABLE) listOf(Kind.IMAGE, Kind.ENV, Kind.RESOURCES) else emptyList()) +
       (if (group.isEmpty() && kind in WITH_DATA) listOf(Kind.DATA) else emptyList()) +
       (if (schemaRead(group)) listOf(Kind.FIELD) else emptyList()) +
       listOf(Kind.LABEL, Kind.ANNOTATION)
@@ -210,6 +243,18 @@ object ObjectEdits {
           else -> null
         }
       }
+      is ObjectEdit.Size -> {
+        val now = size(obj)
+        val asked = edit.quantity.takeIf { QUANTITY.matches(it) }?.let(NodeUsageParse::bytes)
+        val held = now?.let(NodeUsageParse::bytes)
+        when {
+          obj.text("status", "phase") != "Bound" -> txt(R.string.edit_refused_size_unbound)
+          asked == null -> txt(R.string.edit_refused_size_quantity, edit.quantity)
+          held != null && asked == held -> txt(R.string.edit_refused_size_same, now)
+          held != null && asked < held -> txt(R.string.edit_refused_size_smaller, now)
+          else -> null
+        }
+      }
       is ObjectEdit.Resources -> {
         val c = containers(obj).firstOrNull { it.name == edit.container }
         val part = if (edit.limit) "limits" else "requests"
@@ -257,6 +302,15 @@ object ObjectEdits {
           putJsonObject("resources") { putJsonObject(if (edit.limit) "limits" else "requests") { put(edit.resource, edit.quantity?.let(::JsonPrimitive) ?: JsonNull) } }
         }
       is ObjectEdit.Data, is ObjectEdit.Field -> change(obj, applied(obj, edit))
+      // A merge patch, as a label is: the one field, with the version the page read.
+      is ObjectEdit.Size ->
+        Patch(
+          buildJsonObject {
+            putJsonObject("metadata") { put("resourceVersion", resourceVersion) }
+            putJsonObject("spec") { putJsonObject("resources") { putJsonObject("requests") { put("storage", edit.quantity) } } }
+          }.toString(),
+          strategic = false,
+        )
       is ObjectEdit.Meta ->
         Patch(
           buildJsonObject {
