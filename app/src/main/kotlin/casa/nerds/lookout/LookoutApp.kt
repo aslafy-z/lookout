@@ -24,6 +24,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -305,6 +306,8 @@ fun LookoutApp() {
           predictivePopTransitionSpec = { pop() },
           entryProvider = { key -> ListDetailSceneStrategy.withPane(key, screens(key)) },
         )
+        // Above the tab bar, so it covers no header and no action.
+        UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
       }
     }
     // Over the app, so Now is already loading behind the last step; under the lock.

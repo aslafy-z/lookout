@@ -256,6 +256,9 @@
     <string name="object_conditions">Conditions</string>
     <string name="object_labels">Labels</string>
     <string name="object_annotations">Annotations</string>
+    <string name="updates_toast">Lookout %1$s is ready</string>
+    <string name="updates_toast_update">Update</string>
+    <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
     <string name="settings_clusters">Clusters</string>

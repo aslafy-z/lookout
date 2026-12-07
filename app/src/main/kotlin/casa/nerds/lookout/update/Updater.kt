@@ -86,6 +86,16 @@ class Updater(
   /** Why the last check, download or install failed. */
   val error: StateFlow<String?> = _error.asStateFlow()
 
+  private val _dismissed = MutableStateFlow(prefs.getLong(KEY_DISMISSED, 0))
+
+  /** The versionCode whose toast the owner dismissed: that release only keeps the dot on the Settings gear. */
+  val dismissed: StateFlow<Long> = _dismissed.asStateFlow()
+
+  fun dismiss(release: ReleaseManifest) {
+    prefs.edit().putLong(KEY_DISMISSED, release.versionCode).apply()
+    _dismissed.value = release.versionCode
+  }
+
   @Volatile private var visibleActivities = 0
 
   /** The last install session committed; only its results count. */
@@ -368,5 +378,6 @@ class Updater(
     private const val KEY_RELEASE = "release"
     private const val KEY_NOTIFIED = "notified"
     private const val KEY_UNATTENDED = "unattended"
+    private const val KEY_DISMISSED = "toast-dismissed"
   }
 }

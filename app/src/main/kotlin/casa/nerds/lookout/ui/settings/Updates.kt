@@ -19,6 +19,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
+import casa.nerds.lookout.ui.components.TextButton
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -139,18 +141,55 @@ private fun downloadAndInstall(app: LookoutApplication, activity: MainActivity?)
 }
 
 /**
- * The Settings gear, with a dot while a newer release waits to be downloaded or installed. The
- * Updates section of Settings is where it is acted on; nothing covers the screen.
+ * The Settings gear, with a dot while a newer release waits and its toast was dismissed: the
+ * reminder that stays. The Updates section of Settings is where it is acted on.
  */
 @Composable
 fun SettingsGear(onClick: () -> Unit, modifier: Modifier = Modifier) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val state by app.updater.state.collectAsStateWithLifecycle()
-  val waiting = state is UpdateState.Available || state is UpdateState.Ready
+  val dismissed by app.updater.dismissed.collectAsStateWithLifecycle()
+  val release = (state as? UpdateState.Available)?.release ?: (state as? UpdateState.Ready)?.release
+  val waiting = release != null && release.versionCode == dismissed
   val label = stringResource(if (waiting) R.string.settings_update_waiting else R.string.settings_title)
   IconButton(onClick = onClick, modifier = modifier) {
     BadgedBox(badge = { if (waiting) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
       Icon(painterResource(R.drawable.ic_settings), contentDescription = label)
     }
+  }
+}
+
+/**
+ * A dismissable toast at the bottom of the screen while a newer release waits: Update downloads
+ * it if needed and starts the install, the cross hides it for that release, which then keeps only
+ * the dot on the Settings gear. It shows nothing otherwise, so it can sit over any screen.
+ */
+@Composable
+fun UpdateToast(modifier: Modifier = Modifier) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val activity = LocalActivity.current as? MainActivity
+  val state by app.updater.state.collectAsStateWithLifecycle()
+  val dismissed by app.updater.dismissed.collectAsStateWithLifecycle()
+  val release =
+    when (val s = state) {
+      is UpdateState.Available -> s.release
+      is UpdateState.Ready -> s.release
+      else -> return
+    }
+  if (dismissed == release.versionCode) return
+  Snackbar(
+    modifier = modifier,
+    action = {
+      TextButton(onClick = { if (state is UpdateState.Ready) activity?.installUpdate() else downloadAndInstall(app, activity) }) {
+        Text(stringResource(R.string.updates_toast_update))
+      }
+    },
+    dismissAction = {
+      IconButton(onClick = { app.updater.dismiss(release) }) {
+        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.updates_toast_dismiss))
+      }
+    },
+  ) {
+    Text(stringResource(R.string.updates_toast, release.versionName))
   }
 }
