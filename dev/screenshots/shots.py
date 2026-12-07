@@ -90,6 +90,16 @@ def tap(text, *then, exact=True):
     sys.exit(f"no '{text}' to tap")
 
 
+def scroll_to(text):
+    """Scrolls a list up until the text, exactly, is on screen."""
+    for _ in range(6):
+        if any(found == text for found, _, _ in texts()):
+            return
+        adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
+        time.sleep(1)
+    sys.exit(f"no '{text}' after scrolling")
+
+
 def no_keyboard():
     """Hides what an input method shows over a focused field: its toolbar, and what the clipboard holds, which an emulator shares with its host."""
     for _ in range(5):
@@ -180,7 +190,8 @@ def walk(theme):
     tap("More actions", "Files")
     tap("Files", "etc/")
     shot("files", theme)
-    tap("etc/", "hosts")
+    tap("etc/", "hostname")
+    scroll_to("hosts")
     tap("hosts", "localhost", exact=False)
     shot("file", theme)
     link("now", "need you")
