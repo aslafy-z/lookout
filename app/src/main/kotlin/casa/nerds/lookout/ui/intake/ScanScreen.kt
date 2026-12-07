@@ -19,6 +19,16 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -107,6 +117,7 @@ fun ScanScreen(request: ScanRequest) {
   var read by remember(request) { mutableStateOf<QrRead?>(null) }
   var last by remember(request) { mutableStateOf<String?>(null) }
   var cameraFailed by remember { mutableStateOf(false) }
+  val haptics = LocalHapticFeedback.current
   val onCode: (String) -> Unit = { code ->
     // The camera sees the same code many times a second: it is read once.
     if (code != last) {
@@ -116,7 +127,12 @@ fun ScanScreen(request: ScanRequest) {
           app.intake.pending.value = Incoming.ofText(result.text, request.cluster)
           close()
         }
-        else -> read = result
+        else -> {
+          // A part not seen before is felt, so the eyes can stay on the screen being scanned.
+          val before = (read as? QrRead.Partial)?.have.orEmpty()
+          if (result is QrRead.Partial && result.have.any { it !in before }) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+          read = result
+        }
       }
     }
   }
@@ -129,10 +145,13 @@ fun ScanScreen(request: ScanRequest) {
         when {
           !hasCamera || cameraFailed -> Note(stringResource(R.string.scan_no_camera))
           granted -> {
-            Camera(onCode, onFailed = { cameraFailed = true }, Modifier.fillMaxWidth().aspectRatio(1f).clip(Corners.card))
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(Corners.card)) {
+              Camera(onCode, onFailed = { cameraFailed = true }, Modifier.fillMaxSize())
+              (read as? QrRead.Partial)?.let { Parts(it, Modifier.align(Alignment.BottomCenter).padding(12.dp)) }
+            }
             when (val state = read) {
               null -> Note(stringResource(R.string.scan_hint))
-              is QrRead.Partial -> Text(stringResource(R.string.scan_partial, state.have.joinToString(), state.count), style = MaterialTheme.typography.bodyLarge)
+              is QrRead.Partial -> Text(stringResource(R.string.scan_parts, state.have.size, state.count), style = MaterialTheme.typography.titleMedium)
               is QrRead.Refused -> Text(state.why.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
               is QrRead.Config -> Unit
             }
@@ -163,9 +182,15 @@ private fun OnTheComputer() {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val label = stringResource(R.string.scan_pc_command)
-  SectionTitle(stringResource(R.string.scan_pc_title)) {
-    CopyButton(label) { QR_COMMAND }
-    IconButton(
+  SectionTitle(stringResource(R.string.scan_pc_title))
+  Note(stringResource(R.string.scan_pc_run))
+  Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = Corners.card, modifier = Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      SelectionContainer(Modifier.weight(1f)) {
+        Text(QR_COMMAND, style = MaterialTheme.typography.bodySmall, fontFamily = Mono, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp))
+      }
+      CopyButton(label) { QR_COMMAND }
+      IconButton(
       onClick = {
         // The share sheet is a trip of the app's own: coming back must not lock it.
         app.lock.ownTrip()
@@ -175,13 +200,8 @@ private fun OnTheComputer() {
         context.startActivity(chooser)
       },
     ) {
-      Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.scan_pc_send))
-    }
-  }
-  Note(stringResource(R.string.scan_pc_run))
-  Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = Corners.card, modifier = Modifier.fillMaxWidth()) {
-    SelectionContainer {
-      Text(QR_COMMAND, style = MaterialTheme.typography.bodySmall, fontFamily = Mono, modifier = Modifier.padding(12.dp))
+        Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.scan_pc_send))
+      }
     }
   }
   Note(stringResource(R.string.scan_pc_then))
@@ -190,6 +210,26 @@ private fun OnTheComputer() {
 
 /** The script lives in the repository; it draws the codes [casa.nerds.lookout.intake.QrScan] reads. */
 private const val QR_COMMAND = "curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/lookout-qr.sh | bash"
+
+/** One box per code of the file, over the camera's picture: filled and ticked once read. The line under the picture says it in words. */
+@Composable
+private fun Parts(state: QrRead.Partial, modifier: Modifier = Modifier) {
+  Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    for (part in 1..state.count) {
+      val done = part in state.have
+      Box(
+        Modifier.size(32.dp)
+          .clip(Corners.inset)
+          .background(if (done) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.55f))
+          .border(2.dp, if (done) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f), Corners.inset),
+        contentAlignment = Alignment.Center,
+      ) {
+        if (done) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
+        else Text("$part", style = MaterialTheme.typography.labelLarge, color = Color.White)
+      }
+    }
+  }
+}
 
 @Composable
 private fun Note(text: String) {

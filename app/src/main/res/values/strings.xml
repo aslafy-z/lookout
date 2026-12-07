@@ -357,7 +357,7 @@
     <string name="import_add">Add</string>
     <string name="scan_title">Scan a QR code</string>
     <string name="scan_hint">Point the camera at the code of a kubeconfig or a talosconfig. No codes yet? Make them on the computer, below.</string>
-    <string name="scan_partial">This code holds part of a file split over %2$d codes. Read so far: %1$s. Scan the others.</string>
+    <string name="scan_parts">%1$d of %2$d codes read. Show the next one.</string>
     <string name="scan_not_config">This code holds no kubeconfig or talosconfig.</string>
     <string name="scan_unreadable">Lookout cannot read this code.</string>
     <string name="scan_other_file">This code belongs to another file.</string>
