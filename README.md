@@ -194,7 +194,8 @@ Each line opens on its detail. The full description of every screen is in
   or one line on the card of the object the alert names when it is listed.
 - Slower trouble, each past a delay: nodes under memory, disk or PID
   pressure, nodes cordoned for over 1 h, pods stuck Terminating for over
-  10 min, claims Pending for over 5 min, Flux Kustomizations and
+  10 min, workloads short of pods with no pod to blame (a quota, a webhook,
+  a missing ServiceAccount), claims Pending for over 5 min, Flux Kustomizations and
   HelmReleases not Ready or suspended for over 24 h, Helm releases failed
   or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.

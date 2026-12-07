@@ -19,6 +19,7 @@ object ReasonClass {
   const val STUCK_DELETION = "stuck-deletion"
   const val STUCK_STARTING = "stuck-starting"
   const val PODS_NOT_READY = "pods-not-ready"
+  const val SHORT = "short"
   const val CLAIM = "claim"
   const val FLUX = "flux"
   const val HELM = "helm"
@@ -76,6 +77,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.StuckDeletion -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_DELETION)
       is AttentionItem.StuckStarting -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_STARTING)
       is AttentionItem.NotReadyWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.PODS_NOT_READY)
+      is AttentionItem.ShortWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.SHORT)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
       is AttentionItem.TalosServices -> ItemId("Machine", "", machine, ReasonClass.TALOS_SERVICE)
@@ -109,6 +111,8 @@ val AttentionItem.trouble: String
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.StuckStarting -> ReasonClass.STUCK_STARTING
       is AttentionItem.NotReadyWorkload -> ReasonClass.PODS_NOT_READY
+      // None available and some missing are told apart by the severity, which a snooze watches too.
+      is AttentionItem.ShortWorkload -> ReasonClass.SHORT
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
       is AttentionItem.Alert -> Reason.FIRING
       // Machines with the same services down go together, and one more service down is a change.

@@ -91,6 +91,18 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A Deployment, StatefulSet or DaemonSet with [available] of the [desired] pods it wants and
+   * none of its pods in trouble to tell why: [cause] is what the cluster says keeps it short
+   * (a quota exceeded, an admission webhook that denies, a missing ServiceAccount, a rollout
+   * past its deadline), [since] when it began to say so. None available is broken.
+   */
+  @Serializable
+  data class ShortWorkload(val workload: WorkloadRef, val available: Int, val desired: Int, val cause: String, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = if (available == 0) Severity.FAIL else Severity.WARN
+  }
+
+  /**
    * A PersistentVolumeClaim Pending [since] longer than [Attention.CLAIM_GRACE] with nothing left
    * to wait for. [storageClass] is the class it asks for, null for none; [classMissing] says the
    * cluster has no such class.
@@ -258,6 +270,12 @@ object Attention {
   /** A pod not ready for less than this is starting, rolling or blipping. */
   val NOT_READY_GRACE: Duration = Duration.ofMinutes(10)
 
+  /** A workload short of pods for less than this is retrying, as its controller does on a failure. */
+  val SHORT_GRACE: Duration = Duration.ofMinutes(5)
+
+  /** A warning about a workload last seen longer ago than this says nothing of it now. */
+  val WARNING_STALE: Duration = Duration.ofMinutes(30)
+
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
 
@@ -283,6 +301,7 @@ object Attention {
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
    * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
    * warning event of each pod, by its namespace and name, told on a pod that does not start.
+   * [replicas] and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
    */
   fun items(
     pods: List<KubePod>,
@@ -290,6 +309,8 @@ object Attention {
     now: Instant,
     cronJobs: Map<Pair<String, String>, String> = emptyMap(),
     warnings: Map<Pair<String, String>, String> = emptyMap(),
+    replicas: List<ReplicaCount> = emptyList(),
+    workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
   ): List<AttentionItem> {
     fun cronJobOf(w: WorkloadRef) = if (w.kind == "Job") cronJobs[w.namespace to w.name] else null
     val (runs, others) = pods.filter { it.problem != null }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
@@ -321,8 +342,51 @@ object Attention {
         .filter { it.isReady && it.pressures.isEmpty() }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
-    return failing + failingCronJobs + notReady + pressure + unschedulable + stuckStarting(pods, now, warnings) + notReady(pods, now, warnings) + stuckDeletions(pods, now) + cordoned
+    return failing + failingCronJobs + notReady + pressure + unschedulable + shortWorkloads(replicas, pods, workloadWarnings, now) + stuckStarting(pods, now, warnings) + notReady(pods, now, warnings) + stuckDeletions(pods, now) + cordoned
   }
+
+  /**
+   * The workloads of [counts] short of available pods while none of their [pods] is in trouble
+   * (failing, waiting, not ready, asked to go): such a pod has an item of its own, now or past
+   * its grace, that tells why. One item per workload, the broken first, then the oldest. What
+   * keeps it short must be said: a Deployment says it in its conditions, its ReplicaSet failing
+   * to create pods (ReplicaFailure) for over [SHORT_GRACE] or its rollout past its deadline
+   * (ProgressDeadlineExceeded, a grace of its own); a StatefulSet or a DaemonSet in its last
+   * warning event ([warnings]), begun over [SHORT_GRACE] ago and seen within [WARNING_STALE].
+   * Short with nothing said is a rollout or a scale-up under way, and is not listed.
+   */
+  fun shortWorkloads(counts: List<ReplicaCount>, pods: List<KubePod>, warnings: Map<WorkloadRef, WorkloadWarning>, now: Instant): List<AttentionItem> {
+    if (counts.none { it.short }) return emptyList()
+    val blamed = pods.filter(::inTrouble).mapTo(HashSet()) { it.workload }
+    return counts
+      .filter { it.short && it.workload !in blamed }
+      .mapNotNull { c -> shortfall(c, warnings[c.workload], now)?.let { (cause, since) -> AttentionItem.ShortWorkload(c.workload, c.available, c.desired, cause, since.toString()) } }
+      .sortedWith(compareBy({ it.severity }, { it.since }))
+  }
+
+  /** What keeps [count] short and since when, as [shortWorkloads] reads it; null when nothing does yet. */
+  private fun shortfall(count: ReplicaCount, warning: WorkloadWarning?, now: Instant): Pair<String, Instant>? {
+    val limit = now.minus(SHORT_GRACE)
+    if (count.workload.kind == "Deployment") {
+      fun at(c: WorkloadCondition?) = c?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
+      fun said(c: WorkloadCondition) = Replicas.cause(c.message?.takeIf { it.isNotBlank() } ?: c.reason.orEmpty())
+      val failure = count.conditions.firstOrNull { it.type == "ReplicaFailure" && it.status == "True" }?.takeIf { at(it)?.let { t -> t < limit } == true }
+      val deadline = count.conditions.firstOrNull { it.type == "Progressing" && it.status == "False" && it.reason == "ProgressDeadlineExceeded" }?.takeIf { at(it) != null }
+      val cause = failure ?: deadline ?: return null
+      return said(cause) to listOfNotNull(at(failure), at(deadline)).min()
+    }
+    val w = warning ?: return null
+    val first = w.firstSeen ?: w.lastSeen ?: return null
+    if (first >= limit || (w.lastSeen ?: first) < now.minus(WARNING_STALE)) return null
+    return Replicas.cause(w.message) to first
+  }
+
+  /** A pod whose own item tells, now or past its grace, why its workload is short. */
+  private fun inTrouble(pod: KubePod): Boolean =
+    pod.metadata.deletionTimestamp != null ||
+      pod.problem != null ||
+      pod.status.phase == "Pending" ||
+      (pod.status.phase == "Running" && pod.status.containerStatuses.any { !it.ready })
 
   /** The running pods not ready past [NOT_READY_GRACE], by workload, the longest first. */
   private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>): List<AttentionItem> {
@@ -448,6 +512,7 @@ object Attention {
         is AttentionItem.StuckDeletion -> subjects(workload, pods)
         is AttentionItem.StuckStarting -> subjects(workload, pods)
         is AttentionItem.NotReadyWorkload -> subjects(workload, pods)
+        is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))

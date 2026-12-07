@@ -12,7 +12,10 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
+import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.Snoozes
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.kube.WorkloadWarning
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.FleetSubject
@@ -175,7 +178,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.alertRules, *(followed + etcd).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -219,18 +222,21 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   /**
    * Nodes, pods and the CronJobs of Jobs as the shared lists hold them: each part shows as it
-   * lands, and what needs a person is worked out off the main thread once all three are in.
+   * lands, and what needs a person is worked out off the main thread once all three are in. The
+   * workloads short of pods join when their counts land.
    */
   private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
     var cronJobs: Map<Pair<String, String>, String>? = null
     var warnings: Map<Pair<String, String>, String> = emptyMap()
+    var replicas: List<ReplicaCount> = emptyList()
+    var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
       val c = cronJobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings) }
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings, replicas, workloadWarnings) }
       update { it.copy(core = items, savedAt = null) }
     }
     launch {
@@ -242,11 +248,19 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val count = withContext(Dispatchers.Default) { EventFold.warningsSince(events, Instant.now().minus(Duration.ofHours(1))).size }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count)) }
         // A pod that does not start says why only in its events: the last warning goes on its card.
-        val last = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) }
-        if (last != warnings) {
+        // So does a StatefulSet or a DaemonSet that cannot create its pods.
+        val (last, lastOfWorkloads) = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) to EventFold.lastWorkloadWarnings(events) }
+        if (last != warnings || lastOfWorkloads != workloadWarnings) {
           warnings = last
+          workloadWarnings = lastOfWorkloads
           reassess()
         }
+      }
+    }
+    launch {
+      data.shortWorkloads.state.mapNotNull { it.value }.distinctUntilChanged().collect { counts ->
+        replicas = counts
+        reassess()
       }
     }
     launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }

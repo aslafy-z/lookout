@@ -34,6 +34,21 @@ object EventFold {
       .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }
 
   /**
+   * The last warning of each Deployment, StatefulSet and DaemonSet, by the workload. Its series
+   * begins at the first warning of the same reason: a controller that names the pods it fails to
+   * create anew each time leaves one event per try.
+   */
+  fun lastWorkloadWarnings(events: Collection<KubeEvent>): Map<WorkloadRef, WorkloadWarning> =
+    events
+      .filter { it.isWarning && it.involvedObject.kind in Replicas.PLURALS }
+      .groupBy { WorkloadRef(it.involvedObject.kind.orEmpty(), it.involvedObject.namespace.orEmpty(), it.involvedObject.name.orEmpty()) }
+      .mapValues { (_, list) ->
+        val last = list.maxBy { it.lastSeen ?: Instant.MIN }
+        val first = list.filter { it.reason == last.reason }.mapNotNull { it.firstSeen }.minOrNull()
+        WorkloadWarning(last.message?.trim().orEmpty().ifEmpty { last.reason.orEmpty() }, first, last.lastSeen)
+      }
+
+  /**
    * Turns raw events into rows, newest first. With [foldRepeats], events with the same reason
    * and type about the same object become one row whose count adds theirs up.
    */

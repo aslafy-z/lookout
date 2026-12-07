@@ -47,6 +47,8 @@ import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
@@ -270,7 +272,7 @@ class ClusterData(
    * changed them.
    */
   suspend fun namespacesChanged() {
-    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims) }
+    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads) }
     runCatching { events.refresh() }
   }
 
@@ -279,6 +281,24 @@ class ClusterData(
 
   /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
   val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
+
+  /**
+   * The Deployments, StatefulSets and DaemonSets short of available pods, from their Table lines,
+   * for Now to find those with no pod to blame. A Deployment says why in its conditions, read
+   * whole for at most [Attention.DETAILED] of them. A shortfall counts only past minutes, so the
+   * lines are read less often than the pods.
+   */
+  val shortWorkloads: Resource<List<ReplicaCount>> =
+    Resource(scope, queue, poll = WORKLOAD_POLL) {
+      val kube = kube()
+      val counts = coroutineScope { Replicas.PLURALS.map { (kind, plural) -> async { kube.access.list(Listed("apps", plural)) { kube.replicaCounts(kind, it) } } }.awaitAll() }.flatten().filter { it.short }
+      val (deployments, others) = counts.partition { it.workload.kind == "Deployment" }
+      val read =
+        coroutineScope {
+          deployments.take(Attention.DETAILED).map { c -> async { c.copy(conditions = runCatching { kube.workloadConditions(c.workload.kind, c.workload.namespace, c.workload.name) }.getOrDefault(emptyList())) } }.awaitAll()
+        }
+      read + others
+    }
 
   /** Which CronJob started each Job, so Now shows a CronJob's failed runs as one item. */
   val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> =
@@ -696,6 +716,9 @@ class ClusterData(
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** How often the workloads' counts are read while shown: a shortfall counts only past [Attention.SHORT_GRACE]. */
+    const val WORKLOAD_POLL = 2 * 60_000L
 
     /** CRDs come and go with installs, rarely. */
     const val CATALOG_POLL = 30 * 60_000L

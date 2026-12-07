@@ -506,6 +506,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         navigate(if (n == 1) ObjectKey("Pod", item.workload.namespace, item.pods.first()) else ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
     }
+    is AttentionItem.ShortWorkload -> {
+      val detail = stringResource(R.string.now_short_detail, item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
+      SimpleRow(health, nested, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
+      }
+    }
     is AttentionItem.PendingClaim -> {
       val why =
         when {
@@ -605,6 +611,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
+    ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
