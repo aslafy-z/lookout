@@ -2349,6 +2349,7 @@
     <string name="cloud_azure_mode_certificate">This service principal signs in with a certificate, which Lookout cannot use. Add a client secret to it in Microsoft Entra ID, sign in as a person the cluster lets in, or give the phone its own identity.</string>
     <string name="cloud_azure_mode_msi">On the computer, kubelogin signs in as the managed identity of the Azure machine it runs on, which a phone does not have. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
     <string name="cloud_azure_mode_workloadidentity">On the computer, kubelogin signs in as the workload identity of the pod it runs in, which a phone does not have. Sign in as a person, as its application with a client secret, or give the phone its own identity.</string>
+    <string name="cloud_method_aws_sso_role">IAM Identity Center, role %1$s in account %2$s, assuming %3$s</string>
     <string name="cloud_azure_mode_azurepipelines">On the computer, kubelogin signs in as the service connection of an Azure Pipelines job, which a phone does not have. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
     <string name="cloud_azure_mode_other">Lookout does not know kubelogin --login %1$s. Sign in as a person or a service principal the cluster lets in, or give the phone its own identity.</string>
     <string name="cloud_field_azure_tenant">Tenant ID</string>

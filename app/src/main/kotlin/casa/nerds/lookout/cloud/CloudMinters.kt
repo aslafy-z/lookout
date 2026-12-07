@@ -84,7 +84,8 @@ class CloudMinter(private val plugin: CloudPlugin, private val clients: CloudCli
           current = current.copy(accessToken = token.accessToken, accessTokenExpiresAt = token.expiresAt, refreshToken = token.refreshToken)
           renewed = current
         }
-        clients.sso.roleCredentials(current.ssoRegion, current.accessToken, current.accountId, current.roleName)
+        val permissionSet = clients.sso.roleCredentials(current.ssoRegion, current.accessToken, current.accountId, current.roleName)
+        current.roleArn?.let { arn -> clients.sts.assumeRole(permissionSet.credentials, arn, current.region, Instant.ofEpochSecond(now)) } ?: permissionSet
       }
     return Mint(eks(signer, credentials.region, now), renewed)
   }
