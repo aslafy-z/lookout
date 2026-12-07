@@ -221,7 +221,10 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
   Row(Modifier.fillMaxWidth().then(open).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Column(Modifier.weight(1f)) {
       Text(integration.kind.title, style = MaterialTheme.typography.titleSmall)
-      Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      // Cut in the middle so the port stays; selectable where the row opens nothing.
+      Selectable(enabled = view == null) {
+        Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+      }
     }
     // Before the switch, so the switches of every row stay in one column.
     if (view != null) Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
