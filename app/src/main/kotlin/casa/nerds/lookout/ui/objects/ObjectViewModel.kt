@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
@@ -94,6 +95,8 @@ data class ObjectDetail(
   val fluxOwner: Pair<String, String>? = null,
   val links: List<Link>,
   val pod: KubePod?,
+  /** The containers of a Pod, each with what its spec says and how it runs. */
+  val containers: List<PodContainer> = emptyList(),
   val pods: List<KubePod>,
   /** spec.replicas of a workload, the starting point of a scale. */
   val replicas: Int?,
@@ -293,6 +296,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
+    var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
     var headline: Txt = raw(key.kind)
     var problem: Txt? = null
@@ -308,6 +312,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Pod" -> {
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
+        containers = KindPages.podContainers(raw, p)
         problem = PodTrouble.of(p, EventFold.about(eventList.await(), uid))
         val ready = p.status.containerStatuses.count { it.ready }
         headline = txt(R.string.object_containers_ready, ready, p.status.containerStatuses.size.coerceAtLeast(p.spec.containers.size))
@@ -426,12 +431,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       fluxOwner = fluxOwner(labels),
       links = links,
       pod = pod,
+      containers = containers,
       pods = pods,
       replicas = replicas,
       volume = volume,
       events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
       yaml = YamlView.render(raw),
-      facts = facts + ObjectFacts.general(raw, headline = headline, containerCards = pod?.status?.containerStatuses?.isNotEmpty() == true),
+      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }),
       conditions = ObjectFacts.conditions(raw),
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),

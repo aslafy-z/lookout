@@ -1,7 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.rotate
 import casa.nerds.lookout.ui.machines.rememberVolumeFiles
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
@@ -21,11 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -38,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,9 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,7 +55,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Condition
-import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Rollout
@@ -72,7 +64,6 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.CopyButton
-import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
@@ -331,15 +322,6 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   }
 }
 
-/** A label and its value on one line of an entry. */
-@Composable
-private fun FactRow(label: String, value: String, selectable: Boolean) {
-  Row(Modifier.padding(top = 2.dp, end = 12.dp)) {
-    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
-    Selectable(Modifier.weight(1f), enabled = selectable) { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-  }
-}
-
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
  * has: a rollout that runs, the tiles, the rows and list of its kind, its containers, its pods,
@@ -354,57 +336,24 @@ private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navig
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
     if (page.entries.isNotEmpty()) {
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-      itemsIndexed(page.entries, key = { i, _ -> "entry-$i" }) { _, e -> EntryRow(e, navigate, browse) }
+      val glyphs = page.entries.any { it.ok != null }
+      rowList("entries", page.entries) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
   }
-  d.pod?.let { pod ->
-    items(pod.status.containerStatuses, key = { "c-" + it.name }) { c ->
-      val reason = c.state.waiting?.reason ?: c.state.terminated?.reason ?: stringResource(if (c.state.running != null) R.string.container_running else R.string.container_waiting)
-      // A running container opens its shell on a tap, and its last line says so. Why no shell opens (no container runs, a read-only cluster) is the action bar's to tell.
-      val running = c.state.running != null
-      Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HealthGlyph(if (c.ready || c.completed) Health.OK else if (c.failing) Health.FAIL else Health.PENDING)
-            Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            // The reason the page gives under its headline is not told again on the card of the container it comes from.
-            val state = if (raw(reason) == d.problem) pluralStringResource(R.plurals.container_restarts, c.restartCount, c.restartCount) else pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount)
-            Text(state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          Text(c.image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-          c.lastState.terminated?.let { t ->
-            Text(stringResource(R.string.object_last_exit, t.reason ?: if (t.failed) "Error" else "Completed", t.exitCode), style = MaterialTheme.typography.bodySmall, color = if (t.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          if (running && !readOnly) Text(stringResource(R.string.shell_card_open), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        }
-      }
-    }
+  if (d.containers.isNotEmpty()) {
+    item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
+    // The shell sheet opens in the regular containers that run; an init container or a sidecar offers none.
+    val shells = d.pod?.runningContainers.orEmpty().toSet()
+    rowList("container-rows", d.containers) { c -> ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }) }
   }
-  if (d.pods.isNotEmpty()) item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size)) }
-  items(d.pods, key = { "p-" + it.metadata.name }) { p ->
-    Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-      Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING)
-        Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-        Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-    }
+  if (d.pods.isNotEmpty()) {
+    item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size)) }
+    rowList("pod-rows", d.pods) { p -> PodRow(p, navigate) }
   }
   d.endpoints?.let { eps ->
-    item { SectionTitle(stringResource(R.string.object_endpoints)) }
-    if (eps.isEmpty()) item { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    items(eps, key = { "e-" + it.address }) { e ->
-      val target = e.pod?.let { ObjectKey("Pod", d.key.namespace, it) }
-      Surface(onClick = { target?.let(navigate) }, enabled = target != null, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          HealthGlyph(if (e.ready) Health.OK else Health.WARN)
-          Selectable(Modifier.weight(1f), enabled = target == null) {
-            Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-          }
-          Selectable(enabled = target == null) { Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-      }
-    }
+    item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints)) }
+    if (eps.isEmpty()) item(key = "no-endpoints") { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    rowList("endpoint-rows", eps) { e -> EndpointRow(e, d.key.namespace, navigate) }
   }
 }
 
@@ -437,64 +386,6 @@ internal fun Stats(stats: List<Stat>) {
         }
       }
     }
-  }
-}
-
-/**
- * A line of a kind's own list. One naming an object opens it; one with more to tell unfolds it.
- * One with the address of a published host has a control that hands it to [browse].
- */
-@Composable
-private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
-  val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
-  // An entry with more to tell and nowhere to go unfolds in place on a tap anywhere on it.
-  val folds = target == null && e.more.isNotEmpty()
-  var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
-  var open by rememberSaveable(e.title + "open") { mutableStateOf(false) }
-  val lines = e.lines?.text()
-  Surface(
-    onClick = { if (folds) open = !open else target?.let(navigate) },
-    enabled = target != null || folds,
-    shape = Corners.card,
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (e.url != null || lines != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
-        // A published host is data to take away, on a row that opens its Service too.
-        Selectable(Modifier.weight(1f).padding(vertical = 4.dp), enabled = target == null || e.url != null) {
-          Text(e.title, fontFamily = Mono, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-        }
-        e.url?.let { OpenInBrowser(it, browse) }
-        if (folds) Icon(painterResource(R.drawable.ic_chevron), contentDescription = stringResource(if (open) R.string.details_fold else R.string.details_unfold), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f))
-        // The lines of an entry (the rules of a group) copy as a ConfigMap's value does.
-        if (lines != null) CopyMenu(e.title, listOf(stringResource(R.string.copy_value) to { lines }, stringResource(R.string.copy_key) to { e.title }, stringResource(R.string.copy_pair) to { "${e.title}=$lines" }))
-      }
-      e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-      e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
-      if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) } }
-      lines?.let { text ->
-        val each = text.lines()
-        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 12.dp)) {
-          Selectable(Modifier.padding(12.dp), enabled = target == null) {
-            Text(if (all || each.size <= PREVIEW_LINES) text else each.take(PREVIEW_LINES).joinToString("\n"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-          }
-        }
-        if (each.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, each.size)) }
-      }
-    }
-  }
-}
-
-/** The lines of an entry shown before "Show all". */
-private const val PREVIEW_LINES = 12
-
-/** The control of a published host's row: hands [url], its address, to [browse], which opens it in the browser. */
-@Composable
-private fun OpenInBrowser(url: String, browse: (String) -> Unit) {
-  IconButton(onClick = { browse(url) }) {
-    Icon(painterResource(R.drawable.ic_open), contentDescription = stringResource(R.string.host_open_browser, url), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
   }
 }
 

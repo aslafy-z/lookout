@@ -1,0 +1,227 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Endpoint
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodContainer
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.ui.components.CopyMenu
+import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.ListRow
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.Mono
+
+/*
+ * The lists of an object's Overview (its containers, its pods, its jobs, its routes, the
+ * endpoints of a Service, the entries of an integration's kind) as flat rows: one row per item, a
+ * hairline between two, the name in mono, one health glyph where the list tells health, the
+ * line under it, and a tap that opens what the row names or, for a container, its details in
+ * place.
+ */
+
+/** A list of the Overview as one block of flat rows, kept under [key]. */
+internal fun <T> LazyListScope.rowList(key: String, items: List<T>, row: @Composable (T) -> Unit) {
+  if (items.isNotEmpty()) item(key = key) { FlatRows(items, row = row) }
+}
+
+/**
+ * A row reaches [BLEED] into the page's gutter on each side, the start padding of a [ListRow]:
+ * its pressed shape has room, and its glyph and text line up with the section titles.
+ */
+private fun Modifier.bleed(): Modifier =
+  layout { measurable, constraints ->
+    val extra = BLEED.roundToPx()
+    if (!constraints.hasBoundedWidth) {
+      val p = measurable.measure(constraints)
+      return@layout layout(p.width, p.height) { p.place(0, 0) }
+    }
+    val width = constraints.maxWidth + 2 * extra
+    val p = measurable.measure(constraints.copy(minWidth = (constraints.minWidth + 2 * extra).coerceAtMost(width), maxWidth = width))
+    layout(constraints.maxWidth, p.height) { p.place(-extra, 0) }
+  }
+
+private val BLEED = 8.dp
+
+/** A health glyph in the height of the first line of a row, so it stays by the name when the row unfolds. */
+@Composable
+private fun RowGlyph(health: Health) {
+  val line = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
+  Box(Modifier.height(line), contentAlignment = Alignment.Center) { HealthGlyph(health, size = 10.dp) }
+}
+
+/** The color of a line that says why a row is not as expected: the first text color then, else the second. */
+@Composable
+private fun lineColor(health: Health?) = if (health == Health.FAIL || health == Health.WARN) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+
+/** A label and its value on one line of a row. */
+@Composable
+private fun FactRow(label: String, value: String, selectable: Boolean) {
+  Row(Modifier.padding(top = 2.dp, end = 12.dp)) {
+    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+    Selectable(Modifier.weight(1f), enabled = selectable) { Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+  }
+}
+
+@Composable
+private fun Chevron(open: Boolean) {
+  Icon(painterResource(R.drawable.ic_chevron), contentDescription = stringResource(if (open) R.string.details_fold else R.string.details_unfold), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f))
+}
+
+/**
+ * A container of a pod: its glyph, its name, its role and image, its state and restarts, and how
+ * its last run ended. A tap unfolds the rest of its spec (the full image, requests, limits,
+ * ports) and, for a running container, [onShell], which opens a shell in it; null where no shell
+ * can open, which the action bar explains. The state the page gives as [problem], under its
+ * headline, is not told again: the row keeps the restarts.
+ */
+@Composable
+internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?) {
+  val s = c.status
+  val name = c.spec.title
+  var open by rememberSaveable("container|$name") { mutableStateOf(false) }
+  val health =
+    when {
+      s == null -> Health.PENDING
+      s.ready || s.completed -> Health.OK
+      s.failing -> Health.FAIL
+      else -> Health.PENDING
+    }
+  ListRow(onClick = { open = !open }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+      Chevron(open)
+    }
+    c.spec.detail?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    val restarts = s?.restartCount ?: 0
+    val state = if (c.state == problem) pluralStringResource(R.plurals.container_restarts, restarts, restarts) else pluralStringResource(R.plurals.container_state, restarts, c.state.text(), restarts)
+    Text(state, style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+    s?.lastState?.terminated?.let { t ->
+      Text(stringResource(R.string.object_last_exit, t.reason ?: if (t.failed) "Error" else "Completed", t.exitCode), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+    }
+    if (open) {
+      Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        c.spec.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) }
+        onShell?.let { shell -> TextButton(onClick = { shell(name) }) { Text(stringResource(R.string.shell_card_open)) } }
+      }
+    }
+  }
+}
+
+/** A pod of a workload: its glyph, its name, and what is wrong with it or else its phase. A tap opens it. */
+@Composable
+internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
+  val health = if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING
+  ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
+    Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+  }
+}
+
+/**
+ * An address of a Service: ready or not, the pod behind it and the address under it. A tap opens
+ * the pod; an address without one is data to select, told once.
+ */
+@Composable
+internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> Unit) {
+  val target = e.pod?.let { ObjectKey("Pod", namespace, it) }
+  ListRow(onClick = { target?.let(navigate) }, enabled = target != null, modifier = Modifier.bleed(), verticalAlignment = Alignment.Top, leading = { RowGlyph(if (e.ready) Health.OK else Health.WARN) }) {
+    Selectable(enabled = target == null) { Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+    if (e.pod != null) Text(e.address, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+/**
+ * A line of a kind's own list. One naming an object opens it; one with more to tell unfolds it.
+ * One with the address of a published host has a control that hands it to [browse]. [glyphs]
+ * says that the list tells health: an entry that says nothing of its own then has the gray ring
+ * of what is not known yet (a Job that runs), so the names of the list stay in one column.
+ */
+@Composable
+internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
+  val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
+  // An entry with more to tell and nowhere to go unfolds in place on a tap anywhere on it.
+  val folds = target == null && e.more.isNotEmpty()
+  var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
+  var open by rememberSaveable(e.title + "open") { mutableStateOf(false) }
+  val lines = e.lines?.text()
+  val health = e.ok?.let { if (it) Health.OK else Health.FAIL } ?: Health.PENDING.takeIf { glyphs }
+  ListRow(
+    onClick = { if (folds) open = !open else target?.let(navigate) },
+    enabled = target != null || folds,
+    modifier = Modifier.bleed(),
+    // A published host has its browser control at the end of the row, centered on its two lines.
+    verticalAlignment = if (e.url != null) Alignment.CenterVertically else Alignment.Top,
+    leading = health?.let { { RowGlyph(it) } },
+    trailing = e.url?.let { url -> { OpenInBrowser(url, browse) } },
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      // A published host is data to take away, on a row that opens its Service too.
+      Selectable(Modifier.weight(1f), enabled = target == null || e.url != null) { Text(e.title, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+      if (folds) Chevron(open)
+      // The lines of an entry (the rules of a group) copy as a ConfigMap's value does.
+      if (lines != null) CopyMenu(e.title, listOf(stringResource(R.string.copy_value) to { lines }, stringResource(R.string.copy_key) to { e.title }, stringResource(R.string.copy_pair) to { "${e.title}=$lines" }))
+    }
+    // What the cluster said is in mono; a word of Lookout's alone (a Job's "succeeded") is not.
+    e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = if (it is Txt.Res || it is Txt.Plural) null else Mono, style = MaterialTheme.typography.bodySmall, color = lineColor(health)) } }
+    e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
+    if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) } }
+    lines?.let { text ->
+      val each = text.lines()
+      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Selectable(Modifier.padding(12.dp), enabled = target == null) {
+          Text(if (all || each.size <= PREVIEW_LINES) text else each.take(PREVIEW_LINES).joinToString("\n"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+        }
+      }
+      if (each.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, each.size)) }
+    }
+  }
+}
+
+/** The lines of an entry shown before "Show all". */
+private const val PREVIEW_LINES = 12
+
+/** The control of a published host's row: hands [url], its address, to [browse], which opens it in the browser. */
+@Composable
+internal fun OpenInBrowser(url: String, browse: (String) -> Unit) {
+  IconButton(onClick = { browse(url) }) {
+    Icon(painterResource(R.drawable.ic_open), contentDescription = stringResource(R.string.host_open_browser, url), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+  }
+}

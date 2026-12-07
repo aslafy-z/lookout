@@ -208,9 +208,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   container fails, or for a pod that does not start or is not ready the
   scheduler's message or its last warning event, "FailedMount: ..."; a pod
   being deleted says for how long first and, once its grace period is over,
-  which finalizers hold it; each
-  container's state on its card, the phase under Details only while no
-  container has a state),
+  which finalizers hold it; its containers, init containers and sidecars
+  first, one row each with its state, restarts and how its last run ended,
+  a tap unfolding the full image, requests, limits and ports, and Open a
+  shell on a running one that is neither an init container nor a sidecar;
+  the phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
   copyable; a value longer than 3 lines folds to its size and lines until
   tapped), Secrets (keys and sizes; a value shows on Show and copies as
@@ -235,10 +237,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
   (Ready, revision, source). A workload, a Job or a CronJob lists its containers, init containers and
-  sidecars first, one card each with the image as people write it
-  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a card
+  sidecars first, one row each with the image as people write it
+  (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
-  their own title. Every kind also shows age, owner, conditions (a pod that
+  their own title. Containers, pods, jobs, routes and endpoints are flat
+  rows with a hairline between two: the name in mono, a health glyph where
+  the list tells health, the line under it, and a tap that opens what the
+  row names. Every kind also shows age, owner, conditions (a pod that
   succeeded is no longer ready by design: its False conditions show
   neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once

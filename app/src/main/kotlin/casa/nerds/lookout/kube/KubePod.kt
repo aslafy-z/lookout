@@ -133,6 +133,8 @@ data class PodStatus(
   val startTime: String? = null,
   val conditions: List<PodCondition> = emptyList(),
   val containerStatuses: List<ContainerStatus> = emptyList(),
+  /** Init containers, sidecars among them, in the order of the spec. */
+  val initContainerStatuses: List<ContainerStatus> = emptyList(),
   val ephemeralContainerStatuses: List<ContainerStatus> = emptyList(),
 )
 
