@@ -49,7 +49,7 @@ class DiscoveryTest {
   fun findsTalosFromTheNodesOsImage() {
     val talos = Discovery.fromNodes(listOf("Talos (v1.14.7)", "Talos (v1.14.7)", "Ubuntu 24.04 LTS")).single()
     assertEquals(IntegrationKind.TALOS, talos.kind)
-    assertEquals("2 of 3 machines run Talos v1.14.7", talos.detail.en())
+    assertEquals("Kubernetes reports Talos v1.14.7 on 2 of 3 nodes.", talos.detail.en())
     assertEquals(emptyList<Integration>(), Discovery.fromNodes(listOf("Ubuntu 24.04 LTS")))
   }
 

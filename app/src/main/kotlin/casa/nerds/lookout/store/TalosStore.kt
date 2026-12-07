@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import android.content.Context
 import casa.nerds.lookout.talos.ResolvedTalosContext
+import casa.nerds.lookout.talos.TalosCertificate
 import casa.nerds.lookout.talos.Talosconfig
 import casa.nerds.lookout.talos.TalosconfigException
 import java.io.File
@@ -15,8 +16,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-/** A talosconfig context the user imported, addressed by the file it came from. */
-data class StoredTalos(val fileId: String, val context: String, val endpoints: List<String>, val problem: String?) {
+/**
+ * A talosconfig context the user imported, addressed by the file it came from. [certificate] is
+ * what its client certificate says of itself, null when the context has a [problem].
+ */
+data class StoredTalos(val fileId: String, val context: String, val endpoints: List<String>, val problem: String?, val certificate: TalosCertificate? = null) {
   val key: String
     get() = "$fileId/$context"
 }
@@ -36,7 +40,7 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
 
   private val _pairs = MutableStateFlow<Map<String, String>>(emptyMap())
 
-  /** Cluster key to [StoredTalos.key]. */
+  /** Cluster key to [StoredTalos.key], or to [NONE] for a cluster told to use none. */
   val pairs: StateFlow<Map<String, String>> = _pairs.asStateFlow()
 
   private val loaded = CompletableDeferred<Unit>()
@@ -70,9 +74,11 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
       config.contexts.keys.toList()
     }
 
+  /** Pairs [cluster] with the context [talos], or with none: that choice is kept too, so [resolveFor] pairs nothing in its place. */
   fun pair(cluster: String, talos: String?) {
-    prefs.edit().apply { if (talos == null) remove(cluster) else putString(cluster, talos) }.apply()
-    _pairs.value = if (talos == null) _pairs.value - cluster else _pairs.value + (cluster to talos)
+    val choice = talos ?: NONE
+    prefs.edit().putString(cluster, choice).apply()
+    _pairs.value = _pairs.value + (cluster to choice)
   }
 
   /** Drops the pairings of clusters that are gone. */
@@ -92,12 +98,12 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
   /**
    * The Talos context paired with [cluster], whose kubeconfig context is [kubeContext]. Without
    * a pairing, a talosconfig context named like the cluster (`admin@lab` and `lab`, as
-   * talosctl writes them) is paired on first use.
+   * talosctl writes them) is paired on first use. A cluster told to use none stays without.
    */
   suspend fun resolveFor(cluster: String, kubeContext: String): ResolvedTalosContext? =
     withContext(Dispatchers.IO) {
       val key =
-        _pairs.value[cluster]
+        _pairs.value[cluster]?.also { if (it == NONE) return@withContext null }
           ?: kubeContext.substringAfter('@', "").takeIf { it.isNotEmpty() }?.let { name ->
             _configs.value.singleOrNull { it.context == name && it.problem == null }?.key?.also { pair(cluster, it) }
           }
@@ -105,6 +111,11 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
       val fileId = key.substringBefore('/')
       runCatching { Talosconfig.parse(open(fileId)).resolve(key.substringAfter('/')) }.getOrNull()
     }
+
+  companion object {
+    /** The pairing of a cluster whose owner picked no talosconfig. */
+    const val NONE = ""
+  }
 
   private fun open(fileId: String): String = box.open(File(dir, "$fileId.enc").readBytes()).decodeToString()
 
@@ -115,7 +126,8 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
         val config = runCatching { Talosconfig.parse(open(id)) }.getOrNull() ?: return@flatMap emptyList()
         config.contexts.keys.map { name ->
           val resolved = runCatching { config.resolve(name) }
-          StoredTalos(id, name, resolved.getOrNull()?.endpoints.orEmpty(), resolved.exceptionOrNull()?.message)
+          val context = resolved.getOrNull()
+          StoredTalos(id, name, context?.endpoints.orEmpty(), resolved.exceptionOrNull()?.message, context?.let { TalosCertificate.read(it.certificatePem) })
         }
       }
     _pairs.value = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()

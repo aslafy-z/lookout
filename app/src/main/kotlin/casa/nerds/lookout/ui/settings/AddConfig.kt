@@ -31,13 +31,29 @@ fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () ->
       Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
       if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val padding = PaddingValues(horizontal = 16.dp)
-    val file = stringResource(R.string.config_file)
-    if (primary) Button(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(file) }
-    else FilledTonalButton(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(file) }
-    FilledTonalButton(onClick = onPaste, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_paste)) }
-    FilledTonalButton(onClick = onScan, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.import_scan)) }
+    ConfigWays(onFile, onPaste, onScan, primary, enabled, Modifier)
   }
+}
+
+/**
+ * File, Paste and Scan side by side, each a third of the width: the ways in under a section
+ * title that says which config they add.
+ */
+@Composable
+fun AddConfigButtons(onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true) {
+  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ConfigWays(onFile, onPaste, onScan, primary, enabled, Modifier.weight(1f)) }
+}
+
+/** The three ways a config gets in, in the same order wherever they show; [each] sizes a button. */
+@Composable
+private fun ConfigWays(onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, primary: Boolean, enabled: Boolean, each: Modifier) {
+  val padding = PaddingValues(horizontal = 16.dp)
+  val size = each.heightIn(min = 48.dp)
+  val file = stringResource(R.string.config_file)
+  if (primary) Button(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = size) { Text(file) }
+  else FilledTonalButton(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = size) { Text(file) }
+  FilledTonalButton(onClick = onPaste, enabled = enabled, contentPadding = padding, modifier = size) { Text(stringResource(R.string.fleet_paste)) }
+  FilledTonalButton(onClick = onScan, enabled = enabled, contentPadding = padding, modifier = size) { Text(stringResource(R.string.import_scan)) }
 }
 
 /** What the last import did or why it failed, shown next to the row that started it. */

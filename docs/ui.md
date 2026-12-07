@@ -232,7 +232,9 @@ A container is for what must stand apart from its page:
   open group are flat rows; a failing workload inside its group keeps Logs
   on its row.
 - Elsewhere, a block that is one thing with its own content (a container of
-  a pod, an alert's labels, a request about to be sent, a machine).
+  a pod, an alert's labels, a request about to be sent, a machine, the state
+  of the Talos pairing at the top of the Talos page, in the machine color
+  with every text of it in `onMachineContainer`).
 
 The corners of a container come from `Corners`: see Identity, "Corners".
 
@@ -329,7 +331,7 @@ it a list of `PageAction` and never lays out action buttons itself.
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
-  Use this cluster, Unpair), then removals (Delete pod, Remove kubeconfig).
+  Use this cluster), then removals (Delete pod, Remove kubeconfig).
   Forward port is a read, like Shell: it changes no object. It is seldom
   needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
   On an object's page Edit is the first change, so it keeps a button where
@@ -395,12 +397,16 @@ What stays out of the bar:
   reach without scrolling.
 - **Cards and rows in lists** keep their shortcuts in them (Logs and Open on
   a failing workload and Snooze on every item of Now, Machine on a member
-  of etcd, File, Paste and Scan where a config is added, Silence
+  of etcd, File, Paste and Scan where a config is added (`AddConfigRow` next
+  to what they add, `AddConfigButtons` side by side under a section title,
+  both in `ui/settings/AddConfig.kt`), Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
   node shell pod of a cluster's Safety section, Open in browser and Stop on a
   port-forward of the Port forwards sheet, the menu at the end of a file's
   row on Files with Preview, Download and Share). They act on that card or row, not on the page.
-- **Row controls** stay in their row: a switch, a radio button, Show or Hide
+- **Row controls** stay in their row: a switch, a radio button (the Talos
+  page pairs and unpairs with one: a row per talosconfig context and "None",
+  the whole row being the radio button), Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
   Retry on a pod a drain could not evict, Open in the browser on a published
   host (an Ingress rule, an HTTPRoute hostname, a LoadBalancer address), and
@@ -478,7 +484,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
 | Clusters on the phone: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
-| Integrations found, their switches, Talos pairing, safety | The cluster's page | A row of an integration opens the view it adds |
+| Integrations found, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
+| Which talosconfig context a cluster uses, the contexts on the phone, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page names the paired context on the row that opens it |
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
