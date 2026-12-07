@@ -646,7 +646,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     ends, flagged as a warning in its last 30 days and as a failure once it
     is over. A context that cannot be used says why and cannot be picked.
     Remove takes that context alone off the phone: its talosconfig is stored
-    again without it (the contexts left, with what Lookout reads of them),
+    again without it (the contexts left, with the fields Lookout reads of
+    them and no other: endpoints, nodes, ca, crt, key),
     and the file goes with its last context. It asks first, naming the
     context, the contexts that stay in its file or that the file goes too,
     and the clusters paired with it, which then use none;
@@ -815,7 +816,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   waits behind the app lock, then a sheet lists its contexts with where each
   leads or what keeps it from working (the field, its line, the fix), says when
   it replaces a stored file and which cluster a talosconfig is paired with,
-  and stores it on **Add** only. The scan asks for the camera when it
+  and stores it on **Add** only. A talosconfig replaces the stored contexts
+  of its names, one by one, wherever they are stored: a context that comes
+  in again takes the place of the stored one and the clusters paired with it
+  keep it, a new one is added, and no context shows twice. Where two stored
+  files hold a context of the same name, the one with the same endpoints is
+  replaced, and none when no endpoints match. The scan asks for the camera when it
   opens, takes the codes of a file in any order and says which parts are
   still missing; under the camera it shows the one-line command that draws
   the codes on the computer, to copy or send there. The `tls-server-name` of a cluster is the

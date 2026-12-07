@@ -377,7 +377,7 @@
     <string name="import_title_talos">Add this talosconfig?</string>
     <string name="import_title_refused">Nothing to add</string>
     <string name="import_replaces_kube">It replaces the kubeconfig stored for these contexts.</string>
-    <string name="import_replaces_talos">It replaces the talosconfig stored for these contexts.</string>
+    <string name="import_replaces_talos">It replaces what is stored for the contexts already on this phone.</string>
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>
     <string name="scan_title">Scan a QR code</string>

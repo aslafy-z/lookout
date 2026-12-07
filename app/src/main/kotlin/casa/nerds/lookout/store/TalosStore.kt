@@ -57,22 +57,40 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
 
   /**
    * Validates and stores [text]; pairs its current context with [cluster] when given. Returns
-   * the contexts found. A file with the same contexts and endpoints is replaced in place.
+   * the contexts found. A context already stored is replaced by the one that comes in
+   * ([TalosImport.plan]) and the clusters paired with it keep it, so no context shows twice.
    */
   suspend fun import(text: String, cluster: String?): List<String> =
     withContext(Dispatchers.IO) {
       val config = Talosconfig.parse(text)
       val current = config.context ?: config.contexts.keys.firstOrNull() ?: throw TalosconfigException(txt(R.string.talosconfig_no_context))
       config.resolve(current)
-      val shape = config.contexts.map { (name, c) -> name to c.endpoints }.toSet()
-      val id =
-        _configs.value.groupBy { it.fileId }.entries.firstOrNull { (_, cs) -> cs.map { it.context to it.endpoints }.toSet() == shape }?.key
-          ?: UUID.randomUUID().toString()
-      File(dir, "$id.enc").writeBytes(box.seal(text.toByteArray()))
+      val plan = TalosImport.plan(_configs.value, config.contexts.mapValues { it.value.endpoints })
+      val id = plan.fileId ?: UUID.randomUUID().toString()
+      // The replaced contexts of the other files leave them.
+      plan.replaced.filter { it.fileId != id }.groupBy({ it.fileId }, { it.context }).forEach { (fileId, gone) ->
+        store(fileId, runCatching { gone.fold(open(fileId) as String?) { left, name -> left?.let { Talosconfig.parse(it).without(name) } } }.getOrNull())
+      }
+      store(id, text)
+      val pairs = plan.pairs(_pairs.value, id)
+      prefs.edit().apply { pairs.forEach { (paired, choice) -> putString(paired, choice) } }.apply()
       refresh()
       if (cluster != null) pair(cluster, "$id/$current")
       config.contexts.keys.toList()
     }
+
+  /** Stores [text] as the file [fileId], at the place that file has in the list, or deletes the file when there is no text left. */
+  private fun store(fileId: String, text: String?) {
+    val file = File(dir, "$fileId.enc")
+    if (text == null) {
+      file.delete()
+      return
+    }
+    // The list is in the order the files came in, told by this time.
+    val came = file.lastModified()
+    file.writeBytes(box.seal(text.toByteArray()))
+    if (came > 0) file.setLastModified(came)
+  }
 
   /** Pairs [cluster] with the context [talos], or with none: that choice is kept too, so [resolveFor] pairs nothing in its place. */
   fun pair(cluster: String, talos: String?) {
@@ -94,16 +112,7 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
    */
   suspend fun remove(talos: StoredTalos) =
     withContext(Dispatchers.IO) {
-      val file = File(dir, "${talos.fileId}.enc")
-      val left = runCatching { Talosconfig.parse(open(talos.fileId)).without(talos.context) }.getOrNull()
-      if (left == null) {
-        file.delete()
-      } else {
-        // The list is in the order the files came in, told by this time.
-        val stored = file.lastModified()
-        file.writeBytes(box.seal(left.toByteArray()))
-        file.setLastModified(stored)
-      }
+      store(talos.fileId, runCatching { Talosconfig.parse(open(talos.fileId)).without(talos.context) }.getOrNull())
       val pairs = unpaired(_pairs.value, talos.key)
       prefs.edit().apply { pairs.forEach { (cluster, choice) -> putString(cluster, choice) } }.apply()
       refresh()
