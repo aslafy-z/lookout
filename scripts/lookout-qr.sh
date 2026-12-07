@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Shows a kubeconfig or a talosconfig as the QR codes Lookout scans.
 #
-#   lookout-qr.sh                      the current kubectl context, in this terminal
-#   lookout-qr.sh -c <context>         another context
+#   lookout-qr.sh                      a menu: a context, all of them or the talosconfig
+#                                      (Enter takes the current context)
+#   lookout-qr.sh -c <context>         that context, no menu
 #   lookout-qr.sh -a                   every context of the kubeconfig
 #   lookout-qr.sh <file>               a file as it is (a talosconfig, a kubeconfig)
 #   lookout-qr.sh -o <dir> ...         SVG files in <dir> instead of the terminal
@@ -247,6 +248,41 @@ while [ $# -gt 0 ]; do
     *) file=$1; shift ;;
   esac
 done
+
+# With nothing named and a terminal to ask in, a menu of what can go to the
+# phone: the kubeconfig's contexts, all of them, and the talosconfig. It reads
+# the answer from the terminal itself, since piped into bash stdin is the script.
+if [ -z "$context$file" ] && ! $all && [ -t 1 ] && { : < /dev/tty; } 2> /dev/null; then
+  names=() kinds=() current=""
+  if command -v kubectl > /dev/null; then
+    current=$(kubectl config current-context 2> /dev/null || true)
+    while IFS= read -r name; do
+      [ -n "$name" ] && names+=("$name") && kinds+=(context)
+    done < <(kubectl config get-contexts -o name 2> /dev/null || true)
+    [ "${#names[@]}" -gt 1 ] && names+=("All ${#names[@]} contexts") && kinds+=(all)
+  fi
+  talos=${TALOSCONFIG:-$HOME/.talos/config}
+  [ -r "$talos" ] && names+=("Talosconfig $talos") && kinds+=(talos)
+  if [ "${#names[@]}" -gt 1 ]; then
+    pick=1
+    for ((i = 0; i < ${#names[@]}; i++)); do [ "${kinds[i]}" = context ] && [ "${names[i]}" = "$current" ] && pick=$((i + 1)); done
+    echo "What should go to the phone?"
+    for ((i = 0; i < ${#names[@]}; i++)); do
+      mark=""; [ $((i + 1)) = "$pick" ] && [ "${kinds[i]}" = context ] && mark="  (current)"
+      printf '  %d) %s%s\n' $((i + 1)) "${names[i]}" "$mark"
+    done
+    printf 'Enter = %d, or a number: ' "$pick"
+    read -r answer < /dev/tty || answer=""
+    [ -z "$answer" ] && answer=$pick
+    case $answer in *[!0-9]* | 0) echo "not in the list: $answer" >&2; exit 2 ;; esac
+    [ "$answer" -le "${#names[@]}" ] || { echo "not in the list: $answer" >&2; exit 2; }
+    case ${kinds[answer - 1]} in
+      context) context=${names[answer - 1]} ;;
+      all) all=true ;;
+      talos) file=$talos ;;
+    esac
+  fi
+fi
 
 umask 077
 config=$(mktemp)

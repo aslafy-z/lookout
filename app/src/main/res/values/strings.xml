@@ -394,8 +394,7 @@
     <string name="scan_pc_command">the command</string>
     <string name="scan_pc_send">Send the command to the computer</string>
     <string name="scan_pc_run">In a terminal on the computer that has the kubeconfig (Linux, macOS, or Windows in WSL), run:</string>
-    <string name="scan_pc_then">It shows the current kubectl context as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
-    <string name="scan_pc_options">Another context: end it with “bash -s -- -c name”. A talosconfig: “bash -s -- ~/.talos/config”.</string>
+    <string name="scan_pc_then">It asks what to send (a context, all of them, or the talosconfig), then shows it as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
     <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
     <string name="fleet_remove">Remove</string>
     <string name="fleet_remove_title">Remove %1$s?</string>

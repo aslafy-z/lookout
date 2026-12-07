@@ -419,11 +419,15 @@ On the computer that has the kubeconfig and `kubectl`, Linux or macOS:
 curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/lookout-qr.sh | bash
 ```
 
-It takes the current context, shows its codes in the terminal one at a
-time (Enter for the next) and clears the screen at the end; scan them with
+It asks what to send: one context of the kubeconfig (Enter takes the
+current one), all of them, or the talosconfig (`$TALOSCONFIG` or
+`~/.talos/config`) when there is one. It then shows the codes in the
+terminal one at a time (Enter for the next) and clears the screen at the end; scan them with
 **Scan** in Lookout, in any order. Nothing is written to disk, and nothing
 else is needed: the script draws the codes itself, in awk, from bash, gzip
 and od. To read it first, download it and run it with `bash lookout-qr.sh`.
+
+The menu only shows when nothing is named. These skip it:
 
 | Command | Shows |
 |---|---|

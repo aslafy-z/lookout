@@ -205,7 +205,6 @@ private fun OnTheComputer() {
     }
   }
   Note(stringResource(R.string.scan_pc_then))
-  Note(stringResource(R.string.scan_pc_options))
 }
 
 /** The script lives in the repository; it draws the codes [casa.nerds.lookout.intake.QrScan] reads. */
