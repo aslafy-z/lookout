@@ -1,0 +1,100 @@
+package casa.nerds.lookout.ui.objects
+
+import casa.nerds.lookout.kube.CreateRead
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.kube.YamlCreate
+import casa.nerds.lookout.navigation.ObjectKey
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CreateBatchTest {
+
+  private val text =
+    """
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: a
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: b
+    ---
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      generateName: c-
+    """.trimIndent()
+
+  private fun batch() = CreateBatch((YamlCreate.read(text, null, "shop") as CreateRead.Ok).objects)
+
+  /** A cluster that refuses the documents named in [refuse], in a dry run or for real, and records what reached it. */
+  private class Cluster(val refuseCheck: Set<String> = emptySet(), val refuseSend: Set<String> = emptySet()) {
+    val sent = mutableListOf<Pair<String, Boolean>>()
+
+    suspend fun write(action: WriteAction, dryRun: Boolean): Sent {
+      val create = action as WriteAction.Create
+      sent += create.name to dryRun
+      if (create.name in (if (dryRun) refuseCheck else refuseSend)) throw KubeApiException(409, "configmaps \"${create.name}\" already exists")
+      return Sent("POST", create.path, "{}", created = if (create.name.endsWith("-")) create.name + "x7k2p" else create.name)
+    }
+  }
+
+  @Test
+  fun everyDocumentIsCheckedBeforeAnyIsSent() = runTest {
+    val cluster = Cluster()
+    val b = batch()
+    b.check(cluster::write)
+    assertTrue(b.accepted)
+    assertEquals(listOf("a" to true, "b" to true, "c-" to true), cluster.sent)
+    b.send(cluster::write)
+    assertEquals(listOf("a" to false, "b" to false, "c-" to false), cluster.sent.drop(3))
+    assertEquals(List(3) { CreateStep.CREATED }, b.steps.toList())
+    assertTrue(b.done)
+    assertNull(b.failed)
+  }
+
+  @Test
+  fun aRefusedDryRunKeepsEverythingFromBeingSent() = runTest {
+    val cluster = Cluster(refuseCheck = setOf("b"))
+    val b = batch()
+    b.check(cluster::write)
+    assertEquals(listOf(CreateStep.ACCEPTED, CreateStep.REFUSED, CreateStep.ACCEPTED), b.steps.toList())
+    assertTrue(b.said[1]!!.contains("already exists"))
+    assertFalse(b.accepted)
+    assertThrows(IllegalStateException::class.java) { kotlinx.coroutines.runBlocking { b.send(cluster::write) } }
+    assertTrue(cluster.sent.all { it.second })
+  }
+
+  @Test
+  fun theFirstFailureStopsTheRestAndUndoesNothing() = runTest {
+    val cluster = Cluster(refuseSend = setOf("b"))
+    val b = batch()
+    b.check(cluster::write)
+    b.send(cluster::write)
+    assertEquals(listOf(CreateStep.CREATED, CreateStep.FAILED, CreateStep.NOT_SENT), b.steps.toList())
+    assertEquals(listOf("a" to false, "b" to false), cluster.sent.filter { !it.second })
+    assertEquals(2, b.failed)
+    assertEquals(1, b.createdCount)
+    assertTrue(b.done)
+  }
+
+  @Test
+  fun aCreatedObjectOpensUnderTheNameTheServerGaveIt() = runTest {
+    val b = batch()
+    val cluster = Cluster()
+    b.check(cluster::write)
+    assertNull(b.key(0))
+    b.send(cluster::write)
+    assertEquals(ObjectKey("ConfigMap", "shop", "a"), b.key(0))
+    assertEquals(ObjectKey("Job", "shop", "c-x7k2p"), b.key(2))
+  }
+}

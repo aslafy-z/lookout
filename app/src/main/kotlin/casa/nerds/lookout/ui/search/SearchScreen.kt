@@ -66,6 +66,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.objects.CreateFlow
+import casa.nerds.lookout.ui.objects.CreateRow
+import casa.nerds.lookout.ui.objects.CreateStart
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
@@ -99,6 +102,12 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   // As a tab, the field takes the keyboard only once the swipe has settled on Search.
   val focusManager = LocalFocusManager.current
   LaunchedEffect(active) { if (active) focus.requestFocus() else focusManager.clearFocus() }
+  var creating by rememberSaveable(stateSaver = CreateStart.Saver) { mutableStateOf<CreateStart?>(null) }
+  // The search field lets go of the keyboard, so what is typed reaches the editor over it.
+  val create = { start: CreateStart ->
+    focusManager.clearFocus()
+    creating = start
+  }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -187,6 +196,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
         }
         items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        if (state.cluster != null) item { CreateRow(CreateStart("search", null)) { create(CreateStart("search", null)) } }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
@@ -209,7 +219,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
       }
       val cluster = stringResource(R.string.search_cluster_wide)
+      // A list of one kind or one namespace offers to create there.
+      val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (listed != null && state.cluster != null) item(key = "create") { CreateRow(listed) { create(listed) } }
         if (!state.indexing && state.hits.isEmpty() && state.completions.isEmpty()) item { Text(stringResource(R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         state.hits.forEachIndexed { i, hit ->
           // While browsing, a header starts each namespace (or kind) the list moves into.
@@ -232,6 +245,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       }
       }
     }
+    creating?.let { CreateFlow(it, navigate) { creating = null } }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start one.
     if (typing && WindowInsets.isImeVisible) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query } }) { token ->
       viewModel.query.value =
