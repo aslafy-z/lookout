@@ -376,8 +376,7 @@ anywhere.
 
 ### QR codes
 
-On the computer that has the kubeconfig, with `kubectl` and `qrencode`
-installed (`apt`, `dnf` or `brew install qrencode`):
+On the computer that has the kubeconfig and `kubectl`, Linux or macOS:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/lookout-qr.sh | bash
@@ -385,15 +384,16 @@ curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/looko
 
 It takes the current context, shows its codes in the terminal one at a
 time (Enter for the next) and clears the screen at the end; scan them with
-**Scan** in Lookout, in any order. Nothing is written to disk. To read the
-script first, download it and run it with `bash lookout-qr.sh`; it is short.
+**Scan** in Lookout, in any order. Nothing is written to disk, and nothing
+else is needed: the script draws the codes itself, in awk, from bash, gzip
+and od. To read it first, download it and run it with `bash lookout-qr.sh`.
 
 | Command | Shows |
 |---|---|
 | `... \| bash -s -- -c prod` | the context `prod` |
 | `... \| bash -s -- -a` | every context of the kubeconfig |
 | `... \| bash -s -- ~/.talos/config` | a file as it is: a talosconfig, another kubeconfig |
-| `... \| bash -s -- -o codes` | PNG files in `codes/` instead of the terminal |
+| `... \| bash -s -- -o codes` | SVG files in `codes/` instead of the terminal |
 
 A context is read with `kubectl config view --minify --flatten`: the other
 contexts are left out and certificate files are put inline, since paths
@@ -431,7 +431,7 @@ LOOKOUTQR1:<id>:<part>/<parts>:<data>
 - `<parts>` is 64 at most, and the file 1 MiB at most once unpacked.
 
 A QR code on a screen or on paper is the credential itself, for anyone who
-photographs it: show it only for the scan, and delete PNG files once scanned.
+photographs it: show it only for the scan, and delete SVG files once scanned.
 
 Lookout keeps its own encrypted copy, so delete the file from the phone and
 empty the clipboard once the cluster shows.

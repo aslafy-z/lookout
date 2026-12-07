@@ -60,21 +60,44 @@ class QrFrameTest {
     assertEquals(emptyList<String>(), QrFrame.decode(ByteArray(320 * 240) { 0x7F }, 320, 240))
   }
 
-  /** The codes `scripts/lookout-qr.sh` draws are the ones the app reads; skipped where qrencode is not installed. */
+  /**
+   * Turns what `scripts/lookout-qr.sh` prints for one code (half blocks, a light module drawn, two rows
+   * of modules a line) back into gray levels and reads it the way a camera frame is.
+   */
+  private fun readText(lines: List<String>): List<String> {
+    val scale = 4
+    val width = lines.maxOf { it.length } * scale
+    val height = lines.size * 2 * scale
+    val gray = ByteArray(width * height)
+    for ((row, text) in lines.withIndex()) for ((col, c) in text.withIndex()) {
+      val top = c == '█' || c == '▀'
+      val bottom = c == '█' || c == '▄'
+      for (dy in 0 until 2 * scale) for (dx in 0 until scale) {
+        val light = if (dy < scale) top else bottom
+        gray[(row * 2 * scale + dy) * width + col * scale + dx] = (if (light) 0xFF else 0x00).toByte()
+      }
+    }
+    return QrFrame.decode(gray, width, height)
+  }
+
+  /** The codes `scripts/lookout-qr.sh` draws are the ones the app reads; skipped where bash is not there. */
   @Test
   fun theCodesOfTheQrScriptAreRead() {
     val script = listOf("scripts/lookout-qr.sh", "../scripts/lookout-qr.sh").map(::File).first { it.exists() }
-    assumeTrue(runCatching { ProcessBuilder("qrencode", "--version").redirectErrorStream(true).start().waitFor() == 0 }.getOrDefault(false))
+    assumeTrue(File("/bin/bash").exists())
     val dir = tempDir()
     for ((name, text) in listOf("cert" to QrPack.certificateKubeconfig(), "token" to QrPack.tokenKubeconfig)) {
       val source = File(dir, "$name.yaml").apply { writeText(text); deleteOnExit() }
-      val out = File(dir, name)
-      val run = ProcessBuilder(script.absolutePath, "-o", out.path, source.path).redirectErrorStream(true).start()
+      val run = ProcessBuilder("/bin/bash", script.absolutePath, source.path).start()
       val said = run.inputStream.bufferedReader().readText()
-      assertEquals(said, 0, run.waitFor())
+      assertEquals(run.errorStream.bufferedReader().readText(), 0, run.waitFor())
+      val codes =
+        said.replace(Regex("\u001B\\[[0-9;]*m"), "").lines().fold(mutableListOf<MutableList<String>>()) { codes, line ->
+          if (line.startsWith("Code ")) codes.add(mutableListOf()) else if (line.isNotEmpty()) codes.last().add(line)
+          codes
+        }
       val scan = QrScan()
-      val pictures = out.listFiles { f -> f.name.endsWith(".png") }!!.sortedBy { it.name }.onEach { it.deleteOnExit() }
-      val reads = pictures.map { scan.read(read(it).single()) }
+      val reads = codes.map { scan.read(readText(it).single()) }
       assertEquals(text, (reads.last() as QrRead.Config).text)
     }
   }
