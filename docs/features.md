@@ -721,7 +721,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   updated), its labels and the top-level fields of its spec as key and value
   rows; a nested object or list shows as YAML under its key and folds, with
   its size, when it is longer than 3 lines. YAML is the whole resource,
-  colored. Back returns to the list.
+  colored, with the same find as the YAML tab of an object. Back returns
+  to the list.
   The list and the page follow the COSI `Watch` call while shown (the header
   says "Live"): events are gathered for 300 ms, as the API server's are, and
   a resource that goes away while its page shows leaves what it last held,
