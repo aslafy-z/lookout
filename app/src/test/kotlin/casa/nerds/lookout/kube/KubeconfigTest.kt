@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.cloud.AzureCloud
+import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.text.en
 import java.util.Base64
 import org.junit.Assert.assertEquals
@@ -136,10 +138,24 @@ class KubeconfigTest {
   }
 
   @Test
+  fun resolvesAzureKubeloginToItsCloud() {
+    val auth = Kubeconfig.parse(text).resolve("aks").auth as Auth.Cloud
+    assertEquals(CloudPlugin.Aks("abc", null, null, AzureCloud.PUBLIC, "devicecode"), auth.plugin)
+  }
+
+  @Test
   fun explainsAKubeloginItCannotSignInFrom() {
-    val error = runCatching { Kubeconfig.parse(text).resolve("aks") }.exceptionOrNull()
+    val config =
+      Kubeconfig.parse(
+        """
+        clusters: [{name: c, cluster: {server: "https://k"}}]
+        users: [{name: half, user: {exec: {command: kubelogin, args: [get-token, --oidc-client-id=x]}}}]
+        contexts: [{name: x, context: {cluster: c, user: half}}]
+        """.trimIndent()
+      )
+    val error = runCatching { config.resolve("x") }.exceptionOrNull()
     assertTrue(error is KubeconfigException)
-    assertTrue(error!!.en().contains("User \"azure\" runs kubelogin without --oidc-issuer-url"))
+    assertTrue(error!!.en().contains("User \"half\" runs kubelogin without --oidc-issuer-url"))
   }
 
   @Test

@@ -25,6 +25,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.cloud.CloudSignInCard
 import casa.nerds.lookout.ui.theme.Corners
 
 /**
@@ -54,10 +55,12 @@ fun OidcStatus.needsSignIn(nowSeconds: Long = System.currentTimeMillis() / 1000)
 
 /**
  * Shown where a cluster's content would be while nobody is signed in to it: why, and the button
- * that opens the sign-in. Nothing for a cluster that is signed in or signs in another way.
+ * that opens the sign-in, at its issuer or its cloud. Nothing for a cluster that is signed in
+ * or holds its credential in the kubeconfig.
  */
 @Composable
 fun SignInCard(cluster: StoredCluster, modifier: Modifier = Modifier) {
+  if (cluster.cloud != null) return CloudSignInCard(cluster, modifier)
   val status = rememberOidcStatus(cluster) ?: return
   var signingIn by rememberSaveable(cluster.key) { mutableStateOf(false) }
   if (status.needsSignIn()) {

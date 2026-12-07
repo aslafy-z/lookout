@@ -1,0 +1,31 @@
+# Written by eksctl with an authenticator role, on a machine with aws-iam-authenticator and no AWS CLI.
+apiVersion: v1
+clusters:
+- cluster:
+    certificate-authority-data: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJlakNDQVIrZ0F3SUJBZ0lCQURBS0JnZ3Foa2pPUFFRREFqQVZNUk13RVFZRFZRUURFd3ByZFdKbGNtNWwKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=
+    server: https://0123456789ABCDEF0123456789ABCDEF.yl4.eu-west-1.eks.amazonaws.com
+  name: staging.eu-west-1.eksctl.io
+contexts:
+- context:
+    cluster: staging.eu-west-1.eksctl.io
+    user: admin@staging.eu-west-1.eksctl.io
+  name: admin@staging.eu-west-1.eksctl.io
+current-context: admin@staging.eu-west-1.eksctl.io
+kind: Config
+preferences: {}
+users:
+- name: admin@staging.eu-west-1.eksctl.io
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args:
+      - token
+      - -i
+      - staging
+      - -r
+      - arn:aws:iam::444455556666:role/admin
+      command: aws-iam-authenticator
+      env:
+      - name: AWS_STS_REGIONAL_ENDPOINTS
+        value: regional
+      provideClusterInfo: false

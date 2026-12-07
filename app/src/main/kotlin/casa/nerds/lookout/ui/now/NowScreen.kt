@@ -103,7 +103,7 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.oidc.needsSignIn
-import casa.nerds.lookout.ui.oidc.rememberOidcStatus
+import casa.nerds.lookout.ui.cloud.rememberSignInStatus
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Duration
@@ -287,7 +287,7 @@ private fun NowContent(
   val forwarding = app.forwards.running.collectAsStateWithLifecycle().value.isNotEmpty()
   var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.takeIf { it.key == s.key }
-  val signedOut = rememberOidcStatus(cluster)?.needsSignIn() == true
+  val signedOut = rememberSignInStatus(cluster)?.needsSignIn() == true
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {

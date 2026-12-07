@@ -36,6 +36,12 @@ private val CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 /** [at] as a date and a time of day, in [zone]: the phone's unless told. */
 fun clock(at: Instant, zone: ZoneId = ZoneId.systemDefault()): String = CLOCK.format(at.atZone(zone))
 
+/** [at] as a time of day, "14:32", with the weekday when it is not today, "Tue 14:32". */
+fun timeOfDay(at: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+  val local = at.atZone(zone)
+  return DateTimeFormatter.ofPattern(if (local.toLocalDate() == java.time.LocalDate.now(zone)) "HH:mm" else "EEE HH:mm").format(local)
+}
+
 /** What is left of [seconds], in its largest unit: "45 s", "12 min", "5 h" or "3 d". */
 fun timeLeft(seconds: Long): String {
   val s = seconds.coerceAtLeast(0)

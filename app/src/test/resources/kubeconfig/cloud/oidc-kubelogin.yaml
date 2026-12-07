@@ -1,0 +1,24 @@
+# int128/kubelogin, which Lookout signs in for itself: not a cloud plugin.
+apiVersion: v1
+kind: Config
+clusters:
+- name: lab
+  cluster:
+    server: https://k8s.example.com:6443
+users:
+- name: oidc
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      command: kubectl
+      args:
+      - oidc-login
+      - get-token
+      - --oidc-issuer-url=https://id.example.com
+      - --oidc-client-id=kubernetes
+contexts:
+- name: lab
+  context:
+    cluster: lab
+    user: oidc
+current-context: lab
