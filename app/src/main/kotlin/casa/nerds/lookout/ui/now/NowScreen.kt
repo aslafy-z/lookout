@@ -646,18 +646,20 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
           Text(title, style = MaterialTheme.typography.titleMedium, color = content)
           Text(where, style = MaterialTheme.typography.bodySmall, color = if (failing) content else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        SnoozeButton(content, onSnooze, Modifier.align(Alignment.CenterVertically))
-        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = content, modifier = Modifier.align(Alignment.CenterVertically).rotate(if (open) 270f else 90f))
+        // Snooze keeps the right edge, where every row has it, in the color of every row's.
+        val icons = if (failing) content else MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = icons, modifier = Modifier.align(Alignment.CenterVertically).rotate(if (open) 270f else 90f))
+        SnoozeButton(icons, onSnooze, Modifier.align(Alignment.CenterVertically))
       }
     }
   if (failing) {
     Surface(onClick = onToggle, shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().semantics { stateDescription = state }) {
-      row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 12.dp))
+      row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp))
     }
   } else {
     Column {
       if (divider) RowHairline(nested = false)
-      row(Modifier.fillMaxWidth().clickable(onClick = onToggle).semantics { stateDescription = state }.padding(start = rowStart(nested = false), top = ROW_TOP, bottom = ROW_BOTTOM, end = 12.dp))
+      row(Modifier.fillMaxWidth().clickable(onClick = onToggle).semantics { stateDescription = state }.padding(start = rowStart(nested = false), top = ROW_TOP, bottom = ROW_BOTTOM, end = 4.dp))
     }
   }
 }
