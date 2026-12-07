@@ -1999,7 +1999,6 @@
     <string name="helm_section_history">History</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
-    <string name="helm_history_charts">Chart versions</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
     <string name="helm_objects_none">The manifest names no object.</string>
     <string name="helm_link_flux">flux</string>

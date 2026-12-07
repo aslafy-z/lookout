@@ -48,6 +48,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
+import casa.nerds.lookout.store.HelmSnapshot
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
@@ -121,6 +122,7 @@ class ClusterData(
   private val queue: FetchQueue,
   key: String,
   eventSnapshots: Snapshots<EventsSnapshot>,
+  helmSnapshots: Snapshots<HelmSnapshot>,
   private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
@@ -224,6 +226,7 @@ class ClusterData(
   suspend fun clearCache() {
     reconnect()
     events.clear()
+    helmHistory.clear()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
   }
 
@@ -307,17 +310,27 @@ class ClusterData(
 
   /**
    * The Helm releases, from the names and labels of the objects that store them: no payload is
-   * read. One revision is one object, so the list is read seldom.
+   * read. One revision is one object, so the list is read seldom. What [helmHistory] keeps of
+   * revisions the list no longer holds is forgotten.
    */
-  val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()) }
+  val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()).also { helmHistory.keep(it.releases) } }
 
   /**
    * What [revision] of a release stores beyond its labels (chart, notes, objects, values), read
    * when a page asks for it and kept in memory only, like any keyed read: values may hold
-   * credentials. Every read of a release payload goes through here.
+   * credentials. Its chart goes to [helmHistory]. Every read of a release payload goes through
+   * here or through [helmHistory].
    */
   fun helmPayload(revision: HelmRevision): Resource<HelmPayload> =
-    read("helm|${revision.storage}|${revision.namespace}|${revision.name}|${revision.revision}", SLOW_POLL) { HelmReads.payload(kube(), revision) }
+    read("helm|${revision.storage}|${revision.namespace}|${revision.name}|${revision.revision}", SLOW_POLL) { HelmReads.payload(kube(), revision).also { helmHistory.learned(revision, it) } }
+
+  /**
+   * The chart of every revision of the releases, for their histories: the older revisions of a
+   * release are read once, behind every other read, and only their chart is kept, in memory and
+   * in the cluster's Helm snapshot.
+   */
+  val helmHistory =
+    HelmHistory(queue, load = { helmSnapshots.read(key)?.charts }, save = { helmSnapshots.write(key, HelmSnapshot(it)) }, read = { HelmReads.payload(kube(), it) })
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 

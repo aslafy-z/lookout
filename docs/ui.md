@@ -319,8 +319,8 @@ What stays out of the bar:
   port-forward of the Port forwards sheet). They act on that card or row, not on the page.
 - **Row controls** stay in their row: a switch, a radio button, Show or Hide
   on a masked value, Remove on one stored file, Restart on a Talos service,
-  Retry on a pod a drain could not evict, Chart versions on the history of a
-  Helm release, and every copy button, which sits next to what it copies.
+  Retry on a pod a drain could not evict, and every copy button, which sits
+  next to what it copies.
 - **Filters and choices** (chips, tabs, the search field, the shell input)
   stay with the content they change.
 - **The header** holds Back and markers of the page's state (the pin),

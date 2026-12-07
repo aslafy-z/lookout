@@ -448,13 +448,26 @@ opens on it, marked with the time it was read, while fresh data loads.
     deployment, description (the reason, in red, for a failed release), the
     objects the manifest names, the notes and the values. An object opens
     its page where the cluster serves its kind, and is plain text where it
-    does not. "Chart versions" on the history reads the payload of the
-    other revisions, for the chart each ran.
+    does not.
+  - **The history** fills in by itself with the chart and chart version each
+    revision ran. Once the latest revision is read, the older ones are read
+    one at a time from the newest, behind every read a screen or a person
+    asked for. Helm writes one object per revision and never rewrites its
+    chart, so an older revision is read once: its summary (chart name, chart
+    version, app version, status) is kept for as long as the cluster's data
+    is, and in an encrypted snapshot keyed by the name and uid of the object
+    that stores it, so the page shows it at once when opened again or after
+    a restart, without a read. Only the latest revision is read again, every
+    5 min while its page is shown. A revision that cannot be read says why
+    in its row and is tried again when the page is opened again. Summaries
+    of revisions the cluster no longer lists are dropped, and "Clear cache"
+    drops them all.
   - **Values** are the ones given at install or upgrade (`helm get values`),
     as YAML. They may hold credentials, so they follow the rule of a
     Secret's values: masked until Show, with nothing to select before, and
-    copied as sensitive content. A payload is kept in memory only, never in
-    a snapshot or on disk, and the manifest, which may hold rendered
+    copied as sensitive content. A payload is kept in memory only: nothing
+    of it goes to a snapshot or to disk but the summary of the history
+    (values, notes and manifest never do), and the manifest, which may hold rendered
     Secrets, is never shown: only the kind, namespace and name of its
     objects are kept.
   - **Access**: credentials that may list Secrets but not read them still

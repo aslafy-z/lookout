@@ -284,4 +284,59 @@ class HelmTest {
     assertNull(Helm.managing(mapOf("meta.helm.sh/release-name" to "shop")))
     assertNull(Helm.managing(emptyMap()))
   }
+
+  private fun revision(n: Int, uid: String = "uid-$n", storage: HelmStorage = HelmStorage.SECRET) = HelmRevision("apps", "shop", n, "superseded", null, storage, uid)
+
+  private fun release(vararg revisions: HelmRevision) = Helm.fold(revisions.toList()).single()
+
+  @Test
+  fun aRevisionCarriesTheUidOfTheObjectThatStoresIt() {
+    val item = HelmStored(HelmStoredMeta("sh.helm.release.v1.shop.v2", "apps", mapOf("owner" to "helm", "name" to "shop", "version" to "2", "status" to "superseded"), uid = "0a1b"))
+    assertEquals("0a1b", Helm.revisions(listOf(item), HelmStorage.SECRET).single().uid)
+  }
+
+  @Test
+  fun aSummaryIsKeyedByTheNameAndUidOfTheStoredObject() {
+    assertEquals("sh.helm.release.v1.shop.v2/uid-2", Helm.summaryKey(revision(2)))
+    // A release installed again under the same name stores new objects: its revisions are other ones.
+    assertFalse(Helm.summaryKey(revision(2)) == Helm.summaryKey(revision(2, uid = "other")))
+    assertNull(Helm.summaryKey(revision(2, uid = "")))
+  }
+
+  @Test
+  fun theSummaryOfAPayloadIsItsChartAndStatus() {
+    assertEquals(HelmSummary("demo", "1.0.0", "3.10", "deployed"), Helm.decode(secret, HelmStorage.SECRET).summary)
+  }
+
+  @Test
+  fun readsTheOlderRevisionsFromTheNewest() {
+    val r = release(revision(1), revision(4), revision(2), revision(3))
+    assertEquals(listOf(3, 2, 1), Helm.olderToRead(r, emptySet()).map { it.revision })
+  }
+
+  @Test
+  fun aRevisionWithAKnownSummaryIsNotReadAgain() {
+    val r = release(revision(1), revision(2), revision(3), revision(4))
+    val known = setOf(Helm.summaryKey(revision(3))!!, Helm.summaryKey(revision(4))!!)
+    assertEquals(listOf(2, 1), Helm.olderToRead(r, known).map { it.revision })
+    assertEquals(emptyList<HelmRevision>(), Helm.olderToRead(release(revision(1)), emptySet()))
+  }
+
+  @Test
+  fun aRevisionWithoutAUidIsNotRead() {
+    assertEquals(listOf(1), Helm.olderToRead(release(revision(3), revision(2, uid = ""), revision(1)), emptySet()).map { it.revision })
+  }
+
+  @Test
+  fun aRevisionKeptInBothStoragesIsReadFromEach() {
+    val r = release(revision(2), revision(1), revision(1, uid = "cm-1", storage = HelmStorage.CONFIG_MAP))
+    assertEquals(listOf(HelmStorage.SECRET, HelmStorage.CONFIG_MAP), Helm.olderToRead(r, emptySet()).map { it.storage })
+  }
+
+  @Test
+  fun summariesOfRevisionsTheClusterDroppedAreForgotten() {
+    val demo = HelmSummary("demo", "1.0.0", "3.10", "superseded")
+    val known = mapOf(Helm.summaryKey(revision(1))!! to demo, Helm.summaryKey(revision(2))!! to demo, "sh.helm.release.v1.gone.v1/x" to demo)
+    assertEquals(setOf(Helm.summaryKey(revision(2))!!), Helm.keptSummaries(known, listOf(release(revision(2), revision(3)))).keys)
+  }
 }

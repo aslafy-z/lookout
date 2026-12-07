@@ -1,6 +1,7 @@
 package casa.nerds.lookout.store
 
 import android.content.Context
+import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.kube.AttentionItem
 import java.io.File
 import java.security.MessageDigest
@@ -57,6 +58,13 @@ data class NowSnapshot(
 
 /** The events Events last showed for a cluster, for a cold start. */
 @Serializable data class EventsSnapshot(val events: List<casa.nerds.lookout.kube.KubeEvent>, val savedAt: Long)
+
+/**
+ * The chart of each revision of a cluster's Helm releases, by `Helm.summaryKey`: a stored
+ * revision keeps its chart, so a history shows it without a read. Nothing else of a release
+ * payload is kept here.
+ */
+@Serializable data class HelmSnapshot(val charts: Map<String, HelmSummary>)
 
 /** One encrypted file per cluster in the app's private storage: what a screen last showed. */
 class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) {

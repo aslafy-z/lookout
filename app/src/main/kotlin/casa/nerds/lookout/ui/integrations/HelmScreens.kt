@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -45,6 +46,7 @@ import casa.nerds.lookout.integrations.HelmObject
 import casa.nerds.lookout.integrations.HelmPayload
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.HelmRevision
+import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.row
@@ -151,7 +153,8 @@ private fun ReleaseRow(r: HelmRelease, now: Instant, onClick: () -> Unit) {
 /**
  * One release. Its status, revision and history come from the labels of its storage objects,
  * shown at once; the chart, the notes, the objects and the values from the payload of its latest
- * revision, read when the page opens, under a line that says how that read goes.
+ * revision, read when the page opens, under a line that says how that read goes. The chart of
+ * each older revision fills in after that read, from what was kept of it or from its payload.
  */
 @Composable
 fun HelmReleaseScreen(key: HelmReleaseKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
@@ -186,7 +189,12 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (N
   val catalog = loaded(data.catalog).value
   val now = Instant.now()
   val stuck = Helm.stuckSince(release, now)
-  var charts by rememberSaveable { mutableStateOf(false) }
+  val charts by data.helmHistory.state.collectAsStateWithLifecycle()
+  val known = payload?.summary ?: Helm.summaryKey(latest)?.let { charts.summaries[it] }
+  LaunchedEffect(data) { data.helmHistory.restore() }
+  // The older revisions wait for the page's own read to end, well or not.
+  val settled = payload != null || read.error != null
+  LaunchedEffect(data, release.history, settled) { if (settled) data.helmHistory.fill(release) }
   val bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom)) {
@@ -217,8 +225,8 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (N
         listOfNotNull(
           stat("${latest.revision}", R.string.helm_stat_revision),
           latest.modifiedAt?.let { stat(ago(it, now), R.string.helm_stat_last_change) },
-          payload?.chartVersion?.let { stat(it, R.string.stat_chart_version) },
-          payload?.appVersion?.let { stat(it, R.string.helm_stat_app_version) },
+          known?.chartVersion?.let { stat(it, R.string.stat_chart_version) },
+          known?.appVersion?.let { stat(it, R.string.helm_stat_app_version) },
         )
       Box(Modifier.padding(top = 12.dp)) { Stats(stats) }
     }
@@ -237,17 +245,13 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (N
       }
     }
 
-    item(key = "history-title") {
-      SectionTitle(
-        stringResource(R.string.helm_section_history),
-        trailing = if (release.history.size > 1 && !charts) ({ TextButton(onClick = { charts = true }) { Text(stringResource(R.string.helm_history_charts)) } }) else null,
-      )
-    }
+    item(key = "history-title") { SectionTitle(stringResource(R.string.helm_section_history)) }
     itemsIndexed(release.history, key = { _, r -> "revision-${r.storage}-${r.revision}" }) { i, revision ->
       Column {
         if (i > 0) Hairline()
-        // The latest revision's payload is the page's own read; the others are read once asked for.
-        RevisionRow(data, revision, now, known = payload.takeIf { revision == latest }, read = charts && revision != latest)
+        val key = Helm.summaryKey(revision)
+        // The line under the headline says how the read of the latest revision goes.
+        RevisionRow(revision, now, summary = if (revision == latest) known else charts.summaries[key], error = charts.failed[key].takeIf { revision != latest })
       }
     }
 
@@ -270,21 +274,19 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (N
 }
 
 /**
- * One revision of the history: its number, its status when it is not a superseded one, when it
- * was written, and its chart with its version once its payload is [known] or was [read]. It
- * opens nothing.
+ * One revision of the history: its number, its status, when it was written, and its chart with
+ * its version once its [summary] is known, or the [error] that kept its payload from being
+ * read. It opens nothing.
  */
 @Composable
-private fun RevisionRow(data: ClusterData, revision: HelmRevision, now: Instant, known: HelmPayload?, read: Boolean) {
-  val state = if (read) loaded(remember(data, revision) { data.helmPayload(revision) }) else null
-  val payload = known ?: state?.value
-  val chart = payload?.let { p -> listOfNotNull(p.chart, p.chartVersion).joinToString(" ").ifEmpty { null } }
-  val detail = listOfNotNull(revision.status, chart, state?.error?.takeIf { payload == null }).joinToString(" · ")
+private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSummary?, error: String?) {
+  val chart = summary?.let { s -> listOfNotNull(s.chart, s.chartVersion).joinToString(" ").ifEmpty { null } }
+  val detail = listOfNotNull(revision.status, chart, error.takeIf { summary == null }).joinToString(" · ")
   CephRow(
     name = revision.revision.toString(),
     note = revision.modifiedAt?.let { ago(it, now) },
     detail = detail,
-    bad = revision.status == Helm.FAILED || (payload == null && state?.error != null),
+    bad = revision.status == Helm.FAILED || (summary == null && error != null),
     health = helmHealth(revision.status).takeIf { it == Health.FAIL || it == Health.WARN },
   )
 }

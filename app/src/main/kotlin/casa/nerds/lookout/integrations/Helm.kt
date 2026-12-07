@@ -27,8 +27,8 @@ enum class HelmStorage(val plural: String, val kind: String) {
   CONFIG_MAP("configmaps", "ConfigMap"),
 }
 
-/** One revision of a release, as the labels of the object that stores it tell. */
-data class HelmRevision(val namespace: String, val name: String, val revision: Int, val status: String, val modifiedAt: Instant?, val storage: HelmStorage) {
+/** One revision of a release, as the labels of the object that stores it tell. [uid] is that object's, empty when the list did not give it. */
+data class HelmRevision(val namespace: String, val name: String, val revision: Int, val status: String, val modifiedAt: Instant?, val storage: HelmStorage, val uid: String = "") {
   /** The name Helm gives the object that stores this revision. */
   val storedAs: String
     get() = "${Helm.STORED_PREFIX}$name.v$revision"
@@ -83,12 +83,22 @@ data class HelmPayload(
   val values: String,
   val objects: List<HelmObject>,
   val flux: Pair<String, String>?,
-)
+) {
+  val summary: HelmSummary
+    get() = HelmSummary(chart, chartVersion, appVersion, status)
+}
+
+/**
+ * The part of a [HelmPayload] the history of a release shows, and the only part written to disk:
+ * the chart with its version, the version of what it installs, and the status the payload held
+ * when it was read. A row takes its status from the labels, which are read again.
+ */
+@Serializable data class HelmSummary(val chart: String?, val chartVersion: String?, val appVersion: String?, val status: String)
 
 /** The object that stores a revision, with what a list of metadata gives of it. */
 @Serializable data class HelmStored(val metadata: HelmStoredMeta = HelmStoredMeta())
 
-@Serializable data class HelmStoredMeta(val name: String = "", val namespace: String = "", val labels: Map<String, String> = emptyMap(), val creationTimestamp: String? = null)
+@Serializable data class HelmStoredMeta(val name: String = "", val namespace: String = "", val labels: Map<String, String> = emptyMap(), val creationTimestamp: String? = null, val uid: String = "")
 
 @Serializable data class HelmStoredList(val items: List<HelmStored> = emptyList())
 
@@ -148,8 +158,28 @@ object Helm {
       val name = labels["name"]?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
       val revision = labels["version"]?.toIntOrNull() ?: return@mapNotNull null
       val modified = labels["modifiedAt"]?.toLongOrNull()?.let(Instant::ofEpochSecond) ?: item.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }
-      HelmRevision(item.metadata.namespace, name, revision, labels["status"].orEmpty(), modified, storage)
+      HelmRevision(item.metadata.namespace, name, revision, labels["status"].orEmpty(), modified, storage, item.metadata.uid)
     }
+
+  /**
+   * What the summary of [revision] is kept under: the name and uid of the object that stores it.
+   * Helm writes one object per revision and never rewrites its chart, and a release installed
+   * again under the same name gets objects with other uids. Null without a uid.
+   */
+  fun summaryKey(revision: HelmRevision): String? = revision.uid.takeIf { it.isNotEmpty() }?.let { "${revision.storedAs}/$it" }
+
+  /**
+   * The revisions of [release] whose payload is still to be read for the history, the newest
+   * first: every one but the latest, which the page reads itself, that has no summary in [known].
+   */
+  fun olderToRead(release: HelmRelease, known: Set<String>): List<HelmRevision> =
+    release.history.filter { r -> r != release.latest && summaryKey(r).let { it != null && it !in known } }.sortedByDescending { it.revision }
+
+  /** [summaries] without the ones of revisions [releases] no longer hold. */
+  fun keptSummaries(summaries: Map<String, HelmSummary>, releases: List<HelmRelease>): Map<String, HelmSummary> {
+    val stored = releases.flatMapTo(HashSet()) { r -> r.history.mapNotNull(::summaryKey) }
+    return summaries.filterKeys { it in stored }
+  }
 
   /** One release per namespace and name, by namespace then name, each with its revisions from the newest. */
   fun fold(revisions: List<HelmRevision>): List<HelmRelease> =
