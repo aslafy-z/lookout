@@ -201,7 +201,6 @@
     <string name="events_object">object</string>
 
     <string name="lock_title">Lookout is locked</string>
-    <string name="lock_text">Unlock with your fingerprint or screen lock.</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_confirm">Confirm it is you</string>
     <string name="theme_section">Appearance</string>
