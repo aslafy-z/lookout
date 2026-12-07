@@ -1,8 +1,5 @@
 package casa.nerds.lookout.kube
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -49,19 +46,24 @@ object ResourceTypes {
 }
 
 /**
- * Renders JSON as YAML for reading. Secret values are replaced, never shown: its data, and the
- * copy of it `kubectl apply` leaves in an annotation.
+ * An object as YAML for reading, written by [YamlWrite] as the editor's text is. Secret values are
+ * replaced, never shown: its data, and the copy of it `kubectl apply` leaves in an annotation.
  */
 object YamlView {
 
-  /** [redact] is off only for a Secret whose values the caller replaced already. */
+  /**
+   * [redact] is off only for a Secret whose values the caller replaced already. What field
+   * managers recorded of the object (`metadata.managedFields`) is left out, as `kubectl get -o
+   * yaml` leaves it out.
+   */
   fun render(obj: JsonObject, redact: Boolean = true): String {
     val shown = if (redact && (obj["kind"] as? JsonPrimitive)?.contentOrNull == "Secret") redactSecret(obj) else obj
-    return buildString { block(shown, 0) }.trimEnd() + "\n"
+    val metadata = shown["metadata"] as? JsonObject
+    return YamlWrite.text(if (metadata != null && "managedFields" in metadata) JsonObject(shown + ("metadata" to JsonObject(metadata - "managedFields"))) else shown)
   }
 
   /** [obj] as YAML with every key and value as it is: for a tree that is no Kubernetes object (the values of a Helm release). */
-  fun plain(obj: JsonObject): String = buildString { block(obj, 0, everyKey = true) }.trimEnd() + "\n"
+  fun plain(obj: JsonObject): String = YamlWrite.text(obj)
 
   private fun redactSecret(obj: JsonObject) =
     JsonObject(
@@ -79,47 +81,4 @@ object YamlView {
 
   const val HIDDEN = "<hidden>"
   const val LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
-
-  private fun StringBuilder.block(element: JsonObject, indent: Int, everyKey: Boolean = false) {
-    for ((key, value) in element) {
-      if (key == "managedFields" && !everyKey) continue
-      append(" ".repeat(indent)).append(key).append(':')
-      value(value, indent, everyKey)
-    }
-  }
-
-  private fun StringBuilder.value(value: JsonElement, indent: Int, everyKey: Boolean = false) {
-    when (value) {
-      is JsonObject ->
-        if (value.isEmpty()) append(" {}\n")
-        else {
-          append('\n')
-          block(value, indent + 2, everyKey)
-        }
-      is JsonArray ->
-        if (value.isEmpty()) append(" []\n")
-        else {
-          append('\n')
-          for (item in value) {
-            append(" ".repeat(indent)).append("-")
-            when (item) {
-              is JsonObject -> {
-                val text = buildString { block(item, indent + 2, everyKey) }
-                append(' ').append(text.trimStart()).also { if (!text.endsWith('\n')) append('\n') }
-              }
-              else -> value(item, indent + 2, everyKey)
-            }
-          }
-        }
-      JsonNull -> append(" null\n")
-      is JsonPrimitive -> append(' ').append(scalar(value)).append('\n')
-    }
-  }
-
-  private fun scalar(p: JsonPrimitive): String {
-    if (!p.isString) return p.content
-    val s = p.content
-    val plain = s.isNotEmpty() && s.none { it in ":#{}[]&*!|>'\"%@`\n" } && s.trim() == s && s !in setOf("true", "false", "null", "yes", "no") && s.toDoubleOrNull() == null
-    return if (plain) s else "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
-  }
 }

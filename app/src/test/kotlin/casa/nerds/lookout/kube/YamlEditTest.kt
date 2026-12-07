@@ -107,6 +107,27 @@ class YamlEditTest {
   }
 
   @Test
+  fun aStringABlockOrAReaderWouldChangeIsQuoted() {
+    val strings =
+      listOf(
+        // A block takes its indent from its first line that is not empty.
+        "\n  x\n", "\n\n  x\ny\n", "\n x",
+        // Characters with no shape: a reader refuses some and takes others for a line break.
+        "a\u0085b", "a\u0085b\nc\n", "a\u2028b", "a\u2028b\nc\n", "a\u2029b\nc\n", "\ufeffbom", "\ufeffbom\nx\n", "bom\ufeff", "esc\u001b[0m\nx\n", "del\u007f\nx\n", "a\u009cb",
+        // What a block does carry.
+        "\tlead tab\nx\n", "x\n\ty\n", "a\u00a0b\nc\u00a0\n", "🎉\n🎉\n", "---\nkind: X\n", "...\nx\n", "%YAML 1.2\nx\n", "'\n\"\n", "a\n#\n",
+      )
+    fun holding(s: String) = buildJsonObject {
+      put("apiVersion", "v1")
+      put("kind", "ConfigMap")
+      put("metadata", buildJsonObject { put("name", "site"); put("namespace", "web") })
+      put("data", buildJsonObject { put("k", s); put(s, "key") })
+    }
+    val changed = strings.filter { s -> holding(s).let { runCatching { (YamlEdit.read(YamlEdit.write(it), it) as? YamlRead.Ok)?.obj }.getOrNull() != it } }
+    assertEquals(emptyList<String>(), changed.map { JsonPrimitive(it).toString() })
+  }
+
+  @Test
   fun typedScalarsAreTypedAndQuotedOnesAreStrings() {
     val read = ok("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\nspec:\n  a: 3\n  b: \"3\"\n  c: true\n  d: 'true'\n  e:\n  f: ~\n  g: 1.50\n  h: yes\n  i: |\n    4\n  j: [1, \"2\", x]\n  k: {a: 1}\n")
     assertEquals(obj("""{"a":3,"b":"3","c":true,"d":"true","e":null,"f":null,"g":1.50,"h":"yes","i":"4\n","j":[1,"2","x"],"k":{"a":1}}"""), read["spec"])

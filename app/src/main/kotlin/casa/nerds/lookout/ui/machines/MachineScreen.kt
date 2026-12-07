@@ -85,7 +85,7 @@ import casa.nerds.lookout.ui.objects.Link
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.objects.ObjectUiState
 import casa.nerds.lookout.ui.objects.ObjectViewModel
-import casa.nerds.lookout.ui.objects.Yaml
+import casa.nerds.lookout.ui.objects.YamlTab
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
@@ -303,8 +303,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate)
             MachineTab.SYSTEM -> MachineSystem(address, key.name, info, readOnly, systemReads, navigate) { talosOp = it }
             MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name) }
-            MachineTab.EVENTS -> detail?.let { Events(it) }
-            MachineTab.YAML -> detail?.let { Yaml(it.yaml) }
+            MachineTab.EVENTS -> detail?.let { Events(it.events) }
+            MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
             null -> Unit
           }
         }

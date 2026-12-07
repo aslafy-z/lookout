@@ -181,8 +181,16 @@ From top to bottom, each part only when the page has it:
 7. **Action bar** (`ActionBar`), above the navigation bar.
 
 The order never changes, so the eye finds the same thing at the same
-place on every page. The page of an object is
-`ui/objects/ObjectScreen.kt`; the page of a machine,
+place on every page. The page of an object is one component,
+`PageHeader` and `PageBody` (`ui/objects/ObjectPage.kt`), for a Kubernetes
+object (`ui/objects/ObjectScreen.kt`) and for a resource of a Talos machine
+(`ui/machines/TalosResourceScreen.kt`) alike. It draws a `PageModel`
+(`page/PageModel.kt`) that each source builds from what it read: the header
+and its copies, the headline and the problem, the sections of the Overview
+(facts, keys and values, conditions), the events and the YAML. A source
+with no events (a Talos resource) has no Events tab, and one with no
+metrics no Metrics tab; what only one kind has (a rollout, tiles, pods)
+goes above the sections. The page of a machine,
 `ui/machines/MachineScreen.kt`, follows it.
 
 ### Section titles
@@ -200,6 +208,22 @@ A list of rows is one surface: each row lies on the page, a hairline
 no card around a row. That holds for the sections of Settings, a cluster's
 page (versions, sign-in, integrations, Talos, safety), the Argo CD apps and
 the items of Now.
+
+A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
+the rows of Search and the lists of Talos resources, of one machine or of
+every machine (grouped under each machine's name), are the same row, with a
+health glyph in front where the object says something of its health.
+
+Keys and their values have one style wherever they show: the labels and
+annotations of an object or a machine, the data of a ConfigMap or a Secret,
+the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
+flat rows, the key over its value, both data and selected as one block,
+copy in a menu at the end of the row (value, key, `key=value`). A value of
+more than 3 lines or 200 characters folds to what it says of itself (its
+size and lines, how many fields it holds) until the row is tapped. A hidden
+value (a Secret's) shows Show on its row, and its copy is marked sensitive.
+The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
+included: one line says it is hidden, and Show sits on its section title.
 
 A container is for what must stand apart from its page:
 
@@ -240,6 +264,39 @@ person who taps its words.
 what is under it, folded until tapped. It holds what is true but seldom
 needed: the long explanation of a sheet, the requests and limits of a
 container. A page stays short and nothing is lost.
+
+### YAML
+
+The YAML tab of a page (`YamlTab`, `ui/objects/YamlTab.kt`) is the whole
+object, to read. Its text is the one `YamlWrite` (`kube/YamlWrite.kt`)
+writes for a page and for the YAML editor alike: a string of several lines
+is a literal block (`key: |`), as `kubectl` writes it, any other string is
+plain or in double quotes, and the editor reads every value back as it was
+written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
+out, and a Secret's values are replaced by `<hidden>`.
+
+- **A row per line, its number in a gutter**, in the secondary text color,
+  as in the YAML editor. The numbers are those of the whole text.
+- **A long line wraps, and what wraps hangs** one level under where the
+  line starts, next to a hairline: the indent carries the structure of
+  YAML, so nothing but a line's own start stands in its column. The text
+  does not scroll sideways: a sideways drag on a tab is the next tab, and a
+  line that scrolls shows a phone's width of itself.
+- **What the API server set on the object is quiet**: `uid`,
+  `resourceVersion`, `generation`, `creationTimestamp` and `selfLink` stay
+  where they are, in the secondary text color, their key too. They are not
+  folded: a row to tap is 48 dp high, as much as the lines it would hide.
+  They are not moved: this tab is the one place that shows the object as
+  it is, in the order `kubectl` gives it.
+- **The manifest `kubectl apply` keeps folds**: the
+  `last-applied-configuration` annotation repeats the object on one line.
+  Over 3 lines or 200 characters, the size at which a value folds on an
+  Overview, it folds under its key, a row with the chevron of such a value,
+  until that row is tapped. Folded, it is not searched: nearly every search
+  would land in it before it reaches the object.
+- **A selection runs across the lines** and copies them as they are
+  written; the numbers and a folded key are not part of it. Copy takes the
+  whole YAML, what is folded included.
 
 ### Loading, empty and failed
 
@@ -365,7 +422,7 @@ What stays out of the bar:
   A file without a preview opens a sheet (`FileSheet`) with its name, size
   and type and the two buttons, Download filled and Share tonal.
 - **The header** holds Back and markers of the page's state (the pin),
-  never an action. On the Talos resource pages a hairline (`ScrollEdge`)
+  never an action. On the Talos resource lists a hairline (`ScrollEdge`)
   shows under it once the list has left its top, so rows cut there read as
   scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
@@ -378,7 +435,9 @@ What stays out of the bar:
 - **Find in YAML** (`YamlFindField` in `ui/objects/YamlFind.kt`) is a search
   field over the text it searches, as a filter is: always there on a YAML
   tab, opened by Find in the header of the YAML editor. Its count and its
-  two steps show once something is typed.
+  two steps show once something is typed. On a YAML tab it shares its row
+  with the copy of the YAML (and Show, for a masked one), which leave the
+  row to the count and the steps while something is typed.
 - **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
@@ -413,7 +472,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on Machines and in Search, by name |
-| Talos resources of every machine | Its screen | A chip on Machines and in Search, by name |
+| Talos resources of every machine | Its screen | A chip on Machines, by name; in Search, a row per type (the type and its group only), opening that screen |
 | The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
 | The events of the Talos machines | Events, merged with the cluster's, behind the "Talos machines" chip | Nowhere |
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |

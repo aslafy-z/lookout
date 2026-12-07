@@ -174,7 +174,24 @@ opens on it, marked with the time it was read, while fresh data loads.
   names that match. Helm releases, which are no API kind, are indexed from
   their own list while Helm is found and on, under the kind `Release`:
   `helm` or `release` as a kind word (`helm shop`, `kind:release`), or alone
-  to list them all first. Any kind opens, with a generic page
+  to list them all first. With a talosconfig paired, the resource types of
+  the Talos machines are found too. They live on the machines, not in the
+  API server, so a row names a type, never one resource: "Talos" where an
+  object has its kind, the type, its group, and it opens that type on every
+  machine. A word that names a type as `talosctl` reads it (`machinestatus`,
+  `members`, an alias) lists it first; three letters or more list the types
+  they start or hold after the objects, five at most, then "N more Talos
+  types". `talos:` lists types only, the ones worth a shortcut first, and
+  completes in the bar above the keyboard; the words after it
+  (`talos:links eth0`) go to the view it opens as its value filter, which is
+  how a resource is found by its id. Typing `kind:` with some letters lists
+  the Talos types after the kinds. Search asks the Talos API for the types
+  (one call to the endpoint, kept and shared with the other Talos screens)
+  only while the text may name one: a single word with no filter, a `talos:`
+  or a `kind:`. It reads no machine: the resources are read by the view a
+  row opens. The types Lookout never reads are never listed; a `talos:`
+  search that finds nothing counts them. A search that finds nothing says
+  that Talos resources are found by type and links to them. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
@@ -195,7 +212,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   container's state on its card, the phase under Details only while no
   container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
-  copyable), Secrets (keys and sizes; a value shows on Show and copies as
+  copyable; a value longer than 3 lines folds to its size and lines until
+  tapped), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
   HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
   A published host opens in the browser from a control on its row: each host
@@ -225,6 +243,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
+  The YAML tab shows the object as `kubectl get -o yaml` does, line by
+  line with line numbers: a string of several lines (a file in a ConfigMap)
+  is a literal block (`key: |`), a line longer than the screen wraps and
+  hangs under its own start, the fields the API server set (`uid`,
+  `resourceVersion`, `generation`, `creationTimestamp`) are dimmed, and a
+  long `last-applied-configuration` annotation is folded under its key
+  until tapped. Copy sits on the row of the find field and takes the whole
+  YAML.
   The YAML tab has a field that finds text in it, whatever the case: every
   occurrence on screen is marked, the one in hand is outlined and counted
   among all ("3 of 14"), and the two arrows, or the Search key of the
@@ -232,7 +258,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   into view. A new search starts at the first occurrence on screen or under
   it. The text is searched off the main thread once typing pauses, and the
   marks are drawn behind the text, so a ConfigMap of thousands of lines is
-  not laid out again at each letter. A Node's YAML tab has the same field.
+  not laid out again at each letter. The folded annotation is searched once
+  it is unfolded. A Node's YAML tab has the same field.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
@@ -702,7 +729,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All
   types" lists every type the cluster defines, with a filter. A type opens its
-  resources on that machine: id and the columns `talosctl get` prints. Where
+  resources on that machine, in the rows Search lists objects in: id and the
+  columns `talosctl get` prints, with a health glyph in front where the spec
+  says it (`ready`, `healthy`, `synced`, `nodeReady`, `status.ready`). Where
   the id is a key or a number, the row and its page are called by what the
   spec names the resource, and the id comes under it: a KubeSpan peer by its
   label, else its endpoint (its id is a WireGuard public key), an affiliate
@@ -710,10 +739,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   is a number or a long key by its label, hostname, name, endpoint or
   address. A column or a field that counts bytes (`receiveBytes`, `size`)
   reads as a size, with the exact count next to it on the page. A row
-  opens the page of its resource: type, namespace, id, version, phase, owner,
-  when it was created and updated, its labels, the top-level fields of its
-  spec as rows (a nested object or a list of objects stays folded, with its
-  size, until tapped) and the whole YAML, colored. Back returns to the list.
+  opens the page of its resource, the same page a Kubernetes object has: the
+  name and "machine · type" in the header with a copy menu (id, name, type),
+  then the Overview and YAML tabs (no Events or Metrics: a resource has
+  neither). The Overview gives its details (namespace, the id when the page
+  goes by another name, version, phase, owner, when it was created and
+  updated), its labels and the top-level fields of its spec as key and value
+  rows; a nested object or list shows as YAML under its key and folds, with
+  its size, when it is longer than 3 lines. YAML is the whole resource,
+  colored, with the same find as the YAML tab of an object. Back returns
+  to the list.
   The list and the page follow the COSI `Watch` call while shown (the header
   says "Live"): events are gathered for 300 ms, as the API server's are, and
   a resource that goes away while its page shows leaves what it last held,
@@ -724,11 +759,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   usually `os:admin` and the server would hand over secrets, so Lookout
   refuses them itself: types marked sensitive, the `secrets` namespace and the
   machine configuration are never requested or listed (one line counts them),
-  and the machine token SideroLink authenticates with is masked until shown.
+  and the machine token SideroLink authenticates with is masked until shown:
+  its spec says only that it is hidden until Show on its title, and its YAML
+  until the Show of its tab.
   Ids, column values, every field of a page and the YAML each have a copy
   action. "Talos resources,
-  every machine" on the Machines tab (and on an empty Search) reads one type
-  across the fleet: the type picker, then a header per machine with the same
+  every machine" on the Machines tab reads one type
+  across the fleet: the type picker (on an empty Search, the same chip lists
+  the types in Search, as `talos:`), then a header per machine with the same
   rows, each opening the same page, one call per machine (the first 12; a
   chip reads any other alone), read again every 5 minutes while shown and on
   a pull; the fleet view keeps to reads, a watch per machine being a

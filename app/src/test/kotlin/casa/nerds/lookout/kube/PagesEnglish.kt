@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -10,6 +11,7 @@ data class KindPageEn(
   val rows: List<Pair<String, String>>,
   val listTitle: String?,
   val entries: List<EntryEn>,
+  val values: List<KeyValueEn>,
   val headline: String?,
   val problem: String?,
   val links: List<Pair<String, Ref>>,
@@ -23,12 +25,14 @@ data class EntryEn(
   val detail: String? = null,
   val ok: Boolean? = null,
   val target: Ref? = null,
-  val value: String? = null,
-  val hidden: Boolean = false,
+  val lines: String? = null,
   val facts: List<Pair<String, String>> = emptyList(),
   val more: List<Pair<String, String>> = emptyList(),
   val url: String? = null,
 )
+
+/** A key and its value as a test expects them, in English. */
+data class KeyValueEn(val key: String, val value: String?, val detail: String? = null, val hidden: Boolean = false)
 
 data class TroubleEn(val message: String, val failing: Boolean)
 
@@ -36,16 +40,18 @@ data class TroubleEn(val message: String, val failing: Boolean)
 fun Stat(value: String, label: String, warn: Boolean = false) = StatEn(value, label, warn)
 
 /** The line a test expects, in English. */
-fun Entry(title: String, detail: String, ok: Boolean? = null, target: Ref? = null, value: String? = null, hidden: Boolean = false, url: String? = null) = EntryEn(title, detail, ok, target, value, hidden, url = url)
+fun Entry(title: String, detail: String, ok: Boolean? = null, target: Ref? = null, lines: String? = null, url: String? = null) = EntryEn(title, detail, ok, target, lines, url = url)
 
 /** The trouble a test expects, in English. */
 fun Trouble(message: String, failing: Boolean) = TroubleEn(message, failing)
 
-fun KindPage.en() = KindPageEn(stats.map { it.en() }, rows.en(), listTitle?.en(), entries.map { it.en() }, headline?.en(), problem?.en(), links.map { it.first.en() to it.second }, urls.mapKeys { it.key.en() })
+fun KindPage.en() = KindPageEn(stats.map { it.en() }, rows.en(), listTitle?.en(), entries.map { it.en() }, values.map { it.en() }, headline?.en(), problem?.en(), links.map { it.first.en() to it.second }, urls.mapKeys { it.key.en() })
 
 fun Stat.en() = StatEn(value.en(), label.en(), warn)
 
-fun Entry.en() = EntryEn(title, detail?.en(), ok, target, value?.en(), hidden, facts.en(), more.en(), url)
+fun Entry.en() = EntryEn(title, detail?.en(), ok, target, lines?.en(), facts.en(), more.en(), url)
+
+fun KeyValue.en() = KeyValueEn(key, shown?.en() ?: value, detail?.en(), hidden)
 
 fun Trouble.en() = TroubleEn(message.en(), failing)
 

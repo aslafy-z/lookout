@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AssistChip
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -72,10 +74,11 @@ import casa.nerds.lookout.ui.objects.CreateStart
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.TalosFleetTypesKey
+import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
 
 /** [onBack] is null when Search is a tab, with nothing behind it. */
@@ -174,11 +177,11 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             }
           }
           // Custom kinds can number in the hundreds: they are picked by typing, not shown all at once.
-          // Talos resources live on the machines, not in the API server: they open the fleet view.
+          // Talos resources live on the machines, not in the API server: their types are listed the same way.
           if (state.otherKinds > 0 || state.talos) item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               if (state.otherKinds > 0) LinkChip(stringResource(R.string.search_other_kinds, state.otherKinds)) { viewModel.query.value = "kind:" }
-              if (state.talos) LinkChip(stringResource(R.string.fleet_talos_resources)) { navigate(TalosFleetTypesKey) }
+              if (state.talos) LinkChip(stringResource(R.string.fleet_talos_resources)) { viewModel.query.value = "talos:" }
             }
           }
         }
@@ -200,6 +203,12 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
+      val openType: (TalosTypeHit) -> Unit = { navigate(TalosFleetKey(it.type, state.talosFilter)) }
+      // The Talos types a search did not ask for close the list; the rest is one `talos:` away.
+      val talosTypes: LazyListScope.() -> Unit = {
+        items(state.talosTypes, key = { "t-${it.type}" }) { type -> TalosTypeRow(type, state.talosFilter) { openType(type) } }
+        if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.query.value = "talos:${state.talosWord}" }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
+      }
       if (state.kindChoices.isNotEmpty()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           items(state.kindChoices, key = { "k-${it.group}/${it.kind}" }) { k ->
@@ -208,6 +217,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
               viewModel.query.value = Search.complete(state.query, "kind:${k.token}")
             }
           }
+          talosTypes()
         }
       } else {
       if (state.kindCounts.size > 1) {
@@ -223,7 +233,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (listed != null && state.cluster != null) item(key = "create") { CreateRow(listed) { create(listed) } }
-        if (!state.indexing && state.hits.isEmpty() && state.completions.isEmpty()) item { Text(stringResource(R.string.search_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
+          NothingFound(state) { viewModel.query.value = "talos:" }
+        }
+        state.talosNamed?.let { type -> item(key = "t-${type.type}") { TalosTypeRow(type, state.talosFilter) { openType(type) } } }
         state.hits.forEachIndexed { i, hit ->
           // While browsing, a header starts each namespace (or kind) the list moves into.
           val group =
@@ -242,12 +255,13 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           }
         }
         if (state.more > 0) item(key = "more") { TextButton(onClick = viewModel::showMore) { Text(stringResource(R.string.search_more, state.more)) } }
+        talosTypes()
       }
       }
     }
     creating?.let { CreateFlow(it, navigate) { creating = null } }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start one.
-    if (typing && WindowInsets.isImeVisible) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query } }) { token ->
+    if (typing && WindowInsets.isImeVisible) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query && (it != TALOS_TOKEN || state.talos) } }) { token ->
       viewModel.query.value =
         if (token in TOKENS) state.query.let { q -> if (q.isEmpty() || q.endsWith(" ")) q + token else "$q $token" }
         else Search.complete(state.query, token)
@@ -270,8 +284,52 @@ private fun KindRow(k: KindChoice, onClick: () -> Unit) {
   }
 }
 
+/**
+ * A Talos resource type, among the objects and as plain as one: "Talos" where their kind is, its
+ * API group and what a tap reads under its name.
+ */
+@Composable
+private fun TalosTypeRow(type: TalosTypeHit, filter: String, onClick: () -> Unit) {
+  ListRow(
+    onClick,
+    leading = { Text(stringResource(R.string.search_talos), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.width(52.dp)) },
+  ) {
+    Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    val where = if (filter.isEmpty()) stringResource(R.string.search_talos_where, type.group) else stringResource(R.string.search_talos_where_filtered, type.group, filter)
+    Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+/**
+ * Why the list is empty. With Talos, a search for objects says where the machines' resources
+ * are found, and one for types how many are never listed.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun NothingFound(state: SearchUiState, onTalos: () -> Unit) {
+  val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    when {
+      !state.talosScope -> {
+        Text(stringResource(R.string.search_none), color = quiet)
+        if (state.talos) {
+          Text(stringResource(R.string.search_none_talos), style = MaterialTheme.typography.bodySmall, color = quiet)
+          LinkChip(stringResource(R.string.fleet_talos_resources), onTalos)
+        }
+      }
+      !state.talos -> Text(stringResource(R.string.search_talos_unpaired), color = quiet)
+      state.problem == null -> {
+        Text(stringResource(R.string.talos_types_none), color = quiet)
+        if (state.talosHidden > 0) Text(pluralStringResource(R.plurals.talos_sensitive_hidden, state.talosHidden, state.talosHidden), style = MaterialTheme.typography.bodySmall, color = quiet)
+      }
+    }
+  }
+}
+
+private const val TALOS_TOKEN = "talos:"
+
 /** Filters a query can start with. */
-private val TOKENS = listOf("kind:", "ns:", "on:", "is:failing", "app=")
+private val TOKENS = listOf("kind:", TALOS_TOKEN, "ns:", "on:", "is:failing", "app=")
 
 @Composable
 private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
@@ -385,19 +443,17 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      // A kind too long for the column (a custom one, PersistentVolume) goes in full under the name.
-      val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN }
-      if (showKind) Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp))
-      Column(Modifier.weight(1f)) {
-        Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-        val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
-        val where = listOfNotNull(kind.takeIf { showKind && short == null }, namespace, node, hit?.via).joinToString(" · ")
-        if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      hit?.obj?.problem?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-    }
+  // A kind too long for the column (a custom one, PersistentVolume) goes in full under the name.
+  val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN }
+  ListRow(
+    onClick,
+    leading = if (showKind) { { Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp)) } } else null,
+    trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
+  ) {
+    Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
+    val where = listOfNotNull(kind.takeIf { showKind && short == null }, namespace, node, hit?.via).joinToString(" · ")
+    if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

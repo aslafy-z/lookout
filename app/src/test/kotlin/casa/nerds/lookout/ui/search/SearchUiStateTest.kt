@@ -4,7 +4,10 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.talos.Definitions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchUiStateTest {
@@ -63,5 +66,138 @@ class SearchUiStateTest {
     assertEquals("Release", named.kindFilter)
     assertEquals(listOf("jellyfin"), named.hits.map { it.obj.name })
     assertEquals(listOf("shop", "jellyfin"), searchUiState("c", withReleases, null, "kind:release ", 50, null, null, talos = false).hits.map { it.obj.name })
+  }
+
+  private val machines = TalosTypes(Definitions.catalog(), null)
+
+  private fun talos(q: String, idx: List<IndexedObject> = index, types: TalosTypes? = machines, cat: ApiCatalog? = null) = searchUiState("c", idx, null, q, 50, cat, null, talos = true, types)
+
+  @Test
+  fun aWordThatNamesATalosTypeListsItBeforeTheObjects() {
+    val idx = index + IndexedObject("ConfigMap", "kube-system", "machinestatus-notes")
+    val s = talos("MachineStatus", idx)
+    assertEquals(TalosTypeHit("MachineStatuses.runtime.talos.dev", "MachineStatuses", "runtime.talos.dev"), s.talosNamed)
+    assertEquals(listOf("machinestatus-notes"), s.hits.map { it.obj.name })
+    assertEquals(emptyList<TalosTypeHit>(), s.talosTypes)
+    assertFalse(s.indexing)
+  }
+
+  @Test
+  fun aWordThatStartsTalosTypesListsThemAfterTheObjects() {
+    val s = talos("mount")
+    assertEquals(null, s.talosNamed)
+    assertEquals(listOf("MountStatuses.block.talos.dev", "MountStatuses.runtime.talos.dev"), s.talosTypes.map { it.type })
+    assertEquals(0, s.talosMore)
+    // Two letters name a type by its alias only: "di" is not "disks".
+    assertEquals(emptyList<TalosTypeHit>(), talos("di").talosTypes)
+    assertEquals("Disks", talos("disk").talosNamed?.name)
+  }
+
+  @Test
+  fun aLongListOfTalosTypesIsCutWithItsRestCounted() {
+    val many = TalosTypes(casa.nerds.lookout.talos.TalosCatalog.of((1..8).map { casa.nerds.lookout.talos.CosiResource("rd$it", Definitions.spec("Link${it}Statuses.net.talos.dev", "network", listOf("link${it}status"))) }), null)
+    val s = talos("link", types = many)
+    assertEquals(5, s.talosTypes.size)
+    assertEquals(3, s.talosMore)
+    assertEquals("link", s.talosWord)
+    val scoped = talos("talos:link", types = many)
+    assertEquals(8, scoped.talosTypes.size)
+    assertEquals(0, scoped.talosMore)
+  }
+
+  @Test
+  fun kubernetesFiltersKeepTalosTypesOut() {
+    assertEquals(null, talos("ns:monitoring members").talosNamed)
+    assertEquals(null, talos("members is:failing").talosNamed)
+    assertEquals(null, talos("members loki").talosNamed)
+  }
+
+  @Test
+  fun sensitiveTypesAreNeverListed() {
+    for (q in listOf("machineconfig", "mc", "talos:machineconfig", "talos:secret", "osrootsecret", "kind:kubespan", "talos:")) {
+      val s = talos(q)
+      assertEquals(q, null, s.talosNamed)
+      assertTrue(q, s.talosTypes.none { "secrets" in it.type || "MachineConfig" in it.type || "KubeSpanIdent" in it.type })
+    }
+    assertEquals(4, talos("talos:machineconfig").talosHidden)
+  }
+
+  @Test
+  fun theTalosTokenListsTypesAndNoObjects() {
+    val idx = index + IndexedObject("ConfigMap", "kube-system", "members")
+    val all = talos("talos:", idx)
+    assertTrue(all.talosScope)
+    assertEquals(emptyList<String>(), all.hits.map { it.obj.name })
+    assertEquals(7, all.talosTypes.size)
+    // The types worth a shortcut come first.
+    assertEquals("MachineStatuses", all.talosTypes.first().name)
+    assertEquals(listOf("talos:machinestatus", "talos:m", "talos:mountstatus.block"), all.completions.take(3))
+    val one = talos("talos:members ", idx)
+    assertEquals("Members", one.talosNamed?.name)
+    assertEquals(emptyList<TalosTypeHit>(), one.talosTypes)
+    assertEquals(emptyList<String>(), one.hits.map { it.obj.name })
+    assertEquals(emptyList<Pair<String, Int>>(), one.kindCounts)
+  }
+
+  @Test
+  fun wordsAfterTheTalosTokenAreCarriedAsTheValueFilter() {
+    val s = talos("talos:members cp-1")
+    assertEquals("Members", s.talosNamed?.name)
+    assertEquals("cp-1", s.talosFilter)
+    // The other types the word starts are left out once it has rows to find.
+    val links =
+      TalosTypes(
+        casa.nerds.lookout.talos.TalosCatalog.of(
+          listOf("LinkStatuses" to "link", "LinkSpecs" to "linkspec").map { (name, alias) -> casa.nerds.lookout.talos.CosiResource(name, Definitions.spec("$name.net.talos.dev", "network", listOf(alias))) }
+        ),
+        null,
+      )
+    assertEquals(listOf("LinkSpecs"), talos("talos:link", types = links).talosTypes.map { it.name })
+    assertEquals(emptyList<TalosTypeHit>(), talos("talos:link eth0", types = links).talosTypes)
+    assertEquals("", talos("members").talosFilter)
+  }
+
+  @Test
+  fun kindCompletionOffersTalosTypesAfterTheKinds() {
+    val kind = ApiKind(ResourceType("MachineDeployment", "cluster.x-k8s.io", "v1", "machinedeployments", namespaced = true), "machinedeployment", emptyList())
+    val s = talos("kind:machine", cat = ApiCatalog(listOf(kind)))
+    assertEquals(listOf("MachineDeployment"), s.kindChoices.map { it.kind })
+    assertEquals(listOf("MachineStatuses"), s.talosTypes.map { it.name })
+    // With no kind to complete, the bar offers the Talos types.
+    assertEquals(listOf("talos:machinestatus"), talos("kind:machinest").completions)
+    // `kind:` alone lists kinds only.
+    assertEquals(emptyList<TalosTypeHit>(), talos("kind:").talosTypes)
+  }
+
+  @Test
+  fun aKindFilterThatNamesNoKindButATalosTypeListsIt() {
+    assertEquals("Members", talos("kind:members ").talosNamed?.name)
+    // A kind that lists objects keeps to them.
+    assertEquals(null, talos("kind:pod ").talosNamed)
+  }
+
+  @Test
+  fun typesAreReadOnlyForAQueryThatMayNameOne() {
+    assertEquals(null, talosWord(""))
+    assertEquals(null, talosWord("ns:monitoring "))
+    assertEquals(null, talosWord("kind:"))
+    assertEquals(null, talosWord("loki grafana"))
+    assertEquals("ms", talosWord("ms"))
+    assertEquals("", talosWord("talos:"))
+    assertEquals("link", talosWord("talos:link eth0"))
+    assertEquals("mach", talosWord("kind:mach"))
+    assertEquals("members", talosWord("kind:members "))
+  }
+
+  @Test
+  fun withoutTalosOrBeforeItsTypesAreReadNothingIsListed() {
+    assertEquals(null, searchUiState("c", index, null, "members", 50, null, null, talos = false, machines).talosNamed)
+    val reading = talos("talos:members", types = TalosTypes(null, null))
+    assertTrue(reading.indexing)
+    assertFalse(talos("members", types = TalosTypes(null, null)).indexing)
+    val failed = talos("talos:members", types = TalosTypes(null, "Talos API: no answer in 10 s"))
+    assertFalse(failed.indexing)
+    assertEquals("Talos API: no answer in 10 s", failed.problem)
+    assertEquals(null, talos("members", types = TalosTypes(null, "Talos API: no answer in 10 s")).problem)
   }
 }

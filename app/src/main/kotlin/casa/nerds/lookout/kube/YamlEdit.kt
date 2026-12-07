@@ -130,69 +130,8 @@ object YamlEdit {
   /** What changes from [before] to [after], both as the API server gave them, as lines of the YAML the editor shows. */
   fun diff(before: JsonObject, after: JsonObject): List<DiffLine> = LineDiff.of(write(clean(before)), write(clean(after)))
 
-  /** [obj] as block YAML that [read] gives back unchanged: strings of several lines as literal blocks. */
-  fun write(obj: JsonObject): String = buildString { block(obj, 0) }.ifEmpty { "{}\n" }
-
-  private fun StringBuilder.block(element: JsonObject, indent: Int) {
-    for ((key, value) in element) {
-      append(" ".repeat(indent)).append(if (plain(key)) key else JsonPrimitive(key).toString()).append(':')
-      value(value, indent)
-    }
-  }
-
-  private fun StringBuilder.value(value: JsonElement, indent: Int) {
-    when (value) {
-      is JsonObject ->
-        if (value.isEmpty()) append(" {}\n")
-        else {
-          append('\n')
-          block(value, indent + 2)
-        }
-      is JsonArray ->
-        if (value.isEmpty()) append(" []\n")
-        else {
-          append('\n')
-          for (item in value) {
-            append(" ".repeat(indent)).append('-')
-            if (item is JsonObject && item.isNotEmpty()) append(' ').append(buildString { block(item, indent + 2) }.trimStart()) else value(item, indent + 2)
-          }
-        }
-      JsonNull -> append(" null\n")
-      is JsonPrimitive -> if (value.isString) string(value.content, indent) else append(' ').append(value.content).append('\n')
-    }
-  }
-
-  private fun StringBuilder.string(s: String, indent: Int) {
-    when {
-      plain(s) -> append(' ').append(s).append('\n')
-      literal(s) -> {
-        val body = s.trimEnd('\n')
-        val trailing = s.length - body.length
-        append(" |").append(if (trailing == 0) "-" else if (trailing == 1) "" else "+").append('\n')
-        for (line in body.split('\n')) {
-          if (line.isNotEmpty()) append(" ".repeat(indent + 2)).append(line)
-          append('\n')
-        }
-        repeat(trailing - 1) { append('\n') }
-      }
-      else -> append(' ').append(JsonPrimitive(s).toString()).append('\n')
-    }
-  }
-
-  /** Whether [s] reads back as the same string without quotes around it. */
-  private fun plain(s: String): Boolean {
-    if (s.isEmpty() || s.trim() != s || typed(s) != null || NUMBER_LIKE.matches(s) || s.lowercase() in WORDS) return false
-    val first = s[0]
-    val starts = first.isLetterOrDigit() || first in "_/." || (first == '-' && s.length > 1 && (s[1].isLetter() || s[1] == '-') && !s.startsWith("---"))
-    return starts && s.none { it < ' ' || it == '\u007f' } && ": " !in s && " #" !in s && !s.endsWith(':')
-  }
-
-  /** Whether [s], of several lines, can be written as a literal block: nothing a block would lose or misread. */
-  private fun literal(s: String): Boolean {
-    if ('\n' !in s || s.trimEnd('\n').isEmpty()) return false
-    val lines = s.trimEnd('\n').split('\n')
-    return !lines[0].startsWith(' ') && lines.none { line -> line.any { (it < ' ' && it != '\t') || it == '\u007f' } || (line.isNotEmpty() && line.isBlank()) || line.endsWith(' ') || line.endsWith('\t') }
-  }
+  /** [obj] as the YAML [read] gives back unchanged. */
+  fun write(obj: JsonObject): String = YamlWrite.text(obj)
 
   /** What a scalar written without quotes is when it is not a string: null, a boolean or a number. */
   private fun typed(s: String): JsonElement? =
@@ -251,10 +190,4 @@ object YamlEdit {
   private val SERVER_METADATA = setOf("managedFields", "resourceVersion", "uid", "generation", "creationTimestamp", "selfLink", "deletionTimestamp", "deletionGracePeriodSeconds")
   private val IDENTITY = listOf("apiVersion", "kind", "metadata.name", "metadata.namespace")
   private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][-+]?[0-9]+)?")
-
-  /** Strings another YAML reader could take for a number: written in quotes. */
-  private val NUMBER_LIKE = Regex("[-+]?\\.?[0-9][0-9_,.:xXoOa-fA-FeE+-]*|[-+]?\\.(inf|Inf|INF)|\\.(nan|NaN|NAN)")
-
-  /** Strings YAML 1.1 readers, kubectl among them, take for a boolean or a null: written in quotes. */
-  private val WORDS = setOf("true", "false", "null", "yes", "no", "on", "off", "y", "n")
 }

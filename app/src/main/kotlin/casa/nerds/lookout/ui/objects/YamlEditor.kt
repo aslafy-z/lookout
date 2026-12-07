@@ -252,7 +252,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         if (finding) {
           val field = remember { FocusRequester() }
           LaunchedEffect(Unit) { field.requestFocus() }
-          YamlFindField(find, focus = field) {
+          YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
             finding = false
             find.query = ""
           }

@@ -1,0 +1,87 @@
+package casa.nerds.lookout.page
+
+import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.text.Txt
+
+/**
+ * A key and its value as a cluster or a machine wrote them: a label, an annotation, a key of a
+ * ConfigMap or a Secret, a field of a Talos spec. Both are data.
+ */
+data class KeyValue(
+  val key: String,
+  /** What the row shows and a copy takes; null for a value that is not text (a binary key), which [detail] describes. */
+  val value: String?,
+  /** What the row shows in place of [value] when the two differ: a count of bytes as a size, the count kept. */
+  val shown: Txt? = null,
+  /** What a value says of itself while folded: its size and lines, how many fields it holds. */
+  val detail: Txt? = null,
+  /** Hidden until a person asks to see it: a Secret value, a field of a type TalosGate masks. */
+  val hidden: Boolean = false,
+  /** The value is YAML, colored when shown. */
+  val yaml: Boolean = false,
+) {
+  /** The value as the row draws it: the line end that ends most files, `\n` or `\r\n`, is no line of its own. */
+  val text: String?
+    get() = value?.removeSuffix("\n")?.removeSuffix("\r")
+
+  /** Too long to stand under its key: the row shows [detail] until it is tapped. */
+  val folds: Boolean
+    get() = text?.let { it.lines().size > FOLD_LINES || it.length > FOLD_CHARS } ?: false
+
+  companion object {
+    /** The most lines a value shows under its key without being folded. */
+    const val FOLD_LINES = 3
+
+    /** The most characters a value shows under its key without being folded. */
+    const val FOLD_CHARS = 200
+  }
+}
+
+/** One section of a page's Overview, under its title. */
+sealed interface PageSection {
+  val title: Txt
+
+  /**
+   * Labels of Lookout's over values read: what an object is, when it was made, who owns it. A
+   * value that is a published host has in [urls] the address a browser opens; a row whose label
+   * is in [copies] has a copy button that takes that text (a time as written, not as shown).
+   */
+  data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap(), val copies: Map<Txt, String> = emptyMap()) : PageSection
+
+  /**
+   * Keys and their values, all data; [empty] is said when there is none. A [masked] section says
+   * that note in place of its values, keys included, until a person asks to see them, and its
+   * values then copy as sensitive content.
+   */
+  data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null, val masked: Txt? = null) : PageSection
+
+  /** What the object reports of its state, condition by condition. */
+  data class Conditions(override val title: Txt, val conditions: List<Condition>) : PageSection
+}
+
+/** One of the copies the header offers: the name, the id, a link. */
+data class PageCopy(val label: Txt, val text: String)
+
+/**
+ * What the page of one object shows, whether the object is a Kubernetes object or a resource of
+ * a Talos machine: the header, the state in a few words, the sections of its Overview, its
+ * events and its YAML. Each source builds it from what it reads; the page draws it the same way.
+ */
+data class PageModel(
+  val title: String,
+  val subtitle: String,
+  val copies: List<PageCopy>,
+  val headline: Txt? = null,
+  /** What is wrong, in the source's own words, under the headline. */
+  val problem: Txt? = null,
+  val sections: List<PageSection> = emptyList(),
+  val yaml: String,
+  /** The YAML with what is hidden masked, shown until a person asks for [yaml]; null when nothing is. */
+  val maskedYaml: String? = null,
+  /** The events about the object; null where the source has none, and the page then has no Events tab. */
+  val events: List<EventRow>? = null,
+)
+
+/** What stands for a value that is hidden until shown. */
+const val MASK = "••••••••"

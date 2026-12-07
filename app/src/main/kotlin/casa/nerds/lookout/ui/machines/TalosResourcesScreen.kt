@@ -49,13 +49,20 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
-import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosGate
+import casa.nerds.lookout.talos.TalosPage
+import casa.nerds.lookout.talos.TalosRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
+import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.talos.TalosType
-import casa.nerds.lookout.talos.TalosValues
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ScrollEdge
@@ -172,9 +179,11 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
       LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
     } else {
       LoadContent(resources) { list ->
-        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Each row reads its spec: built off the main thread, again at each update of the watch.
+        val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
+        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          items(list, key = { it.id }) { r -> ResourceRow(type, r) { navigate(TalosResourceKey(key.node, key.machine, type.type, r.id)) } }
+          items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
         }
       }
     }
@@ -182,39 +191,40 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
 }
 
 /**
- * One resource: its id, then its print columns. Where the id is a key or a number, what the
- * spec calls the resource comes first and the id under it, cut in its middle. A tap opens its
- * page, and the copy menu copies the id, the column values or the YAML. The values of a type
- * [TalosGate] masks stay hidden until shown, the name taken from them too.
+ * One resource, as Search lists an object: a health glyph where a status field of its spec says
+ * something ([TalosPage.ok]), its id, then its print columns. Where the id is a key or a number,
+ * what the spec calls the resource comes first and the id under it, cut in its middle. A tap
+ * opens its page, and the copy menu copies the id, the column values or the YAML. The values of
+ * a type [TalosGate] masks stay hidden until shown, the name taken from them too.
  */
 @Composable
-fun ResourceRow(type: TalosType, r: CosiResource, onOpen: () -> Unit) {
+fun ResourceRow(type: TalosType, row: TalosRow, onOpen: () -> Unit) {
+  val r = row.resource
   val masked = TalosGate.masked(type)
   var shown by rememberSaveable(r.id + "|shown") { mutableStateOf(!masked) }
-  val name = remember(type, r) { TalosValues.title(type, r) }
-  val title = name.takeIf { shown }
-  val summary = remember(type, r, title) { type.summary(r, title) }
-  Surface(onClick = onOpen, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-          Text(title ?: r.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          if (title != null) Text(r.id, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-          val line = if (shown) summary else MASK
-          if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-        }
-        if (masked) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-        CopyMenu(
-          r.id,
-          listOfNotNull(
-            stringResource(R.string.copy_id) to { r.id },
-            if (summary.isNotEmpty()) stringResource(R.string.copy_values) to { summary } else null,
-            stringResource(R.string.copy_yaml) to { r.metadataYaml() + r.specYaml() },
-          ),
-          sensitive = masked,
-        )
-      }
-    }
+  val title = row.name.takeIf { shown }
+  val summary = row.summary
+  val ok = row.ok
+  ListRow(
+    onOpen,
+    leading = ok?.let { { HealthGlyph(if (it) Health.OK else Health.WARN, size = 10.dp) } },
+    trailing = {
+      if (masked) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+      CopyMenu(
+        r.id,
+        listOfNotNull(
+          stringResource(R.string.copy_id) to { r.id },
+          if (summary.isNotEmpty()) stringResource(R.string.copy_values) to { summary } else null,
+          stringResource(R.string.copy_yaml) to { r.metadataYaml() + r.specYaml() },
+        ),
+        sensitive = masked,
+      )
+    },
+  ) {
+    Text(title ?: r.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    if (title != null) Text(r.id, fontFamily = Mono, style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    val line = if (shown) summary else MASK
+    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
   }
 }
 
@@ -228,6 +238,3 @@ fun LiveMarker(state: Loaded<*>) {
     modifier = Modifier.padding(horizontal = 8.dp),
   )
 }
-
-/** What stands for a value [TalosGate] masks. */
-const val MASK = "••••••••"

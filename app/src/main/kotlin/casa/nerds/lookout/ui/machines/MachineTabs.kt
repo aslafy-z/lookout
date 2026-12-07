@@ -52,7 +52,6 @@ import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.talosCall
-import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -64,6 +63,8 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.ConditionRow
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.ObjectDetail
+import casa.nerds.lookout.ui.objects.ValueRows
+import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -107,11 +108,11 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
     }
     if (detail.labels.isNotEmpty()) {
       item(key = "labels-title") { SectionTitle(stringResource(R.string.object_labels)) }
-      item(key = "labels") { Facts(detail.labels.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
+      item(key = "labels") { ValueRows(detail.labels.map { (k, v) -> KeyValue(k, v) }, "labels") }
     }
     if (detail.annotations.isNotEmpty()) {
       item(key = "annotations-title") { SectionTitle(stringResource(R.string.object_annotations)) }
-      item(key = "annotations") { Facts(detail.annotations.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
+      item(key = "annotations") { ValueRows(detail.annotations.map { (k, v) -> KeyValue(k, v) }, "annotations") }
     }
   }
 }

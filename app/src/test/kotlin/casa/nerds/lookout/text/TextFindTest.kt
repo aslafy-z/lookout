@@ -72,6 +72,17 @@ class TextFindTest {
   }
 
   @Test
+  fun occurrencesThatStartInAPartLeftOutAreNotCounted() {
+    val found = TextFind.find("pod..pod..pod..pod", "pod")
+    assertEquals(listOf(0, 5, 10, 15), found.without(emptyList()).starts.toList())
+    assertEquals(listOf(0, 15), found.without(listOf(4..12)).starts.toList())
+    // One that starts before the part and runs into it stays; one that starts on its last character goes.
+    assertEquals(listOf(0, 5), found.without(listOf(6..10, 15..15)).starts.toList())
+    assertEquals(3, found.without(listOf(4..7)).length)
+    assertEquals(0, found.without(listOf(0..17)).size)
+  }
+
+  @Test
   fun aTextOfThousandsOfLinesIsSearchedWhole() {
     val text = (1..20_000).joinToString("\n") { "  key$it: value of line $it" }
     val found = TextFind.find(text, "VALUE")
