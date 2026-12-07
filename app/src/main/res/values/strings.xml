@@ -235,6 +235,7 @@
     <string name="copy_key">Copy key</string>
     <string name="copy_pair">Copy key=value</string>
     <string name="copy_id">Copy id</string>
+    <string name="copy_type">Copy type</string>
     <string name="copy_values">Copy values</string>
     <string name="copy_yaml">Copy YAML</string>
     <string name="object_show">Show</string>
