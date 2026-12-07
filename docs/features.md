@@ -145,7 +145,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   (what the headline says is not a tile too: how many pods of a workload
   are ready, a claim's "Bound"):
   workloads (strategy, containers with images and resources, and their
-  rollout, see "A rollout, live" below), Pods
+  rollout, see "A rollout, live" below), ReplicaSets (pods available, the
+  Deployment revision they hold, containers; no strategy, they roll nothing
+  out), Pods
   (containers ready in the headline; under it what is wrong: the reason a
   container fails, or for a pod that does not start or is not ready the
   scheduler's message or its last warning event, "FailedMount: ..."; a pod

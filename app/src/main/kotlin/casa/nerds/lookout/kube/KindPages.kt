@@ -104,6 +104,17 @@ object KindPages {
   }
 
   /**
+   * A ReplicaSet: the pods available, the revision of its Deployment it holds, and the containers.
+   * It rolls nothing out, so it has no strategy nor pods up to date; how many are ready is the headline.
+   */
+  fun replicaSet(obj: JsonObject): KindPage {
+    val available = obj.at("status").int("availableReplicas")
+    val stats = listOf(stat("$available", R.string.stat_available, available < obj.at("spec").int("replicas", 1)))
+    val rows = listOfNotNull(obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) })
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(obj.at("spec", "template", "spec")))
+  }
+
+  /**
    * A Node as the page of its machine shows it: what it is and what it offers in the rows, its
    * taints as the list. The rest is told elsewhere on that page and left out here: whether it is
    * ready is the headline, the name and the first internal address are the header, and a Talos

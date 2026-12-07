@@ -325,7 +325,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             }
           }
         }
-        page = if (key.kind == "Job") KindPages.job(raw) else KindPages.workload(raw, key.kind)
+        page = when (key.kind) {
+          "Job" -> KindPages.job(raw)
+          "ReplicaSet" -> KindPages.replicaSet(raw)
+          else -> KindPages.workload(raw, key.kind)
+        }
         links += templateLinks(raw, key.kind, ns)
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
