@@ -91,8 +91,10 @@ The grammar, in the order a screen is checked against it:
    say a red row is down ("NotReady 5 d", or "Talos API not answering" on
    a machine still ready), once a row, in the failing color. Nothing
    amber is written in amber on a row. A failure in the words of a machine
-   or a network (a dial error, a stack) goes under `Details`, behind one
-   plain sentence.
+   or a network (a dial error, a stack) is told in one place, the page of
+   the thing that failed: a row of a list says it in one plain sentence
+   ("Talos API not answering") and the machine's page has the error line
+   of the read.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
    what Now puts first and for a banner; never for a chip in a row.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,

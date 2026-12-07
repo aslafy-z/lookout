@@ -49,7 +49,6 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.talos.LoadLevel
-import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -202,7 +201,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
         overflow = TextOverflow.Ellipsis,
       )
       // A machine that is not ready already says so in red: one status sentence a row.
-      m.talosError?.let { TalosSilent(it, standsAlone = m.ready) }
+      if (m.talosError != null) TalosSilent(standsAlone = m.ready)
       FindingLines(m.findings)
       if (m.unhealthyServices.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -221,16 +220,13 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
 }
 
 /**
- * The Talos API of a machine did not answer: one plain line, and what the call said, [error], as
- * the machine or the network wrote it, folded under Details. The line is the status sentence of
- * the row when it [standsAlone], on a machine whose Node is still ready.
+ * The Talos API of a machine did not answer: one plain line. What the call said is on the
+ * machine's own page, in the sections that read Talos. The line is the status sentence of the
+ * row when it [standsAlone], on a machine whose Node is still ready.
  */
 @Composable
-private fun TalosSilent(error: String, standsAlone: Boolean) {
-  Column {
-    Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall, color = if (standsAlone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-    Details { Text(error, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-  }
+private fun TalosSilent(standsAlone: Boolean) {
+  Text(stringResource(R.string.fleet_talos_silent), style = MaterialTheme.typography.bodySmall, color = if (standsAlone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
 }
 
 /** CPU and memory in use against what the machine offers; the line stands out from [USAGE_WARN]. */
