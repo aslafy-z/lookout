@@ -463,6 +463,9 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
+  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, worst first. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = foldTalos(core + parts.flatMap { it }).sortedBy { it.severity.ordinal }
+
   /**
    * [items] with the unhealthy Talos services of a machine whose node is not ready told on that
    * node's item: one machine, one card.
