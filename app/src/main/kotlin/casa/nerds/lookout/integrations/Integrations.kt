@@ -112,6 +112,15 @@ class Integrations(context: Context) {
   fun active(vararg kinds: IntegrationKind): Integration? =
     kinds.firstNotNullOfOrNull { k -> _found.value.orEmpty().firstOrNull { it.kind == k && isEnabled(it) && !it.unread } }
 
+  /**
+   * The integrations the last discovery of [cluster] found, null when it never ran, and the
+   * ones turned off there: what is kept on the phone, for any cluster, with no call made.
+   */
+  fun knownFor(cluster: String): Pair<List<Integration>?, Set<String>> {
+    val kept = seenPrefs.getString(cluster, null)?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() }
+    return kept?.let(::integrationsOf) to (prefs.getStringSet(cluster, null)?.toSet() ?: emptySet())
+  }
+
   /** The integrations found so far, discovering them first if that has not finished. */
   suspend fun ready(client: KubeClient): List<Integration> = _found.value ?: discover(client)
 
