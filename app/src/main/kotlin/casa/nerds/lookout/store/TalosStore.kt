@@ -40,7 +40,7 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
 
   private val _pairs = MutableStateFlow<Map<String, String>>(emptyMap())
 
-  /** Cluster key to [StoredTalos.key]. */
+  /** Cluster key to [StoredTalos.key], or to [NONE] for a cluster told to use none. */
   val pairs: StateFlow<Map<String, String>> = _pairs.asStateFlow()
 
   private val loaded = CompletableDeferred<Unit>()
@@ -74,9 +74,11 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
       config.contexts.keys.toList()
     }
 
+  /** Pairs [cluster] with the context [talos], or with none: that choice is kept too, so [resolveFor] pairs nothing in its place. */
   fun pair(cluster: String, talos: String?) {
-    prefs.edit().apply { if (talos == null) remove(cluster) else putString(cluster, talos) }.apply()
-    _pairs.value = if (talos == null) _pairs.value - cluster else _pairs.value + (cluster to talos)
+    val choice = talos ?: NONE
+    prefs.edit().putString(cluster, choice).apply()
+    _pairs.value = _pairs.value + (cluster to choice)
   }
 
   /** Drops the pairings of clusters that are gone. */
@@ -96,12 +98,12 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
   /**
    * The Talos context paired with [cluster], whose kubeconfig context is [kubeContext]. Without
    * a pairing, a talosconfig context named like the cluster (`admin@lab` and `lab`, as
-   * talosctl writes them) is paired on first use.
+   * talosctl writes them) is paired on first use. A cluster told to use none stays without.
    */
   suspend fun resolveFor(cluster: String, kubeContext: String): ResolvedTalosContext? =
     withContext(Dispatchers.IO) {
       val key =
-        _pairs.value[cluster]
+        _pairs.value[cluster]?.also { if (it == NONE) return@withContext null }
           ?: kubeContext.substringAfter('@', "").takeIf { it.isNotEmpty() }?.let { name ->
             _configs.value.singleOrNull { it.context == name && it.problem == null }?.key?.also { pair(cluster, it) }
           }
@@ -109,6 +111,11 @@ class TalosStore(context: Context, private val box: KeystoreBox = KeystoreBox())
       val fileId = key.substringBefore('/')
       runCatching { Talosconfig.parse(open(fileId)).resolve(key.substringAfter('/')) }.getOrNull()
     }
+
+  companion object {
+    /** The pairing of a cluster whose owner picked no talosconfig. */
+    const val NONE = ""
+  }
 
   private fun open(fileId: String): String = box.open(File(dir, "$fileId.enc").readBytes()).decodeToString()
 
