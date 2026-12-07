@@ -124,4 +124,4 @@ data class ShellKey(
 @Serializable data object TalosFleetTypesKey : NavKey
 
 /** The resources of [type] on every Talos machine of the cluster. */
-@Serializable data class TalosFleetKey(val type: String) : NavKey
+@Serializable data class TalosFleetKey(val type: String, val filter: String = "") : NavKey

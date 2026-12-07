@@ -89,7 +89,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   val nodes = loaded(data?.nodes)
   val type = catalog.value?.find(key.type)
   val machines = remember(nodes.value) { nodes.value?.let { Fleet.talosMachines(it) } }
-  var filter by rememberSaveable { mutableStateOf("") }
+  var filter by rememberSaveable { mutableStateOf(key.filter) }
   var picked by rememberSaveable { mutableStateOf<String?>(null) }
   val one = machines?.firstOrNull { it.name == picked }
   // A picked machine is read alone, whether or not it is among the first ones.
