@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Takes Lookout's screenshots from the demo cluster held in the app: no cluster, no network.
+
+On the emulator named by ANDROID_SERIAL: installs the debug build, starts it with a clean state
+for each theme, explores the demo from the introduction, and walks a fixed list of screens,
+saving build/shots/<screen>-<theme>.png. With --readme it also writes the screenshots the README
+is drawn from (docs/screenshots) and draws the README images (compose.py).
+
+The pictures are the same at every run. The demo's data was captured at one moment
+(`capturedAt` of assets/demo/cluster.json): the app is started with that instant as the demo's
+clock (the `demo_now` extra a debug build reads), and the emulator's clock is set to it, in UTC,
+before each screen, so what is written as an age and what is written as a time read alike. The
+status bar shows 12:00, full Wi-Fi and battery; animations are off while it runs and the
+keyboard is hidden where a field takes the focus, and everything is put back after.
+
+Needs adb and Pillow. Run from the repository root after a debug build (mise run shots does both).
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "build/shots"
+README_SHOTS = ROOT / "docs/screenshots"
+PACKAGE = "casa.nerds.lookout"
+DATA = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())
+CAPTURED = DATA["capturedAt"]
+CAPTURED_MS = int(datetime.fromisoformat(CAPTURED.replace("Z", "+00:00")).timestamp() * 1000)
+
+serial = os.environ.get("ANDROID_SERIAL", "")
+if not serial.startswith("emulator-"):
+    sys.exit("set ANDROID_SERIAL to the emulator (emulator-<port>): screenshots are never taken on a phone")
+
+
+def adb(*args, binary=False, check=True):
+    out = subprocess.run(["adb", "-s", serial, *args], capture_output=True, check=check).stdout
+    return out if binary else out.decode(errors="replace")
+
+
+def pod(namespace, prefix):
+    """The name of the demo's pod of [namespace] whose name starts with [prefix]."""
+    return next(p["metadata"]["name"] for p in DATA["lists"]["v1/pods"] if p["metadata"]["namespace"] == namespace and p["metadata"]["name"].startswith(prefix))
+
+
+def texts():
+    """The texts of Lookout on screen with the middle of each; nothing when the screen cannot be read."""
+    adb("shell", "rm", "-f", "/sdcard/lookout-ui.xml")
+    adb("shell", "uiautomator", "dump", "/sdcard/lookout-ui.xml", check=False)
+    xml = adb("exec-out", "cat", "/sdcard/lookout-ui.xml", check=False)
+    if not xml.startswith("<?xml"):
+        return []
+    found = []
+    for node in ET.fromstring(xml).iter("node"):
+        if node.get("package") != PACKAGE:
+            continue
+        text = (node.get("text") or node.get("content-desc") or "").replace("​", "")
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+        if text:
+            found.append((text, (x1 + x2) // 2, (y1 + y2) // 2))
+    return found
+
+
+def wait(*wanted, timeout=60):
+    """Waits until every text wanted is on screen, in Lookout, and gives the screen back."""
+    end = time.time() + timeout
+    while time.time() < end:
+        screen = texts()
+        if all(any(w in text for text, _, _ in screen) for w in wanted):
+            return screen
+        time.sleep(1)
+    sys.exit(f"not on screen after {timeout} s: {wanted}")
+
+
+def tap(text, *then, exact=True):
+    """Taps the text, then waits for what follows."""
+    for found, x, y in wait(text):
+        if found == text or (not exact and text in found):
+            adb("shell", "input", "tap", str(x), str(y))
+            return wait(*then) if then else None
+    sys.exit(f"no '{text}' to tap")
+
+
+def no_keyboard():
+    """Hides what an input method shows over a focused field: its toolbar, and what the clipboard holds, which an emulator shares with its host."""
+    for _ in range(5):
+        if "mInputShown=true" not in adb("shell", "dumpsys", "input_method"):
+            return
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+    sys.exit("the input method stays on screen")
+
+
+def at_capture():
+    """The emulator's clock back on the instant the demo was captured."""
+    adb("shell", "cmd", "alarm", "set-time", str(CAPTURED_MS))
+
+
+def link(target, *then):
+    at_capture()
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"lookout://{target}", PACKAGE)
+    return wait(*then)
+
+
+def shot(name, theme, readme=None):
+    time.sleep(2)  # Charts and bars finish drawing.
+    png = adb("exec-out", "screencap", "-p", binary=True)
+    path = OUT / f"{name}-{theme}.png"
+    path.write_bytes(png)
+    print(path.relative_to(ROOT))
+    if readme and args.readme:
+        image = Image.open(path).convert("RGB")
+        image.resize((image.width // 2, image.height // 2), Image.LANCZOS).save(README_SHOTS / f"{readme}-{theme}.png", optimize=True)
+
+
+def status_bar(on):
+    """The demo status bar: 12:00, full Wi-Fi and battery, no notification."""
+    demo = lambda *extras: adb("shell", "am", "broadcast", "-a", "com.android.systemui.demo", *extras)
+    if not on:
+        demo("-e", "command", "exit")
+        return
+    adb("shell", "settings", "put", "global", "sysui_demo_allowed", "1")
+    demo("-e", "command", "enter")
+    demo("-e", "command", "clock", "-e", "hhmm", "1200")
+    demo("-e", "command", "network", "-e", "wifi", "show", "-e", "level", "4", "-e", "fully", "true", "-e", "mobile", "hide")
+    demo("-e", "command", "battery", "-e", "level", "100", "-e", "plugged", "false")
+    demo("-e", "command", "notifications", "-e", "visible", "false")
+
+
+def walk(theme):
+    adb("shell", "pm", "clear", PACKAGE)
+    adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
+    at_capture()
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED)
+    wait("Explore a demo cluster")
+    shot("intro", theme)
+    tap("Explore", "lookout-demo", "Next")
+    tap("Next", "Open Lookout")
+    at_capture()
+    tap("Open Lookout", "need you", "CrashLoopBackOff")
+    shot("now", theme, readme="now")
+    at_capture()
+    tap("Logs", "Previous run")
+    shot("crash-logs", theme)
+    link("object/deployment/media/immich-machine-learning", "Deployment", "Rollout")
+    shot("workload", theme)
+    tap("Restart", "read-only")
+    shot("refused", theme)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    jellyfin = pod("media", "jellyfin-")
+    link(f"object/pod/media/{jellyfin}", "containers ready")
+    shot("pod", theme)
+    link(f"object/pod/media/{pod('media', 'immich-machine-learning-')}", "containers ready", "CrashLoopBackOff")
+    shot("object", theme, readme="object")
+    link(f"logs/media/{jellyfin}", "Previous run")
+    shot("pod-logs", theme)
+    link("object/Application.argoproj.io/argocd/home", "Argo CD application")
+    shot("argo", theme, readme="argo")
+    link("now", "need you")
+    tap("Events", "events")
+    shot("events", theme)
+    at_capture()
+    tap("Search", "Browse")
+    no_keyboard()
+    shot("search", theme, readme="search")
+    at_capture()
+    tap("Machines", "ready", "Talos v")
+    shot("machines", theme, readme="machines")
+    link("machine/worker-1", "worker-1", "System")
+    shot("machine", theme)
+    tap("More actions", "Files")
+    tap("Files", "etc/")
+    shot("files", theme)
+    tap("etc/", "hosts")
+    tap("hosts", "localhost", exact=False)
+    shot("file", theme)
+    link("now", "need you")
+    tap("Settings", "Clusters")
+    shot("settings", theme)
+    tap("lookout-demo", "Integrations")
+    shot("cluster", theme, readme="cluster")
+
+
+parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+parser.add_argument("--apk", default=str(ROOT / "app/build/outputs/apk/debug/app-debug.apk"))
+parser.add_argument("--readme", action="store_true", help="also write docs/screenshots and draw the README images")
+args = parser.parse_args()
+
+shutil.rmtree(OUT, ignore_errors=True)
+OUT.mkdir(parents=True)
+adb("install", "-r", args.apk)
+settings = {key: adb("shell", "settings", "get", "global", key).strip() for key in ("auto_time", "auto_time_zone", "window_animation_scale", "transition_animation_scale", "animator_duration_scale")}
+zone = adb("shell", "getprop", "persist.sys.timezone").strip()
+try:
+    for key in settings:
+        adb("shell", "settings", "put", "global", key, "0")
+    adb("shell", "cmd", "alarm", "set-timezone", "UTC")
+    status_bar(True)
+    for theme in ("light", "dark"):
+        walk(theme)
+finally:
+    status_bar(False)
+    adb("shell", "cmd", "uimode", "night", "no")
+    for key, value in settings.items():
+        if value and value != "null":
+            adb("shell", "settings", "put", "global", key, value)
+    if zone:
+        adb("shell", "cmd", "alarm", "set-timezone", zone)
+if args.readme:
+    subprocess.run([sys.executable, str(ROOT / "dev/screenshots/compose.py")], check=True)

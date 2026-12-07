@@ -155,17 +155,43 @@ No operator runs: the objects of Argo CD, cert-manager, CloudNativePG, the
 Gateway API and Rook carry the status one would write, with the CRDs and
 the relative dates of the fixtures (`dev/fixtures/lib.sh`).
 
-### Retaking the screenshots
+### Taking screenshots
 
-`mise run screenshots` retakes `docs/screenshots/` in both themes, records
-the demo loop and draws the README images of `docs/assets/` (`hero-*`,
-`screens-*`, `loop-*`) from them, under the same file names. It wants the
-demo above in an emulator named by `ANDROID_SERIAL`: Lookout installed, the
-two files of `lookout-demo` imported, that cluster in use, the theme on
-Auto. `dev/screenshots/take.py` walks the app by its links with the demo
-status bar on and waits for a calm host, since a machine in Docker reports
-the host's load; `dev/screenshots/compose.py` needs no device and can be
-run alone to redraw the images. They need Pillow and ffmpeg.
+Screenshots for a pull request and for the README come from the demo
+cluster held in the app: no cluster and no network, and the same pictures
+at every run.
+
+```bash
+ANDROID_SERIAL=emulator-5554 mise run shots         # build/shots/<screen>-<theme>.png
+ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screenshots and the README images
+```
+
+`dev/screenshots/shots.py` installs the debug build and, for each theme,
+clears its data, explores the demo from the introduction and walks a fixed
+list of screens: `intro`, `now`, `crash-logs`, `workload`, `refused` (a
+restart the demo declines), `pod`, `object`, `pod-logs`, `argo`, `events`,
+`search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`. The
+demo's data was captured at one moment (`capturedAt` of
+`assets/demo/cluster.json`): the app is started with that instant as the
+demo's clock (the `demo_now` extra, read by debug builds only) and the
+emulator's clock is set to it, in UTC, before each screen, so ages and times
+read alike at every run. The status bar shows 12:00 with full Wi-Fi and
+battery; animations are off while it runs, and the clock, time zone and
+animations are put back after. Where a field takes the focus (Search) the
+keyboard is hidden: its toolbar would show, and with it what the clipboard
+holds, which an emulator shares with its host. Two runs give the same
+pixels but for the cursor of that field, which may be caught on or off, and
+the end of the gesture handle. Give the pull request's pictures from
+`build/shots/`, light and dark.
+
+With `--readme` (`mise run screenshots`) it also writes the screenshots the
+README is drawn from (`docs/screenshots/`, half size) and runs
+`dev/screenshots/compose.py`, which draws `docs/assets/hero-*` and
+`screens-*` and needs no device. The README's demo loop
+(`docs/assets/loop-*.gif`) opens the history of a log, which the demo has
+no store for: `mise run screenshots:loop` (`dev/screenshots/take.py`)
+records it on the live homelab above, imported in the emulator and in use.
+They need Pillow, and ffmpeg for the loop.
 
 ### The fixtures on kind
 
@@ -385,7 +411,8 @@ mise run test:device   # Compose UI tests on the running emulator
 mise run bench:scale   # time the derivations over a made-up 3000-pod cluster (see below)
 mise run shot          # screenshot to build/shot.png
 mise run dev:qr        # the current context as QR codes in the terminal, -o build/qr for SVG files (see reaching-a-cluster.md, "QR codes")
-mise run screenshots   # retake docs/screenshots and the README images (see above)
+mise run shots         # screenshots of the demo held in the app to build/shots (see above)
+mise run screenshots   # the same, then docs/screenshots and the README images
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
 

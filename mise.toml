@@ -35,9 +35,17 @@ run = "android run --apks=app/build/outputs/apk/debug/app-debug.apk"
 description = "Save a screenshot of the device to build/shot.png"
 run = "mkdir -p build && android screen capture -o build/shot.png"
 
+[tasks.shots]
+description = "Take the screenshots from the demo cluster held in the app, on the emulator named by ANDROID_SERIAL: build/shots/<screen>-<theme>.png, the same at every run"
+run = ["./gradlew :app:assembleDebug", "dev/screenshots/shots.py"]
+
 [tasks.screenshots]
-description = "Retake docs/screenshots and the README images of docs/assets from the demo homelab, on the emulator named by ANDROID_SERIAL"
-run = ["dev/screenshots/take.py", "dev/screenshots/compose.py"]
+description = "Retake docs/screenshots and the README images of docs/assets from the demo cluster held in the app, on the emulator named by ANDROID_SERIAL"
+run = ["./gradlew :app:assembleDebug", "dev/screenshots/shots.py --readme"]
+
+[tasks."screenshots:loop"]
+description = "Record the README's demo loop (docs/assets/loop-*.gif) on the live demo homelab, on the emulator named by ANDROID_SERIAL"
+run = "dev/screenshots/take.py"
 
 [tasks."dev:fixtures"]
 description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux, Helm) and shell targets into the kind test cluster ($KUBECONFIG)"

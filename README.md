@@ -421,15 +421,16 @@ mise run emulator      # start the medium_phone emulator
 mise run run           # build, install and launch
 mise run test          # JVM unit tests
 mise run dev:talos     # a six-machine Talos cluster in Docker
-mise run dev:demo      # a homelab on it: the data of the screenshots
+mise run dev:demo      # a homelab on it: the data of the in-app demo
+mise run shots         # screenshots from the in-app demo, on an emulator
 mise run dev:fixtures  # load sample objects into a local kind cluster
 mise run dev:rollout   # start a slow rollout on its rollout fixtures
 ```
 
 Testing uses local clusters only: a Talos cluster in Docker
 (`mise run dev:talos`, three control planes and three workers) that
-`mise run dev:demo` fills with a homelab, for the Talos API and the
-screenshots, and a `kind` cluster filled by `mise run dev:fixtures` with
+`mise run dev:demo` fills with a homelab, for the Talos API and the data
+of the demo cluster the screenshots are taken on, and a `kind` cluster filled by `mise run dev:fixtures` with
 sample objects of every integration in every state.
 
 | Read | For |
