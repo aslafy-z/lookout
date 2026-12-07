@@ -2024,6 +2024,7 @@
     <string name="error_talos_watch_silent">The Talos watch sent nothing in %1$d s</string>
     <string name="error_no_version">The API server told no version</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
+    <string name="demo_read_only">The demo cluster is read-only: it shows what a cluster looks like, and nothing was changed.</string>
     <string name="logs_no_pods">No pod of this workload is running now.</string>
     <string name="log_store_query_failed">query failed</string>
     <string name="log_store_no_pod">%1$s has no running pod (its Service has no endpoints).</string>
