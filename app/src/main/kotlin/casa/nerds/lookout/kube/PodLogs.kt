@@ -47,13 +47,13 @@ object PodLogs {
    * Null when the pods tell no container (a pod read as a table line).
    */
   fun pick(pods: List<KubePod>): String? {
-    val init = pods.flatMap { p -> p.status.initContainerStatuses }
+    val init = pods.flatMap { p -> p.status.initContainerStatuses }.filter { it.name.isNotEmpty() }
     init.firstOrNull { it.failing }?.let { return it.name }
     pods.flatMap(::statuses).firstOrNull { it.failing }?.let { return it.name }
     val sidecars = pods.flatMapTo(HashSet()) { it.spec.sidecars }
     init.firstOrNull { it.name !in sidecars && it.state.running != null }?.let { return it.name }
     pods.flatMap(::statuses).filter { it.restartCount > 0 }.maxByOrNull { it.restartCount }?.let { return it.name }
-    return pods.firstNotNullOfOrNull { it.spec.containers.firstOrNull()?.name } ?: pods.firstNotNullOfOrNull { it.status.containerStatuses.firstOrNull()?.name?.ifEmpty { null } }
+    return pods.firstNotNullOfOrNull { it.spec.containers.firstOrNull()?.name } ?: pods.firstNotNullOfOrNull { p -> statuses(p).firstOrNull()?.name }
   }
 
   /**
@@ -69,6 +69,9 @@ object PodLogs {
   /** The log of [container] of [pod]: the run that ended when it waits to start again, else the current one. */
   fun target(pod: KubePod, container: String): LogTarget = LogTarget(container, previous(pod, container, preferPrevious = false))
 
+  /** Whether a container with [status] has a log to read: it runs, it ended, or it ran before. */
+  fun hasLog(status: ContainerStatus?): Boolean = status != null && (status.state.running != null || status.state.terminated != null || ranBefore(status))
+
   private fun previous(pod: KubePod, container: String, preferPrevious: Boolean): Boolean {
     val status = statuses(pod).firstOrNull { it.name == container } ?: return false
     return ranBefore(status) && (preferPrevious || status.state.waiting != null)
@@ -76,5 +79,6 @@ object PodLogs {
 
   private fun ranBefore(status: ContainerStatus): Boolean = status.restartCount > 0 || status.lastState.terminated != null
 
-  private fun statuses(pod: KubePod): List<ContainerStatus> = pod.status.initContainerStatuses + pod.status.containerStatuses + pod.status.ephemeralContainerStatuses
+  /** The statuses of every container of [pod] that has a name: a pod read as a table line has statuses without one. */
+  private fun statuses(pod: KubePod): List<ContainerStatus> = (pod.status.initContainerStatuses + pod.status.containerStatuses + pod.status.ephemeralContainerStatuses).filter { it.name.isNotEmpty() }
 }

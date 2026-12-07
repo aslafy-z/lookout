@@ -123,6 +123,8 @@ class PodLogsTest {
     assertEquals(LogTarget("app", previous = false), PodLogs.target(sidecarPod, preferPrevious = true))
     // A pod read as a table line knows no container name: the log view picks.
     assertEquals(LogTarget(null, previous = false), PodLogs.target(KubePod(), preferPrevious = true))
+    val line = KubePod(status = PodStatus(containerStatuses = listOf(ContainerStatus(restartCount = 5, state = crashLoop))))
+    assertEquals(LogTarget(null, previous = false), PodLogs.target(line, preferPrevious = true))
   }
 
   @Test
@@ -146,6 +148,15 @@ class PodLogsTest {
         statuses = listOf(ContainerStatus("app", state = running)),
       )
     assertEquals(setOf("migrate", "proxy"), PodLogs.restarted(listOf(p)))
+  }
+
+  @Test
+  fun aContainerHasALogOnceItRan() {
+    assertFalse(PodLogs.hasLog(null))
+    assertFalse(PodLogs.hasLog(ContainerStatus("app", state = initializing)))
+    assertTrue(PodLogs.hasLog(ContainerStatus("app", state = running)))
+    assertTrue(PodLogs.hasLog(ContainerStatus("migrate", state = done)))
+    assertTrue(PodLogs.hasLog(ContainerStatus("app", restartCount = 2, state = crashLoop)))
   }
 
   @Test

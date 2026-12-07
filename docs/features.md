@@ -244,7 +244,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   Stopped, in gray: the deletion stopped it, whatever its exit code; one of
   a pod that never restarts its containers counts only when it ended within
   a minute of the deletion),
-  a tap unfolding the full image, requests, limits and ports, and Open a
+  a tap unfolding the full image, requests, limits and ports, Logs on any
+  container that ran (the run that ended when it waits to start again),
+  init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
   Services (endpoints and their pods, ports), PVCs (who mounts them), ConfigMaps (keys and values, each
@@ -399,7 +401,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   opens on the container that needs a look: an init container that fails
   (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
   the init container the pod waits on, else the one that restarted most,
-  else the first regular one. When the kubelet answers that
+  else the first regular one. Logs on a pod's page, on a failing workload
+  of Now and on a container row open on that container. When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.

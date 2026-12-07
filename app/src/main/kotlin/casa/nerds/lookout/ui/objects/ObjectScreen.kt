@@ -58,6 +58,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.text.Txt
@@ -70,6 +71,7 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
@@ -189,12 +191,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val actions =
           listOfNotNull(
             logPod?.let { pod ->
-              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
+              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> s.failing } }
               val logs =
                 when {
-                  d.pod != null -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.problem != null && pod.restarts > 0)
+                  d.pod != null -> podLogs(pod, preferPrevious = false)
                   // One failing pod tells more than all of them merged.
-                  failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
+                  failing != null -> podLogs(failing, preferPrevious = true)
                   d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
                   else -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name)
                 }
@@ -388,7 +390,11 @@ private fun LazyListScope.kindOverview(
     // The shell sheet opens in the containers and sidecars that run, and a debug container goes next to one; a plain init container offers neither.
     val shells = d.pod?.runningContainers.orEmpty().toSet()
     val debug = d.pod?.let(::debugLabel) ?: R.string.debug_action
-    rowList("container-rows", d.containers) { c -> ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug) }
+    // A container's log, init ones included, opens on that container; on the run that ended when it waits to start again.
+    val logs: ((String) -> Unit)? = d.pod?.let { pod -> { name -> navigate(podLogs(pod, name)) } }
+    rowList("container-rows", d.containers) { c ->
+      ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) })
+    }
   }
   if (d.pods.isNotEmpty()) {
     // Past the cap, the pods of a workload or a Job open in Search, which pages through them.

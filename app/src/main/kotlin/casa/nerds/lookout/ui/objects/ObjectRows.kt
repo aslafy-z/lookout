@@ -148,13 +148,13 @@ private fun NameLine(name: String, end: @Composable () -> Unit) {
 /**
  * A container of a pod: its glyph, its name, its role and image, its state and restarts, and how
  * its last run ended. A tap unfolds the rest of its spec (the full image, requests, limits,
- * ports) and, for a running container, [onShell], which opens a shell in it, and [onDebug],
+ * ports) and, for a container that ran, [onLogs], which opens its log; for a running one, [onShell], which opens a shell in it, and [onDebug],
  * which adds a debug container next to it (or opens the one that runs, as [debugLabel] says);
  * null where neither can open, which the action bar explains. The state the page gives as
  * [problem], under its headline, is not told again: the row keeps the restarts.
  */
 @Composable
-internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action) {
+internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null) {
   val s = c.status
   val name = c.spec.title
   var open by rememberSaveable("container|$name") { mutableStateOf(false) }
@@ -177,8 +177,9 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
     if (open) {
       Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         c.spec.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) }
-        if (onShell != null || onDebug != null) {
+        if (onLogs != null || onShell != null || onDebug != null) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            onLogs?.let { logs -> TextButton(onClick = { logs(name) }) { Text(stringResource(R.string.now_logs)) } }
             onShell?.let { shell -> TextButton(onClick = { shell(name) }) { Text(stringResource(R.string.shell_card_open)) } }
             onDebug?.let { debug -> TextButton(onClick = { debug(name) }) { Text(stringResource(debugLabel)) } }
           }

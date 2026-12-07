@@ -9,6 +9,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
@@ -296,8 +297,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         pods = Attention.withDetails(light, whole)
         reassess()
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
-        val container = firstFailing.status.containerStatuses.maxByOrNull { it.restartCount }?.name?.takeIf { it.isNotEmpty() }
-        val log = runCatching { lastLogLine(data, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, container, previous = firstFailing.restarts > 0) }.getOrNull()
+        // The container and run its Logs opens on, so the line shown is the first one read there.
+        val target = PodLogs.target(firstFailing, preferPrevious = true)
+        val log = runCatching { lastLogLine(data, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, previous = target.previous) }.getOrNull()
         update { it.copy(firstFailureLog = log) }
       }
     }
