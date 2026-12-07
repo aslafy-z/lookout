@@ -25,8 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -230,10 +230,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                 if (!remove) {
                   when (field.type) {
                     SchemaField.Type.BOOLEAN ->
-                      Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(field.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Switch(checked = value.text == "true", onCheckedChange = { put(it.toString()); touched = true })
-                      }
+                      SwitchRow(field.name, value.text == "true", { put(it.toString()); touched = true }, titleStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono), inset = false)
                     SchemaField.Type.CHOICE -> {
                       Label(R.string.edit_field_value)
                       Chips(field.choices, selected = value.text) { put(it); touched = true }

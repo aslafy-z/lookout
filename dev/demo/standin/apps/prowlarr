@@ -1,0 +1,9 @@
+PORTS="9696" MEM_MB=18 EVERY=90
+--- log
+[Info] Bootstrap: Starting Prowlarr - /app/bin/Prowlarr - Version 2.2.3.5296
+[Info] AppFolderInfo: Data directory is being overridden to [/config]
+[Info] Microsoft.Hosting.Lifetime: Now listening on: http://[::]:9696
+--- tick
+[Info] ApplicationIndexerSyncService: Syncing indexers to Sonarr
+[Info] ApplicationIndexerSyncService: Syncing indexers to Radarr
+[Info] IndexerStatusService: 6 indexers healthy

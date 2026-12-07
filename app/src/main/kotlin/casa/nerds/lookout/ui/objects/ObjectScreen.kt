@@ -70,6 +70,8 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
@@ -124,6 +126,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       }
     }
   }
+  // The tab shown, kept here so a read that fails between two that answer does not lose it.
+  var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
@@ -225,6 +229,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val browse = { url: String -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }
         PageBody(
           model,
+          tab,
+          { tab = it },
           Modifier.fillMaxSize(),
           browse = browse,
           pulling = pulling,
@@ -353,7 +359,7 @@ private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navig
       Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
+            HealthGlyph(if (c.ready || c.completed) Health.OK else if (c.failing) Health.FAIL else Health.PENDING)
             Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             // The reason the page gives under its headline is not told again on the card of the container it comes from.
             val state = if (raw(reason) == d.problem) pluralStringResource(R.plurals.container_restarts, c.restartCount, c.restartCount) else pluralStringResource(R.plurals.container_state, c.restartCount, reason, c.restartCount)
@@ -372,7 +378,7 @@ private fun LazyListScope.kindOverview(d: ObjectDetail, rollout: Rollout?, navig
   items(d.pods, key = { "p-" + it.metadata.name }) { p ->
     Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
       Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready }) Health.OK else Health.PENDING)
+        HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready || it.completed }) Health.OK else Health.PENDING)
         Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
         Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
@@ -439,6 +445,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit, browse: (String) -> U
   val folds = target == null && e.more.isNotEmpty()
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   var open by rememberSaveable(e.title + "open") { mutableStateOf(false) }
+  val lines = e.lines?.text()
   Surface(
     onClick = { if (folds) open = !open else target?.let(navigate) },
     enabled = target != null || folds,
@@ -446,7 +453,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit, browse: (String) -> U
     color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (e.url != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (e.url != null || lines != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
         // A published host is data to take away, on a row that opens its Service too.
@@ -455,18 +462,20 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit, browse: (String) -> U
         }
         e.url?.let { OpenInBrowser(it, browse) }
         if (folds) Icon(painterResource(R.drawable.ic_chevron), contentDescription = stringResource(if (open) R.string.details_fold else R.string.details_unfold), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f))
+        // The lines of an entry (the rules of a group) copy as a ConfigMap's value does.
+        if (lines != null) CopyMenu(e.title, listOf(stringResource(R.string.copy_value) to { lines }, stringResource(R.string.copy_key) to { e.title }, stringResource(R.string.copy_pair) to { "${e.title}=$lines" }))
       }
       e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
       if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) } }
-      e.lines?.text()?.let { text ->
-        val lines = text.lines()
-        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+      lines?.let { text ->
+        val each = text.lines()
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 12.dp)) {
           Selectable(Modifier.padding(12.dp), enabled = target == null) {
-            Text(if (all || lines.size <= PREVIEW_LINES) text else lines.take(PREVIEW_LINES).joinToString("\n"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            Text(if (all || each.size <= PREVIEW_LINES) text else each.take(PREVIEW_LINES).joinToString("\n"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
           }
         }
-        if (lines.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, lines.size)) }
+        if (each.size > PREVIEW_LINES) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.object_show_less) else stringResource(R.string.object_show_all, each.size)) }
       }
     }
   }
@@ -485,10 +494,11 @@ private fun OpenInBrowser(url: String, browse: (String) -> Unit) {
 
 /**
  * Labels of Lookout's over values read, in one card; each value selects alone. A value that is
- * a published host has in [urls] the address its row hands to [browse].
+ * a published host has in [urls] the address its row hands to [browse]; a row whose label is in
+ * [copies] has a copy button for that text.
  */
 @Composable
-internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap(), browse: (String) -> Unit = {}) {
+internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap(), browse: (String) -> Unit = {}, copies: Map<Txt, String> = emptyMap()) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       rows.forEach { (k, v) ->
@@ -498,6 +508,7 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
             Selectable { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
           }
           urls[v]?.let { OpenInBrowser(it, browse) }
+          copies[k]?.let { copy -> CopyButton(k.text()) { copy } }
         }
       }
     }

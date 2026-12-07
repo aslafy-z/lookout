@@ -1,0 +1,11 @@
+EXIT=1 EXIT_AFTER=4
+--- log
+restic 0.18.1 compiled with go1.25.4 on linux/amd64
+repository 8f2c1a04 opened (version 2, compression level auto)
+using parent snapshot 51e9b7d2
+[0:00] 100.00%  4 / 4 index files loaded
+Fatal: unable to create lock in backend: repository is already locked exclusively by PID 31 on library-backup-29416980-x7k2p by root (UID 0, GID 0)
+lock was created at 2026-12-05 03:00:14 (26h12m3s ago)
+storage ID 7d41e8aa
+the `unlock` command can be used to remove stale locks
+--- tick

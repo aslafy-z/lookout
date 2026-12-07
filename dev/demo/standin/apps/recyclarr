@@ -1,0 +1,10 @@
+EXIT=0 EXIT_AFTER=5
+--- log
+[INF] Recyclarr v7.5.2
+[INF] Processing Sonarr Server: [sonarr]
+[INF] Created 0 New Custom Formats, Updated 2 Existing Custom Formats
+[INF] All quality profiles are up to date!
+[INF] Processing Radarr Server: [radarr]
+[INF] Total of 0 custom formats were synced
+[INF] Completed at {ts}
+--- tick

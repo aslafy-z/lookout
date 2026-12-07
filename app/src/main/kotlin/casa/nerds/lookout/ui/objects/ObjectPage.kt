@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.KeyValue
@@ -55,6 +57,7 @@ import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -92,12 +95,15 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
- * handed to [browse].
+ * handed to [browse]. The [tab] shown, one of [PageTab], is the screen's to keep: it outlives a
+ * read that fails and the page that comes back after it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageBody(
   model: PageModel,
+  tab: String,
+  onTab: (String) -> Unit,
   modifier: Modifier = Modifier,
   pulling: Boolean = false,
   onPull: (() -> Unit)? = null,
@@ -125,7 +131,7 @@ fun PageBody(
           }
           links()
         }
-        PageTabs(model, Modifier.weight(1f), overview, top, metrics, browse)
+        PageTabs(model, tab, onTab, Modifier.weight(1f), overview, top, metrics, browse)
         bottom()
       }
     }
@@ -134,16 +140,15 @@ fun PageBody(
 
 /** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
 @Composable
-private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit) {
-  var tab by rememberSaveable { mutableStateOf(TAB_OVERVIEW) }
+private fun PageTabs(model: PageModel, tab: String, onTab: (String) -> Unit, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?, browse: (String) -> Unit) {
   val events = model.events
-  val keys = listOfNotNull(TAB_OVERVIEW, TAB_METRICS.takeIf { metrics != null }, TAB_EVENTS.takeIf { events != null }, TAB_YAML)
+  val keys = listOfNotNull(PageTab.OVERVIEW, PageTab.METRICS.takeIf { metrics != null }, PageTab.EVENTS.takeIf { events != null }, PageTab.YAML)
   val labels =
     keys.map { k ->
       when (k) {
-        TAB_OVERVIEW -> stringResource(R.string.object_overview)
-        TAB_METRICS -> stringResource(R.string.object_metrics)
-        TAB_EVENTS -> stringResource(R.string.object_events, events.orEmpty().size)
+        PageTab.OVERVIEW -> stringResource(R.string.object_overview)
+        PageTab.METRICS -> stringResource(R.string.object_metrics)
+        PageTab.EVENTS -> stringResource(R.string.object_events, events.orEmpty().size)
         else -> stringResource(R.string.object_yaml)
       }
     }
@@ -160,7 +165,7 @@ private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListSta
     }
   }
   LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
-  LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let { tab = it } }
+  LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let(onTab) }
   if (keys.size > 1) {
     PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex)) {
       labels.forEachIndexed { i, label ->
@@ -178,12 +183,12 @@ private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListSta
   }
   // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
   var metricsSeen by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(pager.currentPage, keys) { if (keys.getOrNull(pager.currentPage) == TAB_METRICS) metricsSeen = true }
+  LaunchedEffect(pager.currentPage, keys) { if (keys.getOrNull(pager.currentPage) == PageTab.METRICS) metricsSeen = true }
   HorizontalPager(pager, modifier, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
     when (keys[page]) {
-      TAB_METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
-      TAB_EVENTS -> Events(events.orEmpty())
-      TAB_YAML -> YamlTab(model.yaml, model.maskedYaml)
+      PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
+      PageTab.EVENTS -> Events(events.orEmpty())
+      PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml)
       else -> Overview(model, overview, top, browse)
     }
   }
@@ -191,6 +196,8 @@ private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListSta
 
 @Composable
 private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
+  // A page has one masked section at most: the spec of a Talos type that holds a credential.
+  var revealed by rememberSaveable { mutableStateOf(false) }
   LazyColumn(state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     top()
     model.sections.forEachIndexed { i, section ->
@@ -198,7 +205,7 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
         is PageSection.Facts ->
           if (section.rows.isNotEmpty()) {
             item(key = "s$i") { SectionTitle(section.title.text()) }
-            item(key = "s$i-facts") { Facts(section.rows, section.urls, browse) }
+            item(key = "s$i-facts") { Facts(section.rows, section.urls, browse, section.copies) }
           }
         is PageSection.Conditions ->
           if (section.conditions.isNotEmpty()) {
@@ -207,10 +214,23 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
           }
         is PageSection.Values ->
           if (section.values.isNotEmpty() || section.empty != null) {
-            item(key = "s$i") { SectionTitle(section.title.text()) }
-            item(key = "s$i-values") {
-              if (section.values.isEmpty()) section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-              else ValueRows(section.values)
+            val masked = section.masked
+            item(key = "s$i") {
+              if (masked == null) SectionTitle(section.title.text())
+              else SectionTitle(section.title.text()) { TextButton(onClick = { revealed = !revealed }) { Text(stringResource(if (revealed) R.string.object_hide else R.string.object_show)) } }
+            }
+            when {
+              masked != null && !revealed -> item(key = "s$i-masked") { Text(masked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              section.values.isEmpty() -> item(key = "s$i-empty") { section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+              // One item per key, so a ConfigMap of many keys is laid out as it scrolls. The list's
+              // gap stands above each hairline, the row's own padding under it.
+              else ->
+                itemsIndexed(section.values, key = { _, v -> "s$i-v-" + v.key }) { j, v ->
+                  Column {
+                    if (j > 0) Hairline()
+                    ValueRow(v, section.title.text(), sensitive = masked != null, bottom = 0.dp)
+                  }
+                }
             }
           }
       }
@@ -218,24 +238,30 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
   }
 }
 
-/** Keys and their values as one flat list. */
+/**
+ * Keys and their values as one flat list, under the section named [section]; a [sensitive] list
+ * copies as sensitive content.
+ */
 @Composable
-fun ValueRows(values: List<KeyValue>, modifier: Modifier = Modifier) {
-  FlatRows(values, modifier) { ValueRow(it) }
+fun ValueRows(values: List<KeyValue>, section: String, modifier: Modifier = Modifier, sensitive: Boolean = false) {
+  FlatRows(values, modifier) { ValueRow(it, section, sensitive) }
 }
 
 /**
  * One key over its value, as a flat row; key and value select as one block. A long value folds
  * to what it says of itself until the row is tapped, a hidden one stays masked until shown. The
- * copy menu copies the value, the key, or both as `key=value`.
+ * copy menu copies the value, the key, or both as `key=value`. [bottom] is the room under it.
  */
 @Composable
-fun ValueRow(v: KeyValue) {
-  var shown by rememberSaveable(v.key) { mutableStateOf(!v.hidden) }
-  var open by rememberSaveable(v.key + "|open") { mutableStateOf(false) }
+fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: Dp = 8.dp) {
+  // Kept by section, key and whether it hides: a label and a Secret key of the same name are two rows.
+  val id = "$section|${v.key}|${v.hidden}"
+  var shown by rememberSaveable(id) { mutableStateOf(!v.hidden) }
+  var open by rememberSaveable("$id|open") { mutableStateOf(false) }
   val value = v.value
+  val text = v.text
   val folds = value != null && shown && v.folds
-  Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -245,8 +271,10 @@ fun ValueRow(v: KeyValue) {
             // A hidden value still says its size, as a Secret's keys are listed with theirs.
             !shown -> Text(listOfNotNull(MASK, v.detail?.text()).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
             folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            v.yaml -> Text(highlightedYaml(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-            else -> Text(v.shown?.text() ?: value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            v.yaml -> Text(highlightedYaml(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            // An empty value (a label that is only a key) draws no line of its own.
+            text.isNullOrEmpty() -> Unit
+            else -> Text(v.shown?.text() ?: text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
         }
       }
@@ -256,19 +284,22 @@ fun ValueRow(v: KeyValue) {
         CopyMenu(
           v.key,
           listOf(stringResource(R.string.copy_value) to { value }, stringResource(R.string.copy_key) to { v.key }, stringResource(R.string.copy_pair) to { "${v.key}=$value" }),
-          sensitive = v.hidden,
+          sensitive = sensitive || v.hidden,
         )
       }
     }
     if (folds && open) {
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(value) else AnnotatedString(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+        Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(text.orEmpty()) else AnnotatedString(text.orEmpty()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }
   }
 }
 
-private const val TAB_OVERVIEW = "overview"
-private const val TAB_METRICS = "metrics"
-private const val TAB_EVENTS = "events"
-private const val TAB_YAML = "yaml"
+/** The tabs of an object's page, by what they are: their places move when Metrics or Events come or go. */
+object PageTab {
+  const val OVERVIEW = "overview"
+  const val METRICS = "metrics"
+  const val EVENTS = "events"
+  const val YAML = "yaml"
+}

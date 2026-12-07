@@ -1,0 +1,7 @@
+PORTS="6052" MEM_MB=16 EVERY=120
+--- log
+{ts} INFO ESPHome 2026.11.2
+{ts} INFO Starting dashboard web server on http://0.0.0.0:6052 and configuration dir /config...
+--- tick
+{ts} INFO 200 GET /devices (10.244.5.9) 4.11ms
+{ts} INFO office-th.yaml: online, 2026.11.2

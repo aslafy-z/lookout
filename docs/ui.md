@@ -213,8 +213,9 @@ flat rows, the key over its value, both data and selected as one block,
 copy in a menu at the end of the row (value, key, `key=value`). A value of
 more than 3 lines or 200 characters folds to what it says of itself (its
 size and lines, how many fields it holds) until the row is tapped. A hidden
-value (a Secret's, a field of a Talos type `TalosGate` masks) shows Show on
-its row, and its copy is marked sensitive.
+value (a Secret's) shows Show on its row, and its copy is marked sensitive.
+The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
+included: one line says it is hidden, and Show sits on its section title.
 
 A container is for what must stand apart from its page:
 
@@ -226,6 +227,17 @@ A container is for what must stand apart from its page:
   a pod, an alert's labels, a request about to be sent, a machine).
 
 The corners of a container come from `Corners`: see Identity, "Corners".
+
+### Switch rows
+
+A setting turned on and off is a `SwitchRow` (`ui/components/Rows.kt`):
+its title, an optional line under it, the switch at the end. The whole row
+is the switch, so a tap on its title or its line turns it, and a screen
+reader reads one switch named by the row's text. A row that also opens a
+page (an integration with its view) opens it on a tap, behind a chevron,
+and its switch keeps its own tap target. A screen never puts a `Switch`
+next to a label itself: a switch that alone takes the tap misses the
+person who taps its words.
 
 ### Sheets
 

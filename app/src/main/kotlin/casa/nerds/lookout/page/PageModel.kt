@@ -21,9 +21,13 @@ data class KeyValue(
   /** The value is YAML, colored when shown. */
   val yaml: Boolean = false,
 ) {
+  /** The value as the row draws it: the line end that ends most files, `\n` or `\r\n`, is no line of its own. */
+  val text: String?
+    get() = value?.removeSuffix("\n")?.removeSuffix("\r")
+
   /** Too long to stand under its key: the row shows [detail] until it is tapped. */
   val folds: Boolean
-    get() = value != null && (value.lines().size > FOLD_LINES || value.length > FOLD_CHARS)
+    get() = text?.let { it.lines().size > FOLD_LINES || it.length > FOLD_CHARS } ?: false
 
   companion object {
     /** The most lines a value shows under its key without being folded. */
@@ -40,12 +44,17 @@ sealed interface PageSection {
 
   /**
    * Labels of Lookout's over values read: what an object is, when it was made, who owns it. A
-   * value that is a published host has in [urls] the address a browser opens.
+   * value that is a published host has in [urls] the address a browser opens; a row whose label
+   * is in [copies] has a copy button that takes that text (a time as written, not as shown).
    */
-  data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap()) : PageSection
+  data class Facts(override val title: Txt, val rows: List<Pair<Txt, Txt>>, val urls: Map<Txt, String> = emptyMap(), val copies: Map<Txt, String> = emptyMap()) : PageSection
 
-  /** Keys and their values, all data; [empty] is said when there is none. */
-  data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null) : PageSection
+  /**
+   * Keys and their values, all data; [empty] is said when there is none. A [masked] section says
+   * that note in place of its values, keys included, until a person asks to see them, and its
+   * values then copy as sensitive content.
+   */
+  data class Values(override val title: Txt, val values: List<KeyValue>, val empty: Txt? = null, val masked: Txt? = null) : PageSection
 
   /** What the object reports of its state, condition by condition. */
   data class Conditions(override val title: Txt, val conditions: List<Condition>) : PageSection

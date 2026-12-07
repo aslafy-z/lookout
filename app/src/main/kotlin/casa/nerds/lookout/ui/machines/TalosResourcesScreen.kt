@@ -49,13 +49,15 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
-import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.talos.TalosPage
+import casa.nerds.lookout.talos.TalosRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.talos.TalosType
-import casa.nerds.lookout.talos.TalosValues
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.Health
@@ -177,9 +179,11 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
       LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
     } else {
       LoadContent(resources) { list ->
+        // Each row reads its spec: built off the main thread, again at each update of the watch.
+        val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
         LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          items(list, key = { it.id }) { r -> ResourceRow(type, r) { navigate(TalosResourceKey(key.node, key.machine, type.type, r.id)) } }
+          items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
         }
       }
     }
@@ -194,13 +198,13 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
  * a type [TalosGate] masks stay hidden until shown, the name taken from them too.
  */
 @Composable
-fun ResourceRow(type: TalosType, r: CosiResource, onOpen: () -> Unit) {
+fun ResourceRow(type: TalosType, row: TalosRow, onOpen: () -> Unit) {
+  val r = row.resource
   val masked = TalosGate.masked(type)
   var shown by rememberSaveable(r.id + "|shown") { mutableStateOf(!masked) }
-  val name = remember(type, r) { TalosValues.title(type, r) }
-  val title = name.takeIf { shown }
-  val summary = remember(type, r, title) { type.summary(r, title) }
-  val ok = remember(r) { if (masked) null else TalosPage.ok(r) }
+  val title = row.name.takeIf { shown }
+  val summary = row.summary
+  val ok = row.ok
   ListRow(
     onOpen,
     leading = ok?.let { { HealthGlyph(if (it) Health.OK else Health.WARN, size = 10.dp) } },

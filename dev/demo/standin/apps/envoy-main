@@ -1,0 +1,10 @@
+PORTS="8080 8443 19000" MEM_MB=19 CPU_MILLI=25 EVERY=20
+--- log
+[{ts}][1][info][main] [source/server/server.cc:426] initializing epoch 0 (base id=0, hot restart version=disabled)
+[{ts}][1][info][upstream] [source/common/upstream/cluster_manager_impl.cc:240] cm init: all clusters initialized
+[{ts}][1][info][config] [source/common/listener_manager/listener_manager_impl.cc:944] all dependencies initialized. starting workers
+--- tick
+{"start_time":"{ts}","method":"GET","x-envoy-origin-path":"/web/index.html","protocol":"HTTP/2","response_code":"200","bytes_sent":"9412","duration":"4","x-forwarded-for":"192.168.1.42",":authority":"tv.lab.example.com","upstream_host":"10.244.4.12:8096","route_name":"httproute/media/jellyfin/rule/0/match/0/tv_lab_example_com"}
+{"start_time":"{ts}","method":"POST","x-envoy-origin-path":"/api/assets","protocol":"HTTP/2","response_code":"201","bytes_sent":"118","duration":"312","x-forwarded-for":"192.168.1.57",":authority":"photos.lab.example.com","upstream_host":"10.244.3.8:2283","route_name":"httproute/media/photos/rule/0/match/0/photos_lab_example_com"}
+{"start_time":"{ts}","method":"GET","x-envoy-origin-path":"/api/websocket","protocol":"HTTP/1.1","response_code":"101","bytes_sent":"0","duration":"86400012","x-forwarded-for":"192.168.1.42",":authority":"home.lab.example.com","upstream_host":"10.244.5.9:8123","route_name":"httproute/home/home-assistant/rule/0/match/0/home_lab_example_com"}
+{"start_time":"{ts}","method":"GET","x-envoy-origin-path":"/api/v1/applications","protocol":"HTTP/2","response_code":"200","bytes_sent":"48211","duration":"19","x-forwarded-for":"192.168.1.42",":authority":"argocd.lab.example.com","upstream_host":"10.244.3.19:8080","route_name":"httproute/argocd/argocd/rule/0/match/0/argocd_lab_example_com"}

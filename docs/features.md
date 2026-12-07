@@ -651,8 +651,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   usually `os:admin` and the server would hand over secrets, so Lookout
   refuses them itself: types marked sensitive, the `secrets` namespace and the
   machine configuration are never requested or listed (one line counts them),
-  and the machine token SideroLink authenticates with is masked until shown,
-  each field on its own Show and the YAML on the Show of its tab.
+  and the machine token SideroLink authenticates with is masked until shown:
+  its spec says only that it is hidden until Show on its title, and its YAML
+  until the Show of its tab.
   Ids, column values, every field of a page and the YAML each have a copy
   action. "Talos resources,
   every machine" on the Machines tab (and on an empty Search) reads one type
@@ -688,7 +689,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
   on or off asks too. While it is on, Recents shows no picture of the app
-  (Android 13 and later).
+  (Android 13 and later), whatever the time chosen: Android takes that
+  picture when the app leaves and never again while it is away, so one kept
+  for a short absence would show the last screen before the lock after a
+  long one. On return the system shows an empty page in the app's own
+  background until the app has drawn, the screen within the time chosen,
+  the lock after it.
   Theme: Auto (the default) follows the phone, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.
@@ -992,7 +998,8 @@ what changed), and what each integration's own tool does:
   deeper under a `key:`). A row above the keyboard has outdent and indent
   (the lines of the selection), `-`, `:`, both quotes (as a pair around the
   selection), undo, redo and Review. The text is parsed on the phone as it
-  is typed: a syntax error, a document that is not an object, or a changed
+  is typed: a syntax error, a character YAML does not allow (a control
+  character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the
   reason, a tap on the reason goes to the line, and Review stays off until
   the text reads and differs from the object. A plain `yes`, `no`, `on` or

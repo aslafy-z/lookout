@@ -43,6 +43,7 @@ class TalosPageTest {
     assertEquals(listOf("Copy id" to "eth0", "Copy type" to "EthernetStatuses.net.talos.dev"), page.copies.map { it.label.en() to it.text })
     assertEquals(
       listOf(
+        "Type" to "EthernetStatuses.net.talos.dev",
         "Namespace" to "network",
         "Version" to "1",
         "Phase" to "running",
@@ -52,6 +53,11 @@ class TalosPageTest {
       ),
       page.sections.facts().en(),
     )
+    // Every fact copies; a time copies as the machine wrote it.
+    val copies = page.sections.facts().copies.mapKeys { it.key.en() }
+    assertEquals(listOf("Type", "Namespace", "Version", "Phase", "Owner", "Created", "Updated"), copies.keys.toList())
+    assertEquals("2026-12-07T04:48:50Z", copies["Created"])
+    assertEquals("network.EthernetStatusController", copies["Owner"])
     val spec = page.sections.values("Spec")
     assertEquals(listOf("linkState", "port", "duplex", "features", "ourModes"), spec.values.map { it.key })
     assertEquals(KeyValue("linkState", "true"), spec.values[0])
@@ -77,6 +83,12 @@ class TalosPageTest {
   }
 
   @Test
+  fun aFieldThatHoldsAnEmptyStringIsLeftOut() {
+    val page = TalosPage.of(ethernet, eth0.copy(yamlSpec = "linkState: true\ndriver: \"\"\nport: TwistedPair\n"), "worker-1", now)
+    assertEquals(listOf("linkState", "port"), page.sections.values("Spec").values.map { it.key })
+  }
+
+  @Test
   fun aCountOfBytesReadsAsASizeAndCopiesExactly() {
     val volumes = type("VolumeStatuses.block.talos.dev", "runtime")
     val page = TalosPage.of(volumes, CosiResource("EPHEMERAL", "phase: ready\nsize: 1288490188\n"), "cp-1", now)
@@ -96,7 +108,7 @@ class TalosPageTest {
   }
 
   @Test
-  fun aMaskedTypeHidesEveryFieldItsNameAndItsYaml() {
+  fun aMaskedTypeHidesItsSpecItsNameAndItsYaml() {
     val tokens = type("UniqueMachineTokens.cluster.talos.dev", "cluster")
     assertTrue(TalosGate.masked(tokens))
     val secret = "s3cr3t-token-of-the-machine"
@@ -105,7 +117,10 @@ class TalosPageTest {
     // Its id stays its title: a name read from the spec would show a hidden value.
     assertEquals("12", page.title)
     assertTrue(page.copies.none { it.text.contains(secret) || it.text == "named" })
-    assertTrue(page.sections.values("Spec").values.all { it.hidden })
+    // The spec says nothing of itself, keys included, until shown.
+    val spec = page.sections.values("Spec")
+    assertEquals("Hidden until shown: it is a credential.", spec.masked?.en())
+    assertTrue(spec.values.none { it.hidden })
     val masked = page.maskedYaml!!
     assertFalse(masked.contains(secret))
     assertTrue(masked.endsWith("spec: $MASK"))
@@ -118,6 +133,16 @@ class TalosPageTest {
     val spec = page.sections.values("Spec")
     assertTrue(spec.values.isEmpty())
     assertEquals("No fields to list. See the YAML.", spec.empty?.en())
+  }
+
+  @Test
+  fun aRowIsCalledByItsSpecWithoutRepeatingTheName() {
+    val peers = TalosCatalog.parse(Definitions.spec("KubeSpanPeerStatuses.kubespan.talos.dev", "kubespan", listOf("kubespanpeerstatus"), listOf("Label" to "{.label}", "State" to "{.state}")))!!
+    val r = CosiResource("mB6WlFOR66Jx5rtPMIpxJ3s4XHyer9NCzqWPP7idGRo=", "label: wasabi\nstate: up\nready: true\n")
+    assertEquals(TalosRow(r, "wasabi", "State: up", true), TalosPage.row(peers, r))
+    // A masked type says nothing of its health.
+    val tokens = type("UniqueMachineTokens.cluster.talos.dev", "cluster")
+    assertNull(TalosPage.row(tokens, CosiResource("12", "ready: true\n")).ok)
   }
 
   @Test

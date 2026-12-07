@@ -49,8 +49,9 @@ import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.navigation.TalosResourceKey
-import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.TalosFleet
+import casa.nerds.lookout.talos.TalosPage
+import casa.nerds.lookout.talos.TalosRow
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.ScreenHeader
@@ -96,11 +97,11 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   val reads = remember(data, type, read.map { it.address }) { if (data == null || type == null) emptyList() else read.map { it to data.talosFleetResources(it.address.orEmpty(), type) } }
   val states = reads.map { (m, resource) -> key(m.name) { m to resource.state.collectAsStateWithLifecycle().value } }
 
-  // What the filter reads of each row, built off the main thread when a machine answers.
+  // Each row and what the filter reads of it, built off the main thread when a machine answers.
   val answers = states.map { (m, state) -> m.name to state.value }
   val texts by
-    produceState(emptyMap<String, List<Pair<CosiResource, String>>>(), type, answers) {
-      value = withContext(Dispatchers.Default) { answers.mapNotNull { (name, list) -> if (type == null || list == null) null else name to list.map { it to TalosFleet.searchText(type, it) } }.toMap() }
+    produceState(emptyMap<String, List<Pair<TalosRow, String>>>(), type, answers) {
+      value = withContext(Dispatchers.Default) { answers.mapNotNull { (name, list) -> if (type == null || list == null) null else name to list.map { TalosPage.row(type, it) to TalosFleet.searchText(type, it) } }.toMap() }
     }
   val rows = remember(texts, filter) { texts.mapValues { (_, list) -> list.filter { TalosFleet.matches(it.second, filter) }.map { it.first } } }
   val matching = states.count { (m, _) -> !rows[m.name].isNullOrEmpty() }
@@ -155,7 +156,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
             item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
             if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading)) }
             else if (found.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
-            items(found.orEmpty(), key = { "row|${m.name}|${it.id}" }) { r -> ResourceRow(type, r) { navigate(TalosResourceKey(m.address, m.name, type.type, r.id)) } }
+            items(found.orEmpty(), key = { "row|${m.name}|${it.resource.id}" }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(m.address, m.name, type.type, row.resource.id)) } }
           }
           if (one == null && machines != null && machines.size > read.size) {
             item(key = "capped") { Note(stringResource(R.string.talos_fleet_capped, read.size, machines.size), Modifier.padding(top = 8.dp)) }

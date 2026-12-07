@@ -1,0 +1,107 @@
+# The home namespace: what its workloads (workloads.sh) read and mount, a pod no machine can
+# take, and the backup of Home Assistant. Every value of a Secret here is made up.
+apiVersion: v1
+kind: Secret
+metadata: {name: home-assistant-secrets, namespace: home}
+stringData:
+  HASS_RECORDER_DB_URL: postgresql://hass:demo-not-a-secret@pg-main-rw.databases.svc/hass
+  HASS_MQTT_PASSWORD: demo-not-a-secret
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: zigbee2mqtt-mqtt, namespace: home}
+stringData:
+  ZIGBEE2MQTT_CONFIG_MQTT_SERVER: mqtt://mosquitto.home.svc:1883
+  ZIGBEE2MQTT_CONFIG_MQTT_USER: z2m
+  ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: demo-not-a-secret
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: mosquitto-config, namespace: home}
+data:
+  mosquitto.conf: |
+    listener 1883
+    persistence true
+    persistence_location /data
+    allow_anonymous false
+    password_file /mosquitto/config/passwd
+    autosave_interval 60
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: restic-repository, namespace: home}
+stringData:
+  RESTIC_REPOSITORY: s3:https://s3.lab.example.com/backups/home-assistant
+  RESTIC_PASSWORD: demo-not-a-secret
+  AWS_ACCESS_KEY_ID: demo-not-a-secret
+  AWS_SECRET_ACCESS_KEY: demo-not-a-secret
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: frigate-config, namespace: home}
+data:
+  config.yml: |
+    mqtt: {host: mosquitto.home.svc, user: frigate}
+    detectors: {ov: {type: openvino, device: GPU}}
+    cameras:
+      driveway: {ffmpeg: {inputs: [{path: "rtsp://192.168.1.61:554/stream1", roles: [detect, record]}]}}
+      garden: {ffmpeg: {inputs: [{path: "rtsp://192.168.1.62:554/stream1", roles: [detect, record]}]}}
+---
+# The camera recorder wants an Intel GPU, and no machine of this cluster offers one: its pod
+# stays Pending.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: frigate, namespace: home, labels: {app.kubernetes.io/name: frigate, app.kubernetes.io/instance: frigate}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app.kubernetes.io/name: frigate}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: frigate, app.kubernetes.io/instance: frigate}}
+    spec:
+      containers:
+      - name: frigate
+        image: ghcr.io/blakeblackshear/frigate:0.16.2
+        ports: [{containerPort: 5000}, {containerPort: 8554}]
+        resources:
+          requests: {cpu: "1", memory: 2Gi, gpu.intel.com/i915: "1"}
+          limits: {memory: 4Gi, gpu.intel.com/i915: "1"}
+        volumeMounts: [{name: config, mountPath: /config}, {name: media, mountPath: /media/frigate}]
+      volumes:
+      - {name: config, configMap: {name: frigate-config}}
+      - {name: media, persistentVolumeClaim: {claimName: frigate-recordings}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: frigate-recordings, namespace: home, labels: {app.kubernetes.io/name: frigate}}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 200Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: frigate, namespace: home, labels: {app.kubernetes.io/name: frigate}}
+spec:
+  selector: {app.kubernetes.io/name: frigate}
+  ports: [{name: main, port: 5000, targetPort: 5000}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: home-assistant-backup, namespace: home, labels: {app.kubernetes.io/name: home-assistant-backup}}
+spec:
+  schedule: "30 2 * * *"
+  timeZone: Europe/Paris
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata: {labels: {app.kubernetes.io/name: home-assistant-backup}}
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: restic
+            image: ghcr.io/restic/restic:0.18.1
+            args: [backup, /config, --host, home-assistant, --tag, nightly]
+            envFrom: [{secretRef: {name: restic-repository}}]
+            resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+            volumeMounts: [{name: config, mountPath: /config, readOnly: true}]
+          volumes: [{name: config, persistentVolumeClaim: {claimName: config-home-assistant-0}}]

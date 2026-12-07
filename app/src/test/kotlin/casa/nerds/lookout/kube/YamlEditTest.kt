@@ -157,6 +157,46 @@ class YamlEditTest {
   }
 
   @Test
+  fun aCharacterYamlCannotHoldIsRefusedOnItsLineWhereverItIs() {
+    val refused =
+      listOf(0x00, 0x01, 0x08, 0x0B, 0x0C, 0x1B, 0x1F) + // C0 controls but tab, line feed and carriage return
+        listOf(0x7F) + // DEL
+        listOf(0x80, 0x81, 0x9F) + // C1 controls but NEL
+        listOf(0xD800, 0xDBFF, 0xDC00, 0xDFFF) + // a surrogate alone
+        listOf(0xFFFE, 0xFFFF) // noncharacters
+    val places = listOf("data:\n  greeting: h%sllo\n", "data:\n  greeting: \"h%sllo\"\n", "data:\n  greeting: |\n    h%sllo\n", "data: {}\n# h%sllo\n", "data:\n  h%sllo: x\n", "data:\n  😀: 😀%s\n")
+    for (c in refused) {
+      val s = c.toChar().toString()
+      for (place in places) {
+        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\n" + place.replace("%s", s)
+        val expected = 6 + place.substringBefore("%s").count { it == '\n' }
+        val read = runCatching { YamlEdit.read(text, base) }.getOrElse { throw AssertionError("U+%04X in %s escaped as %s".format(c, place, it), it) }
+        assertEquals("U+%04X in %s".format(c, place), YamlRead.Bad(expected, YamlProblem.Character(c)), read)
+      }
+    }
+  }
+
+  @Test
+  fun lineBreaksAndSpacesYamlAllowsReadBackUnchanged() {
+    for (c in listOf(0x85, 0xA0, 0x2028, 0x2029, 0xFEFF, 0x1F600)) {
+      val s = String(Character.toChars(c))
+      val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\ndata:\n  greeting: \"h${s}llo\"\n"
+      assertEquals("U+%04X".format(c), JsonPrimitive("h${s}llo"), ok(text)["data"]!!.jsonObject["greeting"])
+    }
+  }
+
+  @Test
+  fun whatTheParserRefusesWithoutALineIsRefusedToo() {
+    // A YAML version the parser does not read, a text past its size limit, lists nested past the stack.
+    val version = YamlEdit.read("%YAML 2.0\n---\napiVersion: v1\n", base) as YamlRead.Bad
+    assertNull(version.line)
+    assertTrue(version.problem is YamlProblem.Unreadable)
+    val big = YamlEdit.read("data:\n  a: |\n" + "    x\n".repeat(800_000), base) as YamlRead.Bad
+    assertTrue(big.problem is YamlProblem.Unreadable)
+    assertEquals(YamlRead.Bad(null, YamlProblem.TooDeep), YamlEdit.read("data: " + "[".repeat(20_000) + "]".repeat(20_000) + "\n", base))
+  }
+
+  @Test
   fun aDocumentThatIsNotAnObjectIsRefused() {
     assertEquals(YamlRead.Bad(1, YamlProblem.NotAnObject), YamlEdit.read("- a\n- b\n", base))
     assertEquals(YamlRead.Bad(1, YamlProblem.NotAnObject), YamlEdit.read("just text\n", base))

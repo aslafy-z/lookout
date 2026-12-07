@@ -1,0 +1,139 @@
+# A healthy Rook Ceph as Lookout reads it, without an operator: the CephCluster, its pools,
+# and a stand-in for the Prometheus module of the ceph-mgr, scraped by the VictoriaMetrics of
+# dev/fixtures/metrics.yaml. The monitors, OSDs and the rest are in workloads.sh, and the
+# StorageClasses in platform.yaml.
+apiVersion: ceph.rook.io/v1
+kind: CephCluster
+metadata: {name: rook-ceph, namespace: rook-ceph}
+spec:
+  cephVersion: {image: "quay.io/ceph/ceph:v20.2.5"}
+  mon: {count: 3, allowMultiplePerNode: false}
+  mgr: {count: 1}
+  dashboard: {enabled: true}
+status:
+  phase: Ready
+  state: Created
+  version: {version: 20.2.5-0}
+  ceph:
+    health: HEALTH_OK
+    capacity: {bytesUsed: 16492674416640, bytesAvailable: 31885837205504, bytesTotal: 48378511622144}
+  conditions:
+  - {type: Ready, status: "True", reason: ClusterCreated, message: Cluster created successfully}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata: {name: replicapool, namespace: rook-ceph}
+spec:
+  failureDomain: host
+  deviceClass: ssd
+  replicated: {size: 3}
+  parameters: {compression_mode: aggressive}
+status:
+  phase: Ready
+  conditions:
+  - {type: Ready, status: "True", reason: ReconcileSucceeded, message: Reconcile succeeded}
+---
+# The pool of the ceph-mgr, which Rook manages under another name than Ceph gives it.
+apiVersion: ceph.rook.io/v1
+kind: CephBlockPool
+metadata: {name: builtin-mgr, namespace: rook-ceph}
+spec:
+  name: .mgr
+  failureDomain: host
+  replicated: {size: 3}
+status: {phase: Ready}
+---
+apiVersion: ceph.rook.io/v1
+kind: CephFilesystem
+metadata: {name: shared, namespace: rook-ceph}
+spec:
+  metadataPool: {failureDomain: host, deviceClass: ssd, replicated: {size: 3}}
+  dataPools:
+  - {name: replicated, failureDomain: host, deviceClass: hdd, replicated: {size: 3}}
+  metadataServer: {activeCount: 1, activeStandby: true}
+status: {phase: Ready}
+---
+# What the Prometheus module of the ceph-mgr serves on :9283: placement groups per pool and
+# state, usage per pool, OSD states.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: ceph-mgr-metrics, namespace: rook-ceph}
+data:
+  metrics: |
+    ceph_pool_metadata{pool_id="1",name=".mgr"} 1
+    ceph_pool_metadata{pool_id="2",name="replicapool"} 1
+    ceph_pool_metadata{pool_id="3",name="shared-metadata"} 1
+    ceph_pool_metadata{pool_id="4",name="shared-replicated"} 1
+    ceph_pg_total{pool_id="1"} 1
+    ceph_pg_total{pool_id="2"} 64
+    ceph_pg_total{pool_id="3"} 16
+    ceph_pg_total{pool_id="4"} 96
+    ceph_pg_active{pool_id="1"} 1
+    ceph_pg_active{pool_id="2"} 64
+    ceph_pg_active{pool_id="3"} 16
+    ceph_pg_active{pool_id="4"} 96
+    ceph_pg_clean{pool_id="1"} 1
+    ceph_pg_clean{pool_id="2"} 64
+    ceph_pg_clean{pool_id="3"} 16
+    ceph_pg_clean{pool_id="4"} 96
+    ceph_pg_degraded{pool_id="2"} 0
+    ceph_pg_degraded{pool_id="4"} 0
+    ceph_pg_scrubbing{pool_id="4"} 1
+    ceph_pool_stored{pool_id="1"} 5242880
+    ceph_pool_stored{pool_id="2"} 412316860416
+    ceph_pool_stored{pool_id="3"} 2254857830
+    ceph_pool_stored{pool_id="4"} 5085241278464
+    ceph_pool_max_avail{pool_id="1"} 2748779069440
+    ceph_pool_max_avail{pool_id="2"} 2748779069440
+    ceph_pool_max_avail{pool_id="3"} 2748779069440
+    ceph_pool_max_avail{pool_id="4"} 7696581394432
+    ceph_pool_objects{pool_id="1"} 2
+    ceph_pool_objects{pool_id="2"} 104311
+    ceph_pool_objects{pool_id="3"} 38112
+    ceph_pool_objects{pool_id="4"} 1311020
+    ceph_pool_percent_used{pool_id="1"} 0.000001
+    ceph_pool_percent_used{pool_id="2"} 0.13
+    ceph_pool_percent_used{pool_id="3"} 0.0008
+    ceph_pool_percent_used{pool_id="4"} 0.398
+    ceph_num_objects_degraded 0
+    ceph_num_objects_misplaced 0
+    ceph_num_objects_unfound 0
+    ceph_osd_up{ceph_daemon="osd.0"} 1
+    ceph_osd_up{ceph_daemon="osd.1"} 1
+    ceph_osd_up{ceph_daemon="osd.2"} 1
+    ceph_osd_up{ceph_daemon="osd.3"} 1
+    ceph_osd_up{ceph_daemon="osd.4"} 1
+    ceph_osd_up{ceph_daemon="osd.5"} 1
+    ceph_osd_in{ceph_daemon="osd.0"} 1
+    ceph_osd_in{ceph_daemon="osd.1"} 1
+    ceph_osd_in{ceph_daemon="osd.2"} 1
+    ceph_osd_in{ceph_daemon="osd.3"} 1
+    ceph_osd_in{ceph_daemon="osd.4"} 1
+    ceph_osd_in{ceph_daemon="osd.5"} 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rook-ceph-mgr-a, namespace: rook-ceph, labels: {app: rook-ceph-mgr}}
+spec:
+  selector: {matchLabels: {app: rook-ceph-mgr}}
+  template:
+    metadata: {labels: {app: rook-ceph-mgr}}
+    spec:
+      terminationGracePeriodSeconds: 5
+      containers:
+      - name: mgr
+        image: quay.io/ceph/ceph:v20.2.5
+        # The stand-in's own web server, on the ConfigMap above.
+        command: [httpd, -f, -p, "9283", -h, /www]
+        ports: [{containerPort: 9283}]
+        resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 1024Mi}}
+        volumeMounts: [{name: metrics, mountPath: /www}]
+      volumes:
+      - {name: metrics, configMap: {name: ceph-mgr-metrics}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: rook-ceph-mgr, namespace: rook-ceph, labels: {app: rook-ceph-mgr}}
+spec:
+  selector: {app: rook-ceph-mgr}
+  ports: [{name: http-metrics, port: 9283, targetPort: 9283}]

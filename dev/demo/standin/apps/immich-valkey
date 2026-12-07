@@ -1,0 +1,12 @@
+PORTS="6379" MEM_MB=10
+--- log
+1:M {ts} * oO0OoO0OoO0Oo Valkey is starting oO0OoO0OoO0Oo
+1:M {ts} * Valkey version=8.1.4, bits=64, commit=00000000, modified=0, pid=1, just started
+1:M {ts} * Running mode=standalone, port=6379.
+1:M {ts} * Loading RDB produced by Valkey version 8.1.4
+1:M {ts} * DB loaded from disk: 0.004 seconds
+1:M {ts} * Ready to accept connections tcp
+--- tick
+1:M {ts} * 100 changes in 300 seconds. Saving...
+1:M {ts} * Background saving started by pid 214
+1:M {ts} * Background saving terminated with success

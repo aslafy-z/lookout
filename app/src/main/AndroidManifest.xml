@@ -45,10 +45,14 @@
                 <data android:scheme="casa.nerds.lookout" />
             </intent-filter>
         </activity>
-        <!-- Links to a page of the app (lookout://alert/…), from a notification or another app. They only navigate. -->
+        <!-- Links to a page of the app (lookout://alert/…), from a notification or another app. They only navigate.
+             Each link starts in a task of its own: had a link created the app's task, Android would only bring
+             that task to the front for the same link sent again, and the link would not reach MainActivity. -->
         <activity
             android:name=".LinkActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

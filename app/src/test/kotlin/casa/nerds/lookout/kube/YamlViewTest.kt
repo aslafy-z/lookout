@@ -18,7 +18,7 @@ class YamlViewTest {
   private fun read(text: String, base: JsonObject): JsonObject =
     when (val read = YamlEdit.read(text, base)) {
       is YamlRead.Ok -> read.obj
-      is YamlRead.Bad -> throw AssertionError("line ${read.line}: ${read.problem}\n" + text.split('\n').getOrNull(read.line - 1))
+      is YamlRead.Bad -> throw AssertionError("line ${read.line}: ${read.problem}\n" + read.line?.let { text.split('\n').getOrNull(it - 1) }.orEmpty())
     }
 
   private fun configMap(vararg data: Pair<String, String>) =

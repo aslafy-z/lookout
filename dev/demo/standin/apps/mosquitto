@@ -1,0 +1,12 @@
+PORTS="1883" MEM_MB=4 EVERY=55
+--- log
+{epoch}: mosquitto version 2.0.22 starting
+{epoch}: Config loaded from /mosquitto/config/mosquitto.conf.
+{epoch}: Opening ipv4 listen socket on port 1883.
+{epoch}: mosquitto version 2.0.22 running
+{epoch}: New client connected from 10.244.4.17:41822 as zigbee2mqtt (p2, c1, k60, u'z2m').
+{epoch}: New client connected from 10.244.5.9:55120 as homeassistant (p2, c1, k60, u'hass').
+--- tick
+{epoch}: Saving in-memory database to /mosquitto/data/mosquitto.db.
+{epoch}: Client esphome-office-th has exceeded timeout, disconnecting.
+{epoch}: New client connected from 10.244.3.21:38114 as esphome-office-th (p2, c1, k15, u'esphome').

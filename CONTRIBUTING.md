@@ -30,8 +30,9 @@ CI workflow runs both on every pull request.
 
 Test against local clusters only: a `kind` cluster filled with
 `mise run dev:fixtures` (sample objects for every integration, test alerts,
-shell targets), and a local Talos cluster in Docker. Never test writes
-against a cluster you care about.
+shell targets), and a local Talos cluster in Docker (`mise run dev:talos`,
+then `mise run dev:demo` for a homelab on it). Never test writes against a
+cluster you care about.
 
 ## What a change is expected to respect
 

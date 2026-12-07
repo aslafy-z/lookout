@@ -1,0 +1,6 @@
+MEM_MB=9
+--- log
+I{klog}       1 cephcsi.go:196] Driver version: v3.15.0 and Git version: 4f1e2d3c
+I{klog}       1 cephcsi.go:274] Starting driver type: rbd with name: rook-ceph.rbd.csi.ceph.com
+I{klog}       1 server.go:126] Listening for connections on address: &net.UnixAddr{Name:"//csi/csi.sock", Net:"unix"}
+--- tick
