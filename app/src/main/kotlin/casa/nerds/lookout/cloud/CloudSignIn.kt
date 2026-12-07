@@ -81,7 +81,8 @@ class CloudSignIn(
           done(CloudCredentials.DigitalOcean(input.apiToken, who), MintedToken(token, expiresAt))
         }
         is CloudInput.Rancher -> {
-          val who = withContext(io) { clients.rancher.owner(clients.rancherBase(plugin as CloudPlugin.Rancher), input.apiKey) }
+          val rancher = plugin as CloudPlugin.Rancher
+          val who = withContext(io) { clients.rancher.owner(clients.rancherBase(rancher), input.apiKey, rancher.clusterId) }
           done(CloudCredentials.Rancher(input.apiKey, who), MintedToken(input.apiKey, null))
         }
       }

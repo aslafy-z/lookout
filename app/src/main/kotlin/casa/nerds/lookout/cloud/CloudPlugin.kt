@@ -1,6 +1,7 @@
 package casa.nerds.lookout.cloud
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 
@@ -98,8 +99,11 @@ sealed interface CloudPlugin {
     override val provider = CloudProvider.DIGITALOCEAN
   }
 
-  /** `rancher token` or `rancher auth get-token`, for the Rancher at [host]. */
-  data class Rancher(val host: String, val user: String? = null, val clusterId: String? = null) : CloudPlugin {
+  /**
+   * `rancher token` or `rancher auth get-token`, for the Rancher at [host]. [direct] when the
+   * context goes straight to the cluster's authorized cluster endpoint, not through Rancher.
+   */
+  data class Rancher(val host: String, val user: String? = null, val clusterId: String? = null, val direct: Boolean = false) : CloudPlugin {
     override val provider = CloudProvider.RANCHER
 
     /** The base of Rancher's API. */
@@ -129,7 +133,10 @@ object CloudExec {
         if (flags.positional.take(4) == listOf("kubernetes", "cluster", "kubeconfig", "exec-credential")) flags.positional.getOrNull(4)?.let { CloudPlugin.DigitalOcean(it) } else null
       "rancher" ->
         if (flags.positional.firstOrNull() == "token" || flags.positional.take(2) == listOf("auth", "get-token")) {
-          flags.one("server")?.let { CloudPlugin.Rancher(it, flags.one("user") ?: flags.one("user-id"), flags.one("cluster")) }
+          flags.one("server")?.let {
+            val proxied = RancherRoute.proxied(server)
+            CloudPlugin.Rancher(it, flags.one("user") ?: flags.one("user-id"), flags.one("cluster") ?: proxied?.clusterId, direct = proxied == null)
+          }
         } else null
       else -> null
     }

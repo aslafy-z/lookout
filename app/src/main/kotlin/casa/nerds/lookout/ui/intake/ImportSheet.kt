@@ -112,6 +112,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           Text(stringResource(R.string.import_title_kube), style = MaterialTheme.typography.headlineSmall)
           Consequence(stringResource(if (replaces) R.string.import_replaces_kube else R.string.settings_add_text))
           preview.note?.let { Consequence(it.text()) }
+          preview.routes?.let { Consequence(it.text()) }
           Contexts(preview.contexts)
           failure?.let { Failure(it) }
           MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.importKubeconfig(preview.text) } }
@@ -147,6 +148,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<
     FlatRows(lines) { line ->
       Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(line.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+        line.route?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
         line.where?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         line.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         line.fix?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

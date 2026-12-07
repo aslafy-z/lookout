@@ -2,6 +2,8 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.oidc.OidcConfig
+import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
 import java.io.StringReader
@@ -16,8 +18,11 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.internal.tls.OkHostnameVerifier
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
@@ -63,6 +68,22 @@ object KubeTls {
           proxy(Proxy.NO_PROXY)
           dns(ProxyResolves)
           socketFactory(ProxySocketFactory(it, if (it.scheme == ProxyScheme.HTTPS) proxyTls(context) else null))
+        }
+      }
+      .apply {
+        // Rancher wrote the CA of the authorized cluster endpoint: a certificate it does not cover is worded as that, with the way round it.
+        if (context.rancher is RancherRoute.Direct) {
+          val host = context.server.toHttpUrlOrNull()?.host ?: context.server
+          fun ace(e: Exception): Nothing = throw TxtIOException(txt(R.string.rancher_ace_tls, host, raw(e.message ?: e::class.simpleName.orEmpty())), e)
+          addInterceptor { chain ->
+            try {
+              chain.proceed(chain.request())
+            } catch (e: SSLHandshakeException) {
+              ace(e)
+            } catch (e: SSLPeerUnverifiedException) {
+              ace(e)
+            }
+          }
         }
       }
       .apply {

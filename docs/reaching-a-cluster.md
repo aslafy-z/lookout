@@ -268,7 +268,12 @@ there encrypted (see [Cloud sign-in](features.md)):
 | GKE | The ID and secret of an OAuth client of the Desktop type in a project of yours | Google takes a loopback redirect from a Desktop client only, and Lookout ships no client of its own. The account signs in in the browser, as with `gcloud auth login` |
 | AKS | An Entra ID account (a code to approve, as `--login devicecode`), or a service principal's secret | Each `--login` mode is in [Azure's kubelogin](#azures-kubelogin) below. Local accounts (`az aks get-credentials --admin`) hold a certificate and need none of this |
 | DigitalOcean | An API token that can read Kubernetes | DigitalOcean gives the cluster's own token for it, valid for days |
-| Rancher | An API key | Through Rancher's address, `https://<rancher>/k8s/clusters/<id>`. A kubeconfig Rancher generated with its token (the default) needs nothing |
+| Rancher | An API key | Through Rancher's address, `https://<rancher>/k8s/clusters/<id>`, or straight to the cluster, see [Rancher's authorized cluster endpoint](#ranchers-authorized-cluster-endpoint). A kubeconfig Rancher generated with its token (the default) needs nothing |
+
+The cloud still decides who gets in: these are the credentials of a person
+or a robot, and the cluster's RBAC applies to them. For a phone that may be
+lost, [An identity for the phone](#an-identity-for-the-phone) is the
+narrower choice.
 
 ### Azure's kubelogin
 
@@ -296,10 +301,36 @@ the machine, pod or pipeline. A kubeconfig without `--server-id` is refused
 with the fix: write it again with `az aks get-credentials`, then
 `kubelogin convert-kubeconfig -l devicecode`.
 
-The cloud still decides who gets in: these are the credentials of a person
-or a robot, and the cluster's RBAC applies to them. For a phone that may be
-lost, [An identity for the phone](#an-identity-for-the-phone) is the
-narrower choice.
+### Rancher's authorized cluster endpoint
+
+A kubeconfig Rancher generates has a context through Rancher, named after
+the cluster, whose `server:` is `https://<rancher>/k8s/clusters/<id>`.
+When the cluster's authorized cluster endpoint (ACE) is on (RKE2 and K3s
+clusters), it also has contexts straight to the cluster's API server: one
+per control plane node (`<cluster>-<node>`, at the node's address) or one
+for the endpoint's FQDN (`<cluster>-fqdn`). They carry the cluster's own CA
+and the same user as the context through Rancher; the cluster checks the
+token with Rancher's `kube-api-auth` service on it.
+
+| Context | The import sheet says | Lookout |
+|---|---|---|
+| Through Rancher | Through Rancher at `<rancher>` | Sends the token to Rancher, which passes the request on. Works wherever Rancher answers |
+| Straight to the cluster | Straight to the cluster, past Rancher (authorized cluster endpoint) | Sends the same token to the cluster's address, checked against the CA Rancher wrote. Works when Rancher is down, if the phone reaches that address |
+
+When a file has both, the sheet says so above the contexts, and each
+context is added as its own cluster, so both can be kept and picked from
+the switcher by name. A certificate the CA does not cover, or that does not
+name the address, fails with a sentence naming the authorized cluster
+endpoint and the way round it: the context through Rancher, or a kubeconfig
+downloaded again once the endpoint's CA is set in Rancher (an FQDN behind a
+load balancer serves the balancer's certificate).
+
+With `rancher token` (`kubeconfig-generate-token` off), Lookout asks for an
+API key. A context straight to the cluster takes only a key scoped to that
+cluster (Account & API Keys, Scope), and the sheet says so. Rancher refuses
+a scoped key on its own API, so Lookout checks such a key on the cluster's
+address through Rancher and does not learn whose it is. Each context of the
+file asks for its key once.
 
 ## An identity for the phone
 

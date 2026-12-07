@@ -1,5 +1,6 @@
 package casa.nerds.lookout.cloud
 
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import mockwebserver3.MockResponse
@@ -62,5 +63,23 @@ class TokenApisTest {
     assertEquals("Bearer token-abcde:secret", request.headers["Authorization"])
     server.enqueue(MockResponse(code = 401, body = """{"type":"error","status":"401","message":"must authenticate"}"""))
     assertThrows(CredentialsRefused::class.java) { RancherApi(OkHttpClient()).owner(base, "token-abcde:wrong") }
+  }
+
+  @Test
+  fun aKeyScopedToTheClusterIsCheckedOnTheCluster() {
+    // Rancher refuses a key scoped to a cluster anywhere but under that cluster's address.
+    server.enqueue(MockResponse(code = 401, body = """{"type":"error","status":"401","message":"clusterID does not match"}"""))
+    server.enqueue(MockResponse(body = """{"kind":"APIVersions","versions":["v1"]}"""))
+    assertNull(RancherApi(OkHttpClient()).owner(base, "token-scope:secret", "c-m-abcd1234"))
+    assertEquals("/v3/users?me=true", take().target)
+    val cluster = take()
+    assertEquals("/k8s/clusters/c-m-abcd1234/api", cluster.target)
+    assertEquals("Bearer token-scope:secret", cluster.headers["Authorization"])
+
+    // A wrong key is refused at both, and Rancher's first answer is what the person reads.
+    server.enqueue(MockResponse(code = 401, body = """{"type":"error","status":"401","message":"must authenticate"}"""))
+    server.enqueue(MockResponse(code = 401, body = """{"type":"error","status":"401","message":"must authenticate"}"""))
+    val refused = assertThrows(CredentialsRefused::class.java) { RancherApi(OkHttpClient()).owner(base, "token-scope:wrong", "c-m-abcd1234") }
+    assertEquals("The Rancher API key check was refused: must authenticate", refused.en())
   }
 }

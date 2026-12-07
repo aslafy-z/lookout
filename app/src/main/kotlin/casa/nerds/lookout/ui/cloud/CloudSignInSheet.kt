@@ -143,7 +143,15 @@ private fun Form(plugin: CloudPlugin, submit: (CloudInput) -> Unit) {
     }
     is CloudPlugin.Rancher -> {
       var key by remember { mutableStateOf("") }
-      Text(stringResource(R.string.cloud_rancher_text, plugin.host), style = MaterialTheme.typography.bodyMedium)
+      val cluster = plugin.clusterId
+      Text(
+        when {
+          !plugin.direct -> stringResource(R.string.cloud_rancher_text, plugin.host)
+          cluster != null -> stringResource(R.string.cloud_rancher_direct_text, plugin.host, cluster)
+          else -> stringResource(R.string.cloud_rancher_direct_text_unnamed, plugin.host)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+      )
       Field(key, { key = it }, stringResource(R.string.cloud_field_rancher_key), secret = true)
       Kept()
       MainButton(stringResource(R.string.cloud_check), enabled = ':' in key) { submit(CloudInput.Rancher(key.trim())) }

@@ -70,7 +70,23 @@ data class Kubeconfig(
       proxy = proxy,
       namespace = context.namespace,
       auth = auth,
+      rancher = rancherRoute(context, cluster.server, auth),
     )
+  }
+
+  /**
+   * How [context] reaches a cluster of Rancher: through its proxy by the address, straight to
+   * the cluster when its user is Rancher's (its plugin, or a context of the same user that goes
+   * through the proxy) and the address is not the proxy's.
+   */
+  private fun rancherRoute(context: Context, server: String, auth: Auth): RancherRoute? {
+    RancherRoute.proxied(server)?.let { return it }
+    ((auth as? Auth.Cloud)?.plugin as? CloudPlugin.Rancher)?.let { return RancherRoute.Direct(it.host.substringAfter("://").trimEnd('/'), it.clusterId) }
+    val sibling =
+      contexts.asSequence().map { it.context }.filter { it.user == context.user && it.cluster != context.cluster }.firstNotNullOfOrNull { other ->
+        clusters.firstOrNull { it.name == other.cluster }?.cluster?.server?.let(RancherRoute::proxied)
+      }
+    return sibling?.let { RancherRoute.Direct(it.rancher, it.clusterId) }
   }
 
   /** How the user [name] signs in, or the failure that says why Lookout cannot sign in as it. */
@@ -181,6 +197,8 @@ data class ResolvedContext(
   val tlsServerName: String? = null,
   /** The proxy every connection to [server] goes through. */
   val proxy: ProxyConfig? = null,
+  /** How the context reaches a cluster of Rancher, when it does. */
+  val rancher: RancherRoute? = null,
 )
 
 sealed interface Auth {

@@ -371,6 +371,7 @@
     <string name="fleet_paste">Paste</string>
     <string name="import_scan">Scan</string>
     <string name="import_unknown">This is not a kubeconfig or a talosconfig.</string>
+    <string name="import_rancher_routes">Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but the phone must reach the cluster\'s own address.</string>
     <string name="import_unreadable">Lookout could not read what was shared.</string>
     <string name="import_too_large">This is too large to be a kubeconfig or a talosconfig.</string>
     <string name="import_title_kube">Add this kubeconfig?</string>
@@ -2351,6 +2352,11 @@
     <string name="cloud_digitalocean_text">A DigitalOcean API token that can read Kubernetes (control panel, API, Tokens). DigitalOcean trades it for the cluster\'s own token, as doctl does.</string>
     <string name="cloud_field_digitalocean_token">API token</string>
     <string name="cloud_rancher_text">A Rancher API key of %1$s (your avatar, Account &amp; API Keys). Its bearer token, token-xxxxx:…, goes to the cluster through Rancher.</string>
+    <string name="cloud_rancher_direct_text">A Rancher API key of %1$s scoped to cluster %2$s (your avatar, Account &amp; API Keys, Scope). This context goes straight to the cluster\'s authorized cluster endpoint, which takes only a key scoped to it.</string>
+    <string name="cloud_rancher_direct_text_unnamed">A Rancher API key of %1$s scoped to this cluster (your avatar, Account &amp; API Keys, Scope). This context goes straight to the cluster\'s authorized cluster endpoint, which takes only a key scoped to it.</string>
+    <string name="rancher_route_proxy">Through Rancher at %1$s</string>
+    <string name="rancher_route_direct">Straight to the cluster, past Rancher (authorized cluster endpoint)</string>
+    <string name="rancher_ace_tls">The certificate of %1$s does not match the CA Rancher wrote for the cluster\'s authorized cluster endpoint (ACE): %2$s. Use the context through Rancher, or download the kubeconfig again once the endpoint\'s CA is set in Rancher.</string>
     <string name="cloud_field_rancher_key">API key (bearer token)</string>
     <string name="cloud_cluster">Cluster</string>
     <string name="cloud_token_no_expiry">The key is the token, its expiry is not known</string>
