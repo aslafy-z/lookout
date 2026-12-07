@@ -313,7 +313,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
         headline = txt(R.string.object_ready_of, ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
+        // A Job that ended has no pod to be ready: its headline is how it ended.
+        if (key.kind == "Job") {
+          val ended = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .firstOrNull { c -> c.path("status")?.str() == "True" && c.path("type")?.str() in setOf("Complete", "Failed") }
+          when (ended?.path("type")?.str()) {
+            "Complete" -> headline = txt(R.string.object_job_complete)
+            "Failed" -> {
+              headline = txt(R.string.state_failed)
+              problem = problem ?: ended?.path("message")?.str()?.let(::raw)
+            }
+          }
+        }
         page = if (key.kind == "Job") KindPages.job(raw) else KindPages.workload(raw, key.kind)
+        links += templateLinks(raw, key.kind, ns)
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
       }
@@ -326,7 +339,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
         if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
       }
-        links += templateLinks(raw, key.kind, ns)
       "PersistentVolumeClaim" -> {
         val users = namespacePods.await().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
         users.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
@@ -344,6 +356,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               .filter { j -> (j.path("metadata", "ownerReferences") as? kotlinx.serialization.json.JsonArray).orEmpty().any { (it as? JsonObject)?.path("name")?.str() == key.name } }
               .sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         page = KindPages.cronJob(raw, jobs)
+        links += templateLinks(raw, key.kind, ns)
       }
       "Service" -> {
         facts = ObjectFacts.service(raw)
@@ -356,7 +369,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       else -> {
         // Any other kind, CRDs included: the condition most kinds report, or else the phase.
-        links += templateLinks(raw, key.kind, ns)
         val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val ready = conditions.firstOrNull { it.path("type")?.str() in STATUS_CONDITIONS }
         headline =
