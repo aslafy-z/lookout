@@ -10,6 +10,7 @@ import casa.nerds.lookout.text.raw
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,6 +50,13 @@ class ObjectPageModelTest {
     // A Kubernetes object has events, even none: the page keeps its Events tab.
     assertEquals(emptyList<Any>(), page.events)
     assertEquals(null, page.maskedYaml)
+  }
+
+  @Test
+  fun aHeadlineThatNeedsALookKeepsItsMark() {
+    val detail = detail(ObjectKey("ConfigMap", "shop", "settings"), """{"data":{}}""")
+    assertFalse(detail.model(null).needsLook)
+    assertTrue(detail.copy(needsLook = true).model(null).needsLook)
   }
 
   @Test

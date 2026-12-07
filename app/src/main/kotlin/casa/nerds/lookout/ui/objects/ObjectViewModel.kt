@@ -28,6 +28,7 @@ import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.TemplateRefs
@@ -48,6 +49,7 @@ import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -89,6 +91,8 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
+  /** The headline needs a look: the page marks it amber (a pod stuck terminating). */
+  val needsLook: Boolean = false,
   /** The Argo CD app that manages the object. */
   val gitOpsOwner: String?,
   /** The Flux object that manages it: its kind and name. */
@@ -300,6 +304,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val links = mutableListOf<Link>()
     var headline: Txt = raw(key.kind)
     var problem: Txt? = null
+    var needsLook = false
     var replicas: Int? = null
     var volume: ClaimVolume? = null
     var facts: List<Pair<Txt, Txt>> = emptyList()
@@ -314,7 +319,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         pod = p
         containers = KindPages.podContainers(raw, p)
         problem = PodTrouble.of(p, EventFold.about(eventList.await(), uid))
-        headline = containersReady(p)
+        val now = Instant.now()
+        headline = PodDeletion.said(p, now) ?: containersReady(p)
+        needsLook = PodDeletion.stuck(p, now)
         val w = p.workload
         if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
         p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
@@ -426,6 +433,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       key = key,
       headline = headline,
       problem = problem,
+      needsLook = needsLook,
       gitOpsOwner = gitOps,
       fluxOwner = fluxOwner(labels),
       links = links,

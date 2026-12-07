@@ -75,6 +75,8 @@ data class PageModel(
   val headline: Txt? = null,
   /** What is wrong, in the source's own words, under the headline. */
   val problem: Txt? = null,
+  /** The headline needs a look: an amber glyph stands before it. */
+  val needsLook: Boolean = false,
   val sections: List<PageSection> = emptyList(),
   val yaml: String,
   /** The YAML with what is hidden masked, shown until a person asks for [yaml]; null when nothing is. */
