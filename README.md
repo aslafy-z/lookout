@@ -241,6 +241,8 @@ external credential helper cannot work on a phone; use one with embedded
 certificates or a token. The exception is kubelogin (`kubectl oidc-login`):
 Lookout signs in at its OIDC issuer itself, see
 [OIDC sign-in](docs/features.md).
+[Reaching a cluster from a phone](docs/reaching-a-cluster.md) has the ways
+to give the phone that path, and a read-only identity to hand it.
 
 ## Privacy and security
 
@@ -283,6 +285,8 @@ local Talos cluster in Docker for the Talos API.
 
 - [docs/development.md](docs/development.md): requirements, the local
   clusters, every task, releases and signing.
+- [docs/reaching-a-cluster.md](docs/reaching-a-cluster.md): how the phone
+  reaches the Kubernetes and Talos APIs, and a least-privilege kubeconfig.
 - [docs/links.md](docs/links.md): the `lookout://` links, with examples for
   ntfy and an Alertmanager receiver.
 - [docs/architecture.md](docs/architecture.md): the code layout and the rules

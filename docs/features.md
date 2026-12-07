@@ -546,8 +546,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   filters rows by value (id, columns and YAML; the id alone for the masked
   token), with a count such as "2 of 6 machines match".
 - **Settings**: clusters from a kubeconfig file or the clipboard, encrypted
-  with an Android Keystore key. Importing a file with the same contexts
-  replaces it. Each cluster has its own page: its versions (Kubernetes, and
+  with an Android Keystore key
+  ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
+  the API server and which kubeconfig fields are read). Importing a file with
+  the same contexts replaces it. Each cluster has its own page: its versions (Kubernetes, and
   Talos when a talosconfig reaches a control plane), its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops

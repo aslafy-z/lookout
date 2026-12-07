@@ -1,0 +1,306 @@
+# Reaching a cluster from a phone
+
+Lookout talks to the cluster from the phone itself: HTTPS to the `server:` of
+the kubeconfig, and gRPC to the Talos API (port 50000) when a talosconfig is
+paired. It carries no VPN and no tunnel of its own, so the phone's network
+has to reach those addresses. Integrations (metrics, logs, alerts, Argo CD)
+are read through the API server, so they need no path of their own.
+
+This page covers how to give the phone that path, which identity to hand it,
+and how to move the config onto it.
+
+## What Lookout reads in a kubeconfig
+
+| Field | Lookout |
+|---|---|
+| `server` | Used as written. The phone must resolve and reach it |
+| `certificate-authority-data` | Used. Without it, the CAs of Android are trusted |
+| `insecure-skip-tls-verify` | Used |
+| `client-certificate-data` with `client-key-data` | Used |
+| `token` | Used |
+| `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features.md) |
+| `namespace` of the context | Used for credentials bound to a namespace |
+| Any other `exec` (`aws`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`) | Refused, the cluster says why: a phone cannot run the program |
+| `auth-provider` | Refused |
+| `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the phone |
+| `tls-server-name` | Ignored |
+| `proxy-url` | Ignored |
+| `tokenFile`, `username` and `password` | Ignored: the user then has no credentials |
+| `as`, `as-groups` (impersonation) | Ignored: requests go out as the user itself |
+
+Two consequences. Lookout checks the API server's certificate against the
+host in `server:` and nothing else, so the certificate must name the address
+the phone uses (a SAN), since `tls-server-name` cannot stand in. And a
+kubeconfig that relies on `proxy-url` or on impersonation imports without a
+word and then fails to connect, or connects with more rights than intended.
+
+## Ways in, best first
+
+For a homelab: a mesh VPN, or the Tailscale operator's proxy when the cluster
+already runs Tailscale. For work: the VPN or mesh the company already has,
+with OIDC sign-in when the cluster uses kubelogin; else the Tailscale
+operator's proxy. A public API server comes last in both cases.
+
+### 1. A mesh VPN to the API endpoint
+
+Tailscale or Headscale, plain WireGuard, NetBird: the phone joins the private
+network and reaches the API server at a private address. Nothing listens on
+the internet, and the kubeconfig that works on a laptop inside that network
+works on the phone.
+
+The simplest form routes the cluster's own subnet, so the phone uses the same
+address as a machine at home and the certificate already names it. With
+Tailscale, on a Linux machine of that network (with IP forwarding on), then
+approve the route in the admin console; Android takes approved routes without
+a setting:
+
+```bash
+sudo tailscale set --advertise-routes=192.168.1.0/24
+```
+
+`server:` stays what it is (`https://192.168.1.10:6443`). With WireGuard on
+the router, put the cluster's subnet in the `AllowedIPs` of the phone's
+tunnel.
+
+When the VPN runs on the control plane itself and the phone uses the VPN's
+address or name (`https://cp1.tailnet-name.ts.net:6443`), that address is new
+to the certificate: add it to the API server's SANs, then set it in
+`server:`. On Talos see below; kubeadm has `apiServer.certSANs` in its
+`ClusterConfiguration`, k3s has `--tls-san`.
+
+### 2. The Tailscale Kubernetes operator's API server proxy
+
+The operator can publish the API server on the tailnet under its own name,
+with a publicly trusted certificate for that name (HTTPS must be on for the
+tailnet). The SAN question goes away: `server:` is the proxy's full name,
+without `certificate-authority-data`. The phone runs the Tailscale app, and
+the tailnet policy must let it reach the proxy on TCP 443.
+
+In **auth mode** (`apiServerProxyConfig.mode="true"` in the Helm chart) the
+proxy impersonates the tailnet identity of the device: the phone's Tailscale
+user is the Kubernetes user, and the kubeconfig holds no secret. Give that
+user rights:
+
+```bash
+kubectl create clusterrolebinding phone-view \
+  --user="alice@example.com" --clusterrole=view
+```
+
+`tailscale configure kubeconfig <proxy name>` writes the entry on a computer.
+For the phone, the same as a file:
+
+```yaml
+apiVersion: v1
+kind: Config
+clusters:
+  - name: lab
+    cluster:
+      server: https://tailscale-operator.tailnet-name.ts.net
+users:
+  - name: tailscale-auth
+    user:
+      token: unused
+contexts:
+  - name: lab
+    context:
+      cluster: lab
+      user: tailscale-auth
+current-context: lab
+```
+
+In **noauth mode** (`apiServerProxyConfig.mode="noauth"`) the proxy only
+carries the request, and the API server authenticates it. Use a kubeconfig
+with a `token` (the ServiceAccount recipe below) and the proxy's name as
+`server:`. A client certificate does not work here: the proxy does not pass
+it on. This is the mode for EKS, GKE and AKS, whose own kubeconfigs need a
+program the phone cannot run.
+
+### 3. A bastion: not from Lookout
+
+Lookout opens no SSH tunnel and does not read `proxy-url`, so a cluster that
+is only reachable through a bastion or a SOCKS proxy cannot be reached. A VPN
+app on the phone that ends inside that network is the way around it.
+
+### 4. A public API server
+
+It works, and it costs the most. A firewall rule by source address does not
+hold for a phone, whose address changes with every network, so the endpoint
+ends up open to everyone: any flaw in the API server and any leaked
+credential is then reachable from anywhere, and the server answers a few
+paths (`/version`, `/healthz`) to anyone. The certificate must carry the
+public name as a SAN, and every kubeconfig must be changed to it.
+
+If nothing else is possible: a named, short-lived identity (OIDC, or the
+token below with a short `--duration`), never the admin client certificate,
+and the cluster set read-only in Lookout. Never publish the Talos API.
+
+## Talos
+
+The Talos pages need the Talos API (apid, TCP 50000) of one control plane
+machine, over the same path as the Kubernetes API. Lookout connects to the
+first `endpoints:` entry of the talosconfig and asks that machine to forward
+calls to the others, as `talosctl -n` does, so the workers need no path from
+the phone. A talosconfig without endpoints falls back to the host of the
+kubeconfig's `server:`; list a control plane machine's own address instead
+when that host is a shared virtual IP or a load balancer.
+
+KubeSpan does not help: it is a WireGuard mesh between the machines of the
+cluster, and a phone cannot join it.
+
+The certificate apid serves must name the endpoint the phone uses, as for
+the API server. Talos adds the machine's interface addresses by itself; any
+other address or name (a VPN name, a public name) goes in the machine
+configuration of the control plane machines:
+
+```yaml
+machine:
+  certSANs:
+    - cp1.tailnet-name.ts.net
+```
+
+That covers the Talos API. The Kubernetes API server's certificate has its
+own list. From Talos 1.14 it is in the `KubeAPIServerConfig` document:
+
+```yaml
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+certExtraSANs:
+  - cp1.tailnet-name.ts.net
+```
+
+Up to Talos 1.13, and in a configuration that still has `cluster.apiServer`,
+it is `cluster.apiServer.certSANs`. A configuration takes one form or the
+other, not both.
+
+A talosconfig is `os:admin` unless made otherwise. For a phone that only
+reads, issue one with the reader role and a shorter life:
+
+```bash
+talosctl config new --roles os:reader --crt-ttl 720h phone-talosconfig
+```
+
+Reading a file and the debug shell take `os:admin`, and the other Talos
+actions `os:admin` or `os:operator`; Lookout says so when the role refuses a
+call.
+
+## An identity for the phone
+
+A phone gets lost. Give it its own identity, with the least it needs, that
+can be revoked without touching anyone else's access. A ServiceAccount does
+that on any cluster, EKS, GKE and AKS included, where it replaces the
+provider's exec plugin.
+
+Create the account and let it read:
+
+```bash
+kubectl -n kube-system create serviceaccount lookout-phone
+kubectl create clusterrolebinding lookout-phone-view \
+  --clusterrole=view --serviceaccount=kube-system:lookout-phone
+```
+
+`view` reads most namespaced objects and no Secret. It leaves out what has no
+namespace and the service proxy, so add them for Machines, storage and the
+integrations (drop `services/proxy` to keep the phone away from the
+Services, at the cost of metrics, stored logs and alerts):
+
+```bash
+kubectl create clusterrole lookout-phone-extra --verb=get,list,watch \
+  --resource=nodes,persistentvolumes,storageclasses.storage.k8s.io,services/proxy
+kubectl create clusterrolebinding lookout-phone-extra \
+  --clusterrole=lookout-phone-extra \
+  --serviceaccount=kube-system:lookout-phone
+```
+
+Custom resources (Argo CD, Flux, cert-manager, CloudNativePG) show when
+their project adds its kinds to `view`; when it does not, add a rule for
+them.
+
+Then build the kubeconfig, from a shell whose current context is the
+cluster. Set `SERVER` to the address the phone will use when it differs:
+
+```bash
+SERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+kubectl config view --minify --raw \
+  -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' \
+  | base64 -d > ca.crt
+TOKEN=$(kubectl -n kube-system create token lookout-phone --duration=720h)
+
+kubectl --kubeconfig lookout-phone.yaml config set-cluster lab \
+  --server="$SERVER" --certificate-authority=ca.crt --embed-certs=true
+kubectl --kubeconfig lookout-phone.yaml config set-credentials lookout-phone \
+  --token="$TOKEN"
+kubectl --kubeconfig lookout-phone.yaml config set-context lab \
+  --cluster=lab --user=lookout-phone
+kubectl --kubeconfig lookout-phone.yaml config use-context lab
+```
+
+Check it before it leaves the computer:
+
+```bash
+kubectl --kubeconfig lookout-phone.yaml get pods -A
+kubectl --kubeconfig lookout-phone.yaml auth can-i delete pods -A   # no
+kubectl --kubeconfig lookout-phone.yaml auth can-i list secrets -A  # no
+```
+
+The token ends after the duration asked, and the API server may shorten it
+(managed clusters often do). Reads then fail, the API server answering 401:
+run `create token` again and import the new file, which replaces the old
+one. Deleting the ServiceAccount revokes every token made for it at once.
+
+A token that does not expire is possible, for a cluster whose limit is too
+short to live with. It is a standing secret: prefer the one above.
+
+```bash
+kubectl apply -f - <<'EOF'
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lookout-phone-token
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: lookout-phone
+type: kubernetes.io/service-account-token
+EOF
+TOKEN=$(kubectl -n kube-system get secret lookout-phone-token \
+  -o jsonpath='{.data.token}' | base64 -d)
+```
+
+Deleting that Secret revokes it.
+
+### Writes
+
+To restart, scale, edit, open a shell or forward a port, add `edit` in the
+namespaces where the phone may act, not across the cluster:
+
+```bash
+kubectl -n media create rolebinding lookout-phone-edit \
+  --clusterrole=edit --serviceaccount=kube-system:lookout-phone
+```
+
+`edit` also reads the Secrets of that namespace. Cordon, uncordon and drain
+need `patch` on `nodes` on top. A shell on a node creates a privileged pod:
+an identity that may do it owns the cluster. Writes on custom resources
+follow the rights their project gives.
+
+Whatever the identity may do, a cluster can be set read-only on the phone
+(Settings, the cluster's page, **Safety**): Lookout then refuses every write,
+every shell and every port-forward before anything is sent. It guards
+against a slip of the thumb. It does not replace a narrow identity, which
+holds when the phone or the file is in other hands.
+
+## Getting the config onto the phone
+
+The file must stand alone: certificates and keys embedded, no paths. The
+recipe above gives that. For an existing context:
+
+```bash
+kubectl config view --minify --flatten --context=<name> > phone.yaml
+```
+
+Move it by USB or through the VPN, not by mail or chat, then in Lookout:
+Settings, **Add a kubeconfig**, **File**. **Paste** takes it from the
+clipboard, which other apps and keyboards may read: prefer the file. A
+talosconfig goes in from the cluster's page, the same two ways.
+
+Lookout keeps its own encrypted copy, so delete the file from the phone and
+empty the clipboard once the cluster shows.
