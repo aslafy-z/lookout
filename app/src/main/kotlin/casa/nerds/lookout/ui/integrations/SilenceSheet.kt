@@ -1,7 +1,9 @@
 package casa.nerds.lookout.ui.integrations
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -172,18 +174,20 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
         Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (m.isRegex) {
           // Only a regular expression is worth typing: an exact value comes from the alert.
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
-            val label = stringResource(R.string.silence_regex_of, m.name)
-            BasicTextField(
-              value = m.value,
-              onValueChange = { onChange(m.copy(value = it)) },
-              singleLine = true,
-              textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = MaterialTheme.colorScheme.onSurface),
-              cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).semantics { contentDescription = label },
-            )
-          }
+          val label = stringResource(R.string.silence_regex_of, m.name)
+          val fill = MaterialTheme.colorScheme.surface
+          val frame = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+          BasicTextField(
+            value = m.value,
+            onValueChange = { onChange(m.copy(value = it)) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            // The frame is part of the field, so the keyboard opening keeps all of it in view, not only the line of text.
+            decorationBox = { text -> Box(Modifier.background(fill, Corners.inset).border(1.dp, frame, Corners.inset).padding(horizontal = 8.dp, vertical = 12.dp)) { text() } },
+          )
         } else {
           Text(m.value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
         }
