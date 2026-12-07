@@ -47,6 +47,18 @@ run = "dev/fixtures/rollout.sh"
 description = "Install the Helm fixtures (releases deployed, failed, pending, with several revisions, in a ConfigMap) into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/helm.sh"
 
+[tasks."dev:talos"]
+description = "Create the local Talos cluster lookout-demo in Docker (3 control planes, 3 workers, a pull-through cache per registry) and write its kubeconfig and talosconfig to ~/.talos/lookout-demo"
+run = "dev/talos/up.sh"
+
+[tasks."dev:talos:down"]
+description = "Remove the cluster lookout-demo, its registries and its network; --purge also removes the cached image layers"
+run = "dev/talos/down.sh"
+
+[tasks."dev:talos:adb"]
+description = "Forward the APIs of lookout-demo into the emulator ($ANDROID_SERIAL) and push its kubeconfig and talosconfig to Downloads"
+run = "dev/talos/info.sh --adb"
+
 [tasks."bench:scale"]
 description = "Time the derivations (search, Now, Machines, events, logs) over a made-up 3000-pod cluster on the JVM"
 run = "./gradlew testDebugUnitTest -Pscale --tests '*ScaleBenchmark.largeCluster' && cat app/build/reports/scale-benchmark.md"
