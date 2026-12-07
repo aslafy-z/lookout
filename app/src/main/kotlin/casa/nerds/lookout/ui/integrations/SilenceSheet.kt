@@ -31,6 +31,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -232,7 +234,9 @@ private fun AlertWriteSheet(
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
 
-  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
+  val pinned by rememberUpdatedState(busy)
+  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -280,7 +284,7 @@ private fun AlertWriteSheet(
       ) {
         Text(stringResource(R.string.write_confirm))
       }
-      TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+      TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
 }

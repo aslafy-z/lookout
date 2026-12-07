@@ -499,8 +499,8 @@ What stays out of the bar:
   on top of the keyboard, and what refuses an edit shows under the field it
   is about. On the ones that run for a while (a drain, a reboot
   after a drain, a creation of several objects), once something was sent
-  the sheet closes with its button, not with a swipe; so do `ConfirmWrite`
-  and `ConfirmDelete` while their request is out. The confirmation of a
+  the sheet closes with its button, not with a swipe; so do `ConfirmWrite`,
+  `ConfirmDelete` and `SilenceSheet` while their request is out. The confirmation of a
   removal (`ConfirmDelete`) is filled in the error color, and for a
   Namespace or a CRD it wakes once the name is typed in the field above it.
   A sheet says what its action does in one line, with what a person has
