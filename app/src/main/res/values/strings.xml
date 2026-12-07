@@ -2134,11 +2134,7 @@
     <string name="cloud_method_azure_spn">Service principal</string>
     <string name="cloud_method_digitalocean">API token</string>
     <string name="cloud_method_rancher">API key</string>
-    <string name="cloud_card_signed_out">Add the credentials of this cluster</string>
-    <string name="cloud_card_lapsed">The credentials of this cluster were refused</string>
-    <string name="cloud_card_text">Its kubeconfig signs in at %1$s with a program a phone cannot run. Lookout makes the token itself from credentials you give it.</string>
     <string name="cloud_reading">Reading the kubeconfig…</string>
-    <string name="cloud_sheet_found">Its kubeconfig runs %2$s to sign in at %1$s. Lookout makes the same token itself from what you enter here, and checks it before keeping it.</string>
     <string name="cloud_checking">Checking with %1$s…</string>
     <string name="cloud_check">Check and keep</string>
     <string name="cloud_get_code">Get a code</string>
@@ -2178,8 +2174,22 @@
     <string name="cloud_cluster">Cluster</string>
     <string name="cloud_credentials">Credentials</string>
     <string name="cloud_token">Token</string>
-    <string name="cloud_token_no_expiry">The key itself, no expiry known</string>
-    <string name="cloud_token_next_read">Made on the next read</string>
+    <string name="cloud_token_no_expiry">The key is the token, its expiry is not known</string>
+    <string name="cloud_token_next_read">Token made on the next read</string>
     <string name="cloud_state_none">No credentials</string>
     <string name="cloud_state_refused">The credentials were refused</string>
+    <string name="cloud_short_eks">AWS</string>
+    <string name="cloud_short_gke">Google</string>
+    <string name="cloud_short_aks">Azure</string>
+    <string name="cloud_short_digitalocean">DigitalOcean</string>
+    <string name="cloud_short_rancher">Rancher</string>
+    <string name="cloud_card_title">Sign in to %1$s to reach this cluster</string>
+    <string name="cloud_card_refused">%1$s refused the saved credentials. Sign in again to reach this cluster</string>
+    <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program a phone cannot run. Lookout makes the same token itself from credentials you give it once, kept encrypted on this phone, and makes it again before it expires.</string>
+    <string name="cloud_sheet_title">Sign in to %1$s</string>
+    <string name="cloud_sheet_lead">For %1$s. Lookout checks what you enter with %2$s before keeping it.</string>
+    <string name="cloud_signed_in_as">Signed in to %1$s as</string>
+    <string name="cloud_signed_in">Signed in to %1$s</string>
+    <string name="cloud_renews_at">Token renews at %1$s</string>
+    <string name="cloud_identity">Identity</string>
 </resources>

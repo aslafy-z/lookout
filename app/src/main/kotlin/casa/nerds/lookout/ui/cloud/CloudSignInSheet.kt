@@ -47,6 +47,7 @@ import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.oidc.SignInState
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -91,12 +92,13 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
       Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(stringResource(R.string.oidc_sheet_title, cluster.context), style = MaterialTheme.typography.headlineSmall)
+      Text(cluster.cloud?.let { stringResource(R.string.cloud_sheet_title, it.short()) } ?: stringResource(R.string.oidc_sheet_title, cluster.context), style = MaterialTheme.typography.headlineSmall)
       val found = plugin
       if (found == null) {
         Waiting(stringResource(R.string.cloud_reading))
       } else {
-        Text(stringResource(R.string.cloud_sheet_found, found.provider.title(), found.command()), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.cloud_sheet_lead, cluster.context, found.provider.short()), style = MaterialTheme.typography.bodyMedium)
+        Details(listOf(stringResource(R.string.cloud_card_details, found.command())))
         when (state) {
           is SignInState.Device -> {
             DeviceCode(state)
@@ -123,16 +125,6 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
     }
   }
 }
-
-/** The command the kubeconfig runs, as a person would type it. */
-private fun CloudPlugin.command(): String =
-  when (this) {
-    is CloudPlugin.Eks -> "aws eks get-token"
-    is CloudPlugin.Gke -> "gke-gcloud-auth-plugin"
-    is CloudPlugin.Aks -> "kubelogin get-token --login $login"
-    is CloudPlugin.DigitalOcean -> "doctl kubernetes cluster kubeconfig exec-credential"
-    is CloudPlugin.Rancher -> "rancher token"
-  }
 
 /** The fields of [plugin]'s cloud, and the button that checks them. */
 @Composable
