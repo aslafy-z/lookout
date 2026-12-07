@@ -482,12 +482,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NodeNotReady ->
     {
       val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
-      SimpleRow(health, nested, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node.metadata.name)) }
+      SimpleRow(health, nested, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node.metadata.name)) }
     }
     is AttentionItem.NodePressure ->
-      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node)) }
+      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node)) }
     is AttentionItem.NodeCordoned ->
-      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node)) }
+      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) { navigate(MachineKey(null, item.node)) }
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
@@ -519,15 +519,15 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is AttentionItem.TalosServices ->
-      SimpleRow(health, nested, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), machine = true, note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), note = note, onSnooze = onSnooze) {
         navigate(MachineKey(item.node, item.machine))
       }
     is AttentionItem.TalosTime -> {
       val detail = instant(item.since)?.let { stringResource(R.string.now_talos_time_for, ago(it, now)) } ?: stringResource(R.string.now_talos_time)
-      SimpleRow(health, nested, item.machine, detail, machine = true, note = note, onSnooze = onSnooze) { navigate(MachineKey(item.node, item.machine)) }
+      SimpleRow(health, nested, item.machine, detail, note = note, onSnooze = onSnooze) { navigate(MachineKey(item.node, item.machine)) }
     }
     is AttentionItem.TalosStage ->
-      SimpleRow(health, nested, item.machine, stringResource(R.string.now_talos_stage, item.stage, ago(instant(item.since), now)), machine = true, note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, item.machine, stringResource(R.string.now_talos_stage, item.stage, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) {
         navigate(MachineKey(item.node, item.machine))
       }
     is AttentionItem.TalosDrift ->
@@ -684,9 +684,9 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
     modifier = Modifier.padding(start = 16.dp, top = 12.dp),
   ) {
     Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Surface(shape = Corners.pill, color = LookoutTheme.colors.machineContainer, modifier = Modifier.size(36.dp)) {
+      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = LookoutTheme.colors.onMachineContainer, modifier = Modifier.size(20.dp))
+          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
       }
       Column {
@@ -783,11 +783,11 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
 
 /** An item as a flat row: its health, what it is about, what is wrong, and Snooze. A tap opens what it is about. */
 @Composable
-private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: String, machine: Boolean = false, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
+private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: String, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
   Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = rowStart(nested), top = ROW_TOP, bottom = ROW_BOTTOM, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
     Column(Modifier.weight(1f)) {
-      Text(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
+      Text(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
