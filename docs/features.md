@@ -252,7 +252,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   (previous run, pods, containers, errors only, Structured) and a filter with
   Copy. Structured reads JSON and logfmt lines into level and message, the
   fields folded to two lines until tapped. Pods: current or previous run, and a
-  workload's pods merged by time, each tagged and filterable.
+  workload's pods merged by time, each tagged and filterable. When the
+  kubelet answers that it has no log for a previous run, it is asked once
+  more 2 s later before the page says the log is gone: seconds after a
+  restart it often has it by then.
   - **History**: with a log store (VictoriaLogs or Loki), the History chip
     next to the live chips reads what the store kept instead of what the
     kubelet still has: over the last hour, 6 hours, day (at first) or week,

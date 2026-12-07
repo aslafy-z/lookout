@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -218,6 +219,24 @@ enum class Older {
 }
 
 /**
+ * Reads one run's log with [read]. Seconds after a restart the kubelet can still answer that it
+ * has no log for the previous run, which it reads a moment later: that run is asked once more,
+ * [retryMs] later, before it is said to be gone.
+ */
+internal suspend fun readRunLog(previous: Boolean, retryMs: Long = 2_000, read: suspend () -> String): String {
+  var text = read()
+  if (previous && text.startsWith(NO_RUN_LOG)) {
+    delay(retryMs)
+    text = read()
+  }
+  if (text.startsWith(NO_RUN_LOG)) refuse(txt(R.string.logs_unavailable))
+  return text
+}
+
+/** How the kubelet answers, as a log, for a run whose log it does not have. */
+private const val NO_RUN_LOG = "unable to retrieve container logs"
+
+/**
  * Shows the last lines of one container, the current or the previous run, and can follow it.
  * For a workload, the same container of each of its pods, merged by time. With a log store in
  * the cluster, it also shows what the store kept, a page at a time from the newest line back,
@@ -387,8 +406,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
             s.pods.map { pod ->
               async {
                 runCatching {
-                  val text = d.call(Priority.USER) { c -> c.logs(key.namespace, pod, s.container, s.previous, tail) }
-                  if (text.startsWith("unable to retrieve container logs")) refuse(txt(R.string.logs_unavailable))
+                  val text = readRunLog(s.previous) { d.call(Priority.USER) { c -> c.logs(key.namespace, pod, s.container, s.previous, tail) } }
                   withContext(Dispatchers.Default) { text.lineSequence().filter { l -> l.isNotEmpty() }.map { l -> LogLine.parse(l, pod.takeIf { tagged }) }.toList() }
                 }
               }
