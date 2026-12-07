@@ -14,7 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.Ref
 import androidx.compose.ui.res.stringResource
@@ -32,6 +35,7 @@ import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.objects.PageBody
+import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.PageHeader
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +62,9 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
   val shown = found?.resource ?: last.value
   val model by produceState<PageModel?>(null, type, shown) { value = if (type == null || shown == null) null else withContext(Dispatchers.Default) { TalosPage.of(type, shown, key.machine) } }
 
+  // The tab shown, kept here so a read that fails between two that answer does not lose it.
+  var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
+
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val page = model
     PageHeader(
@@ -78,6 +85,8 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
             page != null ->
               PageBody(
                 page,
+                tab,
+                { tab = it },
                 Modifier.fillMaxSize(),
                 banners = { if (now.resource == null) Text(stringResource(R.string.talos_resource_gone), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) },
               )
