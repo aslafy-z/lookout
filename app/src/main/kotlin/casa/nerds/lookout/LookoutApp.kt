@@ -58,6 +58,8 @@ import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.CephPoolKey
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
+import casa.nerds.lookout.navigation.HelmReleaseKey
+import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.navigation.LinkPlan
 import casa.nerds.lookout.navigation.LinkRoute
@@ -91,6 +93,8 @@ import casa.nerds.lookout.ui.integrations.ArgoAppScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
 import casa.nerds.lookout.ui.integrations.CephPoolScreen
 import casa.nerds.lookout.ui.integrations.CephScreen
+import casa.nerds.lookout.ui.integrations.HelmReleaseScreen
+import casa.nerds.lookout.ui.integrations.HelmReleasesScreen
 import casa.nerds.lookout.ui.integrations.SilenceScreen
 import casa.nerds.lookout.ui.integrations.SilencesScreen
 import casa.nerds.lookout.ui.forward.PortForwardsHost
@@ -230,6 +234,8 @@ fun LookoutApp() {
                 is CephPoolKey -> CephPoolScreen(screen, onBack = back, navigate = navigate)
                 ArgoAppsKey -> ArgoAppsScreen(onBack = back, navigate = navigate)
                 AlertsKey -> AlertsScreen(onBack = back, navigate = navigate)
+                HelmReleasesKey -> HelmReleasesScreen(onBack = back, navigate = navigate)
+                is HelmReleaseKey -> HelmReleaseScreen(screen, onBack = back, navigate = navigate)
                 else ->
                   when (val machine = machineScreen(key)) {
                     null -> ObjectScreen(key, onBack = back, navigate = navigate, openTab = open)
@@ -250,6 +256,8 @@ fun LookoutApp() {
             entry<CephKey> { CephScreen(onBack = back, navigate = navigate) }
             entry<CephClusterKey> { key -> CephScreen(onBack = back, navigate = navigate, wanted = key) }
             entry<CephPoolKey> { key -> CephPoolScreen(key, onBack = back, navigate = navigate) }
+            entry<HelmReleasesKey> { HelmReleasesScreen(onBack = back, navigate = navigate) }
+            entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = back, navigate = navigate) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = back, navigate = navigate) }
             entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = back) }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = back, navigate = navigate) }

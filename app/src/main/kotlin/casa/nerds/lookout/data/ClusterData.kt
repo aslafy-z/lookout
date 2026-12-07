@@ -9,6 +9,10 @@ import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.CephCluster
+import casa.nerds.lookout.integrations.HelmList
+import casa.nerds.lookout.integrations.HelmPayload
+import casa.nerds.lookout.integrations.HelmReads
+import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
@@ -299,6 +303,20 @@ class ClusterData(
         (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
       }
     }
+
+  /**
+   * The Helm releases, from the names and labels of the objects that store them: no payload is
+   * read. One revision is one object, so the list is read seldom.
+   */
+  val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()) }
+
+  /**
+   * What [revision] of a release stores beyond its labels (chart, notes, objects, values), read
+   * when a page asks for it and kept in memory only, like any keyed read: values may hold
+   * credentials. Every read of a release payload goes through here.
+   */
+  fun helmPayload(revision: HelmRevision): Resource<HelmPayload> =
+    read("helm|${revision.storage}|${revision.namespace}|${revision.name}|${revision.revision}", SLOW_POLL) { HelmReads.payload(kube(), revision) }
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 

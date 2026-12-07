@@ -21,6 +21,7 @@ object ReasonClass {
   const val PODS_NOT_READY = "pods-not-ready"
   const val CLAIM = "claim"
   const val FLUX = "flux"
+  const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
   const val TALOS_TIME = "talos-time"
   const val TALOS_STAGE = "talos-stage"
@@ -83,6 +84,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
+      is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
@@ -118,6 +120,8 @@ val AttentionItem.trouble: String
       is AttentionItem.TalosDrift -> versions.sorted().joinToString("+")
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
       is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
+      // A release that failed and one that stopped half way are two troubles.
+      is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING
       // The worst thing about the app: its health, then its sync, then the type of the error Argo CD
       // reports (apps with a ComparisonError go together, apart from those with a SyncError).
       is AttentionItem.GitOpsApp ->

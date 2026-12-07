@@ -78,6 +78,8 @@ import casa.nerds.lookout.ui.integrations.argoHealthLabel
 import casa.nerds.lookout.ui.integrations.argoSyncLabel
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.HelmReleaseKey
+import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
@@ -333,8 +335,8 @@ private fun NowContent(
         }
       }
     }
-    // One tile per integration in use, each a third of the row like the tiles above.
-    val more = listOf(s.argo, s.ceph, s.etcd != null).count { it }
+    // One tile per integration in use, each a third of the row like the tiles above, or a quarter when all four show.
+    val more = listOf(s.argo, s.ceph, s.etcd != null, s.helmOn).count { it }
     if (more > 0) {
       item {
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,6 +349,7 @@ private fun NowContent(
             }
           }
           s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } }
+          if (s.helmOn) Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) }
           repeat(3 - more) { Spacer(Modifier.weight(1f)) }
         }
       }
@@ -540,6 +543,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE))
       }
+    is AttentionItem.HelmRelease -> {
+      val detail =
+        instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.namespace, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.namespace, item.revision)
+      SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { navigate(HelmReleaseKey(item.namespace, item.name)) }
+    }
     is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
     is AttentionItem.Storage -> SimpleRow(health, nested, itemName(item), item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
@@ -603,6 +611,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
+    ReasonClass.HELM -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending, n)
     ReasonClass.GITOPS ->
       when {
         group.trouble == Reason.HEALTH_UNKNOWN -> stringResource(R.string.now_group_apps_unknown, n)

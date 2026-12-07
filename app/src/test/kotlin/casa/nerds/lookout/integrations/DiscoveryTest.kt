@@ -105,4 +105,22 @@ class DiscoveryTest {
     assertEquals(listOf(IntegrationKind.VICTORIA_METRICS, IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI), found.map { it.kind })
     assertEquals(true, found.all { it.kind.switchable })
   }
+
+  @Test
+  fun helmIsFoundWhereItStoresAReleaseAndCanBeTurnedOff() {
+    val found = Discovery.fromHelm(HelmSeen.FOUND).single()
+    assertEquals(IntegrationKind.HELM, found.kind)
+    assertEquals("owner=helm", found.detail.en())
+    assertEquals(false, found.unread)
+    assertEquals(true, found.kind.switchable)
+    assertEquals(emptyList<Integration>(), Discovery.fromHelm(HelmSeen.NONE))
+    assertEquals(emptyList<Integration>(), Discovery.fromHelm(null))
+  }
+
+  @Test
+  fun helmSaysWhatIsMissingWhereSecretsCannotBeListed() {
+    val unread = Discovery.fromHelm(HelmSeen.DENIED).single()
+    assertEquals(true, unread.unread)
+    assertEquals("cannot list Secrets", unread.detail.en())
+  }
 }

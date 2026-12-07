@@ -30,6 +30,8 @@ Two optional parameters:
   A kind never holds a dot, so the first dot starts the group. The kind may
   be written as kubectl takes it, plural, singular or short name in any case
   (`cephclusters.ceph.rook.io`): the cluster's API catalog gives the kind.
+  A Helm release, which is no API kind, goes by `Release.helm.sh`, written
+  exactly so: `lookout://object/Release.helm.sh/helm-demo/shop`.
 
 Rules of writing:
 

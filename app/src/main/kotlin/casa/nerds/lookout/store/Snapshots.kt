@@ -28,6 +28,10 @@ data class NowSummary(
   val cephHealth: String? = null,
   val cephFill: Int? = null,
   val etcdMembers: Int? = null,
+  /** Helm releases, and how many of them are deployed; null until read. */
+  val helmDeployed: Int? = null,
+  val helmReleases: Int? = null,
+  val helmWarn: Boolean = false,
 )
 
 /** What Now last showed for a cluster, so a cold start opens on it while it reads again. */
@@ -48,6 +52,7 @@ data class NowSnapshot(
   val etcd: List<AttentionItem> = emptyList(),
   val alerts: List<AttentionItem> = emptyList(),
   val fleet: List<AttentionItem> = emptyList(),
+  val helm: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */

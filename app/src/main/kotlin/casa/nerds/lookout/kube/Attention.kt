@@ -172,6 +172,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A Helm release whose latest [revision] failed, or has been in a pending [status] [since]
+   * longer than [casa.nerds.lookout.integrations.Helm.PENDING_GRACE]: Helm was interrupted.
+   */
+  @Serializable
+  data class HelmRelease(val namespace: String, val name: String, val status: String, val revision: Int, val since: String?) : AttentionItem {
+    override val severity: Severity
+      get() = if (since == null) Severity.FAIL else Severity.WARN
+  }
+
+  /**
    * An Argo CD application that is degraded, missing or out of sync, whose health Argo CD cannot
    * tell, or that it reports an error on: [condition] is the type of its first error condition
    * (ComparisonError, SyncError, InvalidSpecError...) and [message] what that one says.

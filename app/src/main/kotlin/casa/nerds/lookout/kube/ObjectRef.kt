@@ -56,6 +56,9 @@ object YamlView {
     return buildString { block(shown, 0) }.trimEnd() + "\n"
   }
 
+  /** [obj] as YAML with every key and value as it is: for a tree that is no Kubernetes object (the values of a Helm release). */
+  fun plain(obj: JsonObject): String = buildString { block(obj, 0, everyKey = true) }.trimEnd() + "\n"
+
   private fun redactSecret(obj: JsonObject) =
     JsonObject(
       obj.mapValues { (key, value) ->
@@ -63,21 +66,21 @@ object YamlView {
       }
     )
 
-  private fun StringBuilder.block(element: JsonObject, indent: Int) {
+  private fun StringBuilder.block(element: JsonObject, indent: Int, everyKey: Boolean = false) {
     for ((key, value) in element) {
-      if (key == "managedFields") continue
+      if (key == "managedFields" && !everyKey) continue
       append(" ".repeat(indent)).append(key).append(':')
-      value(value, indent)
+      value(value, indent, everyKey)
     }
   }
 
-  private fun StringBuilder.value(value: JsonElement, indent: Int) {
+  private fun StringBuilder.value(value: JsonElement, indent: Int, everyKey: Boolean = false) {
     when (value) {
       is JsonObject ->
         if (value.isEmpty()) append(" {}\n")
         else {
           append('\n')
-          block(value, indent + 2)
+          block(value, indent + 2, everyKey)
         }
       is JsonArray ->
         if (value.isEmpty()) append(" []\n")
@@ -87,10 +90,10 @@ object YamlView {
             append(" ".repeat(indent)).append("-")
             when (item) {
               is JsonObject -> {
-                val text = buildString { block(item, indent + 2) }
+                val text = buildString { block(item, indent + 2, everyKey) }
                 append(' ').append(text.trimStart()).also { if (!text.endsWith('\n')) append('\n') }
               }
-              else -> value(item, indent + 2)
+              else -> value(item, indent + 2, everyKey)
             }
           }
         }
