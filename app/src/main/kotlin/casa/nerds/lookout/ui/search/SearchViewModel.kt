@@ -252,7 +252,8 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
   val kindOnly = !talosScope && completing == null && parsed.kind != null
   val talosNamed = if (word == null || completing?.first == "kind:" || (kindOnly && all.isNotEmpty())) null else types?.resolve(word)
   val wide = talosScope || word.orEmpty().length >= TALOS_PREFIX
-  val startable = if (word == null || kindOnly || !wide) emptyList() else types?.matching(word).orEmpty().filter { it != talosNamed }
+  // Words after a named type are for its rows: the other types would only repeat them.
+  val startable = if (word == null || kindOnly || !wide || (talosNamed != null && talosScope && parsed.text.isNotEmpty())) emptyList() else types?.matching(word).orEmpty().filter { it != talosNamed }
   val talosListed = if (talosScope) startable else startable.take(TALOS_TYPES)
   val typeCompletions = if (completing == null || types == null) emptyList() else (listOfNotNull(talosNamed) + startable).map { "talos:" + types.token(it) }
   val reading = talos && talosTypes?.catalog == null && talosTypes?.error == null

@@ -329,7 +329,7 @@ private fun NothingFound(state: SearchUiState, onTalos: () -> Unit) {
 private const val TALOS_TOKEN = "talos:"
 
 /** Filters a query can start with. */
-private val TOKENS = listOf("kind:", "ns:", "on:", "is:failing", "app=", TALOS_TOKEN)
+private val TOKENS = listOf("kind:", TALOS_TOKEN, "ns:", "on:", "is:failing", "app=")
 
 @Composable
 private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {

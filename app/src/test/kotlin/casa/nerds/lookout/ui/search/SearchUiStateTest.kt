@@ -144,6 +144,16 @@ class SearchUiStateTest {
     val s = talos("talos:members cp-1")
     assertEquals("Members", s.talosNamed?.name)
     assertEquals("cp-1", s.talosFilter)
+    // The other types the word starts are left out once it has rows to find.
+    val links =
+      TalosTypes(
+        casa.nerds.lookout.talos.TalosCatalog.of(
+          listOf("LinkStatuses" to "link", "LinkSpecs" to "linkspec").map { (name, alias) -> casa.nerds.lookout.talos.CosiResource(name, Definitions.spec("$name.net.talos.dev", "network", listOf(alias))) }
+        ),
+        null,
+      )
+    assertEquals(listOf("LinkSpecs"), talos("talos:link", types = links).talosTypes.map { it.name })
+    assertEquals(emptyList<TalosTypeHit>(), talos("talos:link eth0", types = links).talosTypes)
     assertEquals("", talos("members").talosFilter)
   }
 
