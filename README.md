@@ -1,17 +1,33 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="112" height="112" alt="Lookout logo">
-</p>
-
-<h1 align="center">Lookout</h1>
-
-<p align="center">
-  A Kubernetes and Talos client for Android that opens on what needs attention.
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
+    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a failing pod, Now with 13 things that need a person, and an Argo CD application that failed to sync.">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/aslafy-z/lookout/releases/tag/edge"><img src="https://img.shields.io/badge/release-edge-8AB4FF" alt="Edge release"></a>
+  Lookout reads a kubeconfig, and a talosconfig if you have one, and shows the
+  cluster from a phone: what is failing right now, the machines, the events,
+  and any object through search.
+</p>
+
+<p align="center">
+  <a href="https://github.com/aslafy-z/lookout/releases/download/edge/lookout-edge.apk">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/download-dark.png">
+      <img src="docs/assets/download-light.png" height="48" alt="Download the edge APK">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  Android 10 or later. Not on an app store: see <a href="#install">Install</a>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/aslafy-z/lookout/releases/tag/edge"><img src="https://img.shields.io/badge/release-edge-1F52C0" alt="Edge release"></a>
   <a href="https://github.com/aslafy-z/lookout/actions/workflows/release.yml"><img src="https://github.com/aslafy-z/lookout/actions/workflows/release.yml/badge.svg" alt="Release workflow"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-B69CFF" alt="License: Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-5F3DC4" alt="License: Apache-2.0"></a>
 </p>
 
 > [!WARNING]
@@ -19,47 +35,143 @@
 > AI agent, with little human review. Expect bugs, rough edges and breaking
 > changes, and be careful pointing it at a cluster you care about.
 
-Lookout reads a kubeconfig, and a talosconfig if you have one, and shows the
-cluster from a phone: what is failing right now, the machines, the events,
-and any object through search. It finds the cluster's integrations (metrics,
-alerts, GitOps, Rook Ceph and more) by itself, and installs nothing in the
-cluster.
-
-## Screenshots
-
-All screenshots show sample data from a local test cluster.
+## Why Lookout
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/now-light.png" width="250" alt="Now, light theme"></td>
-    <td><img src="docs/screenshots/search-light.png" width="250" alt="Search, light theme"></td>
-    <td><img src="docs/screenshots/object-light.png" width="250" alt="A pod page, light theme"></td>
+    <td width="50%" valign="top">
+      <b>Now comes first</b><br>
+      Opens on what needs a person, worst first, with the last log line of what
+      fails.
+    </td>
+    <td width="50%" valign="top">
+      <b>Built for Talos</b><br>
+      With a talosconfig: services, etcd per member, kernel messages, and a
+      debug shell that works with Kubernetes down.
+    </td>
   </tr>
   <tr>
-    <td align="center"><b>Now</b>: what needs a person, worst first</td>
-    <td align="center"><b>Search</b>: browse kinds and namespaces, or type</td>
-    <td align="center"><b>Object</b>: a failing pod with logs, events and YAML</td>
+    <td width="50%" valign="top">
+      <b>Integrations found, not configured</b><br>
+      Metrics, logs, alerts, GitOps, Ceph and more are discovered in the
+      cluster.
+    </td>
+    <td width="50%" valign="top">
+      <b>Writes behind a dry run and an unlock</b><br>
+      A write shows its exact request, then asks for the fingerprint or screen
+      lock. Kubernetes writes pass a server-side dry run first.
+    </td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/argo-dark.png" width="250" alt="An Argo CD application, dark theme"></td>
-    <td><img src="docs/screenshots/machines-dark.png" width="250" alt="Machines, dark theme"></td>
-    <td><img src="docs/screenshots/cluster-dark.png" width="250" alt="A cluster's page, dark theme"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Argo CD</b>: an app with Sync and Refresh</td>
-    <td align="center"><b>Machines</b>: nodes with pods and capacity</td>
-    <td align="center"><b>Cluster</b>: the integrations found, each opening its view</td>
+    <td width="50%" valign="top">
+      <b>Nothing to install in the cluster</b><br>
+      No agent, no operator: the phone talks to the Kubernetes API server and
+      the Talos API.
+    </td>
+    <td width="50%" valign="top">
+      <b>No account, no tracking</b><br>
+      Configs stay on the phone, encrypted. No analytics library is bundled.
+    </td>
   </tr>
 </table>
 
-Each screen exists in both themes in [`docs/screenshots/`](docs/screenshots).
+## From Now to the logs in one tap
 
-## Features
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.gif">
+    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a pod in CrashLoopBackOff with its last log line. A tap on Logs opens the log of its previous run, and History reads the last 24 hours back from VictoriaLogs.">
+  </picture>
+</p>
 
-The full description of every screen is in
+<p align="center">
+  A failing pod on Now, <b>Logs</b> for its previous run, <b>History</b> for
+  the last 24 hours from VictoriaLogs.
+</p>
+
+## More screens
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens-dark.png">
+    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Search: browse kinds and namespaces, or type. Machines: nodes with pods and capacity. A cluster's page: the integrations found, each opening its view.">
+  </picture>
+</p>
+
+<p align="center">
+  <b>Search</b>: browse kinds and namespaces, or type.
+  <b>Machines</b>: nodes with pods and capacity.
+  <b>Cluster</b>: the integrations found, each opening its view.
+</p>
+
+Every screenshot shows sample data from a local test cluster. Each screen
+exists in both themes in [`docs/screenshots/`](docs/screenshots).
+
+## Install
+
+Lookout is not on an app store. It needs Android 10 or later.
+
+1. On the phone, download
+   [`lookout-edge.apk`](https://github.com/aslafy-z/lookout/releases/download/edge/lookout-edge.apk)
+   from the [edge release](https://github.com/aslafy-z/lookout/releases/tag/edge).
+   It is rebuilt on every push to `main`.
+2. Open the file and allow your browser or file manager to install apps when
+   Android asks.
+3. Optional: turn on automatic updates in the introduction or in Settings.
+   Lookout then updates itself from the same release.
+
+The APK is signed with the project's release key, certificate SHA-256
+`6119c2139f54e6dd007c9cfefc1ecd2d0bd6c4d62ad87170589090621c7b3b03`, also
+given in each release's notes. A build signed with the earlier debug key
+updates to it in place. See
+[docs/development.md](docs/development.md#signing) for the release channels,
+signing and how updates work.
+
+### First steps
+
+1. Get a kubeconfig onto the phone, as a file or on the clipboard.
+2. On first start, the introduction offers to add it. Later, use Settings
+   (the gear on Now), **Add a kubeconfig**, then **File** or
+   **Paste**. Every context of the file becomes a cluster.
+3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
+   Settings. It is paired by context name when the names match (`admin@lab`
+   and `lab`).
+4. Open Now. The cluster pill at the top switches clusters, opens a
+   cluster's page and adds another kubeconfig.
+
+The phone must be able to reach the API server (and the Talos API) itself,
+for example over a VPN. A kubeconfig that relies on an exec plugin or an
+external credential helper cannot work on a phone; use one with embedded
+certificates or a token. The exception is kubelogin (`kubectl oidc-login`):
+Lookout signs in at its OIDC issuer itself, see
+[OIDC sign-in](docs/features.md).
+[Reaching a cluster from a phone](docs/reaching-a-cluster.md) has the ways
+to give the phone that path, and a read-only identity to hand it.
+
+## Supported integrations
+
+Lookout finds them by itself in the cluster. Nothing is configured, and the
+ones that add screens can be turned off per cluster.
+
+| For | Found |
+|---|---|
+| Metrics | VictoriaMetrics, Mimir, Prometheus |
+| Logs | VictoriaLogs, Loki |
+| Alerts | Alertmanager |
+| GitOps | Argo CD, Flux |
+| Storage | Rook Ceph |
+| Certificates | cert-manager |
+| Databases | CloudNativePG |
+| Routing | Gateway API |
+| Machines | Talos Linux |
+
+## What it does
+
+Each line opens on its detail. The full description of every screen is in
 [docs/features.md](docs/features.md).
 
-**Now**
+<details>
+<summary><b>Now</b>: what needs a person in the selected cluster, refreshed every 30 s</summary>
 
 - What needs a person in the selected cluster, refreshed every 30 s: failing
   workloads with their last log line, CronJobs with failed runs, NotReady
@@ -81,7 +193,10 @@ The full description of every screen is in
 - The last state is kept encrypted on disk, so a cold start shows it at once
   with the time it was read.
 
-**Machines and Talos**
+</details>
+
+<details>
+<summary><b>Machines and Talos</b>: nodes by zone, and the Talos API per machine</summary>
 
 - Machines grouped by zone, a machine that is down first, with pod counts and
   capacity, CPU and memory in use, and links to etcd, Ceph and the Talos
@@ -101,13 +216,19 @@ The full description of every screen is in
   so they change when the machine does. Sensitive types, the `secrets`
   namespace and the machine configuration are never requested.
 
-**Events**
+</details>
+
+<details>
+<summary><b>Events</b>: listed, then watched live, with filters</summary>
 
 - Events listed then watched live, with warnings and fold filters, chips by
   namespace, kind and reason built from the events listed, and a text
   filter; a long message opens whole in place.
 
-**Search and browse**
+</details>
+
+<details>
+<summary><b>Search and browse</b>: every kind the cluster serves, CRDs included</summary>
 
 - Search by name, or with `ns:`, `on:machine`, `kind:`, `is:failing`,
   `deploy/name`, `app=x`, or a pasted `kubectl` line.
@@ -116,7 +237,10 @@ The full description of every screen is in
 - Every kind the cluster serves can be opened, CRDs included.
 - Recent and pinned objects per cluster.
 
-**Objects and integrations**
+</details>
+
+<details>
+<summary><b>Objects and integrations</b>: a page per kind, logs, metrics, Argo CD, alerts</summary>
 
 - A page per kind (workloads, Pods, Services, Nodes, PVCs, ConfigMaps,
   Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs) with tabs for metrics,
@@ -141,7 +265,10 @@ The full description of every screen is in
 - Every value on screen can be copied: a long press selects data (names,
   values, messages, YAML, log lines), and only data.
 
-**Actions and shell**
+</details>
+
+<details>
+<summary><b>Actions and shell</b>: a short list of writes, a terminal, port-forwards</summary>
 
 - A short list of writes: restart, scale, roll back a Deployment to its
   previous revision, targeted edits shown as a diff before they are sent
@@ -175,14 +302,20 @@ The full description of every screen is in
   Talos API alone: it works with Kubernetes down. The machine pulls the
   image, the container is removed when the session ends.
 
-**Links**
+</details>
+
+<details>
+<summary><b>Links</b>: <code>lookout://</code> opens a page from a notification</summary>
 
 - `lookout://` links open a page from a notification: an alert by its
   fingerprint, an object, a pod's logs, a machine, with the cluster named in
   the link. They only navigate. [docs/links.md](docs/links.md) has the
   scheme and examples for ntfy and Alertmanager.
 
-**Security and app lock**
+</details>
+
+<details>
+<summary><b>Security and app lock</b>: encrypted configs, OIDC sign-in, a read-only switch</summary>
 
 - Kubeconfigs and talosconfigs are stored encrypted with an Android Keystore
   key.
@@ -195,54 +328,18 @@ The full description of every screen is in
 - A per-cluster read-only switch that refuses every write, every shell and
   every port-forward.
 
-**Updates**
+</details>
+
+<details>
+<summary><b>Updates</b>: off by default</summary>
 
 - Off by default. When switched on, a sideloaded Lookout follows the GitHub
   releases of its channel, checks the download against its SHA-256 and
   installs it.
 
+</details>
+
 Also: light, dark and auto themes, and an introduction on first start.
-
-## Install
-
-Lookout is not on an app store. It needs Android 10 or later.
-
-1. On the phone, download
-   [`lookout-edge.apk`](https://github.com/aslafy-z/lookout/releases/download/edge/lookout-edge.apk)
-   from the [edge release](https://github.com/aslafy-z/lookout/releases/tag/edge).
-   It is rebuilt on every push to `main`.
-2. Open the file and allow your browser or file manager to install apps when
-   Android asks.
-3. Optional: turn on automatic updates in the introduction or in Settings.
-   Lookout then updates itself from the same release.
-
-The release notes give the SHA-256 of the certificate that signs the APK.
-Until the release key is in place, that is a debug key kept in this
-repository, which proves nothing about who built it; the switch to the
-release key installs as a normal update. See
-[docs/development.md](docs/development.md#releases) for the release channels
-and how updates work.
-
-## First steps
-
-1. Get a kubeconfig onto the phone, as a file or on the clipboard.
-2. On first start, the introduction offers to add it. Later, use Settings
-   (the gear on Now), **Add a kubeconfig**, then **File** or
-   **Paste**. Every context of the file becomes a cluster.
-3. Optional, for Talos clusters: add a talosconfig from the cluster's page in
-   Settings. It is paired by context name when the names match (`admin@lab`
-   and `lab`).
-4. Open Now. The cluster pill at the top switches clusters, opens a
-   cluster's page and adds another kubeconfig.
-
-The phone must be able to reach the API server (and the Talos API) itself,
-for example over a VPN. A kubeconfig that relies on an exec plugin or an
-external credential helper cannot work on a phone; use one with embedded
-certificates or a token. The exception is kubelogin (`kubectl oidc-login`):
-Lookout signs in at its OIDC issuer itself, see
-[OIDC sign-in](docs/features.md).
-[Reaching a cluster from a phone](docs/reaching-a-cluster.md) has the ways
-to give the phone that path, and a read-only identity to hand it.
 
 ## Privacy and security
 
@@ -256,6 +353,10 @@ to give the phone that path, and a read-only identity to hand it.
   updates are on.
 - Reads are the default. Every write needs the fingerprint or screen lock,
   and a phone without a screen lock cannot write.
+
+<details>
+<summary>Read-only clusters, port-forwards, secrets and reports</summary>
+
 - A cluster can be set read-only (Settings, the cluster's page, **Safety**):
   every write, every shell and every port-forward is then refused before
   anything is sent.
@@ -266,6 +367,8 @@ to give the phone that path, and a read-only identity to hand it.
   content. Nothing of a shell session is stored: not its commands, not
   what was typed, not the output.
 - "Report a problem" sends versions only, nothing that names a cluster.
+
+</details>
 
 ## Development
 
@@ -283,15 +386,15 @@ Testing uses local clusters only: a `kind` cluster filled by
 `mise run dev:fixtures` with sample objects for every integration, and a
 local Talos cluster in Docker for the Talos API.
 
-- [docs/development.md](docs/development.md): requirements, the local
-  clusters, every task, releases and signing.
-- [docs/reaching-a-cluster.md](docs/reaching-a-cluster.md): how the phone
-  reaches the Kubernetes and Talos APIs, and a least-privilege kubeconfig.
-- [docs/links.md](docs/links.md): the `lookout://` links, with examples for
-  ntfy and an Alertmanager receiver.
-- [docs/architecture.md](docs/architecture.md): the code layout and the rules
-  the code follows.
-- [AGENTS.md](AGENTS.md): guidance for AI coding agents.
+| Read | For |
+|---|---|
+| [docs/features.md](docs/features.md) | Every screen and every write, in detail |
+| [docs/development.md](docs/development.md) | Requirements, the local clusters, every task, releases and signing |
+| [docs/reaching-a-cluster.md](docs/reaching-a-cluster.md) | How the phone reaches the Kubernetes and Talos APIs, and a least-privilege kubeconfig |
+| [docs/links.md](docs/links.md) | The `lookout://` links, with examples for ntfy and an Alertmanager receiver |
+| [docs/architecture.md](docs/architecture.md) | The code layout and the rules the code follows |
+| [docs/ui.md](docs/ui.md) | The rules of the interface: identity, layout, content |
+| [AGENTS.md](AGENTS.md) | Guidance for AI coding agents |
 
 ## Contributing
 
