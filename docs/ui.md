@@ -273,7 +273,9 @@ route), and its name line ends with a chevron pointing right. A row that
 names nothing to open but has more to tell (a container) unfolds it in place,
 its chevron pointing down, up once open; the long values of `ValueRows` fold
 the same way. A row with neither (a taint, an address without a pod) takes no
-tap and shows no chevron.
+tap and shows no chevron. A row with a control of its own (the browser button
+of a published host) ends with its chevron after the control, in the column
+of the other rows' chevrons.
 
 Keys and their values have one style wherever they show: the labels and
 annotations of an object or a machine, the data of a ConfigMap or a Secret,
@@ -324,7 +326,8 @@ person who taps its words.
 ### Details folds
 
 `Details` (`ui/components/Details.kt`) is a "Details" row that unfolds
-what is under it, folded until tapped. It holds what is true but seldom
+what is under it, folded until tapped, its chevron pointing down, up once
+open (`FoldChevron`, the chevron of everything that unfolds in place). It holds what is true but seldom
 needed: the long explanation of a sheet. A row with more to tell (the
 requests, limits and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
 
