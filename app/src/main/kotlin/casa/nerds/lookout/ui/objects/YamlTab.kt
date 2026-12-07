@@ -110,7 +110,7 @@ internal fun YamlTab(yaml: String, masked: String? = null) {
       // A search takes the row: its count and its steps need the width.
       if (find.query.isEmpty()) {
         if (masked != null) TextButton(onClick = { shown = !shown }, modifier = Modifier.padding(start = 4.dp)) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
-        CopyButton("YAML", sensitive = masked != null) { yaml }
+        CopyButton(stringResource(R.string.object_yaml), sensitive = masked != null) { yaml }
       }
     }
     Selectable(Modifier.weight(1f)) {
