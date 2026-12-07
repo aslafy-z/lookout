@@ -11,17 +11,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +43,6 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.DrainStep
-import casa.nerds.lookout.data.NodeDrain
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPod
@@ -128,7 +127,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
   val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })
   ModalBottomSheet(onDismissRequest = { if (!running && !started) close() }, sheetState = sheet) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
-    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -194,7 +193,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     Text(stringResource(R.string.drain_reading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     return
   }
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     StepRow(
       when {
         state.cordonRefused != null -> Health.FAIL

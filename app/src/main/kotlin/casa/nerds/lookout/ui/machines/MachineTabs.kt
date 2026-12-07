@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +64,6 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.ConditionRow
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.ObjectDetail
-import casa.nerds.lookout.ui.objects.Section
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -79,38 +79,38 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
   // "Right now" comes once Talos or metrics-server is known to tell it: the list then starts at it, not under it.
   val list = remember(stats != null || top) { LazyListState() }
   LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (stats != null || top) item(key = "now-title") { Section(stringResource(R.string.machine_live)) }
+    if (stats != null || top) item(key = "now-title") { SectionTitle(stringResource(R.string.machine_live)) }
     if (stats != null) item(key = "now") { LiveStats(stats, cpu) }
     if (top) item(key = "now") { NodeTop(name, Modifier) }
     if (detail == null) return@LazyColumn
     val page = detail.page
     val facts = page?.rows.orEmpty() + detail.facts
     if (facts.isNotEmpty()) {
-      item(key = "kubernetes-title") { Section(stringResource(R.string.machine_kubernetes)) }
+      item(key = "kubernetes-title") { SectionTitle(stringResource(R.string.machine_kubernetes)) }
       item(key = "kubernetes") { Facts(facts) }
     }
     val conditions = detail.conditions.filter { it.type != READY }
     if (conditions.isNotEmpty()) {
-      item(key = "conditions-title") { Section(stringResource(R.string.object_conditions)) }
+      item(key = "conditions-title") { SectionTitle(stringResource(R.string.object_conditions)) }
       items(conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, detail.problem) }
     }
     val taints = page?.entries.orEmpty()
     if (taints.isNotEmpty()) {
-      page?.listTitle?.let { title -> item(key = "taints-title") { Section(title.text()) } }
+      page?.listTitle?.let { title -> item(key = "taints-title") { SectionTitle(title.text()) } }
       item(key = "taints") {
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Selectable(Modifier.padding(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { taints.forEach { Text(it.title, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { taints.forEach { Text(it.title, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
           }
         }
       }
     }
     if (detail.labels.isNotEmpty()) {
-      item(key = "labels-title") { Section(stringResource(R.string.object_labels)) }
+      item(key = "labels-title") { SectionTitle(stringResource(R.string.object_labels)) }
       item(key = "labels") { Facts(detail.labels.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
     }
     if (detail.annotations.isNotEmpty()) {
-      item(key = "annotations-title") { Section(stringResource(R.string.object_annotations)) }
+      item(key = "annotations-title") { SectionTitle(stringResource(R.string.object_annotations)) }
       item(key = "annotations") { Facts(detail.annotations.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
     }
   }
@@ -133,7 +133,7 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
       Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { navigate(ObjectKey("Pod", p.namespace, p.name)) }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         HealthGlyph(
           when (p.state) {
@@ -200,7 +200,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
       // A service row opens its log.
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().clickable { navigate(TalosLogKey(node, name, s.id)) },
       ) {
         HealthGlyph(if (ok) Health.OK else Health.WARN)

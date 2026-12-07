@@ -12,13 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,8 +103,8 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
   ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = sheet) {
     Column(
-      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       val title = stringResource(if (reuse != null) R.string.debug_title_running else R.string.debug_title)
       Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -123,7 +123,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
       } else {
         Text(stringResource(R.string.debug_warning), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(R.string.debug_image), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
           Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
             BasicTextField(
               value = image,

@@ -14,15 +14,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,8 +85,8 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
   ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
-    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
@@ -130,7 +130,7 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-              Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(stringResource(R.string.write_rollback_now, a.from) to a.fromImages, stringResource(R.string.write_rollback_after, a.revision) to a.images).forEach { (label, images) ->
                   Column {
                     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -122,7 +122,7 @@ fun LogPane(
   }
 
   Column(modifier) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       chips()
       item(key = "errors") {
         FilterChip(
@@ -135,8 +135,8 @@ fun LogPane(
       if (structured) item(key = "structured") { FilterChip(selected = !raw, onClick = { raw = !raw }, label = { Text(stringResource(R.string.logs_structured)) }) }
     }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 40.dp)) {
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
           if (filter.isEmpty()) Text(stringResource(R.string.logs_filter), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           BasicTextField(
             value = filter,
@@ -202,8 +202,8 @@ private fun Line(line: LogLine, sources: LogSources?) {
     Modifier.fillMaxWidth()
       .background(if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLowest)
       .clickable(enabled = line.fields.isNotEmpty()) { open = !open }
-      .padding(horizontal = 16.dp, vertical = 3.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+      .padding(horizontal = 16.dp, vertical = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     if (line.time != null) Text(line.time, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.width(64.dp))
     if (line.source != null && sources != null) {

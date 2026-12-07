@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +56,7 @@ import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * A directory or a file of a machine, read through the Talos API. Each path is a page of its
@@ -79,7 +79,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
     Box(Modifier.weight(1f)) {
       if (refusal != null) {
         // Nothing to try again: the path is never asked for.
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
           Selectable { Text(stringResource(R.string.files_refused_path, path, refusal.text()), style = MaterialTheme.typography.bodyMedium) }
           Note(stringResource(R.string.files_gate_note), Modifier.padding(top = 12.dp))
         }
@@ -90,7 +90,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
             is TalosPath.File -> File(found)
             // Nothing to try again here either: the answer would be the same.
             is TalosPath.Refused ->
-              Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+              Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Selectable { Text(stringResource(if (found.read) R.string.files_refused_content else R.string.files_refused_path, found.path, found.why.text()), style = MaterialTheme.typography.bodyMedium) }
                 if (found.guarded) Note(stringResource(if (found.read) R.string.files_content_note else R.string.files_gate_note), Modifier.padding(top = 12.dp))
               }
@@ -108,7 +108,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
 /** The path on show, which can be typed over to go anywhere the gate lets through. */
 @Composable
 private fun PathField(value: String, onValueChange: (String) -> Unit, onGo: () -> Unit) {
-  Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
     TextField(
       value = value,
       onValueChange = onValueChange,
@@ -134,7 +134,7 @@ private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
     if (path != "/") {
       item(key = "..") {
-        Text("..", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { open("$path/..") }.padding(vertical = 10.dp))
+        Text("..", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { open("$path/..") }.padding(vertical = 12.dp))
       }
     }
     if (dir.entries.isEmpty()) item { Note(stringResource(R.string.files_empty)) }

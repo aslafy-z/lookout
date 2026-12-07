@@ -21,7 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,7 +99,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, cluster?.server.orEmpty()) else cluster?.server, onBack, titleIsData = true, subtitleIsData = true)
     if (cluster == null) {
-      Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
+      Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
       return@Column
     }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -310,7 +310,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   // A cluster that refuses the list is told only when nothing was read before: most clusters have no such pod.
   val failed = pods.error?.takeIf { pods.value == null && it.isNotEmpty() }
   if (list.isEmpty() && failed == null) return
-  Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_node_shells, list.size))
     failed?.let { Text(stringResource(R.string.cluster_node_shells_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
     if (list.isNotEmpty()) Text(stringResource(R.string.cluster_node_shells_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))

@@ -1,10 +1,10 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -32,7 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -44,7 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -102,7 +101,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   LaunchedEffect(active) { if (active) focus.requestFocus() else focusManager.clearFocus() }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
         else Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
@@ -223,7 +222,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           val before = state.hits.getOrNull(i - 1)?.obj
           val changed = i == 0 || (if (state.groupBy == Grouping.KIND) before?.kind != hit.obj.kind else before?.namespace != hit.obj.namespace)
           if (group != null && changed) {
-            item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
+            item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
           }
           item(key = "${hit.obj.group}/${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
             Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE) { navigate(ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)) }
@@ -246,7 +245,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
 @Composable
 private fun KindRow(k: KindChoice, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
       Text(k.kind, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
       Text(
         listOf(k.group.ifEmpty { "core" }, stringResource(if (k.namespaced) R.string.search_kind_namespaced else R.string.search_kind_cluster)).joinToString(" · "),
@@ -263,7 +262,7 @@ private val TOKENS = listOf("kind:", "ns:", "on:", "is:failing", "app=")
 @Composable
 private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       items(tokens, key = { it }) { token -> AssistChip(onClick = { onPick(token) }, label = { Text(token, fontFamily = Mono) }) }
     }
   }
@@ -274,10 +273,7 @@ private const val RECENT_SHOWN = 5
 /** A section title, with what folds or unfolds its list on the same line. */
 @Composable
 private fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
-  Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-    if (action != null) TextButton(onClick = onAction) { Text(action) }
-  }
+  SectionTitle(title, trailing = if (action != null) ({ TextButton(onClick = onAction) { Text(action) } }) else null)
 }
 
 /** "See all (N)" while some are left out, "Show fewer" once all are shown, nothing when all fit. */
@@ -376,7 +372,7 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       if (showKind) Text(Search.short(kind), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp))
       Column(Modifier.weight(1f)) {
         Text(highlighted(name, hit), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)

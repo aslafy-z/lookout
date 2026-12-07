@@ -26,17 +26,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,7 +78,6 @@ import casa.nerds.lookout.ui.integrations.argoHealthLabel
 import casa.nerds.lookout.ui.integrations.argoSyncLabel
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
-import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.MachineKey
@@ -103,8 +102,8 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcStatus
-import casa.nerds.lookout.ui.theme.number
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.number
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -128,7 +127,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     if (note != null) {
-      Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         TextButton(onClick = onDismissNote) { Text(stringResource(R.string.link_dismiss)) }
       }
@@ -136,7 +135,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
     Box(Modifier.weight(1f)) {
       when (val s = state) {
         NowUiState.NoCluster ->
-          Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text(stringResource(R.string.now_welcome), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
               IconButton(onClick = { navigate(SettingsKey) }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings_title)) }
@@ -187,7 +186,7 @@ private data class SnoozeTarget(val title: String, val items: List<AttentionItem
 private fun SnoozeSheet(target: SnoozeTarget, onPick: (Duration?) -> Unit, onDismiss: () -> Unit) {
   ModalBottomSheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Text(stringResource(R.string.now_snooze), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp))
+      Text(stringResource(R.string.now_snooze), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 8.dp))
       Text(target.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp))
       Snoozes.DURATIONS.forEach { d -> SnoozeChoice(pluralStringResource(R.plurals.now_snooze_hours, d.toHours().toInt(), d.toHours().toInt())) { onPick(d) } }
       SnoozeChoice(stringResource(R.string.now_snooze_until_change), stringResource(R.string.now_snooze_until_change_detail)) { onPick(null) }
@@ -209,11 +208,11 @@ private fun SnoozeChoice(label: String, detail: String? = null, onClick: () -> U
 private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze: (AttentionItem) -> Unit, onDismiss: () -> Unit) {
   ModalBottomSheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Text(stringResource(R.string.now_snoozed_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+      Text(stringResource(R.string.now_snoozed_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
       snoozed.forEach { (item, snooze) ->
         val id = item.id
         val until = snooze.until?.let { stringResource(R.string.now_snoozed_until, clockTime(it)) } ?: stringResource(R.string.now_snoozed_until_change)
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           HealthGlyph(if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN, size = 12.dp)
           Column(Modifier.weight(1f)) {
             Text(itemName(item), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -251,7 +250,7 @@ private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   ModalBottomSheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-      Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+      Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
       clusters.forEach { c ->
         ClusterPickRow(c, c == selected) {
           app.clusters.select(c)
@@ -287,7 +286,7 @@ private fun NowContent(
   var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.takeIf { it.key == s.key }
   val signedOut = rememberOidcStatus(cluster)?.needsSignIn() == true
-  LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { ClusterPill(s.cluster, s.server, onSwitch) }
@@ -307,18 +306,18 @@ private fun NowContent(
         },
         style = MaterialTheme.typography.headlineMedium,
         color = if (count == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
       )
       s.savedAt?.let {
         val at = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))
-        Text(stringResource(R.string.now_saved_at, at), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 20.dp))
+        Text(stringResource(R.string.now_saved_at, at), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 16.dp))
       }
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-      if (!signedOut) s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
+      if (!signedOut) s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
     }
     item {
-      Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val m = s.summary
         Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
         Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f)) {
@@ -338,7 +337,7 @@ private fun NowContent(
     val more = listOf(s.argo, s.ceph, s.etcd != null).count { it }
     if (more > 0) {
       item {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           val m = s.summary
           if (s.argo) Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) }
           if (s.ceph) {
@@ -360,7 +359,7 @@ private fun NowContent(
           items(pins, key = { "pin-$it" }) { pin ->
             AssistChip(
               onClick = { navigate(pin) },
-              leadingIcon = { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = null, modifier = Modifier.size(16.dp)) },
+              leadingIcon = { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = null, modifier = Modifier.size(20.dp)) },
               label = { Text(pin.name, fontFamily = Mono, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
             )
           }
@@ -402,13 +401,13 @@ private fun NowContent(
     if (snoozed > 0) {
       item(key = "snoozed") {
         Row(
-          Modifier.fillMaxWidth().clickable(onClick = onShowSnoozed).heightIn(min = 48.dp).padding(horizontal = 20.dp),
+          Modifier.fillMaxWidth().clickable(onClick = onShowSnoozed).heightIn(min = 48.dp).padding(horizontal = 16.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(painterResource(R.drawable.ic_snooze), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+          Icon(painterResource(R.drawable.ic_snooze), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
           Text(stringResource(R.string.now_snoozed, snoozed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-          Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+          Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
       }
     }
@@ -672,10 +671,10 @@ private fun ClusterPill(name: String, server: String?, onClick: () -> Unit) {
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = Modifier.padding(start = 16.dp, top = 12.dp),
   ) {
-    Row(Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Surface(shape = Corners.pill, color = LookoutTheme.colors.machineContainer, modifier = Modifier.size(36.dp)) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = LookoutTheme.colors.onMachineContainer, modifier = Modifier.size(18.dp))
+          Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = LookoutTheme.colors.onMachineContainer, modifier = Modifier.size(20.dp))
         }
       }
       Column {
@@ -705,7 +704,7 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
 private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note: String?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Surface(onClick = { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }, color = MaterialTheme.colorScheme.errorContainer) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           HealthGlyph(Health.FAIL, Modifier.padding(top = 4.dp), size = 14.dp)
@@ -722,7 +721,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
       }
       if (log != null) {
         Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-          Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(10.dp))
+          Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(12.dp))
         }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

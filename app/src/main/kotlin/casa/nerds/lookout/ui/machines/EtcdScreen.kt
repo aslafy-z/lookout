@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,7 +37,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
 import androidx.navigation3.runtime.NavKey
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.foundation.layout.heightIn
 import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.EtcdMemberView
@@ -56,6 +55,7 @@ import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 /** etcd as each member reports it through the Talos API: quorum, leader, database and raft. */
 @Composable
@@ -94,8 +94,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           item { Text(stringResource(R.string.etcd_healthy), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
         items(r.findings) { f ->
-          Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+          Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
               HealthGlyph(Health.WARN)
               Selectable { Text(f.text(), style = MaterialTheme.typography.bodyMedium) }
             }
@@ -141,9 +141,9 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Unit) {
   val colors = LookoutTheme.colors
   val s = v.status
-  Surface(shape = RoundedCornerShape(24.dp), color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+  Surface(shape = Corners.card, color = colors.machineContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HealthGlyph(
           when {
             s == null -> Health.FAIL
@@ -153,11 +153,11 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Un
         )
         Selectable(Modifier.weight(1f)) { Text(v.member.hostname, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, color = colors.onMachineContainer) }
         val role = listOfNotNull(stringResource(R.string.etcd_role_leader).takeIf { isLeader }, stringResource(R.string.etcd_role_learner).takeIf { v.member.isLearner }).joinToString(" · ")
-        if (role.isNotEmpty()) Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        if (role.isNotEmpty()) Text(role, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       // What the member reports selects as one block, under its name and its role.
       Selectable {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
             listOfNotNull(v.member.address, "id %x".format(v.member.id), s?.protocolVersion?.takeIf { it.isNotEmpty() }?.let { "etcd $it" }).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,

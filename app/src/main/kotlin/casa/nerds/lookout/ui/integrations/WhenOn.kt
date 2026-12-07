@@ -25,7 +25,7 @@ fun WhenOn(kind: IntegrationKind, content: @Composable () -> Unit) {
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
   val ofKind = found.orEmpty().filter { it.kind == kind }
   if (ofKind.isNotEmpty() && ofKind.all { it.id in disabled }) {
-    Text(stringResource(R.string.integration_off, kind.title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
+    Text(stringResource(R.string.integration_off, kind.title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
   } else {
     content()
   }

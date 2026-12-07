@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -346,7 +346,7 @@ private fun MetricsStatus(text: String, problem: Boolean) {
     color = if (problem) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines = 3,
     overflow = TextOverflow.Ellipsis,
-    modifier = Modifier.padding(top = 6.dp),
+    modifier = Modifier.padding(top = 8.dp),
   )
 }
 

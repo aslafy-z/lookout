@@ -14,14 +14,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,8 +90,8 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
 
   ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(
-      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(stringResource(R.string.shell_connect_title), style = MaterialTheme.typography.headlineSmall)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -104,7 +104,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         }
       }
       if (pods.size > 1) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           items(pods, key = { "p-" + it.metadata.name }) { p ->
             FilterChip(
               selected = p.metadata.name == target.metadata.name,
@@ -115,14 +115,14 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           }
         }
       }
-      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(ShellChoice.containers(target), key = { "c-$it" }) { c -> FilterChip(selected = c == name, onClick = { picked = c }, label = { Text(c, fontFamily = Mono) }) }
         // A debug container added earlier and still running: its shell opens with one unlock.
         items(ShellChoice.debugContainers(target), key = { "d-$it" }) { c ->
           FilterChip(selected = c == name, onClick = { picked = c }, label = { Text(stringResource(R.string.shell_debug_chip, c.removePrefix(KubeDebug.NAME_PREFIX)), fontFamily = Mono) })
         }
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = terminal, onClick = { terminal = true }, enabled = Terminals.available, label = { Text(stringResource(R.string.shell_mode_terminal)) })
         FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
       }
@@ -131,7 +131,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ShellChoice.SHELLS.forEach { choice ->
           FilterChip(
             selected = custom == null && shell == choice,
@@ -145,7 +145,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         FilterChip(selected = custom != null, onClick = { custom = custom ?: argv.joinToString(" ") }, label = { Text(stringResource(R.string.shell_custom)) })
       }
       custom?.let { typed ->
-        Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
           Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
             NoImeLearning {
               BasicTextField(

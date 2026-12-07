@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -170,10 +171,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Failed ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.
-          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(20.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
+          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
         }
       is ObjectUiState.Gone -> {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
           Text(stringResource(R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
@@ -192,14 +193,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // Around the collapsing header: a pull opens the header first, then reads the object again.
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
           Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
-            Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               if (owner != null) {
                 Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                   Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
                 }
               }
               Selectable {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                   Text(d.headline.text(), style = MaterialTheme.typography.headlineSmall)
                   if (d.problem != null) Text(d.problem.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
@@ -282,6 +283,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               tabs.forEachIndexed { i, label ->
                 Tab(
                   selected = pager.currentPage == i,
+                  unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                   onClick = {
                     restoring = false
                     tabScope.launch { pager.animateScrollToPage(i) }
@@ -360,7 +362,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
     color = MaterialTheme.colorScheme.surface,
     modifier = Modifier.heightIn(min = 40.dp),
   ) {
-    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(link.label.text(), style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = if (link.machine) colors.onMachineContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 240.dp))
     }
@@ -385,7 +387,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
       if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
       if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows) }
       if (page.entries.isNotEmpty()) {
-        page.listTitle?.let { item(key = "list") { Section(it.text()) } }
+        page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
         itemsIndexed(page.entries, key = { i, _ -> "entry-$i" }) { _, e -> EntryRow(e, navigate) }
       }
     }
@@ -396,7 +398,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         val running = c.state.running != null
         Surface(onClick = { onShell(c.name) }, enabled = running && !readOnly, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
               HealthGlyph(if (c.ready) Health.OK else if (reason in KubePod.FAILING_WAIT_REASONS || c.state.terminated != null) Health.FAIL else Health.PENDING)
               Text(c.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
               // The reason the page gives under its headline is not told again on the card of the container it comes from.
@@ -412,10 +414,10 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
         }
       }
     }
-    if (d.pods.isNotEmpty()) item(key = "pods") { Section(stringResource(R.string.object_pods, d.pods.size)) }
+    if (d.pods.isNotEmpty()) item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size)) }
     items(d.pods, key = { "p-" + it.metadata.name }) { p ->
       Surface(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           HealthGlyph(if (p.problem != null) Health.FAIL else if (p.status.containerStatuses.all { it.ready }) Health.OK else Health.PENDING)
           Text(p.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
           Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -423,12 +425,12 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
       }
     }
     d.endpoints?.let { eps ->
-      item { Section(stringResource(R.string.object_endpoints)) }
+      item { SectionTitle(stringResource(R.string.object_endpoints)) }
       if (eps.isEmpty()) item { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       items(eps, key = { "e-" + it.address }) { e ->
         val target = e.pod?.let { ObjectKey("Pod", d.key.namespace, it) }
         Surface(onClick = { target?.let(navigate) }, enabled = target != null, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             HealthGlyph(if (e.ready) Health.OK else Health.WARN)
             Selectable(Modifier.weight(1f), enabled = target == null) {
               Text(e.pod ?: e.address, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
@@ -439,19 +441,19 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
       }
     }
     if (d.facts.isNotEmpty()) {
-      item { Section(stringResource(R.string.object_details)) }
+      item { SectionTitle(stringResource(R.string.object_details)) }
       item { Facts(d.facts) }
     }
     if (d.conditions.isNotEmpty()) {
-      item { Section(stringResource(R.string.object_conditions)) }
+      item { SectionTitle(stringResource(R.string.object_conditions)) }
       items(d.conditions, key = { "k-" + it.type }) { c -> ConditionRow(c, d.problem) }
     }
     if (d.labels.isNotEmpty()) {
-      item { Section(stringResource(R.string.object_labels)) }
+      item { SectionTitle(stringResource(R.string.object_labels)) }
       item { Facts(d.labels.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
     }
     if (d.annotations.isNotEmpty()) {
-      item { Section(stringResource(R.string.object_annotations)) }
+      item { SectionTitle(stringResource(R.string.object_annotations)) }
       item { Facts(d.annotations.map { (k, v) -> raw(k) to raw(v) }, keysAreData = true) }
     }
   }
@@ -460,7 +462,7 @@ private fun Overview(d: ObjectDetail, navigate: (NavKey) -> Unit, readOnly: Bool
 /** One condition of an object. Its message is left out when the page already gives it as [problem], under its headline. */
 @Composable
 internal fun ConditionRow(c: Condition, problem: Txt?) {
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 2.dp)) {
+  Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 2.dp)) {
     HealthGlyph(if (c.healthy) Health.OK else Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp)
     Selectable(Modifier.weight(1f)) {
       Column {
@@ -474,10 +476,10 @@ internal fun ConditionRow(c: Condition, problem: Txt?) {
 /** The big numbers of a kind, as tiles. */
 @Composable
 private fun Stats(stats: List<Stat>) {
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), maxItemsInEachRow = 4) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = 4) {
     stats.forEach { s ->
       Surface(shape = Corners.tile, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).heightIn(min = 64.dp)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
           val value = MaterialTheme.typography.number.copy(color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
           Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
@@ -508,7 +510,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
     color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = if (value != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (value != null) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         e.ok?.let { HealthGlyph(if (it) Health.OK else Health.FAIL, size = 10.dp) }
         Selectable(Modifier.weight(1f).padding(vertical = if (value != null) 0.dp else 4.dp), enabled = target == null) {
@@ -544,7 +546,7 @@ private fun EntryRow(e: Entry, navigate: (NavKey) -> Unit) {
       if (value != null && !oneLine) {
         val lines = value.lines()
         Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 4.dp)) {
-          Selectable(Modifier.padding(10.dp), enabled = target == null) {
+          Selectable(Modifier.padding(12.dp), enabled = target == null) {
             Text(
               when {
                 !shown -> MASK
@@ -569,10 +571,6 @@ private const val INLINE_CHARS = 120
 
 private const val PREVIEW_LINES = 12
 
-@Composable
-internal fun Section(title: String) {
-  Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
-}
 
 /**
  * Key and value rows, values in mono. With [keysAreData] (labels, annotations) the card selects
@@ -582,7 +580,7 @@ internal fun Section(title: String) {
 internal fun Facts(rows: List<Pair<Txt, Txt>>, keysAreData: Boolean = false) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Selectable(Modifier.padding(12.dp), enabled = keysAreData) {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         rows.forEach { (k, v) ->
           Column {
             Text(k.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -600,8 +598,8 @@ internal fun Events(d: ObjectDetail) {
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (d.events.isEmpty()) item { Text(stringResource(R.string.events_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     items(d.events, key = { it.key }) { e ->
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(6.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(8.dp))
         Selectable(Modifier.weight(1f)) {
           Column {
             Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)

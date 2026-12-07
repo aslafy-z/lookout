@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
@@ -63,7 +64,7 @@ fun LockSettings() {
       val labels = listOf(R.string.lock_now, R.string.lock_1m, R.string.lock_5m, R.string.lock_15m)
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         AppLock.DELAYS.forEachIndexed { i, ms ->
-          SegmentedButton(selected = delay == ms, onClick = { app.lock.setDelay(ms) }, shape = SegmentedButtonDefaults.itemShape(i, AppLock.DELAYS.size)) { Text(stringResource(labels[i])) }
+          SegmentedButton(selected = delay == ms, onClick = { app.lock.setDelay(ms) }, shape = SegmentedButtonDefaults.itemShape(i, AppLock.DELAYS.size, Corners.inset)) { Text(stringResource(labels[i])) }
         }
       }
     }

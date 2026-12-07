@@ -18,12 +18,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -63,6 +62,7 @@ import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 /** The reads of the selected cluster, or null when none is selected. */
 @Composable
@@ -116,7 +116,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Un
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
           items(types, key = { it.type }) { type ->
             Row(Modifier.fillMaxWidth().clickable { onType(type) }, verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+              Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Text(type.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
                 Text("${type.type.substringAfter('.')} · ${catalog.token(type)}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
@@ -134,7 +134,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, onType: (TalosType) -> Un
 /** A one-line field that narrows the list it sits next to as it is typed in. */
 @Composable
 fun FilterField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
-  Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
     TextField(
       value = value,
       onValueChange = onValueChange,
@@ -169,7 +169,7 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
     ScrollEdge(listState)
     if (type == null) {
       // The catalog is still being read, could not be, or does not hold this type.
-      LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp)) }
+      LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
     } else {
       LoadContent(resources) { list ->
         LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,7 +194,7 @@ fun ResourceRow(type: TalosType, r: CosiResource, onOpen: () -> Unit) {
   val name = remember(type, r) { TalosValues.title(type, r) }
   val title = name.takeIf { shown }
   val summary = remember(type, r, title) { type.summary(r, title) }
-  Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(onClick = onOpen, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {

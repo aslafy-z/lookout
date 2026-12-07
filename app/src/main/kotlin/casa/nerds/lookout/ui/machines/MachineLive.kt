@@ -10,13 +10,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +42,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.Corners
 
 /** How many processes show before "Show all". */
 private const val TOP_PROCESSES = 30
@@ -70,8 +70,8 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live))
     if (s != null) {
-      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           StatRow(
             stringResource(R.string.machine_load),
             "%.2f  %.2f  %.2f".format(s.load1, s.load5, s.load15),
@@ -117,7 +117,7 @@ private fun StatRow(label: String, value: String, note: String, fraction: Double
         }
         if (flag != null) {
           val (health, why) = flag
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HealthGlyph(health, size = 10.dp)
             Text(why, style = MaterialTheme.typography.bodySmall, color = if (health == Health.FAIL) LookoutTheme.colors.healthFail else LookoutTheme.colors.healthWarn)
           }
@@ -141,7 +141,7 @@ fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit, count: Int?, 
       painterResource(R.drawable.ic_chevron),
       contentDescription = stringResource(if (open) R.string.machine_fold else R.string.machine_unfold),
       tint = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.padding(end = 6.dp).size(18.dp).rotate(if (open) 90f else 0f),
+      modifier = Modifier.padding(end = 8.dp).size(18.dp).rotate(if (open) 90f else 0f),
     )
     Text(if (count != null) "$title · $count" else title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
     if (copy != null) CopyButton(title, text = copy)
@@ -154,7 +154,7 @@ private fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
     selected = selected,
     onClick = onClick,
     label = { Text(label) },
-    leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+    leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }) else null,
   )
 }
 
@@ -259,7 +259,7 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, St
   if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts)) }
   if (list?.isEmpty() == true) item(key = "mounts-none") { Note(stringResource(R.string.machine_no_mounts)) }
   items(list.orEmpty(), key = { "mount-" + it.mountedOn }) { m ->
-    Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       HealthGlyph(if (m.nearlyFull) Health.WARN else Health.OK)
       Column(Modifier.weight(1f)) {
         val claim = claims[m.volume]

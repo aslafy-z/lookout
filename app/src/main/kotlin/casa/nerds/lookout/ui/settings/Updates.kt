@@ -11,14 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
+import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.FilledTonalButton
+import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -170,7 +170,7 @@ fun UpdatePrompt(modifier: Modifier = Modifier) {
   if (postponed == release.versionCode) return
   val waiting = state is UpdateState.Available || state is UpdateState.Ready
   Surface(shape = Corners.card, color = LookoutTheme.colors.machineContainer, shadowElevation = 6.dp, modifier = modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text(stringResource(R.string.updates_prompt_title, release.versionName), style = MaterialTheme.typography.titleMedium, color = LookoutTheme.colors.onMachineContainer)
       val text =
         when (val s = state) {

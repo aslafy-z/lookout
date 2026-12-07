@@ -105,8 +105,8 @@ private fun <T> LoadBody(state: Load<T>, pulling: Boolean, onRefresh: () -> Unit
       // Scrollable so the pull gesture can retry.
       is Load.Failed ->
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-          Selectable(Modifier.padding(20.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) }
-          Text(stringResource(R.string.load_pull_retry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
+          Selectable(Modifier.padding(16.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) }
+          Text(stringResource(R.string.load_pull_retry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
         }
       is Load.Ready ->
         Box(Modifier.fillMaxSize()) {

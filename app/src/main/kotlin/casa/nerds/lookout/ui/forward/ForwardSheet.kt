@@ -16,18 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import casa.nerds.lookout.ui.theme.Corners
 
 /** The pod a forward goes to and the ports it offers; [pod] is null when no pod is ready to take it. */
 private data class ForwardChoices(val pod: String?, val ports: List<ForwardPort>)
@@ -137,11 +137,11 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
 
   ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(
-      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(stringResource(R.string.forward_title), style = MaterialTheme.typography.headlineSmall)
-      Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
@@ -154,7 +154,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         choices == null -> if (error == null) Text(stringResource(R.string.forward_loading), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         pod == null -> Text(stringResource(R.string.forward_no_pod), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else -> {
-          LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(choices.ports, key = { "${it.servicePort}-${it.port}-${it.name}" }) { choice ->
               FilterChip(
                 selected = typed == null && picked == choice,
@@ -170,7 +170,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
             if (kind != "Service") item(key = "other") { FilterChip(selected = typed != null, onClick = { if (typed == null) { typed = ""; scheme = null } }, label = { Text(stringResource(R.string.forward_other)) }) }
           }
           typed?.let { text ->
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
               Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) Text(stringResource(R.string.forward_other_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 BasicTextField(
@@ -189,7 +189,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
             Selectable { Text(stringResource(R.string.forward_to_pod, pod, port), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
           Text(stringResource(R.string.forward_browser), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("http", "https").forEach { choice -> FilterChip(selected = scheme == choice, onClick = { scheme = choice }, label = { Text(choice, fontFamily = Mono) }) }
             FilterChip(selected = scheme == null, onClick = { scheme = null }, label = { Text(stringResource(R.string.forward_browser_none)) })
           }

@@ -49,11 +49,11 @@ fun Details(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
         .heightIn(min = 48.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp).size(18.dp).rotate(if (open) 90f else 0f))
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp).rotate(if (open) 90f else 0f))
       Text(stringResource(R.string.details), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (open) {
-      Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+      Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
     }
   }
 }

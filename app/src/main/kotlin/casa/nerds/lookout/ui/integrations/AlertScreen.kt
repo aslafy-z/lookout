@@ -18,10 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,7 +140,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
   val summary = alert.annotations["summary"]
   val description = alert.annotations["description"] ?: alert.annotations["message"]
   val started = alert.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item(key = "state") {
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
@@ -180,7 +179,7 @@ private fun InhibitorsOf(alert: AmAlert, alerts: List<AmAlert>, now: Instant, na
   val found = remember(alert, alerts) { AlertGroups.inhibitors(alert, alerts) }
   val gone = alert.status.inhibitedBy.filter { id -> found.none { it.fingerprint == id } }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(R.string.alert_inhibited_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text(stringResource(R.string.alert_inhibited_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(stringResource(R.string.alert_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (found.isNotEmpty()) {
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -209,7 +208,7 @@ private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire
   val loaded by app.data(cluster).silences.state.collectAsStateWithLifecycle()
   val silences = loaded.value.orEmpty().filter { it.id in alert.status.silencedBy }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (silences.isEmpty()) {
       Text(loaded.error ?: stringResource(if (loaded.value == null) R.string.alert_silences_reading else R.string.alert_silences_gone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -250,14 +249,14 @@ fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier
 @Composable
 private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, link: String? = null, namesAreData: Boolean = true) {
   val openLabel = stringResource(R.string.alert_open_link)
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
       Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
         pairs.entries.forEachIndexed { i, (name, value) ->
           if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(end = 12.dp))
           Row(verticalAlignment = Alignment.CenterVertically) {
-            Selectable(Modifier.weight(1f).padding(vertical = 6.dp), enabled = namesAreData) {
+            Selectable(Modifier.weight(1f).padding(vertical = 8.dp), enabled = namesAreData) {
               Column {
                 Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val url = AlertTargets.webUrl(value)

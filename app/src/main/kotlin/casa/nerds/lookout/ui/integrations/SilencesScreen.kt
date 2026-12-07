@@ -22,7 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -229,7 +229,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
   val starts = Silences.instant(silence.startsAt)
   val ends = Silences.instant(silence.endsAt)
   val covered = remember(silence, alerts) { alerts?.let { Silences.covered(silence, it, now) } }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item(key = "state") {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         val (word, health) =
@@ -261,14 +261,14 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
       }
     }
     item(key = "matchers") {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.silence_matchers), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.silence_matchers), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
             silence.matchers.forEachIndexed { i, m ->
               if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(end = 12.dp))
               Row(verticalAlignment = Alignment.CenterVertically) {
-                Selectable(Modifier.weight(1f).padding(vertical = 6.dp)) { Text(m.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+                Selectable(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(m.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
                 CopyButton(stringResource(R.string.silence_matcher)) { m.text }
               }
             }
@@ -278,8 +278,8 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
     }
     if (state != SilenceState.EXPIRED && covered != null) {
       item(key = "covered") {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(stringResource(if (state == SilenceState.ACTIVE) R.string.silence_covered_title else R.string.silence_would_cover_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(stringResource(if (state == SilenceState.ACTIVE) R.string.silence_covered_title else R.string.silence_would_cover_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
           Text(
             if (covered.isEmpty()) stringResource(R.string.silence_covered_none)
             else pluralStringResource(if (state == SilenceState.ACTIVE) R.plurals.silence_covers else R.plurals.silence_would_cover, covered.size, covered.size),
@@ -306,7 +306,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
 @Composable
 private fun Fact(name: String, value: String) {
   Row(verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
       Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Selectable { Text(value, style = MaterialTheme.typography.bodyMedium) }
     }

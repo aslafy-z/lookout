@@ -90,7 +90,7 @@ internal fun PodsTop(namespace: String, pods: List<KubePod>) {
     LevelCard(stringResource(R.string.metrics_memory), Top.sum(each.map { it.second.memoryBytes }), memoryLevels, ::bytes)
     if (each.size > 1) {
       ChartCard(stringResource(R.string.top_pods)) {
-        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           each.forEach { (name, usage) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
               Selectable(Modifier.weight(1f)) { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +75,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
         Icon(painterResource(R.drawable.ic_copy), contentDescription = null)
       }
     }
-    terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp))
+    terminal.Screen(fontSize, typing = state.live, modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
     if (state.live) {
       TerminalKeysRow(
         ctrl = terminal.ctrl,
@@ -90,7 +90,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
     } else if (state.noShell && state.unlocked) {
       NoShellNotice(onAdd = { debugSheet = true })
     } else {
-      Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!state.unlocked) Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         unlockError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         val title = stringResource(R.string.shell_connect_title)

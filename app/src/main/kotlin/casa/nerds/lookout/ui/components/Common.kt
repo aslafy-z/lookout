@@ -67,8 +67,8 @@ fun StatusPill(text: String, health: Health) {
       Health.PENDING -> MaterialTheme.colorScheme.surfaceContainerHigh to colors.textTertiary
     }
   Surface(shape = Corners.pill, color = bg) {
-    Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      HealthGlyph(health, Modifier.padding(end = 6.dp), size = 10.dp, describe = false)
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      HealthGlyph(health, Modifier.padding(end = 8.dp), size = 10.dp, describe = false)
       Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
     }
   }

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.store.ThemeMode
 
 /** The Theme setting: follow the phone, or stay light or dark. */
@@ -30,7 +31,7 @@ fun ThemeSettings() {
     val labels = listOf(ThemeMode.AUTO to R.string.theme_auto, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
       labels.forEachIndexed { i, (choice, label) ->
-        SegmentedButton(selected = mode == choice, onClick = { app.theme.set(choice) }, shape = SegmentedButtonDefaults.itemShape(i, labels.size)) { Text(stringResource(label)) }
+        SegmentedButton(selected = mode == choice, onClick = { app.theme.set(choice) }, shape = SegmentedButtonDefaults.itemShape(i, labels.size, Corners.inset)) { Text(stringResource(label)) }
       }
     }
   }

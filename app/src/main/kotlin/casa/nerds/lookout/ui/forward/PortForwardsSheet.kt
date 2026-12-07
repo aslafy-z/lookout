@@ -11,15 +11,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,7 +44,6 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.openBrowser
-import casa.nerds.lookout.ui.settings.NavRow
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +63,7 @@ fun PortForwardsRow(modifier: Modifier = Modifier) {
   val forwards by app.forwards.running.collectAsStateWithLifecycle()
   if (forwards.isEmpty()) return
   Row(
-    modifier.fillMaxWidth().clip(Corners.inset).clickable { ForwardsList.open.value = true }.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+    modifier.fillMaxWidth().clip(Corners.inset).clickable { ForwardsList.open.value = true }.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
@@ -74,7 +72,7 @@ fun PortForwardsRow(modifier: Modifier = Modifier) {
       Text(pluralStringResource(R.plurals.forwards_running, forwards.size, forwards.size), style = MaterialTheme.typography.titleSmall)
       Text(forwards.joinToString(" · ") { it.address }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
   }
 }
 
@@ -93,8 +91,8 @@ fun PortForwardsHost() {
   val forwards by app.forwards.running.collectAsStateWithLifecycle()
   ModalBottomSheet(onDismissRequest = { ForwardsList.open.value = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(
-      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(stringResource(R.string.forwards_title), style = MaterialTheme.typography.headlineSmall)
       if (forwards.isEmpty()) Text(stringResource(R.string.forwards_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -107,7 +105,7 @@ fun PortForwardsHost() {
 private fun ForwardCard(forward: PortForward, onStop: () -> Unit) {
   val context = LocalContext.current
   var noBrowser by remember { mutableStateOf(false) }
-  Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Selectable {
         Column {

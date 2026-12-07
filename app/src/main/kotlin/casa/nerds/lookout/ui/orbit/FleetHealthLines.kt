@@ -35,7 +35,7 @@ fun FindingLines(findings: List<FleetFinding>, modifier: Modifier = Modifier, se
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
       findings.forEach { finding ->
         val warn = finding.level == FindingLevel.WARN
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           if (warn) HealthGlyph(Health.WARN, Modifier.padding(top = 3.dp), size = 10.dp) else Spacer(Modifier.width(10.dp))
           Text(
             finding.line(now).text(),

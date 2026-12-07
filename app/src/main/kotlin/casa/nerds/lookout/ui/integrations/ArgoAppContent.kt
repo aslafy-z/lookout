@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,14 +18,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -94,7 +95,7 @@ fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (Na
     val open: (String, String?, String, String) -> Unit = { kind, namespace, name, group -> navigate(ObjectKey(kind, namespace, name, group.ifEmpty { null })) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       item(key = "state") {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusPill(a.sync, healthOf(a.sync))
             StatusPill(a.health, healthOf(a.health))
@@ -111,7 +112,7 @@ fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (Na
       if (v.results.isNotEmpty()) {
         val quiet = v.results.size - v.failed
         item(key = "results") {
-          SectionTitle(if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size), stringResource(R.string.argo_sync_results_copy)) {
+          CopySectionTitle(if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size), stringResource(R.string.argo_sync_results_copy)) {
             Argo.resultsText(v.results)
           }
         }
@@ -124,7 +125,7 @@ fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (Na
       }
       val total = v.groups.sumOf { it.resources.size }
       item(key = "resources") {
-        if (total == 0) SectionTitle(stringResource(R.string.argo_resources, total)) else SectionTitle(stringResource(R.string.argo_resources, total), stringResource(R.string.argo_resources_copy)) { Argo.resourcesText(v.groups) }
+        if (total == 0) SectionTitle(stringResource(R.string.argo_resources, total)) else CopySectionTitle(stringResource(R.string.argo_resources, total), stringResource(R.string.argo_resources_copy)) { Argo.resourcesText(v.groups) }
       }
       v.groups.forEach { g ->
         val id = "${g.group}/${g.kind}"
@@ -155,22 +156,19 @@ fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (Na
   }
 }
 
-/** A section's name, with a button that copies its rows when [copy] is given. */
+/** A section's name, with a button that copies its rows. */
 @Composable
-private fun SectionTitle(title: String, copyLabel: String? = null, copy: (() -> String)? = null) {
-  Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-    if (copyLabel != null && copy != null) CopyButton(copyLabel, text = copy)
-  }
+private fun CopySectionTitle(title: String, copyLabel: String, copy: () -> String) {
+  SectionTitle(title) { CopyButton(copyLabel, text = copy) }
 }
 
 /** One thing Argo CD reports about the app, in full: its message is why the app is not synced or healthy. */
 @Composable
 private fun ConditionCard(c: ArgoCondition, now: Instant) {
   val error = Argo.isError(c)
-  Surface(shape = Corners.card, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+  Surface(shape = Corners.card, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
     val content = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
-    Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           HealthGlyph(if (error) Health.FAIL else Health.WARN)
@@ -188,9 +186,9 @@ private fun ConditionCard(c: ArgoCondition, now: Instant) {
 @Composable
 private fun SourceCard(line: ArgoSourceLine) {
   val s = line.source
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-      Selectable(Modifier.weight(1f).padding(vertical = 10.dp)) {
+      Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
         Column {
           Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
           Text(
@@ -208,9 +206,9 @@ private fun SourceCard(line: ArgoSourceLine) {
 /** How the last operation ended, when, and what Argo CD said of it. */
 @Composable
 private fun OperationCard(op: ArgoOperation, now: Instant) {
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-    Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
-      Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
+      Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(stringResource(R.string.argo_last_op), style = MaterialTheme.typography.labelLarge)
           StatusPill(op.phase ?: stringResource(R.string.argo_unknown), healthOf(op.phase))
@@ -281,7 +279,7 @@ private fun ResourceRow(r: ArgoResource, onClick: () -> Unit) {
 @Composable
 private fun ObjectRow(health: Health, kind: String?, name: String, detail: String, detailLines: Int, bad: Boolean, onClick: () -> Unit) {
   Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       HealthGlyph(health)
       Column(Modifier.weight(1f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -290,7 +288,7 @@ private fun ObjectRow(health: Health, kind: String?, name: String, detail: Strin
         }
         if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
       }
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
   }
 }
@@ -304,7 +302,7 @@ private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: 
       Text(Argo.sources(h).mapNotNull { it.revision }.ifEmpty { listOfNotNull(h.revision) }.joinToString(" ") { Argo.short(it) }, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       if (current) Text(stringResource(R.string.argo_history_current), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
       Text(ago(instant(h.deployedAt), now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
   }
 }
@@ -317,7 +315,7 @@ private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: 
 @Composable
 private fun HistorySheet(entry: ArgoHistory, reason: String?, now: Instant, onDismiss: () -> Unit, onRollback: () -> Unit) {
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.argo_history_title, entry.id), style = MaterialTheme.typography.headlineSmall)
       val deployed = instant(entry.deployedAt)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,7 +345,7 @@ private fun Fact(label: String, value: String) {
 private fun RevisionCard(line: ArgoSourceLine?, revision: String?) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-      Selectable(Modifier.weight(1f).padding(vertical = 10.dp)) {
+      Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           line?.source?.let { s ->
             Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)

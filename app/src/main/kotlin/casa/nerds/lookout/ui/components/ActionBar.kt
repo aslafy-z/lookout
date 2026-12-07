@@ -10,17 +10,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
+import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.theme.Corners
 
 /** What an action does, which sets its place in an [ActionBar]: reads first, removals last. */
 enum class ActionRole {
@@ -68,7 +69,7 @@ fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: 
   val menuOnly = actions.filter { it.menu }.sortedBy { it.role }
   Column(modifier.fillMaxWidth().navigationBarsPadding()) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
       reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       ActionRow(ordered, menuOnly)
@@ -148,7 +149,7 @@ private fun ActionButton(action: PageAction) {
 private fun MoreActions(actions: List<PageAction>) {
   var open by remember { mutableStateOf(false) }
   Box {
-    FilledTonalIconButton(onClick = { open = true }, modifier = Modifier.size(TARGET)) {
+    FilledTonalIconButton(onClick = { open = true }, modifier = Modifier.size(TARGET), shape = Corners.inset) {
       Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.actions_more))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -171,4 +172,4 @@ private val TARGET = 48.dp
 
 private val GAP = 8.dp
 
-private val PADDING = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+private val PADDING = PaddingValues(horizontal = 16.dp, vertical = 8.dp)

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,11 +19,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +62,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.ui.theme.Corners
 
 /**
  * One resource of a machine: its metadata, its labels, the top-level fields of its spec as
@@ -88,12 +89,12 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
     Box(Modifier.weight(1f)) {
       if (type == null) {
         // The catalog is still being read, could not be, or does not hold this type.
-        LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp)) }
+        LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
       } else {
         LoadContent(read) { found ->
           found.resource?.let { last.value = it }
           val shown = found.resource ?: last.value
-          if (shown == null) Note(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(20.dp)) else ResourcePage(type, shown, gone = found.resource == null, listState)
+          if (shown == null) Note(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(16.dp)) else ResourcePage(type, shown, gone = found.resource == null, listState)
         }
       }
     }
@@ -177,7 +178,7 @@ private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean, listSt
       }
     }
     item(key = "yaml") {
-      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+      Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
         Selectable(Modifier.padding(12.dp)) { Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }
@@ -186,12 +187,12 @@ private fun ResourcePage(type: TalosType, r: CosiResource, gone: Boolean, listSt
 
 @Composable
 private fun Title(text: String, modifier: Modifier = Modifier) {
-  Text(text, style = MaterialTheme.typography.titleSmall, modifier = modifier.padding(top = 12.dp, bottom = 4.dp))
+  SectionTitle(text, modifier)
 }
 
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-  Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) { content() }
   }
 }
@@ -230,7 +231,7 @@ private fun Fold(row: SpecRow, open: Boolean, sensitive: Boolean, onToggle: () -
       CopyButton(row.key, sensitive = sensitive) { nested }
     }
     if (open) {
-      Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp)) {
+      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp)) {
         Selectable(Modifier.padding(8.dp)) { Text(highlightedYaml(nested), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
       }
     }

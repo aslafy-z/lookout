@@ -41,12 +41,12 @@ import kotlin.math.roundToInt
 @Composable
 fun ChartCard(title: String, value: String? = null, warn: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(14.dp)) {
+    Column(Modifier.padding(16.dp)) {
       Row(verticalAlignment = Alignment.Bottom) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         if (value != null) {
           // The shape says it without the hue.
-          if (warn) HealthGlyph(Health.WARN, Modifier.padding(end = 6.dp).align(Alignment.CenterVertically))
+          if (warn) HealthGlyph(Health.WARN, Modifier.padding(end = 8.dp).align(Alignment.CenterVertically))
           Selectable { Text(value, style = MaterialTheme.typography.titleMedium, color = if (warn) LookoutTheme.colors.healthWarn else Color.Unspecified) }
         }
       }
@@ -88,7 +88,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
     val top = (levels.mapNotNull { it.value } + listOfNotNull(max, ceiling)).max()
     Text(summary ?: stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
     Canvas(
-      Modifier.fillMaxWidth().height(72.dp).padding(top = 6.dp).semantics {
+      Modifier.fillMaxWidth().height(72.dp).padding(top = 8.dp).semantics {
         contentDescription = described
       }
     ) {
@@ -112,7 +112,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
   // Without a line drawn there is nothing for a legend to name.
   val named = if (all.isEmpty()) emptyList() else drawn.filter { it.first.label != null }
   if (named.isNotEmpty() || levels.isNotEmpty()) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
       named.forEach { (line, values) ->
         LegendEntry(listOfNotNull(line.label, values.lastOrNull()?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
       }
@@ -124,7 +124,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
 /** A legend label after a sample of how its line is drawn, when it has one. */
 @Composable
 private fun LegendEntry(label: String, sample: (DrawScope.() -> Unit)?) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     if (sample != null) Canvas(Modifier.size(width = 20.dp, height = 8.dp), sample)
     Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
@@ -136,7 +136,7 @@ fun BarChart(bars: List<Double>, described: String) {
   val color = MaterialTheme.colorScheme.primary
   val grid = MaterialTheme.colorScheme.outlineVariant
   Canvas(
-    Modifier.fillMaxWidth().height(46.dp).padding(top = 6.dp).semantics {
+    Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp).semantics {
       contentDescription = described
     }
   ) {

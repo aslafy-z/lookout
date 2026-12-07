@@ -103,7 +103,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
                   if (filter.isEmpty) stringResource(R.string.argo_summary, v.total, v.needLook) else stringResource(R.string.argo_summary_filtered, v.shown.size, v.total),
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                  modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
               }
               if (v.shown.isEmpty()) item { Text(stringResource(R.string.argo_none_match), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
@@ -143,7 +143,7 @@ private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
       overflow = TextOverflow.Ellipsis,
     )
     if (sync != null || health != null) {
-      Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (sync != null) StatusPill(sync, healthOf(a.sync))
         if (health != null) StatusPill(health, healthOf(a.health))
       }
@@ -201,7 +201,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     selected = selected,
     onClick = onClick,
     label = { Text(label) },
-    leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp)) }) else null,
+    leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }) else null,
   )
 }
 

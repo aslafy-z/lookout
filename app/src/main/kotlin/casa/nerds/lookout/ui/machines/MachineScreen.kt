@@ -201,10 +201,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         s is ObjectUiState.Failed ->
           PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(20.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
           }
         else ->
-          Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.object_gone_what, nodeKey.kind), style = MaterialTheme.typography.bodyMedium)
           }
@@ -215,9 +215,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val collapsing = rememberCollapsingHeader()
     PullToRefreshBox(isRefreshing = nodePulling || talosPulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
-        Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Selectable {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
               val headline =
                 when {
                   detail != null -> detail.headline
@@ -285,6 +285,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               }
             Tab(
               selected = pager.currentPage == i,
+              unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
               onClick = {
                 restoring = false
                 tabScope.launch { pager.animateScrollToPage(i) }

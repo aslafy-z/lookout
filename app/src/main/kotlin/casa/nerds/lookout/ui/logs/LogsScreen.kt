@@ -73,7 +73,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
     val window = state.window.label
     // Containers get their own line: which one is read matters more than the other filters.
     if (state.containers.size > 1) {
-      LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+      LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
         items(state.containers, key = { "c-$it" }) { c -> FilterChip(selected = c == state.container, onClick = { viewModel.pickContainer(c) }, label = { Text(c, fontFamily = Mono) }) }
       }
     }

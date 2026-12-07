@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,7 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -156,7 +156,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
       }
     }
     Text(stringResource(R.string.shell_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-    Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
       if (rows.isEmpty()) {
         Text(stringResource(R.string.shell_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
       } else {
@@ -167,7 +167,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
       }
     }
     if (!state.unlocked) {
-      Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         unlockError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         val title = stringResource(R.string.shell_connect_title)
@@ -193,14 +193,14 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
     } else {
       val earlier = remember(state.blocks) { state.blocks.map { it.command }.asReversed().distinct() }
       if (earlier.isNotEmpty()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           items(earlier) { command ->
             SuggestionChip(onClick = { input = TextFieldValue(command, TextRange(command.length)) }, label = { Text(command, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis) })
           }
         }
       }
       Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
           Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("$", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -245,7 +245,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
 /** What a shell screen shows in the place of its input when the image has no shell: the way to a debug container. */
 @Composable
 internal fun NoShellNotice(onAdd: () -> Unit) {
-  Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.shell_no_shell), style = MaterialTheme.typography.bodyMedium)
     Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.debug_title)) }
   }
@@ -314,7 +314,7 @@ private fun RowOf(row: ShellRow) {
   val context = LocalContext.current
   when (row) {
     is ShellRow.Command ->
-      Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("$ ${row.block.command}", fontFamily = Mono, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         CopyButton(stringResource(R.string.shell_block)) { textOf(context, row.block) }
       }
@@ -340,7 +340,7 @@ private fun RowOf(row: ShellRow) {
             end.exit == 0 || end.stopped -> LookoutTheme.colors.textTertiary
             else -> MaterialTheme.colorScheme.error
           },
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
       )
     }
   }
