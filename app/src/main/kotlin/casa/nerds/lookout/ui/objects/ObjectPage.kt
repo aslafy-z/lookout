@@ -1,0 +1,291 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.page.KeyValue
+import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.page.PageModel
+import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.CopyMenu
+import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.highlightedYaml
+import casa.nerds.lookout.ui.components.rememberCollapsingHeader
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.launch
+
+/**
+ * The header of an object's page: Back, the name and what it is under it, both data, then the
+ * copies of [copies] in one menu and [trailing], the markers of the page's state (the pin of a
+ * Kubernetes object, how a Talos resource is kept current).
+ */
+@Composable
+fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+  Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+    Selectable(Modifier.weight(1f)) {
+      Column {
+        Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      }
+    }
+    if (copies.isNotEmpty()) CopyMenu(title, copies.map { c -> c.label.text() to { c.text } })
+    trailing()
+  }
+}
+
+/**
+ * The page of one object under its header, from its [model]: the banners, the headline and the
+ * problem under it, the [links] row, then the tabs, Overview, Metrics when [metrics] is given,
+ * Events when the model has them, and YAML. The Overview holds [top], what only one kind has (a
+ * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
+ * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
+ * goes under the tabs (the action bar and its sheets).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PageBody(
+  model: PageModel,
+  modifier: Modifier = Modifier,
+  pulling: Boolean = false,
+  onPull: (() -> Unit)? = null,
+  overview: LazyListState = rememberLazyListState(),
+  banners: @Composable ColumnScope.() -> Unit = {},
+  links: @Composable () -> Unit = {},
+  top: LazyListScope.() -> Unit = {},
+  metrics: (@Composable () -> Unit)? = null,
+  bottom: @Composable () -> Unit = {},
+) {
+  val collapsing = rememberCollapsingHeader()
+  val body =
+    @Composable {
+      Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
+        Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          banners()
+          if (model.headline != null || model.problem != null) {
+            Selectable {
+              Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                model.headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+                model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+              }
+            }
+          }
+          links()
+        }
+        PageTabs(model, Modifier.weight(1f), overview, top, metrics)
+        bottom()
+      }
+    }
+  if (onPull == null) Column(modifier) { body() } else PullToRefreshBox(isRefreshing = pulling, onRefresh = onPull, modifier = modifier) { body() }
+}
+
+/** The tabs of a page, swiped between. A page remembers its tab by what it is: Metrics may come later. */
+@Composable
+private fun PageTabs(model: PageModel, modifier: Modifier, overview: LazyListState, top: LazyListScope.() -> Unit, metrics: (@Composable () -> Unit)?) {
+  var tab by rememberSaveable { mutableStateOf(TAB_OVERVIEW) }
+  val events = model.events
+  val keys = listOfNotNull(TAB_OVERVIEW, TAB_METRICS.takeIf { metrics != null }, TAB_EVENTS.takeIf { events != null }, TAB_YAML)
+  val labels =
+    keys.map { k ->
+      when (k) {
+        TAB_OVERVIEW -> stringResource(R.string.object_overview)
+        TAB_METRICS -> stringResource(R.string.object_metrics)
+        TAB_EVENTS -> stringResource(R.string.object_events, events.orEmpty().size)
+        else -> stringResource(R.string.object_yaml)
+      }
+    }
+  val pager = rememberPagerState(initialPage = keys.indexOf(tab).coerceAtLeast(0)) { keys.size }
+  val scope = rememberCoroutineScope()
+  // Back on the page, the tab left may come later (Metrics once the metrics source is known):
+  // until it is there, or until the person picks another, the page position does not replace it.
+  var restoring by remember { mutableStateOf(true) }
+  LaunchedEffect(keys) {
+    val i = keys.indexOf(tab)
+    if (i >= 0) {
+      if (i != pager.currentPage) pager.scrollToPage(i)
+      restoring = false
+    }
+  }
+  LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
+  LaunchedEffect(pager.currentPage, keys) { if (!restoring) keys.getOrNull(pager.currentPage)?.let { tab = it } }
+  if (keys.size > 1) {
+    PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(keys.lastIndex)) {
+      labels.forEachIndexed { i, label ->
+        Tab(
+          selected = pager.currentPage == i,
+          unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+          onClick = {
+            restoring = false
+            scope.launch { pager.animateScrollToPage(i) }
+          },
+          text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+        )
+      }
+    }
+  }
+  // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
+  var metricsSeen by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(pager.currentPage, keys) { if (keys.getOrNull(pager.currentPage) == TAB_METRICS) metricsSeen = true }
+  HorizontalPager(pager, modifier, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+    when (keys[page]) {
+      TAB_METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
+      TAB_EVENTS -> Events(events.orEmpty())
+      TAB_YAML -> YamlTab(model.yaml, model.maskedYaml)
+      else -> Overview(model, overview, top)
+    }
+  }
+}
+
+@Composable
+private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit) {
+  LazyColumn(state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    top()
+    model.sections.forEachIndexed { i, section ->
+      when (section) {
+        is PageSection.Facts ->
+          if (section.rows.isNotEmpty()) {
+            item(key = "s$i") { SectionTitle(section.title.text()) }
+            item(key = "s$i-facts") { Facts(section.rows) }
+          }
+        is PageSection.Conditions ->
+          if (section.conditions.isNotEmpty()) {
+            item(key = "s$i") { SectionTitle(section.title.text()) }
+            items(section.conditions, key = { "s$i-" + it.type }) { c -> ConditionRow(c, model.problem) }
+          }
+        is PageSection.Values ->
+          if (section.values.isNotEmpty() || section.empty != null) {
+            item(key = "s$i") { SectionTitle(section.title.text()) }
+            item(key = "s$i-values") {
+              if (section.values.isEmpty()) section.empty?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+              else ValueRows(section.values)
+            }
+          }
+      }
+    }
+  }
+}
+
+/** Keys and their values as one flat list. */
+@Composable
+fun ValueRows(values: List<KeyValue>, modifier: Modifier = Modifier) {
+  FlatRows(values, modifier) { ValueRow(it) }
+}
+
+/**
+ * One key over its value, as a flat row; key and value select as one block. A long value folds
+ * to what it says of itself until the row is tapped, a hidden one stays masked until shown. The
+ * copy menu copies the value, the key, or both as `key=value`.
+ */
+@Composable
+fun ValueRow(v: KeyValue) {
+  var shown by rememberSaveable(v.key) { mutableStateOf(!v.hidden) }
+  var open by rememberSaveable(v.key + "|open") { mutableStateOf(false) }
+  val value = v.value
+  val folds = value != null && shown && v.folds
+  Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Selectable(Modifier.weight(1f)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(v.key, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          when {
+            value == null -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            !shown -> Text(MASK, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+            folds -> v.detail?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            v.yaml -> Text(highlightedYaml(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            else -> Text(v.shown?.text() ?: value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          }
+        }
+      }
+      if (folds) Icon(painterResource(R.drawable.ic_chevron), contentDescription = stringResource(if (open) R.string.details_fold else R.string.details_unfold), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(if (open) 90f else 0f))
+      if (v.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+      if (value != null) {
+        CopyMenu(
+          v.key,
+          listOf(stringResource(R.string.copy_value) to { value }, stringResource(R.string.copy_key) to { v.key }, stringResource(R.string.copy_pair) to { "${v.key}=$value" }),
+          sensitive = v.hidden,
+        )
+      }
+    }
+    if (folds && open) {
+      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Selectable(Modifier.padding(12.dp)) { Text(if (v.yaml) highlightedYaml(value) else AnnotatedString(value), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+      }
+    }
+  }
+}
+
+/** The YAML of an object, whole, with its copy; a masked part stays masked until shown. */
+@Composable
+private fun YamlTab(yaml: String, masked: String?) {
+  var shown by rememberSaveable { mutableStateOf(masked == null) }
+  val text = if (shown || masked == null) yaml else masked
+  LazyColumn(contentPadding = PaddingValues(16.dp)) {
+    item {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.weight(1f))
+        if (masked != null) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+        CopyButton("YAML", sensitive = masked != null) { yaml }
+      }
+    }
+    // Long lines wrap: a sideways drag in a tab always means the next tab.
+    item { Selectable { Text(highlightedYaml(text), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+  }
+}
+
+private const val TAB_OVERVIEW = "overview"
+private const val TAB_METRICS = "metrics"
+private const val TAB_EVENTS = "events"
+private const val TAB_YAML = "yaml"
