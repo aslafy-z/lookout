@@ -133,6 +133,12 @@ Not colors of the interface:
   system's sans-serif and monospace: the launcher that draws a widget
   cannot load the app's fonts.
 
+`UiGuardTest` reads the sources for what of this page a machine can
+check: a color, a size, a weight, a family, a spacing, a radius or an icon
+size written in a screen, a fill or the green where the grammar does not
+put them, Material's own buttons and a bare `Switch`. A break kept on
+purpose is listed there with its reason.
+
 To check a screen: count its hues with nothing wrong (one, the accent, or
 none), then with something wrong (the accent, amber, red, each on a glyph
 or a standing sentence).
