@@ -1,6 +1,9 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.ResourceType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,5 +32,17 @@ class SearchUiStateTest {
     val s = state("ns:monitoring")
     assertEquals(null, s.kindFilter)
     assertEquals(3, s.hits.size)
+  }
+
+  @Test
+  fun aWordThatNamesACustomKindListsItsObjectsBeforeTheNameMatches() {
+    val kind = ApiKind(ResourceType("CephCluster", "ceph.rook.io", "v1", "cephclusters", namespaced = true), "cephcluster", emptyList())
+    val cat = ApiCatalog(listOf(kind))
+    val objects = listOf(IndexedObject("CephCluster", "rook-ceph", "rook-ceph", group = "ceph.rook.io"))
+    val idx = index + IndexedObject("ConfigMap", "rook-ceph", "grafana-dashboard-cephcluster")
+    val s = searchUiState("c", idx, null, "cephcluster", 50, cat, CustomList(kind, objects, null), talos = false)
+    assertEquals(listOf("rook-ceph", "grafana-dashboard-cephcluster"), s.hits.map { it.obj.name })
+    assertEquals(null, s.kindFilter)
+    assertEquals(null, searchUiState("c", idx, null, "cephcluster", 50, cat, CustomList(kind, null, "forbidden"), talos = false).problem)
   }
 }

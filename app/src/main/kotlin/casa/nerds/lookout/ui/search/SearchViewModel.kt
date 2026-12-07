@@ -10,6 +10,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
+import casa.nerds.lookout.kube.SearchQuery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -102,9 +103,9 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private val catalog: Flow<ApiCatalog?> = clusterData.flatMapLatest { it?.catalog?.state?.map { l -> l.value } ?: flowOf(null) }.distinctUntilChanged { a, b -> a === b }
 
-  /** Objects of a custom kind are not indexed: they are read when a query names their kind. */
+  /** Objects of a custom kind are not indexed: they are read when a query names their kind, in `kind:` or as its one word. */
   private val custom: Flow<CustomList?> =
-    combine(clusterData, catalog, query.map { Search.parse(it).kind }.distinctUntilChanged()) { data, cat, word -> Triple(data, cat, word) }
+    combine(clusterData, catalog, query.map { Search.parse(it).let { q -> q.kind ?: kindWord(q) } }.distinctUntilChanged()) { data, cat, word -> Triple(data, cat, word) }
       .map { (data, cat, word) -> data to word?.let { cat?.resolve(it) }?.takeIf { !it.builtIn } }
       .distinctUntilChanged()
       .flatMapLatest { (data, kind) ->
@@ -136,6 +137,9 @@ class SearchViewModel(private val app: LookoutApplication) : ViewModel() {
     const val PAGE = 50
   }
 }
+
+/** The one word of a query with nothing else in it but filters, which may name a kind. */
+private fun kindWord(q: SearchQuery): String? = q.text.trim().takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) }
 
 /** Kinds listed while typing `kind:`; a cluster can serve hundreds. */
 private const val KIND_CHOICES = 100
@@ -169,7 +173,9 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Strin
   val own = customList?.takeIf { it.kind == parsed.kind?.let { w -> cat?.resolve(w) } }
   val source = if (own != null) own.objects else idx
   val asked = if (own != null) parsed.copy(kind = own.kind.kind) else parsed
-  val all = if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)
+  // A typed word that names a custom kind lists that kind's objects first, then the name matches.
+  val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
+  val all = named + if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked)
   // The kind chips count the query without its kind, so the others stay there to switch to.
   val broad = parsed.copy(kind = null)
   val counted = if (own != null || parsed.kind == null) all else if (idx == null || broad.isEmpty) emptyList() else Search.search(idx, broad)

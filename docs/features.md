@@ -127,7 +127,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
   typing `kind:` lists the matching kinds, and a custom kind's objects are
-  read only while a search shows them. Any kind opens, with a generic page
+  read only while a search shows them. A search of one word that names a
+  custom kind (`cephcluster`, `certs`) lists its objects first, then the
+  names that match. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
