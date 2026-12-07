@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -304,13 +306,22 @@ private fun Fact(row: FactRow) {
 @Composable
 private fun ReadOnlyRow(app: LookoutApplication, clusterKey: String) {
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
-  val on = clusterKey in readOnly
-  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  ReadOnlySwitchRow(clusterKey in readOnly) { app.clusters.setReadOnly(clusterKey, it) }
+}
+
+/** The whole row is the switch, so a tap on its title or its line turns it too. */
+@Composable
+internal fun ReadOnlySwitchRow(on: Boolean, onChange: (Boolean) -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Corners.inset).toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 4.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
     Column(Modifier.weight(1f)) {
       Text(stringResource(R.string.cluster_read_only), style = MaterialTheme.typography.titleSmall)
       Text(stringResource(R.string.cluster_read_only_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Switch(checked = on, onCheckedChange = { app.clusters.setReadOnly(clusterKey, it) })
+    Switch(checked = on, onCheckedChange = null)
   }
 }
 
