@@ -101,6 +101,10 @@ exist), `stuck` (pending-install: Helm is killed while it waits for a hook,
 and the revision is dated 15 min back) and `legacy` (kept in a ConfigMap).
 It leaves the releases that exist as they are. `dev:fixtures` runs it too
 when `helm` is installed.
+It also creates two ServiceAccounts with the read-only `view` role, to see
+Helm under limited access: `helm-lister` may list Secrets but not read one,
+`helm-viewer` may do neither. `kubectl -n helm-demo create token <name>`
+gives the token of a kubeconfig for one.
 
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,

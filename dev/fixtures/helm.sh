@@ -49,3 +49,36 @@ status:
   conditions:
   - {type: Ready, status: "True", reason: UpgradeSucceeded, message: "Helm upgrade succeeded for release $ns/shop.v3 with chart demo@1.0.0"}
 YAML
+
+# Two identities to see Helm under limited access, each with the read-only `view` role:
+# helm-lister may also list Secrets but not read one, helm-viewer may do neither.
+# `kubectl -n helm-demo create token <name>` gives the token of a kubeconfig for one.
+kubectl apply -f - <<YAML
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: helm-lister, namespace: $ns}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: helm-viewer, namespace: $ns}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: helm-demo-list-secrets}
+rules:
+- {apiGroups: [""], resources: [secrets], verbs: [list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: helm-demo-lister}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: helm-demo-list-secrets}
+subjects: [{kind: ServiceAccount, name: helm-lister, namespace: $ns}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: helm-demo-view}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+subjects:
+- {kind: ServiceAccount, name: helm-lister, namespace: $ns}
+- {kind: ServiceAccount, name: helm-viewer, namespace: $ns}
+YAML
