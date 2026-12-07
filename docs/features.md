@@ -159,8 +159,18 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
-  `kubectl` line). `ns:`, `on:` and `kind:` complete from the cluster, in a
-  bar above the keyboard. An empty search browses: every indexed kind and every
+  `kubectl` line). `of:deploy/web` lists what that object owns, following
+  owner references at any depth (its ReplicaSets and their pods;
+  `of:cronjob/backup` gives the Jobs and their pods), and narrows with
+  `kind:` (`kind:pod of:deploy/web`); the owner is looked up in every
+  namespace, or in the one of `ns:`. `uses:pvc/data` lists the pods that
+  read that ConfigMap, Secret or claim, through volumes, projected volumes,
+  env, envFrom and image pull secrets, from the pod specs of its namespace,
+  read while such a search shows. An owner or an object the cluster does
+  not have lists nothing and says so. ReplicaSets are indexed for `of:` and
+  show only where a search asks for them (`of:`, `kind:rs`). `ns:`, `on:`,
+  `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
+  keyboard. An empty search browses: every indexed kind and every
   namespace with their counts, then pinned and recent objects. Chips take
   two lines at most and recent objects five rows; the section header offers
   "See all (N)" and "Show fewer"; a kind alone lists its objects by

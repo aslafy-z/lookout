@@ -72,7 +72,12 @@ class ScaleCluster(val size: ScaleSize) {
     }
 
   /** A workload and the kind of ReplicaSet-like owner its pods name. */
-  private class Workload(val kind: String, val namespace: String, val name: String)
+  private class Workload(val kind: String, val namespace: String, val name: String) {
+    val uid = "w-$kind-$namespace-$name"
+
+    /** The pod template hash of a Deployment's two ReplicaSets, the current one and the one before. */
+    fun hash(revision: Int) = "%08x".format(name.hashCode() + revision).take(8 + revision)
+  }
 
   private val workloads: List<Workload> = buildList {
     repeat(this@ScaleCluster.size.deployments) { i -> add(Workload("Deployment", namespaces[i % namespaces.size], "${APPS[i % APPS.size]}-${SUFFIXES[(i / APPS.size) % SUFFIXES.size]}${if (i >= APPS.size * SUFFIXES.size) "-$i" else ""}")) }
@@ -89,7 +94,7 @@ class ScaleCluster(val size: ScaleSize) {
   private val podLines: List<PodLine> =
     List(size.pods) { i ->
       val w = workloads[if (i % 10 == 9) workloads.size - 1 - (i / 10) % (workloads.size / 3 + 1) else i % (size.deployments + size.deployments / 7)]
-      val hash = if (w.kind == "Deployment") hex(8 + i % 2) else null
+      val hash = if (w.kind == "Deployment") w.hash(i % 2) else null
       val name =
         when (w.kind) {
           "Deployment" -> "${w.name}-$hash-${word(5)}"
@@ -128,8 +133,8 @@ class ScaleCluster(val size: ScaleSize) {
       if (i > 0) append(',')
       val owner =
         when (p.owner.kind) {
-          "Deployment" -> """{"apiVersion":"apps/v1","kind":"ReplicaSet","name":"${p.owner.name}-${p.hash}","uid":"${uid()}","controller":true,"blockOwnerDeletion":true}"""
-          else -> """{"apiVersion":"${if (p.owner.kind == "Job") "batch/v1" else "apps/v1"}","kind":"${p.owner.kind}","name":"${p.owner.name}","uid":"${uid()}","controller":true,"blockOwnerDeletion":true}"""
+          "Deployment" -> """{"apiVersion":"apps/v1","kind":"ReplicaSet","name":"${p.owner.name}-${p.hash}","uid":"rs-${p.owner.uid}-${p.hash}","controller":true,"blockOwnerDeletion":true}"""
+          else -> """{"apiVersion":"${if (p.owner.kind == "Job") "batch/v1" else "apps/v1"}","kind":"${p.owner.kind}","name":"${p.owner.name}","uid":"${p.owner.uid}","controller":true,"blockOwnerDeletion":true}"""
         }
       val labels = buildString {
         append(""""app.kubernetes.io/name":"${p.owner.name}","app.kubernetes.io/instance":"${p.owner.name}","app.kubernetes.io/managed-by":"Helm","helm.sh/chart":"${p.owner.name}-1.${i % 20}.${i % 7}"""")
@@ -152,7 +157,10 @@ class ScaleCluster(val size: ScaleSize) {
     namespaces.forEach { add(IndexedObject("Namespace", null, it, mapOf("kubernetes.io/metadata.name" to it))) }
     nodeNames.forEach { add(IndexedObject("Node", null, it, mapOf("kubernetes.io/hostname" to it))) }
     workloads.forEach { w ->
-      add(IndexedObject(w.kind, w.namespace, w.name, labels(w.name)))
+      val cron = if (w.kind == "Job") listOf("cron-${w.name.substringBeforeLast('-')}") else emptyList()
+      add(IndexedObject(w.kind, w.namespace, w.name, labels(w.name), uid = w.uid, owners = cron))
+      // What `of:` follows from a Deployment to its pods.
+      if (w.kind == "Deployment") repeat(2) { add(IndexedObject("ReplicaSet", w.namespace, "${w.name}-${w.hash(it)}", labels(w.name), uid = "rs-${w.uid}-${w.hash(it)}", owners = listOf(w.uid))) }
       if (w.kind == "Deployment" || w.kind == "StatefulSet") {
         add(IndexedObject("Service", w.namespace, w.name, labels(w.name)))
         add(IndexedObject("ConfigMap", w.namespace, "${w.name}-config", labels(w.name)))
@@ -164,7 +172,7 @@ class ScaleCluster(val size: ScaleSize) {
       if (w.kind == "Deployment" && w.name.length % 2 == 0) add(IndexedObject("Ingress", w.namespace, w.name, labels(w.name)))
       if (w.kind == "Deployment" && w.name.length % 8 == 1) add(IndexedObject("HTTPRoute", w.namespace, w.name, labels(w.name)))
     }
-    cronJobs.values.distinct().forEach { add(IndexedObject("CronJob", namespaces[it.length % namespaces.size], it)) }
+    cronJobs.values.distinct().forEach { add(IndexedObject("CronJob", namespaces[it.length % namespaces.size], it, uid = "cron-$it")) }
     namespaces.forEach { ns ->
       add(IndexedObject("ConfigMap", ns, "kube-root-ca.crt"))
       add(IndexedObject("Secret", ns, "registry-credentials"))

@@ -124,7 +124,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         json.decodeFromString(MetadataList.serializer(), response.body.string()).items.map {
-          IndexedObject(type.kind, it.metadata.namespace, it.metadata.name, it.metadata.labels, group = type.group.takeIf { ResourceTypes.forKind(type.kind)?.group != type.group })
+          IndexedObject(
+            type.kind,
+            it.metadata.namespace,
+            it.metadata.name,
+            it.metadata.labels,
+            group = type.group.takeIf { ResourceTypes.forKind(type.kind)?.group != type.group },
+            uid = it.metadata.uid,
+            owners = it.metadata.ownerReferences.map { o -> o.uid },
+          )
         }
       }
     }

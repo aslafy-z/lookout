@@ -493,6 +493,7 @@
     <string name="search_none_talos">The resources of the Talos machines are found by their type, not by their id.</string>
     <string name="search_talos">Talos</string>
     <string name="search_talos_where">%1$s · on every machine</string>
+    <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_talos_where_filtered">%1$s · on every machine, rows with %2$s</string>
     <string name="search_talos_more">%1$d more Talos types</string>
     <string name="search_talos_unpaired">No talosconfig is paired with this cluster.</string>

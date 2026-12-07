@@ -309,6 +309,7 @@ private fun NothingFound(state: SearchUiState, onTalos: () -> Unit) {
   val quiet = MaterialTheme.colorScheme.onSurfaceVariant
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
+      state.notFound != null -> Text(stringResource(R.string.search_not_found, state.notFound), color = quiet)
       !state.talosScope -> {
         Text(stringResource(R.string.search_none), color = quiet)
         if (state.talos) {

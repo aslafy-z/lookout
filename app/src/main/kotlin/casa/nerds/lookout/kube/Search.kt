@@ -17,7 +17,17 @@ data class IndexedObject(
   val group: String? = null,
   /** IPs it answers on (a pod's IP, a node's addresses), so a pasted address finds it. */
   val addresses: List<String> = emptyList(),
+  val uid: String = "",
+  /** The uids of its owners, from its ownerReferences, which `of:` follows. */
+  val owners: List<String> = emptyList(),
 )
+
+/** An object named in a query as `deploy/web`; [kind] is null when only the name was written. */
+data class KindName(val kind: String?, val name: String) {
+  /** As a query writes it. */
+  val text: String
+    get() = kind?.let { Search.short(it) + "/" + name } ?: name
+}
 
 data class SearchQuery(
   val text: String,
@@ -28,9 +38,13 @@ data class SearchQuery(
   val failing: Boolean = false,
   /** What follows `talos:`: the query asks for Talos resource types, not for objects. */
   val talos: String? = null,
+  /** What follows `of:`: the objects it owns, through ownerReferences, at any depth. */
+  val owner: KindName? = null,
+  /** What follows `uses:`: the pods that read this ConfigMap, Secret or claim. */
+  val uses: KindName? = null,
 ) {
   val isEmpty: Boolean
-    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null
+    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && owner == null && uses == null
 }
 
 /** [via] is the address that matched, when the name did not. */
@@ -46,6 +60,7 @@ object Search {
       "po" to "Pod", "pod" to "Pod", "pods" to "Pod",
       "deploy" to "Deployment", "deployment" to "Deployment", "deployments" to "Deployment",
       "sts" to "StatefulSet", "statefulset" to "StatefulSet",
+      "rs" to "ReplicaSet", "replicaset" to "ReplicaSet",
       "ds" to "DaemonSet", "daemonset" to "DaemonSet",
       "svc" to "Service", "service" to "Service",
       "cm" to "ConfigMap", "configmap" to "ConfigMap",
@@ -75,9 +90,9 @@ object Search {
   }
 
   /**
-   * When the last word is an unfinished `ns:`, `on:`, `kind:` or `talos:`, the prefix and what
-   * was typed after it, so the screen can offer the namespaces, machines, kinds or Talos types
-   * that complete it.
+   * When the last word is an unfinished `ns:`, `on:`, `kind:`, `talos:`, `of:` or `uses:`, the
+   * prefix and what was typed after it, so the screen can offer the namespaces, machines, kinds,
+   * Talos types or objects that complete it.
    */
   fun completing(input: String): Pair<String, String>? {
     if (input.endsWith(" ")) return null
@@ -91,8 +106,9 @@ object Search {
   /**
    * Reads `ns:media`, `kind:deploy` or `deploy/name`, `app=x` and free text. A pasted kubectl
    * line works too: `-n media` and `pod/x` are understood, other words are ignored.
-   * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing. `talos:links`
-   * asks for the Talos resource types instead of objects.
+   * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing. `of:deploy/web`
+   * keeps what that object owns, at any depth, and `uses:cm/web-config` the pods that read that
+   * ConfigMap, Secret or claim. `talos:links` asks for the Talos resource types instead of objects.
    */
   fun parse(input: String): SearchQuery {
     var namespace: String? = null
@@ -100,6 +116,8 @@ object Search {
     var node: String? = null
     var failing = false
     var talos: String? = null
+    var owner: KindName? = null
+    var uses: KindName? = null
     val labels = mutableMapOf<String, String>()
     val words = mutableListOf<String>()
     val tokens = input.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -113,6 +131,8 @@ object Search {
         t.startsWith("on:") -> node = t.removePrefix("on:").ifEmpty { null }
         t == "is:failing" || t == "is:broken" -> failing = true
         t.startsWith("talos:") -> talos = t.removePrefix("talos:")
+        t.startsWith("of:") -> owner = named(t.removePrefix("of:"))
+        t.startsWith("uses:") -> uses = named(t.removePrefix("uses:"))
         t.startsWith("kind:") -> kind = kindFor(t.removePrefix("kind:")) ?: t.removePrefix("kind:")
         '/' in t && kindFor(t.substringBefore('/')) != null -> {
           kind = kindFor(t.substringBefore('/'))
@@ -125,8 +145,20 @@ object Search {
       }
       i++
     }
-    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing, talos)
+    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing, talos, owner, uses)
   }
+
+  /** `deploy/web` as a kind and a name, by the short or the full name of the kind; `web` alone names any kind. */
+  fun named(word: String): KindName? {
+    if (word.isEmpty()) return null
+    if ('/' !in word) return KindName(null, word)
+    val (k, name) = word.substringBefore('/') to word.substringAfter('/')
+    if (name.isEmpty()) return null
+    return KindName(kindFor(k) ?: ResourceTypes.forWord(k)?.kind ?: k, name)
+  }
+
+  /** How a query names [o] after `of:` or `uses:`. */
+  fun token(o: IndexedObject): String = short(o.kind) + "/" + o.name
 
   /**
    * The index of a cluster: its pods with their machine, address and problem, then [others] (the
@@ -147,15 +179,24 @@ object Search {
       }
     val problems = troubles.associate { it.first.metadata.uid to it.second }
     return pods.map { p ->
-      IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid], addresses = listOfNotNull(p.status.podIP))
+      IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, p.spec.nodeName, problems[p.metadata.uid], addresses = listOfNotNull(p.status.podIP), uid = p.metadata.uid, owners = p.metadata.ownerReferences.map { it.uid })
     } + workloads
   }
 
-  /** Every match, best first. With no text, the order is by namespace, then kind, then name, for browsing. */
-  fun search(index: List<IndexedObject>, query: SearchQuery): List<SearchHit> {
+  /**
+   * Every match, best first. With no text, the order is by namespace, then kind, then name, for
+   * browsing. [users] holds the pods (`namespace/name`) that read what `uses:` names, null while
+   * they are read: nothing matches meanwhile. ReplicaSets are in the index for `of:` and show only
+   * where a query asks for them, by `of:` or by their kind.
+   */
+  fun search(index: List<IndexedObject>, query: SearchQuery, users: Set<String>? = null): List<SearchHit> {
+    val owned = query.owner?.let { descendants(index, owners(index, query)) }
     val hits =
       index
         .asSequence()
+        .filter { it.kind != "ReplicaSet" || query.kind == "ReplicaSet" || query.owner != null }
+        .filter { owned == null || it.uid in owned }
+        .filter { query.uses == null || (it.kind == "Pod" && users != null && "${it.namespace}/${it.name}" in users) }
         .filter { query.namespace == null || it.namespace == query.namespace }
         .filter { query.kind == null || it.kind == query.kind }
         .filter { o -> query.labels.all { (k, v) -> o.labels[k] == v } }
@@ -168,6 +209,37 @@ object Search {
     if (query.text.isEmpty()) return kept.sortedWith(compareBy<SearchHit> { it.obj.namespace.orEmpty() }.thenBy { it.obj.kind }.thenBy { it.obj.name })
     return kept.sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.obj.name.length }.thenBy { it.obj.name })
   }
+
+  /** The objects `of:` names: in the namespace of `ns:` when the query has one, else in every namespace. */
+  private fun owners(index: List<IndexedObject>, query: SearchQuery): List<IndexedObject> = query.owner?.let { named(index, it, query.namespace).filter { o -> o.uid.isNotEmpty() } }.orEmpty()
+
+  private fun named(index: List<IndexedObject>, n: KindName, namespace: String?): List<IndexedObject> =
+    index.filter { o -> o.name == n.name && (n.kind == null || o.kind == n.kind) && (namespace == null || o.namespace == null || o.namespace == namespace) }
+
+  /** The uids of everything [roots] own, their children's children included. */
+  private fun descendants(index: List<IndexedObject>, roots: List<IndexedObject>): Set<String> {
+    if (roots.isEmpty()) return emptySet()
+    val children = HashMap<String, MutableList<IndexedObject>>()
+    index.forEach { o -> o.owners.forEach { children.getOrPut(it) { mutableListOf() } += o } }
+    val seen = HashSet<String>()
+    val next = ArrayDeque(roots.map { it.uid })
+    while (next.isNotEmpty()) children[next.removeFirst()]?.forEach { c -> if (c.uid.isNotEmpty() && seen.add(c.uid)) next += c.uid }
+    return seen
+  }
+
+  /** What `of:` or `uses:` names when no object of the index is it, as the query wrote it; null when it is found. */
+  fun missing(index: List<IndexedObject>, query: SearchQuery): String? =
+    query.owner?.takeIf { owners(index, query).isEmpty() }?.text ?: query.uses?.takeIf { named(index, it, query.namespace).isEmpty() }?.text
+
+  /** The namespaces whose pods `uses:` reads: the one of `ns:`, else those of the objects it names. */
+  fun usesNamespaces(index: List<IndexedObject>, query: SearchQuery): List<String> {
+    val uses = query.uses ?: return emptyList()
+    return query.namespace?.let(::listOf) ?: named(index, uses, null).mapNotNull { it.namespace }.distinct().sorted()
+  }
+
+  /** The pods (`namespace/name`) of [refs], by namespace then by pod, that read what [uses] names. */
+  fun users(refs: Map<String, Map<String, List<Ref>>>, uses: KindName): Set<String> =
+    refs.flatMap { (ns, pods) -> pods.filter { (_, r) -> r.any { it.name == uses.name && (uses.kind == null || it.kind == uses.kind) } }.map { "$ns/${it.key}" } }.toSet()
 
   /**
    * Several words: the name the words make with dashes (`rook ceph` is `rook-ceph`) ranks as one
@@ -218,12 +290,12 @@ object Search {
 
   private const val SUBSTRING = 300
 
-  private val COMPLETABLE = listOf("ns:", "on:", "kind:", "talos:")
+  private val COMPLETABLE = listOf("ns:", "on:", "kind:", "talos:", "of:", "uses:")
 
   private val SHORT =
     mapOf(
       "Namespace" to "ns", "Deployment" to "deploy", "StatefulSet" to "sts", "DaemonSet" to "ds", "Service" to "svc", "ConfigMap" to "cm",
-      "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "CronJob" to "cronjob",
+      "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "CronJob" to "cronjob", "ReplicaSet" to "rs",
     )
 
   private val KUBECTL_VERBS = setOf("get", "describe", "logs", "edit", "delete", "exec", "rollout", "restart", "top", "port-forward")

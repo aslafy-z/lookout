@@ -253,7 +253,8 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Search and browse</b>: every kind the cluster serves, CRDs included</summary>
 
 - Search by name, or with `ns:`, `on:machine`, `kind:`, `is:failing`,
-  `deploy/name`, `app=x`, or a pasted `kubectl` line.
+  `deploy/name`, `app=x`, `of:deploy/web` (what it owns), `uses:cm/name`
+  (the pods that read it), or a pasted `kubectl` line.
 - An empty search browses every indexed kind and the busiest namespaces,
   with counts.
 - Every kind the cluster serves can be opened, CRDs included.
