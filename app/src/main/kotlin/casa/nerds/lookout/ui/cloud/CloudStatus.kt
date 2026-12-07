@@ -41,7 +41,7 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.clock
+import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.oidc.rememberOidcStatus
 import casa.nerds.lookout.ui.theme.Corners
@@ -162,7 +162,7 @@ fun CloudSignedInRows(session: CloudSession, status: OidcStatus.SignedIn, onSign
   val expiresAt = status.expiresAt
   val token =
     when {
-      expiresAt != null -> stringResource(R.string.cloud_renews_at, clock(Instant.ofEpochSecond(expiresAt - CloudSession.MARGIN_SECONDS)))
+      expiresAt != null -> stringResource(R.string.cloud_renews_at, timeOfDay(Instant.ofEpochSecond(expiresAt - CloudSession.MARGIN_SECONDS)))
       credentials is CloudCredentials.Rancher -> stringResource(R.string.cloud_token_no_expiry)
       else -> stringResource(R.string.cloud_token_next_read)
     }
