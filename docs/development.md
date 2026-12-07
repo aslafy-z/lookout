@@ -367,6 +367,18 @@ round trip each in the bursts.
 cluster) makes a busybox pod of the `shell` fixtures write 50 JSON lines a
 second for a minute, to follow in the app.
 
+**A return to the app.** `dev/perf/return.sh <name> <seconds away>` (add
+`recents` to come back through the Recents card) records the screen while
+the task comes back and names every frame at 60 fps: the launcher, the
+app's content, a flat page (the cover the system shows until the app has
+drawn, or the empty lock screen) or something else (a frame of an
+animation). With the app lock on, set a screen lock on the emulator
+(`adb shell locksettings set-pin <pin>`), turn the lock on in Settings, and
+check both sides of the chosen time: a return within it reaches content
+with no frame of another color than the app's background, a return after
+it shows no frame of content at all. The sheet of frames in
+`build/return/` is there to look at.
+
 On the emulator, only main thread numbers mean something. It draws without
 a GPU: every frame waits for the host in the render thread (about 85% of
 that thread's samples sit in the read of the emulator's GL pipe), so frame
@@ -375,6 +387,29 @@ host's load. Compare them between two builds on the same emulator, in
 alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
+
+### Numbers of 2026-12-07: a return with the app lock on
+
+Emulator `medium_phone` (Android 16, no GPU) on a loaded host, screen lock
+set, app lock on with 1 min, Now on the kind cluster with the fixtures.
+
+| Measure | Value |
+| --- | --- |
+| Main thread CPU per return (simpleperf, 8 returns) | 18 ms, 7 ms of it in the frame |
+| Render thread CPU per return, the emulator's GL pipe | 229 ms |
+| `am start -W` `TotalTime` of a return, median of 10 | 310 to 640 ms with the host's load |
+| Frames of content before the lock, return after 75 s, and with Always | 0 of 600, `am start` and Recents |
+| Cover of the system on return and in Recents, dark | `#0E1012`, the app's background |
+| Same, light | `#F6F7F9`, the app's background |
+
+The app has nothing to cut on a return: its main thread works 18 ms, the
+rest is the system bringing the window back and the first draw. With no
+picture kept, what shows meanwhile is the system's cover, which fades into
+the first frame; in the color of the task description it is the page the
+screen then appears on. A build that kept the picture and asked the system
+to drop it 5 s after leaving (`setRecentsScreenshotEnabled(false)` and
+`FLAG_SECURE` on the stopped activity) still showed the last screen in
+Recents and on return: the picture is taken once, when the app leaves.
 
 ### Numbers of 2026-12-05
 
