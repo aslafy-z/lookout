@@ -62,16 +62,12 @@ internal fun YamlNode?.valueAt(path: List<String>): String? {
 }
 
 /**
- * The resource types of a cluster's machines, from its resource definitions (`talosctl get rd`).
- * Only the types [TalosGate] allows are kept: a sensitive type cannot be found, resolved or
- * completed, and [hidden] says how many were left out.
+ * The resource types of a cluster's machines, from its resource definitions (`talosctl get rd`),
+ * the ones that hold secrets included: [TalosGate] says which, and decides how they are read.
  */
 class TalosCatalog(all: List<TalosType>) {
-  /** Every type that may be read, by name. */
-  val types: List<TalosType> = all.filter(TalosGate::allows).sortedWith(compareBy({ it.name.lowercase() }, { it.type }))
-
-  /** How many types the cluster defines that Lookout leaves alone. */
-  val hidden: Int = all.size - types.size
+  /** Every type, by name. */
+  val types: List<TalosType> = all.sortedWith(compareBy({ it.name.lowercase() }, { it.type }))
 
   private val byId: Map<String, TalosType> = types.associateBy { it.type }
 

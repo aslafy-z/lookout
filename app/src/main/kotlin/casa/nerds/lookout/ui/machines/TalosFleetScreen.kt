@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.talos.TalosGate
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
@@ -80,6 +83,10 @@ fun TalosFleetTypesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
  *
  * In thumb reach, a chip narrows the view to one machine and the field to the rows holding a
  * value; under a filter, a machine that answered with no such row is left out.
+ *
+ * A type that holds secrets is read once on each machine, behind one device unlock asked when
+ * the screen opens; what came back is held by this screen only, behind [SecureWindow], and a
+ * pull asks the unlock again.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,14 +95,24 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   val catalog = loaded(data?.talosCatalog)
   val nodes = loaded(data?.nodes)
   val type = catalog.value?.find(key.type)
+  val locked = type?.let(TalosGate::locked)
   val machines = remember(nodes.value) { nodes.value?.let { Fleet.talosMachines(it) } }
   var filter by rememberSaveable { mutableStateOf(key.filter) }
   var picked by rememberSaveable { mutableStateOf<String?>(null) }
   val one = machines?.firstOrNull { it.name == picked }
   // A picked machine is read alone, whether or not it is among the first ones.
   val read = one?.let(::listOf) ?: machines.orEmpty().take(MAX_MACHINES)
-  val reads = remember(data, type, read.map { it.address }) { if (data == null || type == null) emptyList() else read.map { it to data.talosFleetResources(it.address.orEmpty(), type) } }
-  val states = reads.map { (m, resource) -> key(m.name) { m to resource.state.collectAsStateWithLifecycle().value } }
+  val reads = remember(data, type, locked, read.map { it.address }) { if (data == null || type == null || locked != null) emptyList() else read.map { it to data.talosFleetResources(it.address.orEmpty(), type) } }
+  val revealed =
+    // Asked once the machines are known: an unlock with nothing to read would be wasted.
+    if (data != null && type != null && locked != null && !machines.isNullOrEmpty()) {
+      rememberLockedRead(listOf(key, read.map { it.address }), type, stringResource(R.string.talos_fleet_scope), data.demo) { unlock -> data.talosRevealEach(read.map { it.address.orEmpty() }, type, unlock) }
+    } else null
+  val states =
+    if (revealed != null) {
+      val answers = revealed.value
+      if (answers == null) emptyList() else read.map { m -> m to answers[m.address.orEmpty()].let { Loaded(value = it?.getOrNull(), error = it?.exceptionOrNull()?.let { e -> e.message ?: e::class.simpleName }) } }
+    } else reads.map { (m, resource) -> key(m.name) { m to resource.state.collectAsStateWithLifecycle().value } }
 
   // Each row and what the filter reads of it, built off the main thread when a machine answers.
   val answers = states.map { (m, state) -> m.name to state.value }
@@ -122,7 +139,8 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   var pulling by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val pull: () -> Unit = {
-    pulling = true
+    revealed?.open()
+    pulling = revealed == null
     scope.launch {
       try {
         (reads.map { it.second } + listOfNotNull(data?.nodes, data?.talosCatalog.takeIf { type == null })).map { it.refresh(Priority.USER) }.awaitAll()
@@ -137,29 +155,33 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
     // The count sits under the name: most type names leave it no room beside them.
     ScreenHeader(key.type.substringBefore('.'), machines?.let { pluralStringResource(R.plurals.talos_fleet_machines, it.size, it.size, group) } ?: group, onBack) { CopyButton(key.type) { key.type } }
     ScrollEdge(listState)
-    PullToRefreshBox(isRefreshing = pulling, onRefresh = pull, modifier = Modifier.weight(1f)) {
-      LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        when {
-          data == null -> item { Note(stringResource(R.string.load_no_cluster)) }
-          // The catalog is still being read, could not be, or does not hold this type.
-          type == null ->
-            item {
-              if (catalog.value != null) Text(stringResource(R.string.talos_type_refused), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-              else StateLine(catalog, stringResource(R.string.machine_reading_types))
-            }
-          machines == null -> item { StateLine(nodes, stringResource(R.string.fleet_loading)) }
-          machines.isEmpty() -> item { Note(stringResource(R.string.talos_fleet_no_machines)) }
-        }
-        if (type != null) {
-          shown.forEach { (m, state) ->
-            val found = rows[m.name]
-            item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
-            if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading)) }
-            else if (found.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
-            items(found.orEmpty(), key = { "row|${m.name}|${it.resource.id}" }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(m.address, m.name, type.type, row.resource.id)) } }
+    PullToRefreshBox(isRefreshing = pulling || revealed?.opening == true, onRefresh = pull, modifier = Modifier.weight(1f)) {
+      SensitiveCopies {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          when {
+            data == null -> item { Note(stringResource(R.string.load_no_cluster)) }
+            // The catalog is still being read, could not be, or does not hold this type.
+            type == null ->
+              item {
+                if (catalog.value != null) Text(stringResource(R.string.talos_type_refused), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                else StateLine(catalog, stringResource(R.string.machine_reading_types))
+              }
+            machines == null -> item { StateLine(nodes, stringResource(R.string.fleet_loading)) }
+            machines.isEmpty() -> item { Note(stringResource(R.string.talos_fleet_no_machines)) }
           }
-          if (one == null && machines != null && machines.size > read.size) {
-            item(key = "capped") { Note(stringResource(R.string.talos_fleet_capped, read.size, machines.size), Modifier.padding(top = 8.dp)) }
+          if (revealed != null && locked != null && revealed.value == null) item { LockedType(locked, data?.demo == true, revealed, Modifier.padding(top = 8.dp), showable = true) }
+          else if (locked != null) item { CredentialsMark(locked, Modifier.padding(top = 8.dp)) }
+          if (type != null) {
+            shown.forEach { (m, state) ->
+              val found = rows[m.name]
+              item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
+              if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading)) }
+              else if (found.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
+              items(found.orEmpty(), key = { "row|${m.name}|${it.resource.id}" }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(m.address, m.name, type.type, row.resource.id)) } }
+            }
+            if (one == null && machines != null && machines.size > read.size) {
+              item(key = "capped") { Note(stringResource(R.string.talos_fleet_capped, read.size, machines.size), Modifier.padding(top = 8.dp)) }
+            }
           }
         }
       }

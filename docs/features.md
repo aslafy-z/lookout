@@ -753,8 +753,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     `mem`), a process's open descriptors (`/proc/*/fd/*`), the same seen
     through a process's `root` or `cwd`, and what the Talos API itself
     refuses. The
-    gate of Talos resources (`talos/TalosGate.kt`) is another matter and
-    refuses sensitive types as before.
+    gate of Talos resources (`talos/TalosGate.kt`) follows the same rule
+    for the types that hold secrets (see Talos resources).
   - **Limits.** A link in the middle of a typed path is resolved by the
     machine, so only the content check covers it, and application secrets
     under an unremarkable name and format are not recognised: they open
@@ -808,13 +808,27 @@ opens on it, marked with the time it was read, while fresh data loads.
   does not have the call, they are read again every 30 s instead (the header
   says so), and the watch is tried again every minute unless the machine
   lacks it or refuses it. A talosconfig is
-  usually `os:admin` and the server would hand over secrets, so Lookout
-  refuses them itself: types marked sensitive, the `secrets` namespace, the
-  machine configuration and the control plane's manifests (they hold the
-  bootstrap token's Secret) are never requested or listed (one line counts them),
-  and the machine token SideroLink authenticates with is masked until shown:
-  its spec says only that it is hidden until Show on its title, and its YAML
-  until the Show of its tab.
+  usually `os:admin` and the server hands over secrets to whoever asks, so
+  Lookout decides itself which types hold them (`talos/TalosGate.kt`): types
+  marked sensitive, the `secrets` namespace, the machine configuration, the
+  control plane's manifests (they hold the bootstrap token's Secret) and
+  the machine token SideroLink authenticates with. They are listed like any
+  other type in the type picker, the fleet view and Search, with a lock and
+  "Credentials" with the reason, so the unlock is known before the tap.
+  Nothing of such a type is requested before the device unlock: not its
+  list, not a resource, not a watch, not even its ids (the COSI API has no
+  list of ids alone, its list sends every spec). Opening its list, its page
+  or its fleet view asks for the unlock at once, each time, with a prompt
+  that names the type; a phone without a screen lock cannot open one, and
+  the screen says so. Then it is read once (no watch, no poll, one call per
+  machine in the fleet view behind one unlock), held by that screen only,
+  never by the cache of reads, and gone when the screen is left; Read again
+  and a pull ask the unlock again. While it shows, the window stays out of
+  screenshots and of the recent apps (`FLAG_SECURE`), and every copy, by a
+  button, a menu or a selection, is flagged sensitive. The machine token
+  stays masked on top of that, until Show. The demo cluster holds none of
+  these types and refuses a read of one; its screens say so without asking
+  for the unlock.
   Ids, column values, every field of a page and the YAML each have a copy
   action. "Talos resources,
   every machine" on the Machines tab reads one type
@@ -827,7 +841,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   answering or cannot be reached takes one line under its header, after the ones that
   answered. In thumb reach, chips narrow the view to one machine and a field
   filters rows by value (id, columns and YAML; the id alone for the masked
-  token), with a count such as "2 of 6 machines match".
+  token), with a count such as "2 of 6 machines match". For a type that
+  holds secrets the view reads each machine once after one unlock, and a
+  pull asks it again.
 - **Settings**: clusters from a kubeconfig file, the clipboard or QR codes
   (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
@@ -1012,7 +1028,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   "The demo cluster is read-only", and nothing reaches the network. Its
   Secrets hold obvious fakes (`demo-fake-<key>`). Its six machines answer
   as Talos machines with their own talosconfig paired: Machines, each
-  machine's page and tabs, its resources (every type TalosGate admits, all
+  machine's page and tabs, its resources (every type that holds no secrets, all
   of them on `cp-1` and `worker-1`, the light ones on the others), etcd,
   services and their logs, events, processes, sockets, mounts, and a few
   directories and files of each (`/etc`, `/etc/hosts`, a program, of which

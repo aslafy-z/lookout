@@ -1,11 +1,13 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.talos.Definitions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -113,13 +115,15 @@ class SearchUiStateTest {
   }
 
   @Test
-  fun sensitiveTypesAreNeverListed() {
-    for (q in listOf("machineconfig", "mc", "talos:machineconfig", "talos:secret", "osrootsecret", "kind:kubespan", "talos:")) {
-      val s = talos(q)
-      assertEquals(q, null, s.talosNamed)
-      assertTrue(q, s.talosTypes.none { "secrets" in it.type || "MachineConfig" in it.type || "KubeSpanIdent" in it.type })
-    }
-    assertEquals(4, talos("talos:machineconfig").talosHidden)
+  fun typesThatHoldSecretsAreListedWithTheirMark() {
+    val named = talos("mc").talosNamed!!
+    assertEquals("MachineConfigs.config.talos.dev", named.type)
+    assertEquals("it holds the machine configuration", named.locked?.en())
+    val secrets = talos("talos:secret").talosTypes
+    assertEquals(listOf("OSRootSecrets.secrets.talos.dev", "TrustdCertificates.secrets.talos.dev"), secrets.map { it.type })
+    assertTrue(secrets.all { it.locked?.en() == "it sits in the secrets namespace" })
+    assertEquals("Talos marks it sensitive", talos("talos:kubespanidentit").talosTypes.single().locked?.en())
+    assertNull(talos("MachineStatus").talosNamed?.locked)
   }
 
   @Test
@@ -128,7 +132,7 @@ class SearchUiStateTest {
     val all = talos("talos:", idx)
     assertTrue(all.talosScope)
     assertEquals(emptyList<String>(), all.hits.map { it.obj.name })
-    assertEquals(7, all.talosTypes.size)
+    assertEquals(11, all.talosTypes.size)
     // The types worth a shortcut come first.
     assertEquals("MachineStatuses", all.talosTypes.first().name)
     assertEquals(listOf("talos:machinestatus", "talos:m", "talos:mountstatus.block"), all.completions.take(3))
@@ -162,7 +166,7 @@ class SearchUiStateTest {
     val kind = ApiKind(ResourceType("MachineDeployment", "cluster.x-k8s.io", "v1", "machinedeployments", namespaced = true), "machinedeployment", emptyList())
     val s = talos("kind:machine", cat = ApiCatalog(listOf(kind)))
     assertEquals(listOf("MachineDeployment"), s.kindChoices.map { it.kind })
-    assertEquals(listOf("MachineStatuses"), s.talosTypes.map { it.name })
+    assertEquals(listOf("MachineStatuses", "MachineConfigs"), s.talosTypes.map { it.name })
     // With no kind to complete, the bar offers the Talos types.
     assertEquals(listOf("talos:machinestatus"), talos("kind:machinest").completions)
     // `kind:` alone lists kinds only.
