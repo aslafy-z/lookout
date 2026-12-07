@@ -316,6 +316,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
   YamlFindScroll(find, vertical, sideways, with(LocalDensity.current) { pad.toPx() })
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val width = maxWidth
+    val height = maxHeight
     Row(
       Modifier.fillMaxSize()
         .verticalScroll(vertical)
@@ -334,8 +335,8 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
           visualTransformation = highlight,
           onTextLayout = { find.layout = it },
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-          // At least as wide as the screen, so a tap right of a short line lands in the field.
-          modifier = Modifier.widthIn(min = width).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
+          // At least as wide and as high as the screen, so a tap right of a short line or under a short text lands in the field.
+          modifier = Modifier.widthIn(min = width).heightIn(min = height).focusRequester(focus).padding(end = 24.dp, top = pad, bottom = pad).yamlFindMarks(find),
         )
       }
     }
