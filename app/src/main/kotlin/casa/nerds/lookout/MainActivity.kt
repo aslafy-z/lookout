@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,10 +20,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.ui.forward.ForwardsList
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.update.Updater
+import kotlinx.coroutines.launch
 
 /** A FragmentActivity because the fingerprint and screen-lock prompt needs one. */
 class MainActivity : FragmentActivity() {
@@ -59,6 +62,9 @@ class MainActivity : FragmentActivity() {
       }
     }
     if (savedInstanceState == null) open(intent)
+    // With the lock on, the system keeps no picture of the last screen: it would show it in
+    // Recents and for a moment on return, before the lock is drawn.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) lifecycleScope.launch { app.lock.enabled.collect { setRecentsScreenshotEnabled(!it) } }
   }
 
   /** Edge to edge behind clear bars, with bar icons that read on the app's theme. */
@@ -93,8 +99,9 @@ class MainActivity : FragmentActivity() {
   }
 
   override fun onStart() {
-    super.onStart()
+    // Before the screens collect again, so the first frame back is already the lock.
     app.lock.onReturn()
+    super.onStart()
     app.shell.onReturn()
   }
 

@@ -559,7 +559,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it
-  on or off asks too.
+  on or off asks too. While it is on, Recents shows no picture of the app
+  (Android 13 and later).
   Theme: Auto (the default) follows the phone, Light and Dark stay put. The
   switch applies at once, logs and YAML included, and the splash screen
   already wears the chosen theme on Android 12 and later.
