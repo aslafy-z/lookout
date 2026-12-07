@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -94,6 +95,9 @@ class LookoutApplication : Application() {
 
   /** The port-forwards that run, of every cluster. */
   val forwards = PortForwards()
+
+  /** Whether a screen of the app has shown in this process: one started for a job, a broadcast or a widget reads nothing of a cluster. */
+  val screenShown = MutableStateFlow(false)
 
   /** The `lookout://` link that came in and waits to be opened, once the app is unlocked. */
   val pendingLink = MutableStateFlow<String?>(null)
@@ -167,7 +171,7 @@ class LookoutApplication : Application() {
         integrations.use(id)
         // On its own, and dropped on a switch: a discovery still waiting on the cluster just left must not hold back the next one.
         discovery?.cancel()
-        discovery = selected?.let { launch { runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
+        discovery = selected?.let { launch { screenShown.first { shown -> shown }; runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
       }
     }
     appScope.launch {
