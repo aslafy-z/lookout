@@ -445,7 +445,11 @@ it a list of `PageAction` and never lays out action buttons itself.
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
-  Use this cluster), then removals (Delete pod, Remove kubeconfig).
+  Use this cluster), then removals (Delete pod or Force delete, Delete,
+  Remove kubeconfig). Delete pod keeps its button on a pod's page and
+  becomes Force delete once the pod is being deleted; Delete, on the page
+  of any other object, is seldom needed and stays in the menu
+  (`PageAction.menu`), last and in the error color.
   Forward port is a read, like Shell: it changes no object. It is seldom
   needed, so it stays in the menu (`PageAction.menu`) and leaves its button to Edit.
   On an object's page Edit is the first change, so it keeps a button where
@@ -489,21 +493,26 @@ it a list of `PageAction` and never lays out action buttons itself.
   page has at least Edit: labels and annotations apply to any kind. The one
   exception is a ReplicaSet a Deployment owns: its page offers no change and
   a line at its top says where they are made.
+  The page of an object that is gone (Deleted when it was deleted from it)
+  has Back, with Logs first when a log store may still hold its lines.
 
 What stays out of the bar:
 
-- **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmCreate`, `EditSheet`,
+- **Confirmation and connect sheets** (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `EditSheet`,
   `SilenceSheet`, `ShellConnect`, `ForwardSheet`, `NodeShellSheet`,
   `TalosDebugSheet`, `DrainSheet`, `TalosOpSheet`, `ImportSheet`) keep their own 56 dp full-width button at
   the bottom of the sheet, Cancel under it. On the sheets that show a
-  request or a plan (`ConfirmWrite`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
+  request or a plan (`ConfirmWrite`, `ConfirmDelete`, `ConfirmCreate`, `NodeShellSheet`, `TalosDebugSheet`,
   `DrainSheet`, `TalosOpSheet`) the buttons stay in view under the part
   that scrolls, so neither the confirmation nor Stop is under a long
   request or plan. The form of a quick edit (`EditSheet`) does the same,
   on top of the keyboard, and what refuses an edit shows under the field it
   is about. On the ones that run for a while (a drain, a reboot
   after a drain, a creation of several objects), once something was sent
-  the sheet closes with its button, not with a swipe.
+  the sheet closes with its button, not with a swipe; so do `ConfirmWrite`,
+  `ConfirmDelete` and `SilenceSheet` while their request is out. The confirmation of a
+  removal (`ConfirmDelete`) is filled in the error color, and for a
+  Namespace or a CRD it wakes once the name is typed in the field above it.
   A sheet says what its action does in one line, with what a person has
   to know before confirming (what changes, what it reaches, whether it
   can be undone). The rest goes under a "Details" row (`Details` in
@@ -619,6 +628,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The state of an object in a word (a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, or for a pod being deleted for how long it has been terminating and, past its grace period, the finalizers that hold it, amber once Now lists it as stuck (`PodDeletion`, the one rule for both); what is wrong under it (a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its row, init containers and sidecars first | Details leaves the phase out once the rows tell a state, as on any page whose headline is its phase; a row leaves out the reason the page gives under its headline, and offers no shell it cannot open: the action bar says why |
+| An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |

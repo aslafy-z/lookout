@@ -57,6 +57,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.PodLogs
@@ -127,6 +128,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   // The tab shown, kept here so a read that fails between two that answer does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
+  var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
@@ -161,12 +163,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
-          Text(stringResource(R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
+          Text(stringResource(if (s.deleted) R.string.delete_gone else R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
+          Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        s.logs?.let { logs -> ActionBar(listOf(PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) })) }
+        ActionBar(listOfNotNull(s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) } }, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)))
       }
       is ObjectUiState.Ready -> {
         val d = s.detail
@@ -214,13 +216,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
             if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
             if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
-            d.pod?.let { pod -> ns?.let { ask(WriteAction.DeletePod(it, key.name, owned = pod.metadata.ownerReferences.isNotEmpty()), false) } },
+            removal(d, ns, readOnly) { removing = it },
           ) +
             // On a page without logs, bringing a Flux object up to date is what it is opened for.
             d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
         val dimmed =
           when {
             volumeFiles?.reason != null -> volumeFiles.reason
+            !readOnly && d.deleting != null && actions.any { it.role == ActionRole.DESTRUCTIVE && !it.enabled } -> stringResource(if (d.pod != null) R.string.delete_force_wait else R.string.delete_already)
             readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
             shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
             else -> null
@@ -313,6 +316,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
           }
+          removing?.let { action ->
+            ConfirmDelete(action, viewModel.cluster.orEmpty(), owner, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
+              removing = null
+              if (message != null) {
+                notice = message
+                viewModel.refresh()
+              }
+            }
+          }
           pending?.let { action ->
             ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
               pending = null
@@ -327,6 +339,24 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       }
     }
   }
+}
+
+/**
+ * The removal a page offers: Delete pod on a pod, with its button, which becomes Force delete
+ * once the pod is being deleted (dimmed until its grace period is over); Delete, in the menu, on
+ * any other kind. None on a ReplicaSet a Deployment owns, whose page offers no change.
+ */
+@Composable
+private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask: (WriteAction.Delete) -> Unit): PageAction? {
+  if (d.managedBy != null || d.path.isEmpty()) return null
+  val key = d.key
+  val pod = d.pod
+  val delete = WriteAction.Delete(d.path, key.kind, key.group, namespace.orEmpty(), key.name, d.uid.ifEmpty { null }, owned = pod?.metadata?.ownerReferences?.isNotEmpty() == true)
+  if (pod != null && d.deleting != null) {
+    val force = delete.copy(force = true)
+    return PageAction(stringResource(labelOf(force)), ActionRole.DESTRUCTIVE, enabled = !readOnly && Deletes.forceable(d.deleting, Instant.now())) { ask(force) }
+  }
+  return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null) { ask(delete) }
 }
 
 /** The objects the Overview of this page lists as rows: its pods, and the entries of its kind that open an object. */

@@ -203,3 +203,11 @@ class ReadDiagnosis(private val diagnose: (Throwable) -> ReadFailure) : Abstract
 
   fun of(e: Throwable): ReadFailure = diagnose(e)
 }
+
+/**
+ * What a write that failed with [e], put in its kind as [failure], throws: the plain sentence
+ * when the way to the server or the credentials failed, else [e] as it is. A 5xx stays in the
+ * API server's words, which name the webhook or the admission that refused.
+ */
+fun writeFailure(e: Exception, failure: ReadFailure): Exception =
+  if (failure.kind.connection && failure.kind != FailureKind.SERVER) ReadFailedException(failure) else e

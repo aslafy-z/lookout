@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
@@ -47,6 +48,16 @@ object ObjectFacts {
       val ref = o as? JsonObject ?: return@forEach
       add(row(R.string.label_owner, "${ref.at("kind")?.text()}/${ref.at("name")?.text()}"))
     }
+  }
+
+  /**
+   * An object other than a pod being deleted since [deletionTimestamp] (no grace period: it is
+   * the time of the request), and the [finalizers] that hold it, which whoever set them must
+   * clear.
+   */
+  fun deleting(deletionTimestamp: String, finalizers: List<String>, now: Instant): Txt {
+    val length = runCatching { Instant.parse(deletionTimestamp) }.getOrNull()?.let { age(java.time.Duration.between(it, now)) } ?: deletionTimestamp
+    return if (finalizers.isEmpty()) txt(R.string.object_deleting, length) else plural(R.plurals.object_deleting_held, finalizers.size, length, finalizers.joinToString())
   }
 
   fun conditions(obj: JsonObject): List<Condition> {

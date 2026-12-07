@@ -44,12 +44,46 @@ class KubeWritesTest {
   }
 
   @Test
-  fun deletesOnePod() = runTest {
-    server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.DeletePod("media", "p-1"), dryRun = false)
+  fun deletesANamespacedObjectInTheBackgroundHeldToItsUid() = runTest {
+    server.enqueue(MockResponse(body = """{"kind":"Status","status":"Success"}"""))
+    val sent = writes().apply(WriteAction.Delete("/apis/apps/v1/namespaces/shop/deployments/web", "Deployment", "apps", "shop", "web", "u-1"), dryRun = false)
     val r = server.takeRequest()
     assertEquals("DELETE", r.method)
+    assertEquals("/apis/apps/v1/namespaces/shop/deployments/web?fieldManager=lookout", r.target)
+    assertEquals("application/json; charset=utf-8", r.headers["Content-Type"])
+    assertEquals("""{"apiVersion":"v1","kind":"DeleteOptions","propagationPolicy":"Background","preconditions":{"uid":"u-1"}}""", r.body!!.utf8())
+    assertEquals(r.body!!.utf8(), sent.body)
+    assertEquals(null, sent.stays)
+  }
+
+  @Test
+  fun aDeleteDryRunAsksForItInTheQueryAndTheOptions() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    val sent = writes().apply(WriteAction.Delete("/api/v1/namespaces/shop", "Namespace", null, "", "shop", "u-2"), dryRun = true)
+    val r = server.takeRequest()
+    assertEquals("/api/v1/namespaces/shop?fieldManager=lookout&dryRun=All", r.target)
+    assertTrue(r.body!!.utf8().endsWith(""","dryRun":["All"]}"""))
+    // The request shown is the one that deletes.
+    assertTrue(!sent.body!!.contains("dryRun"))
+  }
+
+  @Test
+  fun deletesACustomResourceDefinitionByItsClusterPath() = runTest {
+    server.enqueue(MockResponse(body = """{"kind":"CustomResourceDefinition","metadata":{"name":"widgets.demo.lookout.dev","deletionTimestamp":"2026-12-07T10:00:00Z","finalizers":["customresourcecleanup.apiextensions.k8s.io"]}}"""))
+    val path = "/apis/apiextensions.k8s.io/v1/customresourcedefinitions/widgets.demo.lookout.dev"
+    val sent = writes().apply(WriteAction.Delete(path, "CustomResourceDefinition", "apiextensions.k8s.io", "", "widgets.demo.lookout.dev", "u-3"), dryRun = false)
+    assertEquals("$path?fieldManager=lookout", server.takeRequest().target)
+    assertEquals(listOf("customresourcecleanup.apiextensions.k8s.io"), sent.stays)
+  }
+
+  @Test
+  fun aForceDeleteOfAPodHasNoGracePeriod() = runTest {
+    server.enqueue(MockResponse(body = """{"kind":"Status","status":"Success"}"""))
+    writes().apply(WriteAction.Delete("/api/v1/namespaces/media/pods/p-1", "Pod", null, "media", "p-1", "u-4", force = true), dryRun = false)
+    val r = server.takeRequest()
     assertEquals("/api/v1/namespaces/media/pods/p-1?fieldManager=lookout", r.target)
+    assertTrue(r.body!!.utf8().contains(""""gracePeriodSeconds":0"""))
+    assertTrue(r.body!!.utf8().contains(""""propagationPolicy":"Background""""))
   }
 
   @Test

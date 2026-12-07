@@ -43,4 +43,38 @@ class WriteGateTest {
     assertEquals(DemoApi.READ_ONLY.en(), error!!.en())
     assertFalse(sent)
   }
+
+  @Test
+  fun aDeleteIsSentOnlyWithAFreshUnlock() = runTest {
+    val gate = WriteGate { false }
+    var sent = 0
+    // A dry run needs none.
+    gate.passUnlocked(dryRun = true, unlocked = null) { sent++ }
+    assertEquals(1, sent)
+    val error = runCatching { gate.passUnlocked(dryRun = false, unlocked = null) { sent++ } }.exceptionOrNull()
+    assertTrue(error is NotUnlockedException)
+    assertEquals(1, sent)
+    gate.passUnlocked(dryRun = false, unlocked = Unlocked(1_000), now = 2_000) { sent++ }
+    assertEquals(2, sent)
+  }
+
+  @Test
+  fun anUnlockProofIsTakenOnceAndGoesStale() = runTest {
+    val gate = WriteGate { false }
+    val proof = Unlocked(1_000)
+    gate.passUnlocked(dryRun = false, unlocked = proof, now = 1_500) { }
+    assertTrue(runCatching { gate.passUnlocked(dryRun = false, unlocked = proof, now = 1_600) { } }.exceptionOrNull() is NotUnlockedException)
+    val stale = Unlocked(1_000)
+    assertTrue(runCatching { gate.passUnlocked(dryRun = false, unlocked = stale, now = 1_000 + Unlocked.FRESH_MS + 1) { } }.exceptionOrNull() is NotUnlockedException)
+  }
+
+  @Test
+  fun aReadOnlyClusterRefusesADeleteEvenWithTheUnlock() = runTest {
+    var sent = false
+    val error = runCatching { WriteGate { true }.passUnlocked(dryRun = false, unlocked = Unlocked(1_000), now = 1_000) { sent = true } }.exceptionOrNull()
+    assertTrue(error is ReadOnlyException)
+    assertFalse(sent)
+    assertTrue(runCatching { WriteGate { true }.passUnlocked(dryRun = true, unlocked = null) { sent = true } }.exceptionOrNull() is ReadOnlyException)
+    assertFalse(sent)
+  }
 }
