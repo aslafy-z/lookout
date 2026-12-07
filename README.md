@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a failing pod, Now with 13 things that need a person, and an Argo CD application that failed to sync.">
+    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 5 things that need a person, and an Argo CD application out of sync.">
   </picture>
 </p>
 
@@ -94,7 +94,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens-dark.png">
-    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Search: browse kinds and namespaces, or type. Machines: nodes with pods and capacity. A cluster's page: the integrations found, each opening its view.">
+    <img src="docs/assets/screens-light.png" width="100%" alt="Three screens. Search: browse kinds and namespaces, or type. Machines: six Talos machines with pods and capacity. A cluster's page: the integrations found, each opening its view.">
   </picture>
 </p>
 
@@ -104,8 +104,9 @@
   <b>Cluster</b>: the integrations found, each opening its view.
 </p>
 
-Every screenshot shows sample data from a local test cluster. Each screen
-exists in both themes in [`docs/screenshots/`](docs/screenshots).
+Every screenshot shows the demo homelab of a local Talos cluster
+(`mise run dev:demo`). Each screen exists in both themes in
+[`docs/screenshots/`](docs/screenshots).
 
 ## Install
 
