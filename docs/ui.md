@@ -259,6 +259,22 @@ the rows of Search and the lists of Talos resources, of one machine or of
 every machine (grouped under each machine's name), are the same row, with a
 health glyph in front where the object says something of its health.
 
+The lists of an object's page are such rows too (`ui/objects/ObjectRows.kt`):
+its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
+an HTTPRoute, the endpoints of a Service and the entries of an integration's
+kind. One row per item, at least 48 dp, the name in Mono, the line under it,
+a hairline between two rows. A list that tells health gives every row a
+glyph, the gray ring to an item that does not say yet (a Job that runs), so
+the names stay in one column; a list that tells none (the containers of a
+workload, the routes) has no glyph. A row reaches 8 dp into the gutter, so its
+pressed shape has room and its text lines up with the section titles. A row
+that names an object opens it on a tap (a pod, a Job, the Service of a
+route), and its name line ends with a chevron pointing right. A row that
+names nothing to open but has more to tell (a container) unfolds it in place,
+its chevron pointing down, up once open; the long values of `ValueRows` fold
+the same way. A row with neither (a taint, an address without a pod) takes no
+tap and shows no chevron.
+
 Keys and their values have one style wherever they show: the labels and
 annotations of an object or a machine, the data of a ConfigMap or a Secret,
 the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
@@ -276,8 +292,8 @@ A container is for what must stand apart from its page:
   group of them. Every other item, every other group and the items of an
   open group are flat rows; a failing workload inside its group keeps Logs
   on its row.
-- Elsewhere, a block that is one thing with its own content (a container of
-  a pod, an alert's labels, a request about to be sent, a machine, the state
+- Elsewhere, a block that is one thing with its own content (an alert's
+  labels, a request about to be sent, a machine, the state
   of the Talos pairing at the top of the Talos page, in the machine color
   with every text of it in `onMachineContainer`).
 
@@ -309,8 +325,8 @@ person who taps its words.
 
 `Details` (`ui/components/Details.kt`) is a "Details" row that unfolds
 what is under it, folded until tapped. It holds what is true but seldom
-needed: the long explanation of a sheet, the requests and limits of a
-container. A page stays short and nothing is lost.
+needed: the long explanation of a sheet. A row with more to tell (the
+requests, limits and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
 
 ### YAML
 
@@ -440,7 +456,8 @@ What stays out of the bar:
   can be undone). The rest goes under a "Details" row (`Details` in
   `ui/components/Details.kt`), folded until tapped, so the button is in
   reach without scrolling.
-- **Cards and rows in lists** keep their shortcuts in them (Logs and Open on
+- **Cards and rows in lists** keep their shortcuts in them (Open a shell in
+  the unfolded row of a running container, Logs and Open on
   a failing workload and Snooze on every item of Now, Machine on a member
   of etcd, File, Paste and Scan where a config is added (`AddConfigRow` next
   to what they add, `AddConfigButtons` side by side under a section title,
@@ -544,7 +561,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The state of an object in a word (a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
-| The state of a pod | Its page: how many containers are ready in the headline, what is wrong under it (for how long it has been terminating and the finalizers that hold it; else a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its card | Details leaves the phase out once the cards are there, as on any page whose headline is its phase; a card leaves out the reason the page gives under its headline, and says nothing of a shell it cannot open: the action bar says why |
+| The state of a pod | Its page: how many containers are ready in the headline, what is wrong under it (for how long it has been terminating and the finalizers that hold it; else a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its row, init containers and sidecars first | Details leaves the phase out once the rows tell a state, as on any page whose headline is its phase; a row leaves out the reason the page gives under its headline, and offers no shell it cannot open: the action bar says why |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |

@@ -50,6 +50,22 @@ data class Entry(
   val url: String? = null,
 )
 
+/** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
+enum class RowTap {
+  OPEN,
+  UNFOLD,
+  NONE,
+}
+
+/** An entry naming an object opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
+val Entry.tap: RowTap
+  get() =
+    when {
+      target != null -> RowTap.OPEN
+      more.isNotEmpty() -> RowTap.UNFOLD
+      else -> RowTap.NONE
+    }
+
 /**
  * The designed top of an object's overview: what matters for its kind, read from its JSON.
  * [headline] and [problem] are the state in a few words and what is wrong with it, when the page
@@ -295,6 +311,18 @@ object KindPages {
   }
 
   /**
+   * The containers of a Pod, init containers and sidecars first as its spec lists them, each with
+   * its status; one the kubelet reports and the spec does not name comes last.
+   */
+  fun podContainers(obj: JsonObject, pod: KubePod): List<PodContainer> {
+    val statuses = (pod.status.initContainerStatuses + pod.status.containerStatuses).associateBy { it.name }
+    val entries = containers(obj.at("spec"))
+    val named = entries.mapTo(HashSet()) { it.title }
+    return entries.map { PodContainer(it, statuses[it.title]) } +
+      statuses.values.filter { it.name !in named }.map { PodContainer(Entry(it.name, it.image.takeIf { i -> i.isNotBlank() }?.let { i -> raw(shortImage(i)) }), it) }
+  }
+
+  /**
    * The containers of a pod spec, init containers first (a sidecar is one that keeps running),
    * each on one line: its name and its image as people say it. The full image, resources and
    * ports fold under it.
@@ -381,3 +409,18 @@ object KindPages {
 }
 
 private const val NO_BREAK = "\u00A0"
+
+/**
+ * A container of a pod: what its spec says ([spec], as the page of a workload lists it: its
+ * role, its image and what folds under it) and how it runs ([status], null until the kubelet
+ * reports it).
+ */
+data class PodContainer(val spec: Entry, val status: ContainerStatus?) {
+  /** What it does now in a word: the reason the kubelet gives, else Running or Waiting. */
+  val state: Txt
+    get() {
+      val s = status?.state ?: return txt(R.string.container_waiting)
+      val reason = s.waiting?.reason ?: s.terminated?.let { it.reason ?: if (it.failed) "Error" else "Completed" }
+      return reason?.let(::raw) ?: txt(if (s.running != null) R.string.container_running else R.string.container_waiting)
+    }
+}
