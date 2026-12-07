@@ -689,6 +689,15 @@ opens on it, marked with the time it was read, while fresh data loads.
     a download fails with what the role may not do. A copy needs as much
     free space in the app's cache as the file, and a download as much again
     where it goes.
+- **Files of a claim**: on a cluster with a talosconfig, the page of a
+  PersistentVolumeClaim has "Files". It opens the Files screen of the Talos
+  machine a running pod that mounts the claim is on, at the directory the
+  volume is in: the path of a hostPath or local PersistentVolume, or the
+  kubelet's `pods/<pod uid>/volumes/kubernetes.io~csi/<volume>/mount` for a
+  CSI one (`kube/VolumeFiles.kt`). Nothing runs in the cluster for it: no
+  exec, no helper pod. Everything above applies, the gate included. The
+  action is dimmed with the reason when no running pod mounts the claim,
+  when its pods run on no Talos machine, and for a block volume.
 - **Talos resources**: a machine's System tab ends with what `talosctl get` reads
   (COSI resources). Shortcuts open the usual ones (machine status,
   diagnostics, members, addresses, links, routes, volumes and more), and "All

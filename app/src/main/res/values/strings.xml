@@ -1297,6 +1297,9 @@
     <string name="files_unlock_not_confirmed">not confirmed</string>
     <string name="files_no_room">not enough free space on this phone</string>
     <string name="files_not_a_file">it is not a file to read</string>
+    <string name="claim_files_no_pod">No running pod mounts this claim: no machine holds its files now.</string>
+    <string name="claim_files_no_machine">The pods that mount this claim run on no Talos machine.</string>
+    <string name="claim_files_block">A block volume has no files to list.</string>
     <string name="talos_all_types">All types (%1$d)</string>
     <plurals name="talos_sensitive_hidden">
         <item quantity="one">%1$d sensitive type hidden</item>

@@ -8,6 +8,8 @@ import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.VolumeFiles
+import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
@@ -116,7 +118,12 @@ data class ObjectDetail(
   val rollout: Rollout? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
   val managedBy: Ref? = null,
+  /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
+  val volume: ClaimVolume? = null,
 )
+
+/** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
+data class ClaimVolume(val name: String?, val users: List<VolumeUser>)
 
 sealed interface ObjectUiState {
   data object Loading : ObjectUiState
@@ -290,6 +297,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var headline: Txt = raw(key.kind)
     var problem: Txt? = null
     var replicas: Int? = null
+    var volume: ClaimVolume? = null
     var facts: List<Pair<Txt, Txt>> = emptyList()
     var endpoints: List<Endpoint>? = null
     var page: KindPage? = null
@@ -356,6 +364,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val users = namespacePods.await().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
         users.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
         page = KindPages.pvc(raw, users.map { it.metadata.name })
+        volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users))
         headline = page.stats.first().value
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
       }
@@ -419,6 +428,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       pod = pod,
       pods = pods,
       replicas = replicas,
+      volume = volume,
       events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
       yaml = YamlView.render(raw),
       facts = facts + ObjectFacts.general(raw, headline = headline, containerCards = pod?.status?.containerStatuses?.isNotEmpty() == true),
