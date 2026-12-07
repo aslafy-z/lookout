@@ -91,49 +91,87 @@ class TalosFilesTest {
   fun aTransferWritesEveryChunkAndCountsThem() = runBlocking {
     val out = ByteArrayOutputStream()
     val seen = mutableListOf<Long>()
-    val got = TalosTransfer.receive(flowOf(flac, bytes(1, 2, 3), bytes(4)), out) { seen += it }
-    assertEquals(Received(flac.size + 4L, text = false, refusal = null), got)
+    val got = TalosTransfer.receive(flowOf(flac, bytes(1, 2, 3), bytes(4)), out, progress = { seen += it })
+    assertEquals(Received(flac.size + 4L, text = false, credentials = null), got)
     assertArrayEquals(flac + bytes(1, 2, 3, 4), out.toByteArray())
     assertEquals(listOf(flac.size.toLong(), flac.size + 3L, flac.size + 4L), seen)
   }
 
+  private val keyInThree = listOf("a plain line\n-----BEGIN EC PRIV", "ATE KEY-----\nMHc\n", "the rest of the file\n")
+
   @Test
-  fun aTextIsJudgedWholeWhileItIsReceived() = runBlocking {
+  fun credentialsFoundOnTheWayWaitForTheUnlockThenTheTransferGoesOn() = runBlocking {
     val out = ByteArrayOutputStream()
-    var asked = 0
+    val asked = mutableListOf<String>()
+    var writtenWhenAsked = ""
+    var sent = 0
     val chunks = flow {
-      emit("a plain line\n-----BEGIN EC PRIV".toByteArray())
-      asked++
-      emit("ATE KEY-----\nMHc\n".toByteArray())
-      asked++
-      emit("never asked for\n".toByteArray())
-      asked++
+      keyInThree.forEach {
+        emit(it.toByteArray())
+        sent++
+      }
     }
-    val got = TalosTransfer.receive(chunks, out)
-    assertEquals("it holds a private key", got.refusal?.en())
+    val got =
+      TalosTransfer.receive(chunks, out) { why ->
+        asked += why.en()
+        writtenWhenAsked = out.toString()
+      }
+    // Asked once, on the chunk that completed the key, before that chunk was written and with the read not started over.
+    assertEquals(listOf("it holds a private key"), asked)
+    assertEquals(keyInThree[0], writtenWhenAsked)
+    assertEquals(keyInThree.joinToString(""), out.toString())
+    assertEquals(3, sent)
+    assertEquals("it holds a private key", got.credentials?.en())
     assertTrue(got.text)
-    // The chunk that completed the key was not written, and the rest was never asked for.
-    assertEquals("a plain line\n-----BEGIN EC PRIV", out.toString())
-    assertEquals(1, asked)
   }
 
   @Test
-  fun aTextRefusedOnItsLastLineIsRefusedAtTheEnd() = runBlocking {
-    val got = TalosTransfer.receive(flowOf("[auth]\n".toByteArray(), "password = \"x\"".toByteArray()), ByteArrayOutputStream())
-    assertEquals("it holds credentials", got.refusal?.en())
+  fun anUnlockThatIsNotGivenEndsTheTransferBeforeTheCredentialsAreWritten() = runBlocking {
+    val out = ByteArrayOutputStream()
+    var sent = 0
+    val chunks = flow {
+      keyInThree.forEach {
+        emit(it.toByteArray())
+        sent++
+      }
+    }
+    val failure = runCatching { TalosTransfer.receive(chunks, out) { throw IllegalStateException("not confirmed") } }.exceptionOrNull()
+    assertEquals("not confirmed", failure?.message)
+    assertEquals(keyInThree[0], out.toString())
+    assertEquals(1, sent)
+  }
+
+  @Test
+  fun credentialsOnALastLineWithoutAnEndAreAskedForAtTheEnd() = runBlocking {
+    val asked = mutableListOf<String>()
+    val got = TalosTransfer.receive(flowOf("[auth]\n".toByteArray(), "password = \"x\"".toByteArray()), ByteArrayOutputStream()) { asked += it.en() }
+    assertEquals(listOf("it holds a key or a login"), asked)
+    assertEquals("it holds a key or a login", got.credentials?.en())
+  }
+
+  @Test
+  fun aTransferAlreadyUnlockedForCredentialsIsNotJudgedAgain() = runBlocking {
+    val out = ByteArrayOutputStream()
+    var asked = 0
+    val got = TalosTransfer.receive(flowOf(*keyInThree.map { it.toByteArray() }.toTypedArray()), out, scan = false) { asked++ }
+    assertEquals(0, asked)
+    assertEquals(keyInThree.joinToString(""), out.toString())
+    assertNull(got.credentials)
   }
 
   @Test
   fun bytesAfterTextEndTheJudgingAndSayTheFileIsNotText() = runBlocking {
-    val got = TalosTransfer.receive(flowOf("plain\n".toByteArray(), bytes(0, 1, 2), "-----BEGIN PRIVATE KEY-----\n".toByteArray()), ByteArrayOutputStream())
+    var asked = 0
+    val got = TalosTransfer.receive(flowOf("plain\n".toByteArray(), bytes(0, 1, 2), "-----BEGIN PRIVATE KEY-----\n".toByteArray()), ByteArrayOutputStream()) { asked++ }
     assertFalse(got.text)
-    assertNull(got.refusal)
+    assertNull(got.credentials)
+    assertEquals(0, asked)
     assertEquals(37L, got.bytes)
   }
 
   @Test
   fun aPlainTextPasses() = runBlocking {
     val got = TalosTransfer.receive(flowOf("ID=talos\n".toByteArray(), "VERSION=1\n".toByteArray()), ByteArrayOutputStream())
-    assertEquals(Received(19, text = true, refusal = null), got)
+    assertEquals(Received(19, text = true, credentials = null), got)
   }
 }

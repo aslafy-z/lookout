@@ -3,6 +3,7 @@ package casa.nerds.lookout.talos
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import com.google.protobuf.Empty
 import dev.talos.api.machine.Image
@@ -228,33 +229,38 @@ class TalosClient(private val grpc: Grpc) {
    * What [path] holds on [node]: the entries of a directory, or the start of a file (the first
    * [TalosFileGate.READ_CAP] bytes of a text, an image whole up to [TalosFiles.IMAGE_CAP]). Every
    * path sent, the one asked for and each one a symbolic link leads to, passes [TalosFileGate]
-   * first, and so does what a text holds: what a link leads to or a file holds and is refused
-   * comes back as [TalosPath.Refused], nothing asked or shown.
+   * first. A file whose path, or a link on the way to it, names credentials is not read at
+   * all, and a text found to hold some is dropped: both come back as [FileContent.Credentials].
+   * With [unlocked], which the caller passes only once the device unlock confirmed this one
+   * read, such a file is read and handed back like any other.
    */
-  suspend fun open(node: String?, path: String): TalosPath =
+  suspend fun open(node: String?, path: String, unlocked: Boolean = false): TalosPath =
     when (val found = locate(node, path)) {
       is Located.Directory -> TalosPath.Directory(found.path, TalosMachine.entries(found.path, found.listed))
       is Located.Refused -> found.refused
-      is Located.File -> read(node, found.path, found.size)
+      is Located.File ->
+        if (found.credentials != null && !unlocked) TalosPath.File(found.path, found.size, FileContent.Credentials(found.credentials, TalosFiles.guess(found.path)))
+        else read(node, found.path, found.size, unlocked)
     }
 
   /**
    * The regular file at [path] on [node], whole, as the machine sends it: nothing is asked
    * before [TalosDownload.chunks] is collected, and dropping the collection drops the call. The
-   * path passes [TalosFileGate] as in [open], a link by where it leads; a directory, a device or
-   * a refused path fails with the reason.
+   * path passes [TalosFileGate] as in [open], a link by where it leads; a directory or a device
+   * fails with the reason. [TalosDownload.credentials] says when the place names credentials:
+   * the caller takes the device unlock before it collects.
    */
   suspend fun download(node: String?, path: String): TalosDownload =
     when (val found = locate(node, path)) {
       is Located.Directory -> throw TxtException(txt(R.string.talos_file_is_directory, found.path))
       is Located.Refused -> throw TalosFileRefused(found.refused.path, found.refused.why)
-      is Located.File -> TalosDownload(found.path, found.size, chunks(node, found.path))
+      is Located.File -> TalosDownload(found.path, found.size, found.credentials, chunks(node, found.path))
     }
 
   private sealed interface Located {
     class Directory(val path: String, val listed: List<Machine.FileInfo>) : Located
 
-    class File(val path: String, val size: Long) : Located
+    class File(val path: String, val size: Long, val credentials: Txt?) : Located
 
     class Refused(val refused: TalosPath.Refused) : Located
   }
@@ -262,6 +268,7 @@ class TalosClient(private val grpc: Grpc) {
   /** What [path] is once its symbolic links are followed, each step judged by [TalosFileGate] before it is asked for. */
   private suspend fun locate(node: String?, path: String): Located {
     var at = TalosFileGate.admit(path)
+    var credentials = TalosFileGate.credentials(at)
     repeat(MAX_LINKS) {
       val request = Machine.ListRequest.newBuilder().setRoot(at).setRecursionDepth(1).build().toByteArray()
       val listed = grpc.serverStream("machine.MachineService/List", request, headersFor(node)).map(Machine.FileInfo::parseFrom)
@@ -271,10 +278,11 @@ class TalosClient(private val grpc: Grpc) {
         first.isDir -> return Located.Directory(at, listed)
         first.link.isNotEmpty() -> {
           at = TalosFileGate.resolve(at.substringBeforeLast('/'), first.link)
-          TalosFileGate.refusal(at)?.let { return Located.Refused(TalosPath.Refused(at, it, read = false, guarded = true)) }
+          TalosFileGate.refusal(at)?.let { return Located.Refused(TalosPath.Refused(at, it)) }
+          credentials = credentials ?: TalosFileGate.credentials(at)
         }
-        TalosMachine.isSpecial(first.mode) -> return Located.Refused(TalosPath.Refused(at, txt(R.string.talos_file_special), read = false, guarded = false))
-        else -> return Located.File(at, first.size)
+        TalosMachine.isSpecial(first.mode) -> return Located.Refused(TalosPath.Refused(at, txt(R.string.talos_file_special)))
+        else -> return Located.File(at, first.size, credentials)
       }
     }
     throw TxtException(txt(R.string.talos_file_too_many_links, path))
@@ -290,7 +298,7 @@ class TalosClient(private val grpc: Grpc) {
    * The Talos API sends a whole file: the call is dropped once the cap is passed. The cap is
    * that of a text until the first bytes say the file is an image small enough to preview.
    */
-  private suspend fun read(node: String?, path: String, size: Long): TalosPath {
+  private suspend fun read(node: String?, path: String, size: Long, unlocked: Boolean): TalosPath {
     val out = java.io.ByteArrayOutputStream()
     var cap = TalosFileGate.READ_CAP
     var sniffed = false
@@ -304,7 +312,7 @@ class TalosClient(private val grpc: Grpc) {
           if (TalosFiles.sniff(path, out.toByteArray()).kind == FileKind.IMAGE) cap = if (size <= TalosFiles.IMAGE_CAP) TalosFiles.IMAGE_CAP else 0
         }
       }
-    return TalosMachine.file(path, size, out.toByteArray(), complete)
+    return TalosMachine.file(path, size, out.toByteArray(), complete, unlocked)
   }
 
   /**

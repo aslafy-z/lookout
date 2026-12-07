@@ -250,7 +250,10 @@ talosctl config new --roles os:reader --crt-ttl 720h phone-talosconfig
 
 Reading a file and the debug shell take `os:admin`, and the other Talos
 actions `os:admin` or `os:operator`; Lookout says so when the role refuses a
-call.
+call. With `os:admin`, Lookout can show, download and share any file of a
+machine, keys and the machine configuration included, each behind the
+unlock of the phone, every time; with the reader role it lists them and
+reads none.
 
 ## Clouds
 

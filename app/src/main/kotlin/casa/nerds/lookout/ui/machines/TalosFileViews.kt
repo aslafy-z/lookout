@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.machines
 
 import android.graphics.BitmapFactory
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,12 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -27,6 +31,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -39,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -54,11 +60,13 @@ import casa.nerds.lookout.talos.FileKind
 import casa.nerds.lookout.talos.TalosFileGate
 import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.talos.TalosPath
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -140,7 +148,7 @@ fun GoToSheet(path: String, onDismiss: () -> Unit, onGo: (String) -> Unit) {
  * its lines. Its size and its copy button stay above the lines, outside what selects.
  */
 @Composable
-fun TextFile(file: TalosPath.File, content: FileContent.Text) {
+fun TextFile(file: TalosPath.File, content: FileContent.Text, credentials: Boolean = false) {
   val lines = remember(content) { content.text.trimEnd('\n').lines() }
   Column(Modifier.fillMaxSize()) {
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +162,7 @@ fun TextFile(file: TalosPath.File, content: FileContent.Text) {
         color = if (content.truncated) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.weight(1f),
       )
-      CopyButton(file.path) { content.text }
+      CopyButton(file.path, sensitive = credentials) { content.text }
     }
     Selectable(Modifier.weight(1f)) {
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
@@ -213,8 +221,45 @@ fun FileFacts(target: FileTarget, modifier: Modifier = Modifier, dimensions: Str
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(top = 4.dp),
     )
-    if (note != null) Note(note, Modifier.padding(top = 12.dp))
-    if (target.type.kind != FileKind.TEXT) Note(stringResource(R.string.files_unlock_note), Modifier.padding(top = 4.dp))
+    if (target.credentials != null) {
+      CredentialsMark(target.credentials, Modifier.padding(top = 12.dp))
+      Note(stringResource(R.string.files_credentials_note), Modifier.padding(top = 4.dp))
+    } else {
+      if (note != null) Note(note, Modifier.padding(top = 12.dp))
+      if (target.type.kind != FileKind.TEXT) Note(stringResource(R.string.files_unlock_note), Modifier.padding(top = 4.dp))
+    }
+  }
+}
+
+/** The mark of a file that holds credentials, the same on its row and on its page: a lock, the word, and why. */
+@Composable
+fun CredentialsMark(why: Txt, modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Icon(painterResource(R.drawable.ic_lock), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    Text(stringResource(R.string.files_credentials, why.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+/**
+ * A file that holds credentials, before the unlock: what it is and why it is held back, then
+ * what happened to the last try, or that this phone has no screen lock to ask for.
+ */
+@Composable
+fun LockedFile(target: FileTarget, unlockable: Boolean, failure: String?) {
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    FileFacts(target)
+    if (!unlockable) Text(stringResource(R.string.files_credentials_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+    else if (failure != null) Selectable { Text(stringResource(R.string.files_not_shown, failure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp)) }
+  }
+}
+
+/** Keeps the window out of screenshots and of the recent apps while [on]: what it shows is credentials. */
+@Composable
+fun SecureWindow(on: Boolean) {
+  val window = LocalActivity.current?.window ?: return
+  DisposableEffect(window, on) {
+    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    onDispose { if (on) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
   }
 }
 

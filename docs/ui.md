@@ -426,7 +426,12 @@ What stays out of the bar:
   shows as one line above the bar (the name in mono, a bar that fills, the
   bytes so far) and Cancel takes the first place in the bar while it runs.
   A file without a preview opens a sheet (`FileSheet`) with its name, size
-  and type and the two buttons, Download filled and Share tonal.
+  and type and the two buttons, Download filled and Share tonal. A file
+  that holds credentials says so before any tap: a lock at 20 dp and
+  "Credentials" with the reason, in the secondary text color, under its
+  name on its row and on its page (`CredentialsMark`). It is a fact about
+  the file, not a state of health, so it takes no health color and no pill.
+  Its page has Preview as its one filled action until it is shown.
 - **The header** holds Back and markers of the page's state (the pin),
   never an action. On the Talos resource lists a hairline (`ScrollEdge`)
   shows under it once the list has left its top, so rows cut there read as

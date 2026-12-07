@@ -79,10 +79,16 @@ package `casa.nerds.lookout`).
 - Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
   namespace and the machine configuration are never requested. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
-  configuration are never read, shown, downloaded or shared. A file leaves
-  the phone through `ClusterData.talosDownload` and `TalosTransfer.receive`
-  only: a text is judged whole on the way, and bytes that cannot be judged
-  wait for the device unlock (`ui/machines/TalosFileTransfer.kt`).
+  configuration are marked as credentials, and such a file is read, shown,
+  downloaded or shared only after the device unlock, each time
+  (`unlockFile`); only devices are refused. The reads that are kept
+  (`ClusterData.talosPath`) never hold what such a file says: a page reads
+  it once after the unlock (`ClusterData.talosReveal`) and shows it behind
+  `SecureWindow`. A file leaves the phone through
+  `ClusterData.talosDownload` and `TalosTransfer.receive` only: a text is
+  judged whole on the way and waits for the unlock where credentials show,
+  and bytes that cannot be judged wait for it too
+  (`ui/machines/TalosFileTransfer.kt`).
 - Derivation runs off the main thread, and streams (logs, watch events) are
   batched (`data/Batching.kt`).
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,
