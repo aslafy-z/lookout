@@ -188,6 +188,11 @@ package `casa.nerds.lookout`).
   for a screen of the app (`LookoutApplication.screenShown`).
 - `text/`: `Txt`, the text that code outside the UI hands to the screens as
   data, and `TxtException`.
+- `page/`: `PageModel`, what the page of one object shows, whatever it was
+  read from. `ObjectViewModel` reads a Kubernetes object and
+  `ui/objects/ObjectPageModel.kt` turns it into one; `talos/TalosPage.kt`
+  builds one from a COSI resource, with `TalosGate`'s masking. Both are
+  drawn by `PageHeader` and `PageBody` in `ui/objects/ObjectPage.kt`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily

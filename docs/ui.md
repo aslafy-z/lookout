@@ -181,8 +181,16 @@ From top to bottom, each part only when the page has it:
 7. **Action bar** (`ActionBar`), above the navigation bar.
 
 The order never changes, so the eye finds the same thing at the same
-place on every page. The page of an object is
-`ui/objects/ObjectScreen.kt`; the page of a machine,
+place on every page. The page of an object is one component,
+`PageHeader` and `PageBody` (`ui/objects/ObjectPage.kt`), for a Kubernetes
+object (`ui/objects/ObjectScreen.kt`) and for a resource of a Talos machine
+(`ui/machines/TalosResourceScreen.kt`) alike. It draws a `PageModel`
+(`page/PageModel.kt`) that each source builds from what it read: the header
+and its copies, the headline and the problem, the sections of the Overview
+(facts, keys and values, conditions), the events and the YAML. A source
+with no events (a Talos resource) has no Events tab, and one with no
+metrics no Metrics tab; what only one kind has (a rollout, tiles, pods)
+goes above the sections. The page of a machine,
 `ui/machines/MachineScreen.kt`, follows it.
 
 ### Section titles
@@ -200,6 +208,21 @@ A list of rows is one surface: each row lies on the page, a hairline
 no card around a row. That holds for the sections of Settings, a cluster's
 page (versions, sign-in, integrations, Talos, safety), the Argo CD apps and
 the items of Now.
+
+A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
+the rows of Search and the lists of Talos resources, of one machine or of
+every machine (grouped under each machine's name), are the same row, with a
+health glyph in front where the object says something of its health.
+
+Keys and their values have one style wherever they show: the labels and
+annotations of an object or a machine, the data of a ConfigMap or a Secret,
+the fields of a Talos spec. They are `ValueRows` (`ui/objects/ObjectPage.kt`):
+flat rows, the key over its value, both data and selected as one block,
+copy in a menu at the end of the row (value, key, `key=value`). A value of
+more than 3 lines or 200 characters folds to what it says of itself (its
+size and lines, how many fields it holds) until the row is tapped. A hidden
+value (a Secret's, a field of a Talos type `TalosGate` masks) shows Show on
+its row, and its copy is marked sensitive.
 
 A container is for what must stand apart from its page:
 
@@ -365,7 +388,7 @@ What stays out of the bar:
   A file without a preview opens a sheet (`FileSheet`) with its name, size
   and type and the two buttons, Download filled and Share tonal.
 - **The header** holds Back and markers of the page's state (the pin),
-  never an action. On the Talos resource pages a hairline (`ScrollEdge`)
+  never an action. On the Talos resource lists a hairline (`ScrollEdge`)
   shows under it once the list has left its top, so rows cut there read as
   scrolled away.
 - **Shell screens** are the exception to the header rule: their bottom is the
