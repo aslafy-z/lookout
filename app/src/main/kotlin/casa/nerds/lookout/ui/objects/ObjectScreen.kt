@@ -41,7 +41,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -134,7 +133,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       }
     }
   }
-  var tab by rememberSaveable { mutableIntStateOf(0) }
+  // The tab shown, by what it is: its place moves when Metrics comes or goes.
+  var tab by rememberSaveable { mutableStateOf(TAB_OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
@@ -263,11 +263,32 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
             val tabs = listOfNotNull(stringResource(R.string.object_overview), if (metrics) stringResource(R.string.object_metrics) else null, stringResource(R.string.object_events, d.events.size), stringResource(R.string.object_yaml))
             // Tabs follow a swipe, and a tap on a tab slides to it.
-            val pager = rememberPagerState(initialPage = tab.coerceAtMost(tabs.lastIndex)) { tabs.size }
+            val tabKeys = listOfNotNull(TAB_OVERVIEW, TAB_METRICS.takeIf { metrics }, TAB_EVENTS, TAB_YAML)
+            val pager = rememberPagerState(initialPage = tabKeys.indexOf(tab).coerceAtLeast(0)) { tabs.size }
             val tabScope = rememberCoroutineScope()
-            LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
-            PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-              tabs.forEachIndexed { i, label -> Tab(selected = pager.currentPage == i, onClick = { tabScope.launch { pager.animateScrollToPage(i) } }, text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }) }
+            // Back on the page, the tab left may come later (Metrics once the metrics source is known):
+            // until it is there, or until the person picks another, the page position does not replace it.
+            var restoring by remember { mutableStateOf(true) }
+            LaunchedEffect(tabKeys) {
+              val i = tabKeys.indexOf(tab)
+              if (i >= 0) {
+                if (i != pager.currentPage) pager.scrollToPage(i)
+                restoring = false
+              }
+            }
+            LaunchedEffect(pager.isScrollInProgress) { if (pager.isScrollInProgress) restoring = false }
+            LaunchedEffect(pager.currentPage, tabKeys) { if (!restoring) tabKeys.getOrNull(pager.currentPage)?.let { tab = it } }
+            PrimaryTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(tabs.lastIndex)) {
+              tabs.forEachIndexed { i, label ->
+                Tab(
+                  selected = pager.currentPage == i,
+                  onClick = {
+                    restoring = false
+                    tabScope.launch { pager.animateScrollToPage(i) }
+                  },
+                  text = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                )
+              }
             }
             // The pager draws the tab next to the one shown; metrics are read once their tab is shown.
             val metricsLabel = stringResource(R.string.object_metrics)
@@ -603,3 +624,8 @@ internal fun Yaml(yaml: String) {
     }
   }
 }
+
+private const val TAB_OVERVIEW = "overview"
+private const val TAB_METRICS = "metrics"
+private const val TAB_EVENTS = "events"
+private const val TAB_YAML = "yaml"
