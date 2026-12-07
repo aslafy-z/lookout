@@ -467,6 +467,12 @@
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
     <string name="search_none">No objects match.</string>
+    <string name="search_none_talos">The resources of the Talos machines are found by their type, not by their id.</string>
+    <string name="search_talos">Talos</string>
+    <string name="search_talos_where">%1$s · on every machine</string>
+    <string name="search_talos_where_filtered">%1$s · on every machine, rows with %2$s</string>
+    <string name="search_talos_more">%1$d more Talos types</string>
+    <string name="search_talos_unpaired">No talosconfig is paired with this cluster.</string>
     <string name="search_browse">Browse</string>
     <string name="search_other_kinds">%1$d more kinds, by name</string>
     <string name="search_kind_namespaced">namespaced</string>

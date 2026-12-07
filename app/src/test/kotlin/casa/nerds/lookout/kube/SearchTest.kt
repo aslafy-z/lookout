@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -137,5 +138,16 @@ class SearchTest {
     val node = Search.search(objects, Search.parse("192.168.1")).single()
     assertEquals("jupiter", node.obj.name)
     assertEquals("192.168.1.145", node.via)
+  }
+
+  @Test
+  fun readsTheTalosToken() {
+    assertEquals(null, Search.parse("members").talos)
+    assertEquals("", Search.parse("talos:").talos)
+    val q = Search.parse("talos:links eth0")
+    assertEquals("links", q.talos)
+    assertEquals("eth0", q.text)
+    assertFalse(q.isEmpty)
+    assertEquals("talos:" to "li", Search.completing("talos:li"))
   }
 }

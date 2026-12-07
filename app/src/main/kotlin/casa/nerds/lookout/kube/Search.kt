@@ -26,9 +26,11 @@ data class SearchQuery(
   val labels: Map<String, String>,
   val node: String? = null,
   val failing: Boolean = false,
+  /** What follows `talos:`: the query asks for Talos resource types, not for objects. */
+  val talos: String? = null,
 ) {
   val isEmpty: Boolean
-    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing
+    get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null
 }
 
 /** [via] is the address that matched, when the name did not. */
@@ -73,8 +75,9 @@ object Search {
   }
 
   /**
-   * When the last word is an unfinished `ns:`, `on:` or `kind:`, the prefix and what was typed
-   * after it, so the screen can offer the namespaces, machines or kinds that complete it.
+   * When the last word is an unfinished `ns:`, `on:`, `kind:` or `talos:`, the prefix and what
+   * was typed after it, so the screen can offer the namespaces, machines, kinds or Talos types
+   * that complete it.
    */
   fun completing(input: String): Pair<String, String>? {
     if (input.endsWith(" ")) return null
@@ -88,13 +91,15 @@ object Search {
   /**
    * Reads `ns:media`, `kind:deploy` or `deploy/name`, `app=x` and free text. A pasted kubectl
    * line works too: `-n media` and `pod/x` are understood, other words are ignored.
-   * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing.
+   * `on:jupiter` keeps pods on that machine, `is:failing` keeps what is failing. `talos:links`
+   * asks for the Talos resource types instead of objects.
    */
   fun parse(input: String): SearchQuery {
     var namespace: String? = null
     var kind: String? = null
     var node: String? = null
     var failing = false
+    var talos: String? = null
     val labels = mutableMapOf<String, String>()
     val words = mutableListOf<String>()
     val tokens = input.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -107,6 +112,7 @@ object Search {
         t.startsWith("ns:") -> namespace = t.removePrefix("ns:").ifEmpty { null }
         t.startsWith("on:") -> node = t.removePrefix("on:").ifEmpty { null }
         t == "is:failing" || t == "is:broken" -> failing = true
+        t.startsWith("talos:") -> talos = t.removePrefix("talos:")
         t.startsWith("kind:") -> kind = kindFor(t.removePrefix("kind:")) ?: t.removePrefix("kind:")
         '/' in t && kindFor(t.substringBefore('/')) != null -> {
           kind = kindFor(t.substringBefore('/'))
@@ -119,7 +125,7 @@ object Search {
       }
       i++
     }
-    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing)
+    return SearchQuery(words.joinToString(" ").lowercase(), namespace, kind, labels, node, failing, talos)
   }
 
   /**
@@ -212,7 +218,7 @@ object Search {
 
   private const val SUBSTRING = 300
 
-  private val COMPLETABLE = listOf("ns:", "on:", "kind:")
+  private val COMPLETABLE = listOf("ns:", "on:", "kind:", "talos:")
 
   private val SHORT =
     mapOf(

@@ -174,7 +174,24 @@ opens on it, marked with the time it was read, while fresh data loads.
   names that match. Helm releases, which are no API kind, are indexed from
   their own list while Helm is found and on, under the kind `Release`:
   `helm` or `release` as a kind word (`helm shop`, `kind:release`), or alone
-  to list them all first. Any kind opens, with a generic page
+  to list them all first. With a talosconfig paired, the resource types of
+  the Talos machines are found too. They live on the machines, not in the
+  API server, so a row names a type, never one resource: "Talos" where an
+  object has its kind, the type, its group, and it opens that type on every
+  machine. A word that names a type as `talosctl` reads it (`machinestatus`,
+  `members`, an alias) lists it first; three letters or more list the types
+  they start or hold after the objects, five at most, then "N more Talos
+  types". `talos:` lists types only, the ones worth a shortcut first, and
+  completes in the bar above the keyboard; the words after it
+  (`talos:links eth0`) go to the view it opens as its value filter, which is
+  how a resource is found by its id. Typing `kind:` with some letters lists
+  the Talos types after the kinds. Search asks the Talos API for the types
+  (one call to the endpoint, kept and shared with the other Talos screens)
+  only while the text may name one: a single word with no filter, a `talos:`
+  or a `kind:`. It reads no machine: the resources are read by the view a
+  row opens. The types Lookout never reads are never listed; a `talos:`
+  search that finds nothing counts them. A search that finds nothing says
+  that Talos resources are found by type and links to them. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
   page of its own. Recent and pinned objects per cluster; pins also show on
   Now.
@@ -747,8 +764,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   until the Show of its tab.
   Ids, column values, every field of a page and the YAML each have a copy
   action. "Talos resources,
-  every machine" on the Machines tab (and on an empty Search) reads one type
-  across the fleet: the type picker, then a header per machine with the same
+  every machine" on the Machines tab reads one type
+  across the fleet: the type picker (on an empty Search, the same chip lists
+  the types in Search, as `talos:`), then a header per machine with the same
   rows, each opening the same page, one call per machine (the first 12; a
   chip reads any other alone), read again every 5 minutes while shown and on
   a pull; the fleet view keeps to reads, a watch per machine being a
