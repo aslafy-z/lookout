@@ -172,7 +172,10 @@ data class LogLine(
 }
 
 data class LogsUiState(
+  /** The pods whose logs are read and followed, at most [PodLogs.MAX_FOLLOWED] of [allPods]. */
   val pods: List<String> = emptyList(),
+  /** Every pod of the log's pod or workload that has not ended. */
+  val allPods: List<String> = emptyList(),
   val onlyPod: String? = null,
   /** Every container of the pods, init, sidecar and debug ones included, each marked by what it is to its pod. */
   val containers: List<LogContainer> = emptyList(),
@@ -257,6 +260,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
   private var followJob: Job? = null
   private var loadJob: Job? = null
+
+  /** Every pod by name, in the order they are taken to be read: the ones a person picked, then [PodLogs.followed]'s. */
+  private var order: List<String> = emptyList()
   private var data: ClusterData? = null
 
   /** The lines of the history shown as the store answered them, newest first, and the time to ask the next page before. */
@@ -291,7 +297,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         val restarted = PodLogs.restarted(pods)
         // A run before the current one is read only where there was one.
         val previous = key.previous && pick in restarted
-        _state.update { it.copy(pods = pods.map { p -> p.metadata.name }.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
+        order = PodLogs.followed(pods, max = pods.size).map { it.metadata.name }
+        _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), allPods = order.sorted(), containers = containers, container = pick, restarted = restarted, previous = previous, follow = !previous) }
         if (key.history && store != null) setHistory(true) else reload()
       } catch (e: Exception) {
         _state.update { it.copy(loading = false, error = e.message) }
@@ -408,6 +415,14 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   fun setFilter(text: String) = _state.update { it.copy(filter = text) }
 
   fun onlyPod(pod: String?) = _state.update { it.copy(onlyPod = pod) }
+
+  /** Reads and follows [pod], which is not read yet, in place of the last of the pods read, and shows its lines alone. */
+  fun readPod(pod: String) {
+    if (pod in _state.value.pods) return onlyPod(pod)
+    order = listOf(pod) + (order - pod)
+    _state.update { it.copy(pods = order.take(PodLogs.MAX_FOLLOWED).sorted(), onlyPod = pod) }
+    reload()
+  }
 
   fun toggleFollow() {
     val follow = !_state.value.follow

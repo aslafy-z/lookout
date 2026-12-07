@@ -71,11 +71,15 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
       IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
       Column(Modifier.weight(1f)) {
         Selectable { Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
-        val pods = state.shownPods
+        val pods = if (state.history) state.shownPods else state.allPods
         val what = if (pods.size > 1) pluralStringResource(R.plurals.logs_pods, pods.size, key.kind, pods.size) else null
         val from = if (state.history) state.store?.let { stringResource(R.string.logs_history_from, it) } else null
         Text(listOfNotNull(what, key.namespace, state.container, from).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Why there is no live log to go back to.
+        // More pods than are followed: which ones are, and how to read another.
+        if (!state.history && state.allPods.size > state.pods.size) {
+          Text(stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
       }
     }
@@ -147,6 +151,12 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
               leadingIcon = { Box(Modifier.size(8.dp).background(podColor(pods.indexOf(pod)), CircleShape)) },
               label = { Text(shortPod(pod), fontFamily = Mono) },
             )
+          }
+        }
+        // The pods not followed, after those that are, without a color: a tap follows one.
+        if (!state.history) {
+          items(state.allPods.filter { it !in state.pods }, key = { "other-$it" }) { pod ->
+            FilterChip(selected = false, onClick = { viewModel.readPod(pod) }, label = { Text(shortPod(pod), fontFamily = Mono) })
           }
         }
       },

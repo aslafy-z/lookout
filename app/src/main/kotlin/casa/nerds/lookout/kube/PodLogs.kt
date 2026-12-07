@@ -69,6 +69,23 @@ object PodLogs {
   /** The log of [container] of [pod]: the run that ended when it waits to start again, else the current one. */
   fun target(pod: KubePod, container: String): LogTarget = LogTarget(container, previous(pod, container, preferPrevious = false))
 
+  /** How many pods a merged log reads and follows at most: each followed pod holds a connection and a thread. */
+  const val MAX_FOLLOWED = 20
+
+  /**
+   * The pods of [pods] a merged log reads, at most [max]: the ones failing first, then those
+   * that restarted or are not ready, then the healthy ones; the newest first within each.
+   */
+  fun followed(pods: List<KubePod>, max: Int = MAX_FOLLOWED): List<KubePod> =
+    pods.sortedWith(compareBy<KubePod> { rank(it) }.thenByDescending { it.metadata.creationTimestamp.orEmpty() }).take(max)
+
+  private fun rank(pod: KubePod): Int =
+    when {
+      pod.problem != null || statuses(pod).any { it.failing } -> 0
+      statuses(pod).any { it.restartCount > 0 } || pod.status.phase == "Pending" || pod.status.containerStatuses.any { !it.ready } -> 1
+      else -> 2
+    }
+
   /** Whether a container with [status] has a log to read: it runs, it ended, or it ran before. */
   fun hasLog(status: ContainerStatus?): Boolean = status != null && (status.state.running != null || status.state.terminated != null || ranBefore(status))
 

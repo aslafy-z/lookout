@@ -160,6 +160,17 @@ class PodLogsTest {
   }
 
   @Test
+  fun followsTroubledPodsFirstThenTheNewest() {
+    val pods =
+      (1..30).map { i -> pod(name = "web-$i", created = "2026-12-07T10:%02d:00Z".format(i), statuses = listOf(ContainerStatus("app", ready = true, state = running))) } +
+        pod(name = "web-old-failing", created = "2026-12-01T00:00:00Z", statuses = listOf(ContainerStatus("app", restartCount = 3, state = crashLoop))) +
+        pod(name = "web-old-pending", created = "2026-12-01T00:00:01Z", statuses = listOf(ContainerStatus("app", state = initializing)))
+    val followed = PodLogs.followed(pods, max = 5)
+    assertEquals(listOf("web-old-failing", "web-old-pending", "web-30", "web-29", "web-28"), followed.map { it.metadata.name })
+    assertEquals(pods.size, PodLogs.followed(pods, max = 100).size)
+  }
+
+  @Test
   fun previousIsOnlyForARunThatEnded() {
     assertFalse(PodLogs.target(pod(statuses = listOf(ContainerStatus("app", state = running))), "app").previous)
     assertTrue(PodLogs.target(pod(statuses = listOf(ContainerStatus("app", restartCount = 1, state = crashLoop))), "app").previous)
