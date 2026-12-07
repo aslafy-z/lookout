@@ -216,8 +216,10 @@ Lookout is not on an app store. It needs Android 10 or later.
 3. Optional: turn on automatic updates in the introduction or in Settings.
    Lookout then updates itself from the same release.
 
-The APK is signed with a debug key kept in this repository, which proves
-nothing about who built it. See
+The release notes give the SHA-256 of the certificate that signs the APK.
+Until the release key is in place, that is a debug key kept in this
+repository, which proves nothing about who built it; the switch to the
+release key installs as a normal update. See
 [docs/development.md](docs/development.md#releases) for the release channels
 and how updates work.
 

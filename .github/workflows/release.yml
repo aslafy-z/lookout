@@ -13,10 +13,15 @@
 # code is higher than the installed one.
 #
 # Each release carries version.json (versionCode, versionName, channel, apk,
-# sha256, size), which is all the updater reads, and SHA256SUMS.
+# sha256, size, signer), and SHA256SUMS. The updater reads all but signer.
 #
-# Without a release key the APK is signed with dev/debug.keystore on both
-# channels, so no secret is needed and every build installs over the others.
+# Gradle signs with dev/debug.keystore, whose password is public. When the
+# repository has the LOOKOUT_KEYSTORE_BASE64, LOOKOUT_KEYSTORE_PASSWORD and
+# LOOKOUT_KEY_ALIAS secrets, the APK is signed again with the release key
+# through the rotation lineage dev/signing-lineage.bin (APK Signature Scheme
+# v3), so it installs over builds signed with the debug key and, once
+# installed, refuses them (docs/development.md, Signing). The SHA-256 of the signing
+# certificate goes into the release notes and version.json.
 name: Release
 
 on:
@@ -65,12 +70,39 @@ jobs:
             echo "LOOKOUT_VERSION_NAME=$name"
           } >> "$GITHUB_ENV"
 
+      - name: Release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LOOKOUT_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            # Without the lineage the new key would not install over the debug key.
+            test -s dev/signing-lineage.bin
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "RELEASE_KEY=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Build the APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.LOOKOUT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.LOOKOUT_KEY_ALIAS }}
         run: |
           ./gradlew assembleRelease
+          built=app/build/outputs/apk/release/app-release.apk
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          if [ -n "${RELEASE_KEY:-}" ]; then
+            "$apksigner" sign \
+              --ks dev/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey \
+              --next-signer --ks "$RELEASE_KEY" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+              --lineage dev/signing-lineage.bin --rotation-min-sdk-version 28 \
+              "$built"
+            rm -f "$RELEASE_KEY"
+          fi
           apk="lookout-$LOOKOUT_VERSION_NAME.apk"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
+          cp "$built" "dist/$apk"
+          signer=$("$apksigner" verify --print-certs "dist/$apk" | sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' | head -1)
+          test -n "$signer"
+          echo "SIGNER=$signer" >> "$GITHUB_ENV"
           jq -n \
             --argjson versionCode "$LOOKOUT_VERSION_CODE" \
             --arg versionName "$LOOKOUT_VERSION_NAME" \
@@ -78,6 +110,7 @@ jobs:
             --arg apk "$apk" \
             --arg sha256 "$(sha256sum "dist/$apk" | cut -d' ' -f1)" \
             --argjson size "$(stat -c %s "dist/$apk")" \
+            --arg signer "$signer" \
             '$ARGS.named' > dist/version.json
           # A stable name for links to the newest edge build.
           if [ "$CHANNEL" = edge ]; then cp "dist/$apk" dist/lookout-edge.apk; fi
@@ -92,7 +125,8 @@ jobs:
           latest=--latest
           if gh release list --json tagName --jq '.[].tagName' | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then latest=--latest=false; fi
           title="Edge ($LOOKOUT_VERSION_NAME)"
-          notes="Built from $GITHUB_SHA on main. Release build (R8, baseline profiles) signed with the repository's debug key: it installs over any earlier build (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest."
+          if [ -n "${RELEASE_KEY:-}" ]; then key="the release key"; else key="the repository's public debug key"; fi
+          notes="Built from $GITHUB_SHA on main. Release build (R8, baseline profiles) signed with $key, certificate SHA-256 \`$SIGNER\`: it installs over any earlier build signed with the same key (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest."
           if ! gh release view edge >/dev/null 2>&1; then
             gh release create edge dist/* "$latest" --target "$GITHUB_SHA" --title "$title" --notes "$notes"
             exit 0
@@ -118,4 +152,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
             --title "$LOOKOUT_VERSION_NAME" \
-            --generate-notes
+            --generate-notes \
+            --notes "Signing certificate SHA-256: \`$SIGNER\`"

@@ -507,7 +507,7 @@ publishes it on one of two channels:
 The versionCode is 100 plus the workflow's run number, one counter for both
 channels: a build made later installs over any earlier one, edge or stable.
 Each release also carries `SHA256SUMS` and `version.json` (versionCode,
-versionName, channel, apk, sha256, size).
+versionName, channel, apk, sha256, size, signer).
 
 ### Updates in the app
 
@@ -541,12 +541,42 @@ The SHA-256 guards against a broken download, not against a forged release:
 bounded by HTTPS to GitHub, write access to this repository, and Android
 refusing an APK signed with another key (see below for what that key proves).
 
+### Signing
+
 Both channels ship release builds (R8 and baseline profiles: Compose stutters
-in debug builds) signed with `dev/debug.keystore`, a debug key
+in debug builds). Gradle signs them with `dev/debug.keystore`, a debug key
 kept in the repository on purpose (password `android`, like any Android debug
-key): CI needs no secret, and local builds share the signature. A local build
-has versionCode 1, so it installs over a CI build only with
-`LOOKOUT_VERSION_CODE` set above the installed one. The key proves nothing about who built an APK; a
-store release would need a real key, which `mise run release` takes from
+key), so local builds share the signature with the CI builds made before a
+release key exists. A local build has versionCode 1, so it installs over a CI
+build only with `LOOKOUT_VERSION_CODE` set above the installed one. That key
+proves nothing about who built an APK: anyone can sign with it.
+
+The release key replaces it without a reinstall, through key rotation (APK
+Signature Scheme v3, Android 9 and later). `dev/signing-lineage.bin` is the
+proof, signed by the debug key, that the release key follows it; it holds
+certificates only and is committed. When the repository has the secrets
+`LOOKOUT_KEYSTORE_BASE64`, `LOOKOUT_KEYSTORE_PASSWORD` and
+`LOOKOUT_KEY_ALIAS`, the release workflow signs the APK again with
+`apksigner sign --lineage`, old signer the debug key, next signer the release
+key. A phone with a debug-signed Lookout installs that APK as an update and
+keeps its data; from then on it refuses any APK signed only with the debug
+key. The release notes and `version.json` (`signer`) give the SHA-256 of the
+signing certificate; compare it with `apksigner verify --print-certs` on a
+downloaded APK.
+
+Creating the key is a one-time step for the owner of the repository:
+
+```bash
+mise run release:key
+```
+
+It asks for a password, writes the key to
+`~/.local/share/lookout-release/release.p12` (never into the repository),
+writes `dev/signing-lineage.bin`, prints the certificate SHA-256 and, when
+asked, sets the three secrets with `gh`. Commit the lineage file; the next
+push to `main` publishes the first build signed with the release key. Back up
+the key and its password: without them, no later build installs over it.
+
+`mise run release` still signs a local build with a key of your own when
 `LOOKOUT_KEYSTORE`, `LOOKOUT_KEYSTORE_PASSWORD`, `LOOKOUT_KEY_ALIAS` and
-`LOOKOUT_KEY_PASSWORD`.
+`LOOKOUT_KEY_PASSWORD` are set.
