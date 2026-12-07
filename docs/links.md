@@ -11,33 +11,39 @@ pager, a chat) can carry a link that opens the right page in Lookout.
 | `lookout://now` | Now |
 | `lookout://alerts` | Alerts |
 | `lookout://alert/<fingerprint>` | The alert with that Alertmanager fingerprint. When Alertmanager does not list it any more, Alerts, with a line saying so |
-| `lookout://object/<kind>/<namespace>/<name>` | The object's page |
-| `lookout://object/<kind>/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
+| `lookout://object/<kind>[.<group>]/<namespace>/<name>` | The object's page |
+| `lookout://object/<kind>[.<group>]/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
 | `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the pod's page |
 | `lookout://machine/<node>` | The machine's page: its Node, and what Talos tells of it where a talosconfig is paired and the node runs Talos. `lookout://object/Node/<node>` opens the same page |
 
-Two optional parameters:
-
-- `?cluster=<context or server>` on any link names the cluster: a kubeconfig
-  context name, or the server address (`https://10.0.0.1:6443`, with or
-  without `https://`). When it names the cluster in use, the link opens. When
-  it names another stored cluster, Lookout asks "Switch to X?" first and
-  reads nothing from that cluster before the answer. When it names no stored
-  cluster, Now opens with a line saying so. Without it, the link opens in
-  the cluster in use.
-- An object link names the API group after the kind, as kubectl does, for a
-  kind that is not built in: `lookout://object/Certificate.cert-manager.io/media/tls`.
-  A kind never holds a dot, so the first dot starts the group. The kind may
-  be written as kubectl takes it, plural, singular or short name in any case
-  (`cephclusters.ceph.rook.io`): the cluster's API catalog gives the kind.
+One optional parameter, `?cluster=<context or server>`, on any link names
+the cluster: a kubeconfig context name, or the server address
+(`https://10.0.0.1:6443`, with or without `https://`). When it names the
+cluster in use, the link opens. When it names another stored cluster, Lookout
+asks "Switch to X?" first and reads nothing from that cluster before the
+answer. When it names no stored cluster, Now opens with a line saying so.
+Without it, the link opens in the cluster in use.
 
 Rules of writing:
 
-- `<kind>` is the kind as a manifest writes it (`Certificate`,
-  `HelmRelease`). The kinds Lookout indexes (Pod, Deployment, StatefulSet,
-  DaemonSet, Job, CronJob, Service, Ingress, ConfigMap, Secret, Node,
-  Namespace, PersistentVolumeClaim and the like) are also taken in lower
-  case and in the plural: `pod`, `pods`.
+- `<kind>` is written as kubectl takes it: the kind as a manifest writes it
+  (`Certificate`), its plural, singular or short name, in any case
+  (`certificates`, `cert`, `pods`).
+- `.<group>` follows the kind for a kind that is not built in, as kubectl
+  writes it: `Certificate.cert-manager.io`, `cephclusters.ceph.rook.io`,
+  `HelmRelease.helm.toolkit.fluxcd.io`. A kind never holds a dot, so the
+  first dot starts the group. Without a group, the cluster's API catalog
+  picks the kind the word names: a built-in kind first, else the one in the
+  shortest group name. When two groups serve the same kind, write the group.
+  Built-in kinds (Pod, Deployment, Node and the like) need none. "Copy link"
+  on a page always writes the group of a custom kind.
+
+  ```text
+  lookout://object/Certificate.cert-manager.io/media/tls
+  lookout://object/cephclusters.ceph.rook.io/rook-ceph/rook-ceph
+  lookout://object/deploy/media/jellyfin
+  lookout://object/Node/jupiter
+  ```
 - An object of an integration opens on the integration's screen, as it does
   everywhere in the app: an Argo CD Application on its app page, a
   CephCluster on Ceph, a Ceph pool, filesystem or object store on its page,
