@@ -779,11 +779,17 @@ opens on it, marked with the time it was read, while fresh data loads.
     key, a spent refresh token, the same key refused again), the reads stop
     and Now and the cluster's page offer **Sign in again**. A cloud that
     cannot be reached signs nobody out: the token is used while it lasts.
-  - **The cluster's page** has a Sign-in section: the cloud, the cluster
-    there, the kind of credentials kept (never their values), who they are
-    (the ARN STS gave, the account's email or username), and when the token
-    is made again, with **Sign in again** and **Sign out**, which deletes the
-    credentials from the phone.
+  - **The cluster's page**, signed out, starts with that card and leaves
+    out what needs the connection (access, versions, integrations, Talos,
+    node shell pods): the card is the one place that says why, and Rescan
+    waits in the menu. Signed in, one row reads "Signed in to AWS as" the
+    identity (the ARN STS gave, the account's email or username), with when
+    the token renews and the kind of credentials kept (never their values),
+    then the cluster's own name there (its ARN on EKS); only those two copy.
+    The row's menu has **Sign in again** and **Sign out**, which deletes the
+    credentials from the phone; refused credentials are deleted from the
+    page's menu. EKS, GKE, AKS and DigitalOcean clusters have no Talos row:
+    their machines are the cloud's.
   - Credentials are stored encrypted like kubeconfigs, one file per cluster,
     typed into masked fields that the screen's saved state never holds, and
     never logged or shown again. Removing the kubeconfig deletes them. The

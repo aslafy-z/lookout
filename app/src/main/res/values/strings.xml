@@ -2190,9 +2190,4 @@
     <string name="cloud_signed_in">Signed in to %1$s</string>
     <string name="cloud_renews_at">Token renews at %1$s</string>
     <string name="cloud_identity">Identity</string>
-    <string name="cloud_provider">Cloud</string>
-    <string name="cloud_credentials">Credentials</string>
-    <string name="cloud_token">Token</string>
-    <string name="cloud_state_none">No credentials</string>
-    <string name="cloud_state_refused">The credentials were refused</string>
 </resources>

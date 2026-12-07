@@ -50,8 +50,6 @@ import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
-import casa.nerds.lookout.cloud.CloudCredentials
-import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
@@ -67,10 +65,9 @@ import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.cloud.CloudSignInSheet
-import casa.nerds.lookout.ui.cloud.method
+import casa.nerds.lookout.ui.cloud.CloudSignInCard
+import casa.nerds.lookout.ui.cloud.CloudSignedInRows
 import casa.nerds.lookout.ui.cloud.rememberCloudSession
-import casa.nerds.lookout.ui.cloud.target
-import casa.nerds.lookout.ui.cloud.title
 import casa.nerds.lookout.ui.integrations.View
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.oidc.SignInSheet
@@ -113,49 +110,65 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       Text(stringResource(R.string.cluster_gone), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
       return@Column
     }
+    val now = System.currentTimeMillis() / 1000
+    val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now)
+    val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
+    // Deletes the stored credentials, not only the token.
+    val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      cluster.problem?.let { item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } } }
-      if (cluster.execPlugin) item { PhoneIdentityLink() }
-      if (cluster.tlsServerName != null || cluster.proxy != null) item { ConnectionFacts(cluster) }
-      if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
-      if (cloud != null && cloudStatus != null) item { CloudFacts(cloud, cloudStatus) }
-      if (inUse) {
-        item { AccessSection(app, cluster) }
-        item {
-          val versions = clusterVersions()
-          if (versions.isNotEmpty()) {
-            Column {
-              Section(stringResource(R.string.about_versions))
-              VersionRows(versions)
-            }
-          }
-        }
-        item { Section(stringResource(R.string.fleet_integrations)) }
-        item {
-          Column {
-            IntegrationList(app, integrations, navigate)
-            Hairline()
-            TalosRow(app, key.clusterKey, integrations) { navigate(TalosKey) }
-          }
-        }
-      } else {
-        item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+      when (val status = ContextStatus.of(cluster, null, now)) {
+        is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
+        is ContextStatus.Broken -> item { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(status.problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+        else -> Unit
       }
-      item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
-      item { ReadOnlyRow(app, cluster.key) }
-      if (inUse) item { NodeShellPods(app, cluster) }
+      if (cluster.tlsServerName != null || cluster.proxy != null) item { ConnectionFacts(cluster) }
+      for (part in parts) {
+        when (part) {
+          ClusterPart.SIGN_IN_CARD -> item { CloudSignInCard(cluster) }
+          ClusterPart.SIGN_IN_ROW -> (cloudStatus as? OidcStatus.SignedIn)?.let { status -> cloud?.let { item { CloudSignedInRows(it, status, onSignIn = { cloudSigningIn = true }, onSignOut = cloudSignOut) } } }
+          ClusterPart.OIDC_FACTS -> if (session != null && signIn != null) item { SignInFacts(session.config, signIn) }
+          ClusterPart.ACCESS -> item { AccessSection(app, cluster) }
+          ClusterPart.VERSIONS ->
+            item {
+              val versions = clusterVersions()
+              if (versions.isNotEmpty()) {
+                Column {
+                  Section(stringResource(R.string.about_versions))
+                  VersionRows(versions)
+                }
+              }
+            }
+          ClusterPart.INTEGRATIONS -> {
+            item { Section(stringResource(R.string.fleet_integrations)) }
+            item { IntegrationList(app, integrations, navigate) }
+          }
+          ClusterPart.TALOS ->
+            item {
+              Column {
+                Hairline()
+                TalosRow(app, key.clusterKey, integrations) { navigate(TalosKey) }
+              }
+            }
+          ClusterPart.NOT_IN_USE -> item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
+          ClusterPart.SAFETY -> {
+            item { Box(Modifier.padding(top = 16.dp)) { Section(stringResource(R.string.cluster_safety)) } }
+            item { ReadOnlyRow(app, cluster.key) }
+          }
+          ClusterPart.NODE_SHELLS -> item { NodeShellPods(app, cluster) }
+        }
+      }
     }
-    val needsSignIn = signIn?.needsSignIn() == true || cloudStatus?.needsSignIn() == true
+    val needsSignIn = signIn?.needsSignIn() == true
     ActionBar(
       listOfNotNull(
-        if (inUse) PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ) { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }
+        // Signed out, nothing is read: the card says so and Rescan waits in the menu.
+        if (inUse) PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ, menu = signedOut) { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }
         else PageAction(stringResource(R.string.cluster_use), ActionRole.CHANGE, primary = true, enabled = cluster.problem == null) { app.clusters.select(cluster) },
         // What the page is opened for while the cluster in use waits for a sign-in.
         signIn?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { signingIn = true } },
         signIn?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, enabled = it != OidcStatus.SignedOut) { scope.launch { withContext(Dispatchers.IO) { session?.signOut() } } } },
-        cloudStatus?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { cloudSigningIn = true } },
-        // Deletes the stored credentials, not only the token.
-        cloudStatus?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, enabled = it != OidcStatus.SignedOut) { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } } },
+        // Refused credentials stay stored until replaced or deleted: the card signs in again, the menu deletes them.
+        (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
         PageAction(stringResource(R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
@@ -302,53 +315,6 @@ private fun SignInFacts(config: OidcConfig, status: OidcStatus) {
         )
       } else null
     FlatRows(listOfNotNull(FactRow(stringResource(R.string.oidc_issuer), config.issuer, mono = true), FactRow(stringResource(R.string.oidc_client), config.clientId, mono = true), state, expires)) { Fact(it) }
-  }
-}
-
-/**
- * The cloud the cluster signs in at in place of its exec plugin: which cluster there, the kind
- * of credentials kept (never their values), who they are, and when the token is made again.
- */
-@Composable
-private fun CloudFacts(session: CloudSession, status: OidcStatus) {
-  val now by produceState(System.currentTimeMillis() / 1000, status) {
-    while (true) {
-      value = System.currentTimeMillis() / 1000
-      delay(1_000)
-    }
-  }
-  val credentials = session.method
-  val who = (status as? OidcStatus.SignedIn)?.who ?: (status as? OidcStatus.Lapsed)?.who
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Section(stringResource(R.string.oidc_section))
-    val token =
-      when (status) {
-        OidcStatus.SignedOut -> FactRow(stringResource(R.string.oidc_state), stringResource(R.string.cloud_state_none))
-        is OidcStatus.Lapsed -> FactRow(stringResource(R.string.oidc_state), stringResource(R.string.cloud_state_refused))
-        is OidcStatus.SignedIn -> {
-          val left = status.expiresAt?.let { it - now }
-          FactRow(
-            stringResource(R.string.cloud_token),
-            when {
-              status.expiresAt == null && credentials is CloudCredentials.Rancher -> stringResource(R.string.cloud_token_no_expiry)
-              left == null -> stringResource(R.string.cloud_token_next_read)
-              left <= CloudSession.MARGIN_SECONDS -> stringResource(R.string.oidc_expires_renewing)
-              else -> stringResource(R.string.oidc_expires_renews, timeLeft(left))
-            },
-          )
-        }
-      }
-    FlatRows(
-      listOfNotNull(
-        FactRow(stringResource(R.string.cloud_provider), session.plugin.provider.title()),
-        session.plugin.target()?.let { FactRow(stringResource(R.string.cloud_cluster), it, mono = true) },
-        credentials?.let { FactRow(stringResource(R.string.cloud_credentials), it.method()) },
-        who?.let { FactRow(stringResource(R.string.oidc_signed_in_as), it, mono = true) },
-        token,
-      )
-    ) {
-      Fact(it)
-    }
   }
 }
 
