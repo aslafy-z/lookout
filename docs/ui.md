@@ -75,15 +75,24 @@ The grammar, in the order a screen is checked against it:
    gray ring; a healthy pill is gray. Green is kept for one thing: what a
    write answered (the notice above the action bar, the result in a
    sheet).
-5. **A row shows its state once, in its glyph.** The glyph is the worst of
-   what the row says. The lines under it say why in words: the line that
-   explains a warning or a failure takes the first text color, the rest
-   the second. Counts ("2 failing"), a role ("NotReady 4 d"), a usage do
-   not take a status color.
-6. **Status text is for a sentence that stands alone**, with no glyph
-   beside it: the problem line under a headline, a read or a write that
-   failed. A failure in the words of a machine or a network (a dial error,
-   a stack) goes under `Details`, behind one plain sentence.
+5. **A row shows its state once, in its glyph.** Red is for what does
+   not answer, amber for what answers and needs a look, whatever the
+   count: a machine is red when its Node is not ready or its Talos API is
+   silent, and amber when it is overloaded, cordoned, or has pods that
+   fail or are degraded (`MachineRank`, `kube/Fleet.kt`). A load over
+   twice the CPUs is a look, on the list and on the machine's page. The
+   lines under the glyph say why in words: the line that explains it takes
+   the first text color, the rest the second. A count or a usage does not
+   take a status color. Among counts, what fails takes the weight of a
+   label and the first text color ("2 failing"); what is degraded or
+   pending stays in the second.
+6. **Status text is for a sentence that stands alone**: the problem line
+   under a headline, a read or a write that failed, and the words that
+   say a red row is down ("NotReady 5 d", or "Talos API not answering" on
+   a machine still ready), once a row, in the failing color. Nothing
+   amber is written in amber on a row. A failure in the words of a machine
+   or a network (a dial error, a stack) goes under `Details`, behind one
+   plain sentence.
 7. **A fill is the loudest thing on a screen.** `errorContainer` is for
    what Now puts first and for a banner; never for a chip in a row.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,

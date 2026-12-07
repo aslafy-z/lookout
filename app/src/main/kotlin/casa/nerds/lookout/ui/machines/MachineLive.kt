@@ -81,7 +81,7 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
             when (s.loadLevel) {
               LoadLevel.OK -> null
               LoadLevel.HIGH -> Health.WARN to stringResource(R.string.machine_load_high, s.cores)
-              LoadLevel.OVERLOADED -> Health.FAIL to stringResource(R.string.machine_load_over, s.cores)
+              LoadLevel.OVERLOADED -> Health.WARN to stringResource(R.string.machine_load_over, s.cores)
             },
           )
           StatRow(

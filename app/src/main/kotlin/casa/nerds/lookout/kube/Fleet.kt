@@ -65,6 +65,41 @@ data class FleetMachine(
 
   val trouble: Boolean
     get() = down || failing > 0 || pending > 0 || load != LoadLevel.OK
+
+  val rank: MachineRank
+    get() = MachineRank.of(ready, talosError != null, down, load, failing, degraded, pending)
+}
+
+/**
+ * How much a machine asks for, worst first: the one glyph of its row on the Machines tab, and
+ * its place in its site.
+ */
+enum class MachineRank {
+  /** It does not answer: its Node is not ready, or its Talos API is silent. */
+  DOWN,
+
+  /** It is up and something about it needs a look. */
+  LOOK,
+
+  /** It is up, and pods wait on it. */
+  WAITING,
+  FINE;
+
+  companion object {
+    /**
+     * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
+     * [flagged] is what else is said of the machine itself (cordoned, a Talos service unhealthy,
+     * a KubeSpan link down, a stage or a clock that is off). A load however high, and pods
+     * however many that fail or are degraded, are a look: the machine still answers.
+     */
+    fun of(ready: Boolean, talosSilent: Boolean, flagged: Boolean, load: LoadLevel, failing: Int, degraded: Int, pending: Int): MachineRank =
+      when {
+        !ready || talosSilent -> DOWN
+        flagged || load != LoadLevel.OK || failing > 0 || degraded > 0 -> LOOK
+        pending > 0 -> WAITING
+        else -> FINE
+      }
+  }
 }
 
 /** Machines that share a topology zone. [machines] puts trouble first. */
@@ -141,12 +176,16 @@ object Fleet {
   /** Each of [machines] with the counts of its pods in [byMachine], as [podsByMachine] sorts them. */
   fun withPods(machines: List<FleetMachine>, byMachine: Map<String, List<PodSummary>>): List<FleetMachine> = machines.map { withPods(it, byMachine[it.name].orEmpty()) }
 
-  /** Machines grouped by zone: a machine down first, then pods in trouble, then by name; the zoneless last. */
+  /**
+   * Machines grouped by zone: in a site the machines that do not answer first, then by what is
+   * said of the machine, then pods in trouble, then by name. Sites follow the same order by their
+   * worst machine; the zoneless last.
+   */
   fun sites(machines: List<FleetMachine>): List<FleetSite> =
     machines
       .groupBy { it.zone }
-      .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(compareByDescending<FleetMachine> { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name })) }
-      .sortedWith(compareBy<FleetSite> { it.zone == null }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.zone })
+      .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(compareByDescending<FleetMachine> { it.rank == MachineRank.DOWN }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name })) }
+      .sortedWith(compareBy<FleetSite> { it.zone == null }.thenByDescending { site -> site.machines.any { it.rank == MachineRank.DOWN } }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.zone })
 
   /**
    * [machines] each with what the health rules found about it, and what they found about the
