@@ -1922,6 +1922,7 @@
     <string name="now_group_helm_failed">%1$d Helm releases failed</string>
     <string name="now_group_helm_pending">%1$d Helm releases stopped half way</string>
     <string name="integration_helm_denied">cannot list Secrets</string>
+    <string name="link_helm_release">helm release</string>
     <string name="helm_title">Helm releases</string>
     <string name="helm_release_subtitle">Helm release · %1$s</string>
     <string name="helm_filter_placeholder">Name, namespace or status</string>
