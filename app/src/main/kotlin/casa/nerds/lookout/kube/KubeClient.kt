@@ -72,6 +72,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     return EventList(ListMeta(resourceVersion = page.metadata.resourceVersion), items)
   }
 
+  /** The warning events of [namespace], or of every namespace: one page of at most 500, for a count and the last warning of each pod. */
+  suspend fun warningEvents(namespace: String? = null): List<KubeEvent> =
+    get(collection("/api/v1", "events", namespace) + "?fieldSelector=" + enc("type=Warning") + "&limit=500", EventList.serializer()).items
+
   /** From the API server's cache (resourceVersion=0): no etcd round trip, fine for a view. */
   suspend fun listNodes(): NodeList = get("/api/v1/nodes?resourceVersion=0", NodeList.serializer())
 
