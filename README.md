@@ -163,6 +163,7 @@ ones that add screens can be turned off per cluster.
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
 | Routing | Gateway API |
+| Packages | Helm (read-only) |
 | Machines | Talos Linux |
 
 ## What it does
@@ -246,6 +247,8 @@ Each line opens on its detail. The full description of every screen is in
 - A page per kind (workloads, Pods, Services, Nodes, PVCs, ConfigMaps,
   Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs) with tabs for metrics,
   events and YAML. Any other kind gets a generic page.
+- A rollout in progress on a Deployment, StatefulSet or DaemonSet shows live
+  on its page: new and old pods, progress, and why it is stuck when it is.
 - One log view for pods, workloads (pods merged by time) and Talos services,
   with follow, filter and structured JSON or logfmt lines.
 - With VictoriaLogs or Loki in the cluster, the history of a pod's or a
@@ -273,8 +276,9 @@ Each line opens on its detail. The full description of every screen is in
 <details>
 <summary><b>Actions and shell</b>: a short list of writes, a terminal, port-forwards</summary>
 
-- A short list of writes: restart, scale, roll back a Deployment to its
-  previous revision, targeted edits shown as a diff before they are sent
+- A short list of writes: restart, scale, roll back a Deployment,
+  StatefulSet or DaemonSet to a revision picked from its history, pause and
+  resume a Deployment's rollout, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
   one label or annotation), delete a pod (its controller recreates it; a
   pod nothing owns is gone for good, as the confirmation says), cordon,
