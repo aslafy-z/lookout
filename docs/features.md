@@ -701,8 +701,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     Preview (for a name that promises text or an image), Download and Share.
     A tap opens the preview; a file whose name says it has none (audio,
     video, archives and the like) opens a sheet with its name, size and
-    type, Download and Share. A device says why it is not read and has no
-    action.
+    type, Download and Share. A device, raw memory or an open descriptor
+    says why it is not read and has no action.
   - **Download and Share** read the file whole through the same `read`
     stream, a chunk at a time as Talos sends it, into a copy in the
     app's cache, so its size never weighs on memory; a line above the action
@@ -722,7 +722,7 @@ opens on it, marked with the time it was read, while fresh data loads.
     `/etc/kubernetes/pki`, any `pki` directory, any path naming `secret`,
     service account token volumes, `*.key` and keystore files, kubeconfigs
     and talosconfigs, SSH keys, and under `/proc` what shows a process's
-    memory, environment or files. A symbolic link is judged by where it
+    environment, memory map or files. A symbolic link is judged by where it
     leads too. Such an entry carries a lock and "Credentials" with the
     reason under its name, in a listing and on its page, and keeps every
     action: Preview, Download and Share. Each of them first asks for the
@@ -749,7 +749,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     out not to be text on the way. An image that holds no credentials
     previews without the unlock: a preview stays on the screen. Nothing
     read is logged. Only what is no file at all is refused: `/dev`,
-    devices, pipes and sockets, and what the Talos API itself refuses. The
+    devices, pipes and sockets, raw memory (`/proc/kcore` and a process's
+    `mem`), a process's open descriptors (`/proc/*/fd/*`), the same seen
+    through a process's `root` or `cwd`, and what the Talos API itself
+    refuses. The
     gate of Talos resources (`talos/TalosGate.kt`) is another matter and
     refuses sensitive types as before.
   - **Limits.** A link in the middle of a typed path is resolved by the

@@ -2032,6 +2032,8 @@
     <string name="talos_file_credentials">it holds a key or a login</string>
     <string name="talos_file_process">it shows a process\'s memory, environment or files</string>
     <string name="talos_file_device">devices are not files to read</string>
+    <string name="talos_file_memory">raw memory is not a file to read</string>
+    <string name="talos_file_descriptor">open descriptors are not files to read</string>
     <string name="talos_file_etcd">it holds the etcd database, Secrets included</string>
     <string name="talos_file_private_key">it holds a private key</string>
     <string name="talos_file_special">it is a device, a pipe or a socket</string>

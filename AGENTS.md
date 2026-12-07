@@ -44,7 +44,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
   configuration are marked as credentials, and such a file is read, shown,
   downloaded or shared only after the device unlock, each time
-  (`unlockFile`); only devices are refused. The reads that are kept
+  (`unlockFile`); only devices, raw memory (`/proc/kcore`, `/proc/*/mem`)
+  and open descriptors (`/proc/*/fd/*`) are refused. The reads that are kept
   (`ClusterData.talosPath`) never hold what such a file says: a page reads
   it once after the unlock (`ClusterData.talosReveal`) and shows it behind
   `SecureWindow`. A file leaves the phone through

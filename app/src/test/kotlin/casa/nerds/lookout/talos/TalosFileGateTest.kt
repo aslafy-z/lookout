@@ -64,12 +64,43 @@ class TalosFileGateTest {
 
   @Test
   fun procAndDevCannotLeadAround() {
-    listOf("/proc/1/root", "/proc/1/root/system/secrets/etcd/peer.key", "/proc/self/cwd/system/state/config.yaml", "/proc/42/environ", "/proc/42/mem", "/proc/kcore", "/proc/42/fd/3").forEach(::credentials)
+    listOf("/proc/1/root", "/proc/1/root/system/secrets/etcd/peer.key", "/proc/self/cwd/system/state/config.yaml", "/proc/42/environ", "/proc/self/environ", "/proc/42/fd").forEach(::credentials)
   }
 
   @Test
-  fun onlyDevicesAreRefused() {
-    listOf("/dev", "/dev/sda", "/dev/mapper/root", "/etc/../dev/null").forEach { assertEquals("devices are not files to read", TalosFileGate.refusal(it)?.en()) }
+  fun rawMemoryIsRefused() {
+    listOf("/proc/kcore", "/PROC/KCORE", "/proc/42/mem", "/proc/self/mem", "/proc/42/task/43/mem", "/proc/1/root/proc/kcore", "/proc/1/root/proc/42/mem", "/proc/self/cwd/proc/kcore").forEach {
+      assertEquals("$it", "raw memory is not a file to read", TalosFileGate.refusal(it)?.en())
+    }
+  }
+
+  @Test
+  fun openDescriptorsAreRefused() {
+    listOf("/proc/42/fd/3", "/proc/self/fd/0", "/proc/42/task/43/fd/1", "/proc/1/root/proc/42/fd/3", "/proc/42/fd/3/x").forEach {
+      assertEquals("$it", "open descriptors are not files to read", TalosFileGate.refusal(it)?.en())
+    }
+  }
+
+  @Test
+  fun theirNeighboursAreNotRefused() {
+    listOf("/proc/42/fd", "/proc/42/fdinfo/3", "/proc/42/environ", "/proc/meminfo", "/proc/42/maps", "/proc/42/root/var/mem", "/var/lib/mem", "/opt/fd/3", "/proc/42/smem").forEach {
+      assertNull("$it should not be refused", TalosFileGate.refusal(it))
+    }
+  }
+
+  @Test
+  fun rawMemoryAndDescriptorsGetNoAction() {
+    listOf("/proc/kcore", "/proc/42/mem", "/proc/42/fd/3").forEach { path ->
+      FileKind.entries.forEach { kind -> assertEquals("$path as $kind", FileActions.NONE, TalosFileGate.actions(path, kind)) }
+      assertThrows(TalosFileRefused::class.java) { TalosFileGate.admit(path) }
+    }
+    assertEquals(FileActions.NONE, TalosFileGate.actions("/var/run/core", FileKind.BINARY, target = "/proc/kcore"))
+    assertEquals(FileActions.NONE, TalosFileGate.actions("/var/run/sock", FileKind.TEXT, target = "/proc/1/fd/4"))
+  }
+
+  @Test
+  fun devicesAreRefused() {
+    listOf("/dev", "/dev/sda", "/dev/mapper/root", "/etc/../dev/null", "/proc/1/root/dev/sda").forEach { assertEquals("devices are not files to read", TalosFileGate.refusal(it)?.en()) }
     listOf("/system/secrets/etcd/ca.key", "/var/lib/etcd/member/snap/db", "/root/.ssh/id_rsa", "/proc/1/environ", "/var/device", "/etc/dev").forEach { assertNull("$it should not be refused", TalosFileGate.refusal(it)) }
   }
 

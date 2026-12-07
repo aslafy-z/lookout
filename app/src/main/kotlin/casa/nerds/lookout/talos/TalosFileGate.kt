@@ -14,7 +14,8 @@ class TalosFileRefused(path: String, why: Txt) : TxtException(txt(R.string.talos
  * included: what counts as credentials is decided here, and nowhere else, and such a file is
  * shown, downloaded or shared only once the device unlock confirmed it, each time. A path is
  * judged before it is asked for, a symbolic link by where it leads, and what a text holds is
- * judged again as it is read. Only a device is refused outright.
+ * judged again as it is read. Only what is no file is refused outright: a device, a process's
+ * raw memory and its open descriptors.
  */
 object TalosFileGate {
   /** The most of one file that is read and shown. */
@@ -25,6 +26,8 @@ object TalosFileGate {
   private val CREDENTIALS = txt(R.string.talos_file_credentials)
   private val PROCESS = txt(R.string.talos_file_process)
   private val DEVICE = txt(R.string.talos_file_device)
+  private val MEMORY = txt(R.string.talos_file_memory)
+  private val DESCRIPTOR = txt(R.string.talos_file_descriptor)
 
   /** Credentials wherever they appear in a path, so a view of the root under `/proc/1/root` is covered too. */
   private val SENSITIVE_TREES =
@@ -41,7 +44,7 @@ object TalosFileGate {
   private val SENSITIVE_EXTENSIONS = listOf(".key", ".p12", ".pfx", ".jks")
   private val SENSITIVE_NAMES =
     setOf("token", "admin.conf", "kubelet.conf", "controller-manager.conf", "scheduler.conf", "super-admin.conf", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".netrc", "shadow")
-  private val SENSITIVE_PROC = setOf("environ", "mem", "kcore", "kmem", "root", "cwd", "exe", "fd", "map_files", "pagemap", "auxv")
+  private val SENSITIVE_PROC = setOf("environ", "kmem", "root", "cwd", "exe", "fd", "map_files", "pagemap", "auxv")
 
   /** [path] as an absolute path without `.`, `..` or doubled slashes. */
   fun normalize(path: String): String {
@@ -61,8 +64,35 @@ object TalosFileGate {
 
   private fun segments(path: String) = normalize(path).lowercase().split('/').filter { it.isNotEmpty() }
 
-  /** Why [path] is no file to read, or null when it may be one: what is under `/dev` is a device. */
-  fun refusal(path: String): Txt? = if (segments(path).firstOrNull() == "dev") DEVICE else null
+  /** What follows the directory of a process or of one of its threads in [segments], or null when they name none. */
+  private fun underProcess(segments: List<String>): List<String>? {
+    if (segments.size < 2 || segments[0] != "proc") return null
+    val rest = segments.drop(2)
+    return if (rest.size >= 2 && rest[0] == "task") rest.drop(2) else rest
+  }
+
+  /** [segments] from the machine's root: a process's `root` or `cwd` may lead there, so `/proc/1/root/proc/kcore` is `/proc/kcore`. */
+  private tailrec fun fromRoot(segments: List<String>): List<String> {
+    val rest = underProcess(segments) ?: return segments
+    return if (rest.firstOrNull() in ROOT_VIEWS) fromRoot(rest.drop(1)) else segments
+  }
+
+  /**
+   * Why [path] is no file to read, or null when it may be one: what is under `/dev` is a device,
+   * `/proc/kcore` and a process's `mem` are raw memory, and what is under its `fd` are open
+   * descriptors.
+   */
+  fun refusal(path: String): Txt? {
+    val segments = fromRoot(segments(path))
+    if (segments.firstOrNull() == "dev") return DEVICE
+    if (segments == KCORE) return MEMORY
+    val process = underProcess(segments) ?: return null
+    return when {
+      process == MEM -> MEMORY
+      process.size >= 2 && process[0] == "fd" -> DESCRIPTOR
+      else -> null
+    }
+  }
 
   /**
    * Why what is at [path] counts as credentials, or null when its name says nothing of the
@@ -159,7 +189,7 @@ object TalosFileGate {
 
   /**
    * What the file at [path] may do, [kind] being what its name or its first bytes say it is.
-   * A device, or a link that leads to one ([target]), gets nothing. A path that names
+   * What is no file, or a link that leads to one ([target]), gets nothing. A path that names
    * credentials, or a link to one, keeps every action, and each of them, the preview
    * included, first takes the device unlock. Any other text is judged whole by [Scanner] as it
    * leaves, whatever its size, so it needs no unlock until that finds something. An image or
@@ -175,6 +205,9 @@ object TalosFileGate {
   /** Whether a file received as [received] still needs the unlock that [asked] says was or was not given. */
   fun unlockAfter(received: Received, asked: Boolean): Boolean = !received.text && !asked && received.credentials == null
 
+  private val ROOT_VIEWS = setOf("root", "cwd")
+  private val KCORE = listOf("proc", "kcore")
+  private val MEM = listOf("mem")
   private const val MAX_LINE = 64 * 1024
   private const val OVERLAP = 64
   private val MACHINE_KEY = Regex("^machine:\\s*$")
