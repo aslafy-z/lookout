@@ -902,7 +902,10 @@ what changed), and what each integration's own tool does:
     of the state Android saves of the screen. The request on the
     confirmation shows `••••••••` in place of each value, and the diff
     says `<hidden>` for a value that stays and `<hidden, new value>` for
-    one that changes. A value that is not text (a Secret's bytes, a
+    one that changes. The copy of the manifest that `kubectl apply` keeps in
+    the `kubectl.kubernetes.io/last-applied-configuration` annotation, which
+    holds a Secret's values in clear, reads `<hidden>` too, in the diff and
+    on the YAML tab, and the Annotation form does not offer it. A value that is not text (a Secret's bytes, a
     ConfigMap's `binaryData`) is refused, and so is any change to an
     object marked `immutable`.
   - Spec field (custom resources, and every built-in kind outside the core

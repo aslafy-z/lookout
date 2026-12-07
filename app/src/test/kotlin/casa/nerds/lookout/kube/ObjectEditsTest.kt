@@ -132,6 +132,18 @@ class ObjectEditsTest {
     )
   }
 
+  @Test
+  fun theLastAppliedCopyOfASecretIsNeverShown() {
+    val applied = obj(
+      """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","resourceVersion":"41","annotations":{"note":"kept","kubectl.kubernetes.io/last-applied-configuration":"{\"stringData\":{\"pass\":\"s3cr3t\"}}"}},"data":{"pass":"czNjcjN0"}}"""
+    )
+    assertEquals(mapOf("note" to "kept"), ObjectEdits.annotations(applied))
+    val after = JsonObject(applied + ("data" to obj("""{"pass":"cMOkc3M="}""")))
+    assertFalse(ObjectEdits.diff(applied, after).any { "s3cr3t" in it.text })
+    assertFalse("s3cr3t" in YamlView.render(applied))
+    assertTrue("note: kept" in YamlView.render(applied))
+  }
+
   private val widget = obj("""{"apiVersion":"example.com/v1","kind":"Widget","metadata":{"name":"w","resourceVersion":"41"},"spec":{"suspend":false,"replicas":2,"mode":"fast","interval":"5m","nested":{"a":1}}}""")
   private val suspend = SchemaField("suspend", SchemaField.Type.BOOLEAN)
   private val replicas = SchemaField("replicas", SchemaField.Type.INTEGER, minimum = 1, maximum = 9, required = true)

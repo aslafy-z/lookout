@@ -136,7 +136,8 @@ object ObjectEdits {
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 
-  fun annotations(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "annotations"))
+  /** The annotations a form starts from. A Secret's copy of its last applied manifest holds its values in clear and is left out. */
+  fun annotations(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "annotations")).let { if (secret(obj)) it - YamlView.LAST_APPLIED else it }
 
   /** Why [edit] is not made on [obj], in words for the person; null when it can be sent. */
   fun refusal(obj: JsonObject, edit: ObjectEdit): Txt? =
@@ -321,7 +322,7 @@ object ObjectEdits {
   /** The Secret [obj] with every value replaced by a word: [HIDDEN], or [HIDDEN_NEW] where it is not the value [before] holds. */
   private fun hidden(obj: JsonObject, before: JsonObject): JsonObject =
     JsonObject(
-      obj.mapValues { (field, value) ->
+      YamlView.withoutApplied(obj).mapValues { (field, value) ->
         if (field in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { (key, v) -> JsonPrimitive(if ((before[field] as? JsonObject)?.get(key) == v) HIDDEN else HIDDEN_NEW) }) else value
       }
     )
@@ -388,7 +389,7 @@ object ObjectEdits {
 
   private val COUNTERS = setOf("generation", "resourceVersion")
   private val SECRET_VALUES = setOf("data", "stringData")
-  private const val HIDDEN = "<hidden>"
+  private const val HIDDEN = YamlView.HIDDEN
   private const val HIDDEN_NEW = "<hidden, new value>"
   private val WITH_DATA = setOf("ConfigMap", "Secret")
   private val BOOLEANS = setOf("true", "false")

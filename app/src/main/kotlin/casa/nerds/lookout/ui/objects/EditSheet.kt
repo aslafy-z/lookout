@@ -234,7 +234,10 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
                         Text(field.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         Switch(checked = value.text == "true", onCheckedChange = { put(it.toString()); touched = true })
                       }
-                    SchemaField.Type.CHOICE -> Chips(field.choices, selected = value.text) { put(it); touched = true }
+                    SchemaField.Type.CHOICE -> {
+                      Label(R.string.edit_field_value)
+                      Chips(field.choices, selected = value.text) { put(it); touched = true }
+                    }
                     SchemaField.Type.INTEGER -> Field(R.string.edit_field_value, value, shown, keyboard = KeyboardType.Number, onDone = review) { value = it; touched = true }
                     SchemaField.Type.TEXT -> Field(R.string.edit_field_value, value, shown, onDone = review) { value = it; touched = true }
                   }
