@@ -139,6 +139,18 @@ No operator runs: the objects of Argo CD, cert-manager, CloudNativePG, the
 Gateway API and Rook carry the status one would write, with the CRDs and
 the relative dates of the fixtures (`dev/fixtures/lib.sh`).
 
+### Retaking the screenshots
+
+`mise run screenshots` retakes `docs/screenshots/` in both themes, records
+the demo loop and draws the README images of `docs/assets/` (`hero-*`,
+`screens-*`, `loop-*`) from them, under the same file names. It wants the
+demo above in an emulator named by `ANDROID_SERIAL`: Lookout installed, the
+two files of `lookout-demo` imported, that cluster in use, the theme on
+Auto. `dev/screenshots/take.py` walks the app by its links with the demo
+status bar on and waits for a calm host, since a machine in Docker reports
+the host's load; `dev/screenshots/compose.py` needs no device and can be
+run alone to redraw the images. They need Pillow and ffmpeg.
+
 ### The fixtures on kind
 
 A `kind` cluster of your own (`kind create cluster --name lookout
@@ -356,6 +368,7 @@ mise run test          # JVM unit tests
 mise run test:device   # Compose UI tests on the running emulator
 mise run bench:scale   # time the derivations over a made-up 3000-pod cluster (see below)
 mise run shot          # screenshot to build/shot.png
+mise run screenshots   # retake docs/screenshots and the README images (see above)
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
 

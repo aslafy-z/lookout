@@ -35,6 +35,10 @@ run = "android run --apks=app/build/outputs/apk/debug/app-debug.apk"
 description = "Save a screenshot of the device to build/shot.png"
 run = "mkdir -p build && android screen capture -o build/shot.png"
 
+[tasks.screenshots]
+description = "Retake docs/screenshots and the README images of docs/assets from the demo homelab, on the emulator named by ANDROID_SERIAL"
+run = ["dev/screenshots/take.py", "dev/screenshots/compose.py"]
+
 [tasks."dev:fixtures"]
 description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux, Helm) and shell targets into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/apply.sh"
