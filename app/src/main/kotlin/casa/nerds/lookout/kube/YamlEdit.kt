@@ -135,7 +135,7 @@ object YamlEdit {
 
   private fun StringBuilder.block(element: JsonObject, indent: Int) {
     for ((key, value) in element) {
-      append(" ".repeat(indent)).append(if (plain(key)) key else JsonPrimitive(key).toString()).append(':')
+      append(" ".repeat(indent)).append(if (plain(key)) key else quoted(key)).append(':')
       value(value, indent)
     }
   }
@@ -175,7 +175,7 @@ object YamlEdit {
         }
         repeat(trailing - 1) { append('\n') }
       }
-      else -> append(' ').append(JsonPrimitive(s).toString()).append('\n')
+      else -> append(' ').append(quoted(s)).append('\n')
     }
   }
 
@@ -184,15 +184,40 @@ object YamlEdit {
     if (s.isEmpty() || s.trim() != s || typed(s) != null || NUMBER_LIKE.matches(s) || s.lowercase() in WORDS) return false
     val first = s[0]
     val starts = first.isLetterOrDigit() || first in "_/." || (first == '-' && s.length > 1 && (s[1].isLetter() || s[1] == '-') && !s.startsWith("---"))
-    return starts && s.none { it < ' ' || it == '\u007f' } && ": " !in s && " #" !in s && !s.endsWith(':')
+    return starts && s.none(::shapeless) && ": " !in s && " #" !in s && !s.endsWith(':')
   }
 
   /** Whether [s], of several lines, can be written as a literal block: nothing a block would lose or misread. */
   private fun literal(s: String): Boolean {
     if ('\n' !in s || s.trimEnd('\n').isEmpty()) return false
     val lines = s.trimEnd('\n').split('\n')
-    return !lines[0].startsWith(' ') && lines.none { line -> line.any { (it < ' ' && it != '\t') || it == '\u007f' } || (line.isNotEmpty() && line.isBlank()) || line.endsWith(' ') || line.endsWith('\t') }
+    // A block takes its indent from its first line that is not empty: one that starts with a space would give its own.
+    if (lines.first { it.isNotEmpty() }.startsWith(' ')) return false
+    return lines.none { line -> line.any { it != '\t' && shapeless(it) } || (line.isNotEmpty() && line.isBlank()) || line.endsWith(' ') || line.endsWith('\t') }
   }
+
+  /** [s] in double quotes, on one line: line breaks, tabs and what has no shape are written as escapes. */
+  private fun quoted(s: String): String = buildString {
+    append('"')
+    for (c in s) {
+      when {
+        c == '"' -> append("\\\"")
+        c == '\\' -> append("\\\\")
+        c == '\n' -> append("\\n")
+        c == '\r' -> append("\\r")
+        c == '\t' -> append("\\t")
+        shapeless(c) -> append("\\u").append(c.code.toString(16).padStart(4, '0'))
+        else -> append(c)
+      }
+    }
+    append('"')
+  }
+
+  /**
+   * Whether [c] is a character a person cannot see and a YAML reader may take for something
+   * else: a control character, a line or paragraph separator, a byte order mark.
+   */
+  private fun shapeless(c: Char): Boolean = c < ' ' || c in '\u007f'..'\u009f' || c == '\u2028' || c == '\u2029' || c == '\ufeff'
 
   /** What a scalar written without quotes is when it is not a string: null, a boolean or a number. */
   private fun typed(s: String): JsonElement? =
