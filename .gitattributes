@@ -1,0 +1,2 @@
+# Written by dev/demo/capture.py: one line of JSON, read by the app, not by people.
+app/src/main/assets/demo/cluster.json -diff linguist-generated
