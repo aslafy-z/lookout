@@ -7,6 +7,7 @@ import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.FileContent
@@ -53,7 +54,8 @@ class DemoDataSetTest {
   @Test
   fun leavesOutTheTypesThatHoldKeys() = runBlocking {
     val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
-    assertTrue(talos.list("controlplane", "Manifests.kubernetes.talos.dev", control).isEmpty())
+    // The demo serves no type that holds secrets: a read of one is refused, not answered empty.
+    assertTrue(runCatching { talos.list("controlplane", "Manifests.kubernetes.talos.dev", control) }.exceptionOrNull().let { it is GrpcException && it.code == 9 })
     val text = asset("talos.json").readText()
     val decoded = Regex("\"([A-Za-z0-9+/=]{8,})\"").findAll(text).joinToString("\n") { runCatching { String(Base64.getDecoder().decode(it.groupValues[1]), Charsets.ISO_8859_1) }.getOrDefault("") }
     for (secret in listOf("PRIVATE KEY", "token-secret")) assertTrue(secret, secret !in decoded)

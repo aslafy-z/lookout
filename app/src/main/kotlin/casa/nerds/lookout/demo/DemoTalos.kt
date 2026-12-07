@@ -2,6 +2,8 @@ package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.talos.TalosCatalog
+import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.text.txt
 import com.google.protobuf.Timestamp
@@ -28,7 +30,8 @@ import kotlinx.serialization.json.intOrNull
  * type, directories and files, service logs and events. Times in resources, events and the boot
  * time move by the time since the capture, as the Kubernetes side does. Every call that changes
  * a machine is refused with [DemoApi.READ_ONLY]; the kernel log is empty: it is the host's in
- * Docker, and stays out of the data set.
+ * Docker, and stays out of the data set. A type that holds secrets ([TalosGate.locked]) is
+ * refused too: the data set holds none, and a read of one gets nothing even if it did.
  */
 class DemoTalos(private val root: JsonObject, private val clock: () -> Instant = Instant::now) {
 
@@ -38,6 +41,13 @@ class DemoTalos(private val root: JsonObject, private val clock: () -> Instant =
   private val capturedAt: Instant = Instant.parse((root["capturedAt"] as JsonPrimitive).content)
   private val endpoint: String = (root["endpoint"] as JsonPrimitive).content
   private val nodes: JsonObject = root["nodes"] as JsonObject
+
+  /** The types that hold secrets, by id, from the resource definitions. */
+  private val locked: Set<String> by lazy {
+    TalosCatalog.of(messages(root["definitions"]).map { TalosClient.resourceOf(Resource.parseFrom(it)) }).types.filter { TalosGate.locked(it) != null }.mapTo(HashSet()) { it.type }
+  }
+
+  private fun noSecrets() = Answer(emptyList(), FAILED_PRECONDITION, Words.say(txt(R.string.talos_locked_demo)))
 
   /** Hostnames to addresses: a node header may name either. */
   private val addresses: Map<String, String> = nodes.mapNotNull { (address, node) -> ((node as JsonObject)["hostname"] as? JsonPrimitive)?.contentOrNull?.let { it to address } }.toMap()
@@ -50,14 +60,20 @@ class DemoTalos(private val root: JsonObject, private val clock: () -> Instant =
     return when (method) {
       "cosi.resource.State/List" -> {
         val r = StateOuterClass.ListRequest.parseFrom(request)
+        if (r.type in locked) return noSecrets()
         Answer(resources(node, r.namespace, r.type, shift).map { StateOuterClass.ListResponse.newBuilder().setResource(it).build().toByteArray() })
       }
       "cosi.resource.State/Get" -> {
         val r = StateOuterClass.GetRequest.parseFrom(request)
+        if (r.type in locked) return noSecrets()
         resources(node, r.namespace, r.type, shift).firstOrNull { it.metadata.id == r.id }?.let { Answer(listOf(StateOuterClass.GetResponse.newBuilder().setResource(it).build().toByteArray())) }
           ?: Answer(emptyList(), NOT_FOUND, "resource ${r.type}(${r.namespace}/${r.id}@undefined) doesn't exist")
       }
-      "cosi.resource.State/Watch" -> Answer(watch(node, StateOuterClass.WatchRequest.parseFrom(request), shift), stays = true)
+      "cosi.resource.State/Watch" -> {
+        val r = StateOuterClass.WatchRequest.parseFrom(request)
+        if (r.type in locked) return noSecrets()
+        Answer(watch(node, r, shift), stays = true)
+      }
       "machine.MachineService/List" -> files(node, Machine.ListRequest.parseFrom(request).root.ifEmpty { "/" }, "list")
       "machine.MachineService/Read" -> files(node, Machine.ReadRequest.parseFrom(request).path, "read")
       "machine.MachineService/Logs" -> {
@@ -138,6 +154,7 @@ class DemoTalos(private val root: JsonObject, private val clock: () -> Instant =
 
     private const val OK = 0
     private const val NOT_FOUND = 5
+    private const val FAILED_PRECONDITION = 9
     private const val PERMISSION_DENIED = 7
     private const val UNIMPLEMENTED = 12
     private const val UNAVAILABLE = 14

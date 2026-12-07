@@ -66,6 +66,8 @@ import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosFileGate
 import casa.nerds.lookout.talos.TalosGate
+import casa.nerds.lookout.talos.TalosLocked
+import casa.nerds.lookout.talos.TalosReads
 import casa.nerds.lookout.talos.TalosMachine
 import casa.nerds.lookout.talos.TalosMount
 import casa.nerds.lookout.talos.TalosNodeInfo
@@ -132,7 +134,8 @@ class ClusterData(
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
   readOnly: () -> Boolean,
-  demo: Boolean = false,
+  /** The in-app demo cluster: canned answers, no writes, and no types that hold secrets. */
+  val demo: Boolean = false,
   /** Makes the Talos client of a context: over TLS to its endpoint, or the demo's canned machines. */
   private val makeTalos: (ResolvedTalosContext) -> TalosClient = { TalosClient(it) },
 ) : Clients {
@@ -522,9 +525,13 @@ class ClusterData(
   private suspend fun readTalosCatalog(): TalosCatalog =
     talosCall { TalosCatalog.of(talos().list(TalosCatalog.DEFINITIONS_NAMESPACE, TalosCatalog.DEFINITIONS_TYPE, null)) }
 
+  /** Every resource read of the machines passes [TalosGate] here, against the catalog, at each read. */
+  private val talosReads = TalosReads({ talosCatalog.state.value.value ?: readTalosCatalog() }, ::talos, demo)
+
   /**
    * Every resource of [type] on [node], read while a screen shows it. The type is checked
-   * against the catalog at each read, so only what [TalosGate] admits is ever asked for.
+   * against the catalog at each read, so only what [TalosGate] admits is ever asked for, and
+   * never a type that holds secrets: this read is kept.
    */
   fun talosResources(node: String?, type: TalosType): Resource<List<CosiResource>> =
     talosResources("talos|res", node, type, Resource.POLL, live = talosWatch(node, type, id = null).map { it.list })
@@ -536,8 +543,7 @@ class ClusterData(
   fun talosResource(node: String?, type: TalosType, id: String): Resource<TalosFound> =
     reads.get("talos|one|$node|${type.defaultNamespace}|${type.type}|$id") {
       Resource(scope, queue, live = talosWatch(node, type, id).map { TalosFound(it.resources[id]) }, retryLive = ::watchMayWork) {
-        val admitted = admitted(type)
-        TalosFound(talosCall { talos().get(admitted.defaultNamespace, admitted.type, id, node) })
+        TalosFound(talosCall { talosReads.get(node, type, id) })
       }
     }
 
@@ -548,9 +554,8 @@ class ClusterData(
    */
   private fun talosWatch(node: String?, type: TalosType, id: String?): Flow<CosiWatchState> =
     flow {
-        val admitted = admitted(type)
         var state = CosiWatchState(single = id != null)
-        emitAll(talos().watch(admitted.defaultNamespace, admitted.type, id, node).batched(WATCH_BATCH).map { events -> state.fold(events).also { state = it } })
+        emitAll(talosReads.watch(node, type, id).batched(WATCH_BATCH).map { events -> state.fold(events).also { state = it } })
       }
       .filter { it.ready }
       .startingWithin(WATCH_START) { TxtException(txt(R.string.error_talos_watch_silent, WATCH_START / 1000)) }
@@ -563,11 +568,8 @@ class ClusterData(
   fun workloadWatch(type: ResourceType, namespace: String, name: String): Flow<WorkloadLive> =
     watchWorkload(::kube, { call(Priority.VISIBLE, it) }, type, namespace, name, WATCH_BATCH).flowOn(Dispatchers.Default)
 
-  /** [type] as the catalog holds it, read first if needed: what [TalosGate] lets a read be sent with. */
-  private suspend fun admitted(type: TalosType): TalosType = TalosGate.admit(talosCatalog.state.value.value ?: readTalosCatalog(), type.type)
-
   /** Whether a watch that failed with [e] is worth trying again: not when the server lacks the call or refuses it, nor when [TalosGate] does. */
-  private fun watchMayWork(e: Exception): Boolean = e !is TalosRefused && (e as? GrpcException)?.code !in WATCH_GIVEN_UP
+  private fun watchMayWork(e: Exception): Boolean = e !is TalosRefused && e !is TalosLocked && (e as? GrpcException)?.code !in WATCH_GIVEN_UP
 
   /**
    * The same read for the view of [type] on every machine, kept under its own key: it costs a
@@ -577,11 +579,17 @@ class ClusterData(
 
   private fun talosResources(prefix: String, node: String?, type: TalosType, poll: Long, live: Flow<List<CosiResource>>? = null): Resource<List<CosiResource>> =
     reads.get("$prefix|$node|${type.defaultNamespace}|${type.type}") {
-      Resource(scope, queue, poll, live = live, retryLive = ::watchMayWork) {
-        val admitted = admitted(type)
-        talosCall { talos().list(admitted.defaultNamespace, admitted.type, node) }
-      }
+      Resource(scope, queue, poll, live = live, retryLive = ::watchMayWork) { talosCall { talosReads.list(node, type) } }
     }
+
+  /**
+   * The resources of [type], which holds secrets, on [node], or its resource [id] alone, for the
+   * one screen that asks: [unlock] first, then one read, kept nowhere. See [TalosReads.reveal].
+   */
+  suspend fun talosReveal(node: String?, type: TalosType, id: String?, unlock: suspend () -> Unit): List<CosiResource> = talosReads.reveal(node, type, id, unlock)
+
+  /** [talosReveal] on each of [nodes], behind one unlock, for the fleet view. */
+  suspend fun talosRevealEach(nodes: List<String?>, type: TalosType, unlock: suspend () -> Unit): Map<String?, Result<List<CosiResource>>> = talosReads.revealEach(nodes, type, unlock)
 
   /** The API server's version (`v1.36.4`); it changes with an upgrade only, so it is read seldom. */
   val version: Resource<String> = Resource(scope, queue, poll = CATALOG_POLL) { kube().raw("/version")["gitVersion"]?.jsonPrimitive?.contentOrNull ?: refuse(txt(R.string.error_no_version)) }
@@ -597,7 +605,7 @@ class ClusterData(
   fun talosHealth(node: String?): Resource<MachineHealth> =
     read("talos|health|$node", SLOW_POLL) {
       val catalog = talosCatalog.state.value.value ?: readTalosCatalog()
-      talosCall { FleetHealth.read { type, id -> catalog.find(type)?.let { talos().get(it.defaultNamespace, it.type, id, node) } } }
+      talosCall { FleetHealth.read { type, id -> catalog.find(type)?.takeIf { TalosGate.locked(it) == null }?.let { talos().get(it.defaultNamespace, it.type, id, node) } } }
     }
 
   /** The events of the cluster's Talos machines, streamed while a screen collects them. */

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.talos.CosiEvent
+import casa.nerds.lookout.talos.Definitions
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.TalosEvents
@@ -81,6 +82,19 @@ class DemoTalosTest {
   }
 
   @Test
+  fun servesNoTypeThatHoldsSecretsEvenOneItHeld() = runBlocking {
+    assertEquals(2, talos.list("meta", "ResourceDefinitions.meta.cosi.dev", null).size)
+    for (call in listOf<suspend () -> Any?>(
+      { talos.list("secrets", OS_ROOT, "10.7.0.21") },
+      { talos.get("secrets", OS_ROOT, "os", "10.7.0.21") },
+      { withTimeout(5_000) { talos.watch("secrets", OS_ROOT, null, "10.7.0.21").first() } },
+    )) {
+      val e = runCatching { call() }.exceptionOrNull()
+      assertTrue("$e", e is GrpcException && e.code == 9)
+    }
+  }
+
+  @Test
   fun opensDirectoriesAndFilesItHolds() = runBlocking {
     val etc = talos.open("10.7.0.21", "/etc") as TalosPath.Directory
     assertEquals(listOf("hosts"), etc.entries.map { it.name })
@@ -118,6 +132,8 @@ class DemoTalosTest {
   private companion object {
     val EVENT_AT: Instant = TalosEvents.time("d4ma8s0r5hpcohnobe1g")!!
 
+    const val OS_ROOT = "OSRootSecrets.secrets.talos.dev"
+
     fun b64(bytes: ByteArray): String = "\"" + Base64.getEncoder().encodeToString(bytes) + "\""
 
     val DATA: String = run {
@@ -129,11 +145,15 @@ class DemoTalosTest {
           .setMetadata(ResourceOuterClass.Metadata.newBuilder().setNamespace("runtime").setType("MachineStatuses.runtime.talos.dev").setId("machine").setUpdated(Timestamp.newBuilder().setSeconds(Instant.parse("2026-12-07T09:55:00Z").epochSecond)))
           .setSpec(ResourceOuterClass.Spec.newBuilder().setYamlSpec("stage: running\nstatus:\n  ready: true\n"))
           .build()
+      fun definition(id: String, spec: String) = b64(ResourceOuterClass.Resource.newBuilder().setMetadata(ResourceOuterClass.Metadata.newBuilder().setNamespace("meta").setType("ResourceDefinitions.meta.cosi.dev").setId(id)).setSpec(ResourceOuterClass.Spec.newBuilder().setYamlSpec(spec)).build().toByteArray())
+      val osRoot = ResourceOuterClass.Resource.newBuilder().setMetadata(ResourceOuterClass.Metadata.newBuilder().setNamespace("secrets").setType(OS_ROOT).setId("os")).setSpec(ResourceOuterClass.Spec.newBuilder().setYamlSpec("issuingCA: not-a-real-key\n")).build()
       fun info(name: String, dir: Boolean, relative: String = name.substringAfterLast('/')) = b64(Machine.FileInfo.newBuilder().setName(name).setRelativeName(relative).setIsDir(dir).setMode(if (dir) (1 shl 31) or 0x1ed else 0x1a4).build().toByteArray())
       fun data(text: String) = b64(Common.Data.newBuilder().setBytes(ByteString.copyFromUtf8(text)).build().toByteArray())
       val event = Machine.Event.newBuilder().setId("d4ma8s0r5hpcohnobe1g").setData(com.google.protobuf.Any.newBuilder().setTypeUrl("talos/runtime/machine.ServiceStateEvent").setValue(Machine.ServiceStateEvent.newBuilder().setService("kubelet").setAction(Machine.ServiceStateEvent.Action.RUNNING).build().toByteString())).build()
       """
-      {"capturedAt": "2026-12-07T10:00:00Z", "endpoint": "10.7.0.21", "nodes": {"10.7.0.21": {
+      {"capturedAt": "2026-12-07T10:00:00Z", "endpoint": "10.7.0.21",
+      "definitions": [${definition("machinestatuses", Definitions.machineStatuses)}, ${definition("osrootsecrets", Definitions.osRoot)}],
+      "nodes": {"10.7.0.21": {
         "hostname": "worker-1",
         "unary": {
           "machine.MachineService/Version": {"message": ${b64(version.toByteArray())}},
@@ -141,7 +161,7 @@ class DemoTalosTest {
           "machine.MachineService/ServiceList": {"message": ${b64(services.toByteArray())}},
           "machine.MachineService/EtcdStatus": {"status": 12, "message": "etcd is not running on a worker"}
         },
-        "cosi": {"runtime|MachineStatuses.runtime.talos.dev": [${b64(status.toByteArray())}]},
+        "cosi": {"runtime|MachineStatuses.runtime.talos.dev": [${b64(status.toByteArray())}], "secrets|$OS_ROOT": [${b64(osRoot.toByteArray())}]},
         "files": {
           "/etc": {"list": [${info("/etc", true, ".")}, ${info("/etc/hosts", false)}]},
           "/etc/hosts": {"list": [${info("/etc/hosts", false)}], "read": [${data("127.0.0.1 localhost\n")}]}

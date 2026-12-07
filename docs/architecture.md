@@ -76,9 +76,15 @@ package `casa.nerds.lookout`).
   those gave Now stays from the last snapshot. A cluster that fails is
   read less often (its wait doubles after each failure, up to 4 h), and
   one whose sign-in has lapsed is not asked at all.
-- Talos resources pass `talos/TalosGate.kt`: sensitive types, the `secrets`
-  namespace, the machine configuration and the control plane's manifests
-  (the bootstrap token's Secret) are never requested. Talos files
+- Talos resources pass `talos/TalosGate.kt`, through `talos/TalosReads.kt`:
+  types marked sensitive, the `secrets` namespace, the machine
+  configuration, the control plane's manifests (the bootstrap token's
+  Secret) and the machine token hold secrets. They are listed with the lock
+  mark and never read by the reads that are kept (list, get, watch); a
+  screen reads one once, only after the device unlock it asks each time it
+  opens (`ClusterData.talosReveal`, `ui/machines/LockedTypes.kt`), holds it
+  in its own state and shows it behind `SecureWindow`, every copy flagged
+  sensitive (`SensitiveCopies`). The demo serves none. Talos files
   pass `talos/TalosFileGate.kt`: keys, secrets, credentials and the machine
   configuration are marked as credentials, and such a file is read, shown,
   downloaded or shared only after the device unlock, each time
