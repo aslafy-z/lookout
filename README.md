@@ -140,7 +140,9 @@ signing and how updates work.
    cluster's page and adds another kubeconfig.
 
 The phone must be able to reach the API server (and the Talos API) itself,
-for example over a VPN. A kubeconfig that relies on an exec plugin or an
+for example over a VPN, or through the kubeconfig's `proxy-url` (HTTP, HTTPS
+or SOCKS5); `tls-server-name` covers a server reached by an address its
+certificate does not name. A kubeconfig that relies on an exec plugin or an
 external credential helper cannot work on a phone; use one with embedded
 certificates or a token. The exception is kubelogin (`kubectl oidc-login`):
 Lookout signs in at its OIDC issuer itself, see
