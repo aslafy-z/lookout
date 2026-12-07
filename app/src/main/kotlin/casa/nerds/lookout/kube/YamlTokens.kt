@@ -15,42 +15,57 @@ enum class YamlToken {
 data class YamlSpan(val start: Int, val end: Int, val token: YamlToken)
 
 /**
- * Splits YAML into colorable spans, line by line: list dashes, keys, then the scalar after them.
- * It reads the block style [YamlView] writes and plain YAML pasted elsewhere; anything it does not
- * recognize stays uncolored rather than wrong.
+ * Splits YAML into colorable spans, line by line: list dashes, keys, then the scalar after them,
+ * and the lines of a block scalar as the text they are. It reads the block style [YamlWrite]
+ * writes and plain YAML pasted elsewhere; anything it does not recognize stays uncolored rather
+ * than wrong.
  */
 object YamlTokens {
 
   fun of(text: String): List<YamlSpan> {
     val spans = mutableListOf<YamlSpan>()
     var offset = 0
+    // The column a block scalar hangs under while its lines are read: they are text whatever they look like.
+    var block: Int? = null
     for (line in text.split('\n')) {
-      line(line, offset, spans)
+      val indent = line.indexOfFirst { it != ' ' }
+      val under = block
+      if (under != null && (indent < 0 || indent > under)) {
+        if (indent >= 0) spans += YamlSpan(offset + indent, offset + line.length, YamlToken.STRING)
+      } else {
+        block = line(line, offset, spans)
+      }
       offset += line.length + 1
     }
     return spans
   }
 
-  private fun line(line: String, at: Int, out: MutableList<YamlSpan>) {
+  /** Colors one line; when it opens a block scalar (`key: |`), returns the column the lines of the block are indented past. */
+  private fun line(line: String, at: Int, out: MutableList<YamlSpan>): Int? {
     var i = line.indexOfFirst { it != ' ' }
-    if (i < 0) return
+    if (i < 0) return null
     if (line[i] == '#') {
       out += YamlSpan(at + i, at + line.length, YamlToken.COMMENT)
-      return
+      return null
     }
+    var under = i
     while (i < line.length && line[i] == '-' && (i + 1 == line.length || line[i + 1] == ' ')) {
       out += YamlSpan(at + i, at + i + 1, YamlToken.PUNCT)
+      under = i
       i += 2
     }
-    if (i >= line.length) return
+    if (i >= line.length) return null
     val colon = keyEnd(line, i)
     if (colon != null) {
       out += YamlSpan(at + i, at + colon, YamlToken.KEY)
+      under = i
       i = colon + 1
       while (i < line.length && line[i] == ' ') i++
-      if (i >= line.length) return
+      if (i >= line.length) return null
     }
-    scalar(line.substring(i), at + i)?.let { out += it }
+    val span = scalar(line.substring(i), at + i) ?: return null
+    out += span
+    return under.takeIf { BLOCK.matches(line.substring(i).trimEnd()) }
   }
 
   /** Where the key before `: ` (or a final `:`) ends, unless the text there is a quoted scalar. */
@@ -71,13 +86,16 @@ object YamlTokens {
       when {
         v.isEmpty() -> return null
         v == "<hidden>" || v == "\"<hidden>\"" -> YamlToken.HIDDEN
-        v == "{}" || v == "[]" || v == "|" || v == ">" || v == "|-" || v == ">-" -> YamlToken.PUNCT
+        v == "{}" || v == "[]" || BLOCK.matches(v) -> YamlToken.PUNCT
         v in LITERALS -> YamlToken.LITERAL
         v.toDoubleOrNull() != null -> YamlToken.NUMBER
         else -> YamlToken.STRING
       }
     return YamlSpan(at, at + v.length, token)
   }
+
+  /** What opens a block scalar: literal or folded, with how it ends and its indent when it says them. */
+  private val BLOCK = Regex("[|>][-+]?[1-9]?|[|>][1-9][-+]")
 
   private val LITERALS = setOf("true", "false", "null", "~", "yes", "no")
 }
