@@ -63,7 +63,7 @@ fun EditFlow(
         onDone(null)
       },
     ) { edited ->
-      review = WriteAction.Replace(source.path, namespace, key.name, draft.base, edited)
+      review = WriteAction.EditYaml(source.path, namespace, key.name, draft.base, edited)
     }
   } else {
     EditSheet(source, yaml = YamlEdit.editable(key.group.orEmpty(), key.kind), onCancel = { onDone(null) }, onYaml = { yaml = true }) { edit ->

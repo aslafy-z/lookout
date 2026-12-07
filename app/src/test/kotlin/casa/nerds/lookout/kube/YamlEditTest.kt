@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -152,28 +153,52 @@ class YamlEditTest {
   }
 
   @Test
-  fun theBodyCarriesTheVersionReadAndTheStatus() {
-    val edited = ok(YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour"))
-    val body = YamlEdit.body(configMap, base, edited)
-    assertEquals(JsonPrimitive("41"), body["metadata"]!!.jsonObject["resourceVersion"])
-    assertEquals(configMap["status"], body["status"])
-    assertEquals(JsonPrimitive("bonjour"), body["data"]!!.jsonObject["greeting"])
-    assertNull(body["metadata"]!!.jsonObject["managedFields"])
-    assertNull(body["metadata"]!!.jsonObject["uid"])
+  fun thePatchHoldsTheVersionReadAndTouchesOnlyWhatTheTextChanged() {
+    val edited = ok(YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour").replace("    note: kept\n", "    note: kept\n    example.com/owner: me\n"))
+    val patch = YamlEdit.patch(configMap, base, edited)
+    assertTrue(patch.json)
+    assertEquals(
+      """
+      [
+        {"op":"test","path":"/metadata/resourceVersion","value":"41"},
+        {"op":"add","path":"/metadata/annotations/example.com~1owner","value":"me"},
+        {"op":"replace","path":"/data/greeting","value":"bonjour"}
+      ]
+      """.trimIndent(),
+      patch.body,
+    )
+    assertEquals(patch.body, patch.shown)
   }
 
   @Test
-  fun aStatusThatMovedIsNotAChangeAndItsVersionIsTheOneSent() {
+  fun whatTheServerOwnsIsNeverSent() {
+    // Pasted back in or taken out of the text, the status and the server's metadata are in no operation.
+    val text = YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour").replace("kind: ConfigMap\n", "kind: ConfigMap\nstatus:\n  observed: 7\n")
+    val pasted = text.replace("metadata:\n  name: site\n", "metadata:\n  name: site\n  uid: other\n  resourceVersion: \"1\"\n  generation: 9\n  creationTimestamp: null\n  managedFields: []\n")
+    assertEquals(YamlRead.Ok(base), YamlEdit.read(pasted.replace("bonjour", "hello"), base))
+    val edited = ok(pasted)
+    val body = YamlEdit.patch(configMap, base, edited).body
+    assertEquals(4, body.lines().size)
+    assertTrue(body.contains("""{"op":"replace","path":"/data/greeting","value":"bonjour"}"""))
+  }
+
+  @Test
+  fun aTextThatChangesNothingIsRefused() {
+    val e = assertThrows(IllegalStateException::class.java) { YamlEdit.patch(configMap, base, base) }
+    assertEquals("Nothing differs from the object as it is now: there is nothing to send.", e.en())
+  }
+
+  @Test
+  fun aStatusThatMovedIsNotAChangeAndItsVersionIsTheOneTested() {
     val later = JsonObject(configMap + ("status" to obj("""{"observed":2}""")) + ("metadata" to JsonObject(configMap["metadata"]!!.jsonObject + ("resourceVersion" to JsonPrimitive("57")) + ("generation" to JsonPrimitive(4)))))
-    val body = YamlEdit.body(later, base, base)
-    assertEquals(JsonPrimitive("57"), body["metadata"]!!.jsonObject["resourceVersion"])
-    assertEquals(later["status"], body["status"])
+    val edited = ok(YamlEdit.text(configMap).replace("greeting: hello", "greeting: bonjour"))
+    assertEquals("""  {"op":"test","path":"/metadata/resourceVersion","value":"57"},""", YamlEdit.patch(later, base, edited).body.lines()[1])
   }
 
   @Test
   fun anObjectEditedMeanwhileIsRefused() {
     val later = JsonObject(configMap + ("data" to obj("""{"greeting":"hola"}""")))
-    assertThrows(ObjectChangedException::class.java) { YamlEdit.body(later, base, base) }
+    assertThrows(ObjectChangedException::class.java) { YamlEdit.patch(later, base, base) }
   }
 
   @Test
@@ -182,7 +207,7 @@ class YamlEditTest {
     assertTrue(YamlEdit.editable("", "ConfigMap"))
     assertTrue(YamlEdit.editable("external-secrets.io", "Secret"))
     val secret = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s","resourceVersion":"1"},"data":{"k":"dg=="}}""")
-    assertThrows(IllegalStateException::class.java) { YamlEdit.body(secret, YamlEdit.clean(secret), YamlEdit.clean(secret)) }
+    assertThrows(IllegalStateException::class.java) { YamlEdit.patch(secret, YamlEdit.clean(secret), YamlEdit.clean(secret)) }
   }
 
   @Test

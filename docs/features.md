@@ -923,23 +923,30 @@ object as YAML), and what each integration's own tool does:
   `off` is a string, as YAML 1.2 has it.
 
   Review opens the same confirmation as every write: dry run, diff, exact
-  request, screen lock. The request is a `PUT` of the object as written,
-  with `fieldValidation=Strict`, so a field the kind does not have is
-  refused (as kubectl does) and not dropped. Its body carries the
-  `resourceVersion` read right before it and the `status` read with it: the
-  API server ignores that status where the kind keeps it behind a
-  subresource, and a custom resource without one keeps it. A replace was
-  chosen over server-side apply because the text is the whole object: a
-  field or a list item taken out of it is removed, where an apply by the
-  manager `lookout` would only release what that manager owned, and an
-  apply either stops on every field another manager owns or takes them all
-  by force. The diff is the dry run's answer against the object now, in the
-  YAML of the editor.
+  request, screen lock. The request is a `PATCH` that carries only what the
+  text changed: a JSON Patch (RFC 6902) worked out on the phone from the
+  object as read and the object as written, one operation per field that
+  differs (`replace`, `add`, `remove` at its JSON Pointer, `/` and `~` in a
+  key escaped), an item of a list by its index. Its first operation is a
+  `test` of `metadata.resourceVersion` against the version read right
+  before, so an object that changed in between is refused whole. `status`
+  and the metadata the API server owns are compared on neither side and are
+  in no operation. It goes with `fieldValidation=Strict`, so a field the
+  kind does not have is refused (as kubectl does) and not dropped. A JSON
+  Patch was chosen over a JSON merge patch, which custom resources take
+  too: a merge patch sends a list whole to change one item of it and
+  cannot set a field to `null`, which it reads as a removal. A strategic
+  merge patch is not an option, custom resources do not take it, and a
+  server-side apply by the manager `lookout` would only release what that
+  manager owned when a field is taken out of the text. The diff is the dry
+  run's answer against the object now, in the YAML of the editor.
 
   An object whose status alone moved since the editor opened is not a
   conflict: the request takes the newer version. One whose editable part
-  changed is refused before anything is sent, and by the API server (409) if
-  it changes between the read and the replace. The confirmation says so and
+  changed is refused before anything is sent, and by the API server if it
+  changes between the read and the patch (a `test` that fails is answered
+  422 without a reason, so Lookout reads the object again to tell a changed
+  object from an edit the API server finds invalid). The confirmation says so and
   goes back to the editor, which keeps the text and offers Keep my text (the
   next diff then shows what the text would undo of the other change) or
   Start over from the object as it is now. An editor nobody typed in follows

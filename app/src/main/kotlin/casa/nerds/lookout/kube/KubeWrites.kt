@@ -7,8 +7,8 @@ import casa.nerds.lookout.text.TxtException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -128,11 +128,11 @@ sealed interface WriteAction {
   data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction
 
   /**
-   * The object at [path] replaced by [edited], written as YAML from [base]: both without the
-   * fields the API server owns ([YamlEdit.clean]). It is refused if what can be edited of the
-   * object is not [base] any more.
+   * The object at [path] changed into [edited], written as YAML from [base]: both without the
+   * fields the API server owns ([YamlEdit.clean]). Only what differs is sent, and it is refused
+   * if what can be edited of the object is not [base] any more.
    */
-  data class Replace(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject) : WriteAction
+  data class EditYaml(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject) : WriteAction
 }
 
 /**
@@ -212,33 +212,40 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
       is WriteAction.Edit -> {
         val before = get(action.path)
-        val patch = ObjectEdits.patch(before, action.edit, action.resourceVersion)
-        val answer =
-          try {
-            exchange("PATCH", action.path, patch.body, if (patch.strategic) STRATEGIC_MERGE else MERGE, dryRun)
-          } catch (e: KubeApiException) {
-            // The body carries the version the page read: the object changed between the read above and the patch.
-            if (e.code == CONFLICT) throw TxtException(ObjectEdits.CONFLICT, e) else throw e
-          }
-        val diff = withContext(Dispatchers.Default) { ObjectEdits.diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
-        Sent("PATCH", action.path, patch.body, diff)
+        patch(action.path, before, ObjectEdits.patch(before, action.edit, action.resourceVersion), dryRun, ObjectEdits::diff) { TxtException(ObjectEdits.CONFLICT, it) }
       }
-      is WriteAction.Replace -> {
+      is WriteAction.EditYaml -> {
         val before = get(action.path)
-        // Indented, so the request reads on the sheet as it is sent.
-        val body = PRETTY.encodeToString(JsonObject.serializer(), YamlEdit.body(before, action.base, action.edited))
-        val answer =
-          try {
-            // A field the kind does not have is refused, as kubectl does, where the API server would drop it with a warning.
-            exchange("PUT", action.path, body, JSON, dryRun, strict = true)
-          } catch (e: KubeApiException) {
-            // The body carries the version read above: the object changed between that read and the replace.
-            if (e.code == CONFLICT) throw ObjectChangedException() else throw e
-          }
-        val diff = withContext(Dispatchers.Default) { YamlEdit.diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
-        Sent("PUT", action.path, body, diff)
+        patch(action.path, before, YamlEdit.patch(before, action.base, action.edited), dryRun, YamlEdit::diff) { ObjectChangedException() }
       }
     }
+
+  /**
+   * Sends [patch], built from [before], the object read right before, and gives the request with
+   * the object as the API server answered it against [before] ([diff]). The patch is held to the
+   * version of [before]: when the object changed between that read and the patch, [changed] says
+   * so in place of the API server's refusal.
+   */
+  private suspend fun patch(path: String, before: JsonObject, patch: ObjectEdits.Patch, dryRun: Boolean, diff: (JsonObject, JsonObject) -> List<DiffLine>, changed: (KubeApiException) -> Exception): Sent {
+    val answer =
+      try {
+        // A JSON Patch names fields one by one: one the kind does not have is refused, as kubectl does, where the API server would drop it with a warning.
+        exchange("PATCH", path, patch.body, if (patch.json) JSON_PATCH else if (patch.strategic) STRATEGIC_MERGE else MERGE, dryRun, strict = patch.json)
+      } catch (e: KubeApiException) {
+        throw if (e.code == CONFLICT || (patch.json && e.code == UNPROCESSABLE && moved(path, before))) changed(e) else e
+      }
+    val lines = withContext(Dispatchers.Default) { diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
+    return Sent("PATCH", path, patch.shown, lines)
+  }
+
+  /**
+   * Whether the object at [path] is at another version than [before]. A JSON Patch whose `test`
+   * fails is answered 422 without a reason, as one the API server finds invalid is: the object
+   * is read again to tell them apart.
+   */
+  private suspend fun moved(path: String, before: JsonObject): Boolean = runCatching { version(get(path)) != version(before) }.getOrDefault(false)
+
+  private fun version(obj: JsonObject) = ((obj["metadata"] as? JsonObject)?.get("resourceVersion") as? JsonPrimitive)?.content
 
   /**
    * Sends [request] as it is to a service behind the API server's proxy: a service has no dry
@@ -294,6 +301,6 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     private const val JSON_PATCH = "application/json-patch+json"
     private const val JSON = "application/json"
     private const val CONFLICT = 409
-    private val PRETTY = Json { prettyPrint = true }
+    private const val UNPROCESSABLE = 422
   }
 }

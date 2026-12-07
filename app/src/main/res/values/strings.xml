@@ -801,8 +801,8 @@
     <string name="yaml_leave_stay">Keep editing</string>
     <string name="yaml_conflict">This object changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
     <string name="write_back">Back to the edit</string>
-    <string name="write_replace_title">Replace this object?</string>
-    <string name="write_replace_effect">Replaces the whole object with your YAML. It is refused if the object changes before it lands.</string>
+    <string name="write_yaml_title">Change this object?</string>
+    <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
     <string name="write_edit_image_title">Change this image?</string>
     <string name="write_edit_env_title">Set this variable?</string>
     <string name="write_edit_env_remove_title">Remove this variable?</string>
@@ -1684,6 +1684,7 @@
 
     <!-- Why an edit or a change is refused before anything is sent (kube/ObjectEdits.kt and the writes) -->
     <string name="edit_conflict">This object changed since the page read it, so nothing was sent. Close this, look at it again, then redo the edit.</string>
+    <string name="edit_refused_no_change">Nothing differs from the object as it is now: there is nothing to send.</string>
     <string name="edit_refused_no_container">This object has no container %1$s any more.</string>
     <string name="edit_refused_image_blank">Type the image to run.</string>
     <string name="edit_refused_image_space">An image reference has no space in it.</string>

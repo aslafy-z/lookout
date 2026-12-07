@@ -1,7 +1,6 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.txt
-import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.R
@@ -44,7 +43,7 @@ sealed interface YamlProblem {
 
 /**
  * A whole object edited as YAML: the text an editor opens on, what a text is read back as, and
- * the replace request built from it. The fields the API server owns are left out of the text and
+ * the patch built from it. The fields the API server owns are left out of the text and
  * of every comparison, so the status a controller writes does not count as a change.
  */
 object YamlEdit {
@@ -86,19 +85,16 @@ object YamlEdit {
   }
 
   /**
-   * The body of the PUT that replaces the object with [edited], given [now], the object as the
-   * cluster holds it. Refused when what can be edited of [now] is not [base] any more, the
-   * object the text was written from. The body carries the `resourceVersion` of [now], so the
-   * API server refuses it too if the object changes before the request lands, and the `status`
-   * of [now]: the API server ignores it on kinds that keep it behind a subresource, and a custom
-   * resource without one keeps it.
+   * The patch that turns the object into [edited], given [now], the object as the cluster holds
+   * it: only the fields that differ ([ObjectEdits.change]). Refused when what can be edited of
+   * [now] is not [base] any more, the object the text was written from. The patch is held to the
+   * `resourceVersion` of [now], so the API server refuses it too if the object changes before
+   * the request lands.
    */
-  fun body(now: JsonObject, base: JsonObject, edited: JsonObject): JsonObject {
-    checkTxt(!(now.string(listOf("apiVersion")) == "v1" && now.string(listOf("kind")) == "Secret")) { txt(R.string.yaml_no_secret) }
+  fun patch(now: JsonObject, base: JsonObject, edited: JsonObject): ObjectEdits.Patch {
+    checkTxt(!ObjectEdits.secret(now)) { txt(R.string.yaml_no_secret) }
     if (clean(now) != base) throw ObjectChangedException()
-    val version = now.string(listOf("metadata", "resourceVersion")) ?: refuse(txt(R.string.yaml_no_resource_version))
-    val metadata = JsonObject((edited["metadata"] as? JsonObject).orEmpty() + ("resourceVersion" to JsonPrimitive(version)))
-    return JsonObject(edited + ("metadata" to metadata) + listOfNotNull(now["status"]?.let { "status" to it }))
+    return ObjectEdits.change(now, edited)
   }
 
   /** What changes from [before] to [after], both as the API server gave them, as lines of the YAML the editor shows. */

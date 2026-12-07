@@ -51,8 +51,12 @@ object ObjectEdits {
   /** What the edits of a container start from. [resources] is keyed `requests.cpu`, `limits.memory`. */
   data class Container(val name: String, val image: String, val env: List<EnvVar>, val resources: Map<String, String>)
 
-  /** A patch body and whether it is a strategic merge patch; a JSON merge patch otherwise. */
-  data class Patch(val body: String, val strategic: Boolean)
+  /**
+   * A patch body and what it is: a strategic merge patch, a JSON Patch ([json]), or a JSON merge
+   * patch otherwise. [shown] is the body as the confirmation shows it: the same, but for the
+   * values of a Secret.
+   */
+  data class Patch(val body: String, val strategic: Boolean, val json: Boolean = false, val shown: String = body)
 
   /** What the page read to edit from: the object [obj] at [path], the version it was at, and the edits its kind takes. */
   data class Source(val path: String, val resourceVersion: String, val obj: JsonObject, val kinds: List<Kind>)
@@ -181,6 +185,26 @@ object ObjectEdits {
   }
 
   /**
+   * The JSON Patch that turns [now], the object as the cluster holds it, into [edited]: a `test`
+   * that refuses it unless the object is still at the version of [now], then one operation per
+   * field that differs ([JsonPatch.diff]), a list item by its index. What the API server owns
+   * ([YamlEdit.clean]) is compared on neither side, so it is never sent. A JSON Patch was chosen
+   * over a JSON merge patch, which every kind takes too: a merge patch sends a list whole to
+   * change one item of it and cannot set a field to null, which it reads as a removal. Refused
+   * when nothing differs.
+   */
+  fun change(now: JsonObject, edited: JsonObject): Patch {
+    val version = now.text("metadata", "resourceVersion") ?: throw TxtException(txt(R.string.yaml_no_resource_version))
+    val ops = JsonPatch.diff(YamlEdit.clean(now), YamlEdit.clean(edited))
+    if (ops.isEmpty()) throw TxtException(txt(R.string.edit_refused_no_change))
+    val all = listOf(JsonPatch.test(listOf("metadata", "resourceVersion"), JsonPrimitive(version))) + ops
+    val body = JsonPatch.body(all)
+    return Patch(body, strategic = false, json = true, shown = if (secret(now)) JsonPatch.body(JsonPatch.masked(all, SECRET_VALUES)) else body)
+  }
+
+  fun secret(obj: JsonObject): Boolean = obj.text("apiVersion") == "v1" && obj.text("kind") == "Secret"
+
+  /**
    * The object as the dry run returned it against the object now, as YAML lines. A Secret's
    * values stay hidden, and the counters every write moves ([COUNTERS]) are left out: they would
    * head every diff and say nothing about the edit.
@@ -248,6 +272,7 @@ object ObjectEdits {
   private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 
   private val COUNTERS = setOf("generation", "resourceVersion")
+  private val SECRET_VALUES = setOf("data", "stringData")
   private val LISTS = listOf("containers", "initContainers")
   private val SYSTEM = listOf("kubernetes.io", "k8s.io")
   private val USER_PREFIXES = setOf("app.kubernetes.io", "node-role.kubernetes.io")
