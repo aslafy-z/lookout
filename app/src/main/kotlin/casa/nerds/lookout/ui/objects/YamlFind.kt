@@ -48,8 +48,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * A search in a YAML text: what is looked for, where it was found, and which occurrence is the
- * one in hand. The text that shows the YAML gives its [layout] and what [visible] part of it
- * is on screen, as the top and bottom of that part in the text's own pixels.
+ * one in hand. What shows the YAML says which characters are on screen: a text laid out as one
+ * gives its [layout] and what [visible] part of it is on screen, as the top and bottom of that
+ * part in the text's own pixels; a list of lines gives [onScreen] itself.
  */
 @Stable
 class YamlFind {
@@ -66,6 +67,9 @@ class YamlFind {
   var layout by mutableStateOf<TextLayoutResult?>(null)
   var visible: () -> ClosedFloatingPointRange<Float> = { 0f..0f }
 
+  /** The first and last character on screen, from what shows the text line by line. */
+  var onScreen: (() -> IntRange?)? = null
+
   /** The text on screen now. */
   internal var text = ""
 
@@ -80,6 +84,7 @@ class YamlFind {
 
   /** The first and last character of what is on screen. */
   internal fun shown(): IntRange? {
+    onScreen?.let { return it() }
     val l = layout ?: return null
     if (l.lineCount == 0) return null
     val part = visible()
@@ -108,15 +113,18 @@ class YamlFind {
   private class Result(val text: String, val query: String, val found: Found)
 }
 
-/** The search of [text], matched off the main thread once typing pauses. */
+/**
+ * The search of [text], matched off the main thread once typing pauses. What starts in one of
+ * [folded], parts of the text that are not shown, is not found.
+ */
 @Composable
-fun rememberYamlFind(text: String): YamlFind {
+fun rememberYamlFind(text: String, folded: List<IntRange> = emptyList()): YamlFind {
   val find = remember { YamlFind() }
   SideEffect { find.text = text }
   val query = find.query
-  LaunchedEffect(text, query) {
+  LaunchedEffect(text, query, folded) {
     if (query.isNotEmpty()) delay(FIND_AFTER_MS)
-    find.show(text, query, withContext(Dispatchers.Default) { TextFind.find(text, query) })
+    find.show(text, query, withContext(Dispatchers.Default) { TextFind.find(text, query).without(folded) })
   }
   return find
 }
@@ -130,7 +138,7 @@ fun rememberYamlFind(text: String): YamlFind {
 @Composable
 fun YamlFindField(find: YamlFind, modifier: Modifier = Modifier, focus: FocusRequester? = null, onClose: (() -> Unit)? = null) {
   val found = find.found
-  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
       TextField(
@@ -183,6 +191,31 @@ fun Modifier.yamlFindMarks(find: YamlFind): Modifier {
       val start = found.starts[i]
       if (start + found.length > length) break
       val path = layout.getPathForRange(start, start + found.length)
+      drawPath(path, mark)
+      if (i == find.current) drawPath(path, hand, style = Stroke(HAND_STROKE.toPx()))
+    }
+  }
+}
+
+/**
+ * The same marks behind one line of the text, the characters from [start] to [end] of it, laid
+ * out on its own as [layout] gives it.
+ */
+@Composable
+fun Modifier.yamlFindMarks(find: YamlFind, start: Int, end: Int, layout: () -> TextLayoutResult?): Modifier {
+  val mark = MaterialTheme.colorScheme.primaryContainer
+  val hand = MaterialTheme.colorScheme.primary
+  return drawBehind {
+    val found = find.found
+    val marks = found.within(start, end)
+    if (marks.isEmpty()) return@drawBehind
+    val l = layout() ?: return@drawBehind
+    val length = l.layoutInput.text.length
+    for (i in marks) {
+      val from = (found.starts[i] - start).coerceAtLeast(0)
+      val to = (found.starts[i] + found.length - start).coerceAtMost(length)
+      if (from >= to) continue
+      val path = l.getPathForRange(from, to)
       drawPath(path, mark)
       if (i == find.current) drawPath(path, hand, style = Stroke(HAND_STROKE.toPx()))
     }

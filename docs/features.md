@@ -226,6 +226,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
+  The YAML tab shows the object as `kubectl get -o yaml` does, line by
+  line with line numbers: a string of several lines (a file in a ConfigMap)
+  is a literal block (`key: |`), a line longer than the screen wraps and
+  hangs under its own start, the fields the API server set (`uid`,
+  `resourceVersion`, `generation`, `creationTimestamp`) are dimmed, and a
+  long `last-applied-configuration` annotation is folded under its key
+  until tapped. Copy sits on the row of the find field and takes the whole
+  YAML.
   The YAML tab has a field that finds text in it, whatever the case: every
   occurrence on screen is marked, the one in hand is outlined and counted
   among all ("3 of 14"), and the two arrows, or the Search key of the
@@ -233,7 +241,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   into view. A new search starts at the first occurrence on screen or under
   it. The text is searched off the main thread once typing pauses, and the
   marks are drawn behind the text, so a ConfigMap of thousands of lines is
-  not laid out again at each letter. A Node's YAML tab has the same field.
+  not laid out again at each letter. The folded annotation is searched once
+  it is unfolded. A Node's YAML tab has the same field.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.

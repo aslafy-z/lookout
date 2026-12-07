@@ -264,6 +264,39 @@ what is under it, folded until tapped. It holds what is true but seldom
 needed: the long explanation of a sheet, the requests and limits of a
 container. A page stays short and nothing is lost.
 
+### YAML
+
+The YAML tab of a page (`YamlTab`, `ui/objects/YamlTab.kt`) is the whole
+object, to read. Its text is the one `YamlWrite` (`kube/YamlWrite.kt`)
+writes for a page and for the YAML editor alike: a string of several lines
+is a literal block (`key: |`), as `kubectl` writes it, any other string is
+plain or in double quotes, and the editor reads every value back as it was
+written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
+out, and a Secret's values are replaced by `<hidden>`.
+
+- **A row per line, its number in a gutter**, in the secondary text color,
+  as in the YAML editor. The numbers are those of the whole text.
+- **A long line wraps, and what wraps hangs** one level under where the
+  line starts, next to a hairline: the indent carries the structure of
+  YAML, so nothing but a line's own start stands in its column. The text
+  does not scroll sideways: a sideways drag on a tab is the next tab, and a
+  line that scrolls shows a phone's width of itself.
+- **What the API server set on the object is quiet**: `uid`,
+  `resourceVersion`, `generation`, `creationTimestamp` and `selfLink` stay
+  where they are, in the secondary text color, their key too. They are not
+  folded: a row to tap is 48 dp high, as much as the lines it would hide.
+  They are not moved: this tab is the one place that shows the object as
+  it is, in the order `kubectl` gives it.
+- **The manifest `kubectl apply` keeps folds**: the
+  `last-applied-configuration` annotation repeats the object on one line.
+  Over 3 lines or 200 characters, the size at which a value folds on an
+  Overview, it folds under its key, a row with the chevron of such a value,
+  until that row is tapped. Folded, it is not searched: nearly every search
+  would land in it before it reaches the object.
+- **A selection runs across the lines** and copies them as they are
+  written; the numbers and a folded key are not part of it. Copy takes the
+  whole YAML, what is folded included.
+
 ### Loading, empty and failed
 
 - **Loading**: a spinner where the content will be (`LoadContent`,
@@ -401,7 +434,9 @@ What stays out of the bar:
 - **Find in YAML** (`YamlFindField` in `ui/objects/YamlFind.kt`) is a search
   field over the text it searches, as a filter is: always there on a YAML
   tab, opened by Find in the header of the YAML editor. Its count and its
-  two steps show once something is typed.
+  two steps show once something is typed. On a YAML tab it shares its row
+  with the copy of the YAML (and Show, for a masked one), which leave the
+  row to the count and the steps while something is typed.
 - **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
