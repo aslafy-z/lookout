@@ -146,7 +146,7 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
   val bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   if (c == null || cluster == null) {
     // In a list, so the pull that reads again still works.
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Note(stringResource(R.string.ceph_no_cluster)) } }
     return
   }
   val namespace = c.metadata.namespace
@@ -170,7 +170,7 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom)) {
     item(key = "identity") {
       Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Selectable(Modifier.weight(1f)) {
             Text(listOfNotNull(c.metadata.name.takeIf { it != namespace }, namespace, status.version?.version?.let { "v$it" }).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
@@ -269,7 +269,7 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
 @Composable
 private fun CheckRow(code: String, check: CephCheck) {
   Selectable {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       HealthGlyph(if (check.severity == HEALTH_ERR) Health.FAIL else Health.WARN)
       Column {
         Text(check.message, style = MaterialTheme.typography.bodyMedium)
@@ -292,7 +292,7 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
       else -> {
         PgLines(derived.metrics.pgs)
         derived.metrics.recovery?.takeIf { !it.idle }?.let { r ->
-          Selectable(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+          Selectable(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
             Column {
               if (r.objectsPerSecond > 0 || r.bytesPerSecond > 0) {
                 Text(stringResource(R.string.ceph_recovering, "%.0f".format(Locale.ROOT, r.objectsPerSecond), bytes(r.bytesPerSecond)), style = MaterialTheme.typography.bodyMedium)

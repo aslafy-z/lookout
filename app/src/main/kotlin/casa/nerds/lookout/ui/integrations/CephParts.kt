@@ -33,6 +33,7 @@ import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.rememberMetricsStore
@@ -61,10 +62,7 @@ internal fun rememberCephSeries(): CephSeries {
 /** The name of a section, with what it counts at the end of the line. */
 @Composable
 internal fun CephSection(title: String, count: String? = null, warn: Boolean = false) {
-  Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-    if (count != null) Selectable { Text(count, style = MaterialTheme.typography.bodySmall, color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
-  }
+  SectionTitle(title, trailing = count?.let { { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } } })
 }
 
 /**
@@ -77,7 +75,7 @@ internal fun CephSection(title: String, count: String? = null, warn: Boolean = f
 internal fun CephRow(name: String, note: String? = null, detail: String? = null, bad: Boolean = false, health: Health? = null, pill: Pair<String, Health>? = null, onClick: (() -> Unit)? = null) {
   val content =
     @Composable {
-      Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (health != null) HealthGlyph(health) else Box(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -102,12 +100,12 @@ internal fun PgLines(pgs: CephPgs) {
         if (pgs.states.isEmpty() && pgs.active == pgs.total && pgs.clean == pgs.total) pluralStringResource(R.plurals.ceph_pgs_fine, pgs.total, pgs.total)
         else stringResource(R.string.ceph_pgs_summary, pgs.total, pgs.active, pgs.clean),
         style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
       )
     }
     FlatRows(pgs.states) { s ->
       Selectable {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           HealthGlyph(
             when (s.threat) {
               PgThreat.DATA -> Health.FAIL

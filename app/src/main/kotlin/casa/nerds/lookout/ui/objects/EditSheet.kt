@@ -202,7 +202,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, onCancel: () -> Unit, o
 /** One edit to pick, named in a line; [reason] says why it cannot be picked. */
 @Composable
 private fun Choice(label: String, enabled: Boolean = true, reason: String? = null, onClick: () -> Unit) {
-  Surface(onClick = onClick, enabled = enabled, shape = Corners.tile, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+  Surface(onClick = onClick, enabled = enabled, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(label, style = MaterialTheme.typography.titleMedium, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)

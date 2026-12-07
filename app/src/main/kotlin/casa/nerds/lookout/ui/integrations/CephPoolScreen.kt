@@ -81,7 +81,7 @@ fun CephPoolScreen(key: CephPoolKey, onBack: () -> Unit, navigate: (NavKey) -> U
     ScreenHeader(key.name, key.kind + " · " + key.namespace, onBack, titleIsData = true, subtitleIsData = true)
     WhenOn(IntegrationKind.ROOK_CEPH) {
       if (kind == null) {
-        Note(stringResource(R.string.ceph_pool_unknown_kind, key.kind), Modifier.padding(20.dp))
+        Note(stringResource(R.string.ceph_pool_unknown_kind, key.kind), Modifier.padding(16.dp))
         return@WhenOn
       }
       LoadContent(rememberRead("ceph-pool|${key.kind}|${key.namespace}|${key.name}") { CephReads.pool(kube(), kind, key.namespace, key.name) }) { obj ->
@@ -106,7 +106,7 @@ private fun PoolContent(key: CephPoolKey, kind: CephPoolKind, obj: JsonObject, v
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom)) {
     if (page.troubled) {
       item(key = "state") {
-        Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           page.phase?.let { StatusPill(it, healthOf(it)) }
           page.problem?.let { Selectable { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
         }
@@ -173,7 +173,7 @@ private fun PoolContent(key: CephPoolKey, kind: CephPoolKind, obj: JsonObject, v
 /** What one Ceph pool holds: bytes stored and free, how full it is, its objects, and its placement groups when some are not active and clean. */
 @Composable
 private fun UsageRow(u: CephPoolUsage, named: Boolean) {
-  Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Selectable(Modifier.padding(horizontal = 4.dp)) {
       Column {
         if (named) Text(u.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)

@@ -689,7 +689,7 @@ private fun ClusterPill(name: String, server: String?, onClick: () -> Unit) {
 private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
-    shape = Corners.tile,
+    shape = Corners.card,
     color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
     modifier = modifier.heightIn(min = 64.dp),
   ) {
