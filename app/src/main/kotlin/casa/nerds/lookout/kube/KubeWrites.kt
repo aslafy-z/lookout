@@ -24,12 +24,24 @@ sealed interface WriteAction {
   data class Scale(val kind: String, override val namespace: String, override val name: String, val from: Int, val to: Int) : WriteAction
 
   /**
-   * Deleting a pod: a restart of one pod when a controller [owned] it and recreates it, for good
-   * when nothing does.
+   * Deletes the object at [path], a [kind] of [group], and only the one the page read as [uid].
+   * What it owns goes after it, in the background, as kubectl deletes. A pod a controller
+   * [owned] is replaced by it. [force] is for a pod past its grace period: the API server
+   * forgets it at once, without waiting for its kubelet. Sent only with a fresh unlock, see
+   * [casa.nerds.lookout.data.Unlocked].
    */
-  data class DeletePod(override val namespace: String, override val name: String, val owned: Boolean = true) : WriteAction
+  data class Delete(
+    val path: String,
+    val kind: String,
+    val group: String?,
+    override val namespace: String,
+    override val name: String,
+    val uid: String?,
+    val force: Boolean = false,
+    val owned: Boolean = false,
+  ) : WriteAction
 
-  /** Deleting a node shell pod Lookout created; any other pod is refused, see [KubeNodeShell.deleteOptions]. */
+  /** Deleting a node shell pod Lookout created; any other pod is refused, see [KubeNodeShell.deleteOptions]. Sent only with a fresh unlock. */
   data class DeleteNodeShell(override val namespace: String, override val name: String) : WriteAction
 
   /** Argo CD compares the application with its source again; [hard] also drops its cached manifests. */
@@ -146,9 +158,10 @@ sealed interface WriteAction {
  * A request as it was sent, or as a dry run checked it: what the confirmation sheet shows. An
  * edit also gives [diff], the object as the API server answered it against the object before;
  * a creation gives [created], the name the API server answered with (made from `generateName`
- * when the document had no name).
+ * when the document had no name); a delete gives [stays], null when the object is gone, else the
+ * finalizers that hold it (none when only its grace period does).
  */
-data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null)
+data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null)
 
 /**
  * The calls that change the objects of a cluster. Each one can run as a server-side dry run
@@ -171,7 +184,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
         send("PATCH", "$path/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
       }
-      is WriteAction.DeletePod -> send("DELETE", ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name), null, null, dryRun)
+      // The dry run is asked for in the options too; the request shown is the one that deletes.
+      is WriteAction.Delete -> {
+        val answer = exchange("DELETE", action.path, Deletes.options(action.uid, action.force, dryRun), JSON, dryRun)
+        val stays = runCatching { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }.getOrNull()?.let(Deletes::stays)
+        Sent("DELETE", action.path, Deletes.options(action.uid, action.force), stays = stays)
+      }
       is WriteAction.DeleteNodeShell -> {
         val path = ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name)
         val pod = get(path)

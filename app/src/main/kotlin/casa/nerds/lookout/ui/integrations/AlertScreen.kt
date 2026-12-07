@@ -59,6 +59,7 @@ import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.clock
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -210,7 +211,7 @@ private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (silences.isEmpty()) {
-      Text(loaded.error ?: stringResource(if (loaded.value == null) R.string.alert_silences_reading else R.string.alert_silences_gone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(loaded.error?.line() ?: stringResource(if (loaded.value == null) R.string.alert_silences_reading else R.string.alert_silences_gone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     silences.forEach { s ->
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {

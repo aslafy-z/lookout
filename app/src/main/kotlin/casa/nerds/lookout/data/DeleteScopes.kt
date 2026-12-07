@@ -1,0 +1,63 @@
+package casa.nerds.lookout.data
+
+import casa.nerds.lookout.kube.DeleteScope
+import casa.nerds.lookout.kube.Deletes
+import casa.nerds.lookout.kube.Search
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * What a delete of the object [name] of [kind] ([uid], at [path]) takes with it, for its sheet:
+ * what it owns, from the index Search follows `of:` through (read again first, it may be
+ * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, and
+ * for a claim the pods that mount it and its volume's reclaim policy. A part that cannot be
+ * read is left out.
+ */
+suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String): DeleteScope = coroutineScope {
+  val builtIn = group.isNullOrEmpty()
+  val claim =
+    async {
+      if (!(kind == "PersistentVolumeClaim" && builtIn && namespace != null)) return@async null
+      runCatching {
+          call(Priority.USER) { kube ->
+            val volume = ((kube.raw(path)["spec"] as? JsonObject)?.get("volumeName") as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }
+            val policy = volume?.let { runCatching { ((kube.raw("/api/v1/persistentvolumes/$it")["spec"] as? JsonObject)?.get("persistentVolumeReclaimPolicy") as? JsonPrimitive)?.contentOrNull }.getOrNull() }
+            val users = kube.listPods(namespace).items.filter { p -> p.metadata.deletionTimestamp == null && p.spec.volumes.any { it.persistentVolumeClaim?.claimName == name } }.map { it.metadata.name }
+            Triple(volume, policy, users)
+          }
+        }
+        .getOrNull()
+    }
+  val custom =
+    async {
+      if (!(kind == "CustomResourceDefinition" && group in setOf(null, Deletes.CRD_GROUP))) return@async null
+      runCatching {
+          call(Priority.USER) { kube ->
+            val crd = kube.raw(path)
+            Deletes.customKind(crd) to Deletes.customPath(crd)?.let { Deletes.customCount(kube.raw(it)) }
+          }
+        }
+        .getOrNull()
+    }
+  refresh(pods, metadata)
+  val podList = pods.state.value.value
+  val others = metadata.state.value.value?.objects
+  val index = if (podList != null && others != null) withContext(Dispatchers.Default) { Search.index(podList, others, emptyMap()) } else null
+  val (volume, policy, users) = claim.await() ?: Triple(null, null, null)
+  val (customKind, count) = custom.await() ?: (null to null)
+  DeleteScope(
+    owned = index?.let { Deletes.owned(it, uid) }.orEmpty(),
+    held = if (kind == "Namespace" && builtIn) index?.let { Deletes.held(it, name) } else null,
+    custom = count?.first,
+    customKind = customKind,
+    customExact = count?.second ?: true,
+    mountedBy = users,
+    volume = volume,
+    reclaimPolicy = policy,
+  )
+}

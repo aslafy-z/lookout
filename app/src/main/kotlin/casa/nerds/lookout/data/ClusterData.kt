@@ -154,8 +154,21 @@ class ClusterData(
 
   private val gate = WriteGate(demo, readOnly)
 
-  /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
-  suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }
+  /**
+   * Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a
+   * read-only cluster. A delete is sent only with [unlocked], a fresh proof of the device unlock.
+   * A failure on the way to the server or of its credentials is told as a read's is
+   * ([ReadFailure]); what the API server refuses keeps its words.
+   */
+  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent =
+    try {
+      if (action is WriteAction.Delete || action is WriteAction.DeleteNodeShell) gate.passUnlocked(dryRun, unlocked) { kube().writes.apply(action, dryRun) }
+      else gate.pass { kube().writes.apply(action, dryRun) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      throw writeFailure(e, failure(e))
+    }
 
   /**
    * A drain of [node]: its plan from the node, the pods bound to it and the cluster's
@@ -235,6 +248,9 @@ class ClusterData(
 
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
+
+  /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
+  fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
 
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }

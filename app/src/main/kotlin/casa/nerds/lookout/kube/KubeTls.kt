@@ -1,7 +1,9 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.SaysNextStep
 import casa.nerds.lookout.oidc.OidcConfig
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtIOException
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
@@ -74,7 +76,7 @@ object KubeTls {
         // Rancher wrote the CA of the authorized cluster endpoint: a certificate it does not cover is worded as that, with the way round it.
         if (context.rancher is RancherRoute.Direct) {
           val host = context.server.toHttpUrlOrNull()?.host ?: context.server
-          fun ace(e: Exception): Nothing = throw TxtIOException(txt(R.string.rancher_ace_tls, host, raw(e.message ?: e::class.simpleName.orEmpty())), e)
+          fun ace(e: Exception): Nothing = throw RancherTlsException(txt(R.string.rancher_ace_tls, host, raw(e.message ?: e::class.simpleName.orEmpty())), e)
           addInterceptor { chain ->
             try {
               chain.proceed(chain.request())
@@ -216,3 +218,6 @@ object KubeTls {
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
   }
 }
+
+/** A certificate the CA Rancher wrote for its authorized cluster endpoint does not cover, worded with the way round it. */
+class RancherTlsException(txt: Txt, cause: Throwable) : TxtIOException(txt, cause), SaysNextStep

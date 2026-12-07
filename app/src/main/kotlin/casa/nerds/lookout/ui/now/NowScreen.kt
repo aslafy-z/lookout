@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -115,6 +117,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /**
  * [sheet] says whether the cluster sheet is open: the pill opens it, and so does whoever holds it.
@@ -303,8 +306,8 @@ private fun NowContent(
       val count = s.list?.count
       Text(
         when (count) {
-          // Nothing is read before a sign-in, so "Checking" would never end.
-          null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else R.string.now_checking)
+          // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
+          null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else if (s.problem != null) R.string.now_not_read else R.string.now_checking)
           0 -> stringResource(R.string.now_quiet)
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
@@ -318,7 +321,16 @@ private fun NowContent(
       }
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-      if (!signedOut) s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
+      // One sentence with the next step; the failure in its own words is on the cluster page, a tap away.
+      if (!signedOut) {
+        s.problem?.let {
+          Text(
+            it.line(R.string.events_failed),
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = 16.dp, vertical = 4.dp),
+          )
+        }
+      }
     }
     item {
       Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -574,6 +586,19 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
       }
+    is AttentionItem.KubeconfigCertificate -> {
+      val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
+      val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
+      val detail =
+        when {
+          item.ended -> stringResource(R.string.now_kubeconfig_certificate_ended, day)
+          left == 0 -> stringResource(R.string.now_kubeconfig_certificate_today)
+          else -> pluralStringResource(R.plurals.now_kubeconfig_certificate_soon, left, left)
+        }
+      // The certificate shows on the page of the cluster it signs in to: the one in use.
+      val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value
+      SimpleRow(health, nested, stringResource(R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { cluster?.let { navigate(ClusterKey(it.key)) } }
+    }
     is AttentionItem.AlertRules -> {
       val detail =
         if (item.total == 0) stringResource(R.string.now_rules_down, item.engine)

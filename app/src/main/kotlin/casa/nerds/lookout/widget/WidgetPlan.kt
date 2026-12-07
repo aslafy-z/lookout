@@ -1,5 +1,6 @@
 package casa.nerds.lookout.widget
 
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.store.StoredCluster
 
 /** Which clusters a widget reports on. */
@@ -68,13 +69,51 @@ enum class RefreshInterval(val minutes: Int) {
 /** The background job the widgets ask for: how often, and whether only on an unmetered network. */
 data class RefreshJob(val intervalMs: Long, val unmeteredOnly: Boolean)
 
-/** What stopped the last background read of a cluster. */
+/** What stopped the last background read of a cluster, in the few kinds a widget has room for. */
 enum class ReadTrouble {
   /** The API server did not answer, or answered with an error. */
   UNREACHABLE,
 
   /** Nobody is signed in: a sign-in needs the person, in the app. */
   SIGN_IN,
+
+  /** The phone had no network. */
+  OFFLINE,
+
+  /** The server refused the credentials of the kubeconfig or the talosconfig, or their certificate ended. */
+  CREDENTIALS,
+
+  /** The server's certificate was not trusted, not for its name, or expired. */
+  CERTIFICATE,
+
+  /** The credentials may connect, not read what Now reads. */
+  FORBIDDEN;
+
+  /** Whether only the person can end it, in the app: it is tried at the longest wait. */
+  val waitsOnPerson: Boolean
+    get() = this == SIGN_IN || this == CREDENTIALS
+
+  companion object {
+    fun of(kind: FailureKind): ReadTrouble =
+      when (kind) {
+        FailureKind.OFFLINE -> OFFLINE
+        FailureKind.SIGN_IN -> SIGN_IN
+        FailureKind.CREDENTIALS,
+        FailureKind.CERTIFICATE_ENDED,
+        FailureKind.CLIENT_REFUSED,
+        FailureKind.TALOS_CREDENTIALS -> CREDENTIALS
+        FailureKind.UNTRUSTED,
+        FailureKind.WRONG_NAME,
+        FailureKind.SERVER_EXPIRED,
+        FailureKind.TLS -> CERTIFICATE
+        FailureKind.FORBIDDEN -> FORBIDDEN
+        FailureKind.NO_NAME,
+        FailureKind.REFUSED,
+        FailureKind.NO_ANSWER,
+        FailureKind.SERVER,
+        FailureKind.OTHER -> UNREACHABLE
+      }
+  }
 }
 
 /** How the background reads of one cluster went: when it was last tried, and how many tries in a row failed and why. */
@@ -90,11 +129,12 @@ object RefreshSchedule {
 
   /**
    * The wait after [failures] failures in a row before the next try: one interval for the first,
-   * then twice as long after each failure, up to [MAX_BACKOFF]. A sign-in waits on the person,
-   * so it is tried at the longest wait: the app reads again as soon as it opens.
+   * then twice as long after each failure, up to [MAX_BACKOFF]. A sign-in or refused
+   * credentials wait on the person, so they are tried at the longest wait: the app reads again
+   * as soon as it opens.
    */
   fun backoff(failures: Int, trouble: ReadTrouble?, intervalMs: Long): Long {
-    if (trouble == ReadTrouble.SIGN_IN) return maxOf(MAX_BACKOFF, intervalMs)
+    if (trouble?.waitsOnPerson == true) return maxOf(MAX_BACKOFF, intervalMs)
     if (failures <= 1) return intervalMs
     val doubled = intervalMs shl (failures - 1).coerceAtMost(16)
     return doubled.coerceAtMost(maxOf(MAX_BACKOFF, intervalMs))

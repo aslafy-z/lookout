@@ -1,6 +1,8 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.talos.TalosEvent
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +46,7 @@ class TalosEventsFeedTest {
     val state = feed.await { it.events?.size == 2 }
     assertEquals(setOf(Triple("cp1", "10.0.0.1", "e-10.0.0.1"), Triple("w1", "10.0.0.2", "e-10.0.0.2")), state.events!!.map { Triple(it.machine, it.node, it.event.id) }.toSet())
     assertEquals(2 to 2, state.machines to state.followed)
-    assertEquals(emptyMap<String, String>(), state.problems)
+    assertEquals(emptyMap<String, Txt>(), state.problems)
   }
 
   @Test
@@ -71,11 +73,11 @@ class TalosEventsFeedTest {
         batch = 10,
       )
     val broken = feed.await { it.problems.isNotEmpty() }
-    assertEquals(mapOf("cp1" to "connection reset"), broken.problems)
+    assertEquals(mapOf("cp1" to raw("connection reset")), broken.problems)
     assertEquals(listOf("a", "b"), broken.events!!.map { it.event.id })
     val resumed = feed.await { it.events?.size == 3 }
     assertEquals(listOf("a", "b", "c"), resumed.events!!.map { it.event.id })
-    assertEquals(emptyMap<String, String>(), resumed.problems)
+    assertEquals(emptyMap<String, Txt>(), resumed.problems)
     assertEquals(listOf("tail", "b"), asked.toList())
   }
 

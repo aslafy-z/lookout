@@ -6,6 +6,7 @@ import casa.nerds.lookout.text.txt
 import android.content.Context
 import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.kube.Auth
+import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.ExecPluginException
@@ -41,6 +42,8 @@ data class StoredCluster(
   val skipsTlsVerify: Boolean = false,
   /** The `proxy-url` of the cluster, its password masked. */
   val proxy: String? = null,
+  /** When the client certificate of the kubeconfig ends, for a context that signs in with one. */
+  val certificate: CertificateEnd? = null,
 ) {
   /** True when [problem] is an exec plugin Lookout does not know. */
   val execPlugin: Boolean
@@ -183,6 +186,7 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             tlsServerName = resolved.getOrNull()?.tlsServerName,
             skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,
             proxy = resolved.getOrNull()?.proxy?.shown,
+            certificate = (resolved.getOrNull()?.auth as? Auth.ClientCertificate)?.let { CertificateEnd.kubeconfig(it.certificatePem) },
           )
         }
       } + listOfNotNull(StoredCluster(DEMO_FILE, DEMO_CONTEXT, server = null, problem = null).takeIf { prefs.getBoolean(KEY_DEMO, false) })

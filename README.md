@@ -308,8 +308,9 @@ Each line opens on its detail. The full description of every screen is in
   resource's spec, the size of a claim whose StorageClass lets it grow,
   one label or annotation), create objects from YAML (one
   or several documents, every one dry run before any is sent, or a duplicate
-  of an object), delete a pod (its controller recreates it; a
-  pod nothing owns is gone for good, as the confirmation says), cordon,
+  of an object), delete an object of any kind (the confirmation counts
+  what goes with it; a Namespace or a CRD asks for its name; a pod nothing
+  owns is gone for good), force delete a pod stuck past its grace period, cordon,
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD

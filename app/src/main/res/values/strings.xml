@@ -10,6 +10,7 @@
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
     <string name="now_saved_at">As of %1$s · refreshing…</string>
     <string name="now_checking">Checking…</string>
+    <string name="now_not_read">Cluster not read</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -203,7 +204,30 @@
     <string name="talos_title">Talos</string>
     <string name="metrics_none">No metrics found, or they are turned off</string>
     <string name="metrics_source_generic">metrics</string>
-    <string name="events_failed">Cannot reach the cluster: %1$s</string>
+    <string name="events_failed">Cannot read the cluster: %1$s</string>
+    <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
+    <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
+    <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
+    <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
+    <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
+    <string name="read_server_expired">The server\'s certificate has expired: it has to be renewed on the cluster.</string>
+    <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
+    <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
+    <string name="read_certificate_ended">The kubeconfig\'s client certificate has ended, so the cluster refuses it: import a new kubeconfig.</string>
+    <string name="read_sign_in">The cluster refused the sign-in: sign in again on the cluster page.</string>
+    <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
+    <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
+    <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
+    <string name="now_problem_open">Open the cluster page</string>
+    <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
+    <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
+    <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
+    <plurals name="now_kubeconfig_certificate_soon">
+        <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
+        <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
+    </plurals>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
@@ -297,6 +321,8 @@
     <string name="cluster_tls_server_name">TLS server name</string>
     <string name="cluster_tls_server_name_unchecked">TLS server name, certificate not checked</string>
     <string name="cluster_proxy">Proxy</string>
+    <string name="cluster_certificate">Client certificate</string>
+    <string name="cluster_not_read">Not read</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
@@ -357,13 +383,13 @@
     <string name="talos_none">None</string>
     <string name="talos_none_text">Kubernetes nodes only.</string>
     <string name="talos_reached_api_server">The address of this cluster\'s API server.</string>
-    <string name="talos_certificate_until">valid until %1$s</string>
-    <plurals name="talos_certificate_soon">
+    <string name="certificate_until">valid until %1$s</string>
+    <plurals name="certificate_soon">
         <item quantity="one">expires in %1$d day</item>
         <item quantity="other">expires in %1$d days</item>
     </plurals>
-    <string name="talos_certificate_today">expires today</string>
-    <string name="talos_certificate_over">expired on %1$s</string>
+    <string name="certificate_today">expires today</string>
+    <string name="certificate_over">expired on %1$s</string>
     <string name="talos_guide">How to reach Talos from a phone</string>
     <string name="talos_remove_one">Deletes this context from the phone. Its talosconfig file stays, with %1$s.</string>
     <string name="talos_remove_last">Deletes this context from the phone, and its talosconfig file with it: it holds no other context.</string>
@@ -828,6 +854,67 @@
     <string name="write_confirm">Confirm with screen lock</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
+    <string name="delete">Delete</string>
+    <string name="delete_force">Force delete</string>
+    <string name="delete_title">Delete this %1$s?</string>
+    <string name="delete_force_title">Force delete this pod?</string>
+    <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
+    <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
+    <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
+    <string name="delete_effect_claim">The claim is deleted; its volume follows its reclaim policy.</string>
+    <string name="delete_force_effect">The API server forgets the pod now, without waiting for its node to say the containers stopped.</string>
+    <string name="delete_force_warning">Its containers may still run on the node, out of sight. A StatefulSet may start a pod of the same name elsewhere meanwhile: two pods with one identity.</string>
+    <plurals name="delete_force_finalizers">
+        <item quantity="one">The finalizer %1$s still holds it: a force delete does not clear finalizers.</item>
+        <item quantity="other">The finalizers %1$s still hold it: a force delete does not clear finalizers.</item>
+    </plurals>
+    <string name="delete_force_wait">Force delete opens once its grace period is over.</string>
+    <string name="delete_already">Being deleted already.</string>
+    <string name="delete_type_name">Type %1$s to confirm</string>
+    <string name="delete_goes">What goes with it</string>
+    <string name="delete_counting">Counting what goes with it…</string>
+    <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
+    <plurals name="delete_owned">
+        <item quantity="one">It owns %1$d object, deleted after it: %2$s.</item>
+        <item quantity="other">It owns %1$d objects, deleted after it: %2$s.</item>
+    </plurals>
+    <string name="delete_owned_none">It owns no object Lookout indexes.</string>
+    <plurals name="delete_namespace_holds">
+        <item quantity="one">%1$d object goes with it: %2$s.</item>
+        <item quantity="other">%1$d objects go with it: %2$s.</item>
+    </plurals>
+    <string name="delete_namespace_empty">Lookout indexes no object in it.</string>
+    <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
+    <plurals name="delete_crd_objects">
+        <item quantity="one">Its one %2$s goes with it.</item>
+        <item quantity="other">All %1$d objects of kind %2$s go with it.</item>
+    </plurals>
+    <string name="delete_crd_none">No %1$s exists: no object goes with it.</string>
+    <string name="delete_crd_objects_more">More than %1$d objects of kind %2$s go with it.</string>
+    <plurals name="delete_claim_mounted">
+        <item quantity="one">The pod %1$s still mounts it: the claim stays until that pod is gone.</item>
+        <item quantity="other">The pods %1$s still mount it: the claim stays until they are gone.</item>
+    </plurals>
+    <string name="delete_claim_volume_delete">Its volume %1$s and the data on it are deleted with it (reclaim policy Delete).</string>
+    <string name="delete_claim_volume_retain">Its volume %1$s stays, with its data, as Released (reclaim policy Retain).</string>
+    <string name="delete_claim_volume_policy">Its volume %1$s follows its reclaim policy, %2$s.</string>
+    <string name="delete_claim_volume_unknown">Its volume %1$s follows a reclaim policy Lookout could not read.</string>
+    <string name="delete_detail">Sent with propagationPolicy Background, as kubectl deletes: the object goes first, then the garbage collector deletes what it owns. The delete is held to the uid this page read, so an object that took the name since stays.</string>
+    <string name="delete_done">Deleted: %1$s</string>
+    <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
+    <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
+    <plurals name="delete_stays_held">
+        <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
+        <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
+    </plurals>
+    <string name="delete_gone">Deleted</string>
+    <string name="delete_gone_what">This %1$s was deleted from the cluster.</string>
+    <string name="object_deleting">Being deleted for %1$s</string>
+    <plurals name="object_deleting_held">
+        <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
+        <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
+    </plurals>
+    <string name="error_not_unlocked">Not sent: a delete needs the screen lock confirmed right before it.</string>
     <string name="edit">Edit</string>
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>
@@ -2267,8 +2354,14 @@
     </plurals>
     <string name="widget_as_of_unreachable">As of %1$s · unreachable</string>
     <string name="widget_as_of_sign_in">As of %1$s · sign in needed</string>
+    <string name="widget_as_of_offline">As of %1$s · offline</string>
+    <string name="widget_as_of_credentials">As of %1$s · credentials refused</string>
+    <string name="widget_as_of_certificate">As of %1$s · certificate problem</string>
+    <string name="widget_as_of_forbidden">As of %1$s · not allowed</string>
     <string name="widget_never_unreachable">The cluster did not answer.</string>
     <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
+    <string name="widget_never_credentials">The cluster refused the credentials. Open Lookout to see why.</string>
+    <string name="widget_never_certificate">The server\'s certificate was refused. Open Lookout to see why.</string>
     <plurals name="widget_clusters">
         <item quantity="one">%1$d cluster</item>
         <item quantity="other">%1$d clusters</item>
@@ -2277,6 +2370,10 @@
     <string name="widget_cluster_unreachable">%1$s unreachable</string>
     <string name="widget_cluster_sign_in">%1$s: sign in</string>
     <string name="widget_cluster_not_read">%1$s not read</string>
+    <string name="widget_cluster_offline">%1$s offline</string>
+    <string name="widget_cluster_credentials">%1$s: credentials refused</string>
+    <string name="widget_cluster_certificate">%1$s: certificate problem</string>
+    <string name="widget_cluster_forbidden">%1$s: not allowed</string>
     <string name="widget_not_read">Not read yet</string>
     <string name="widget_setup_title">Widget</string>
     <string name="widget_setup_cluster">Clusters</string>

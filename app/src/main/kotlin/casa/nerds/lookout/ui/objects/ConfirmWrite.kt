@@ -24,6 +24,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.runtime.rememberUpdatedState
+import casa.nerds.lookout.data.Unlocked
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +68,7 @@ import casa.nerds.lookout.ui.theme.Corners
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean) -> Sent, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean, Unlocked?) -> Sent, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var action by remember { mutableStateOf(initial) }
@@ -77,13 +80,15 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
 
   LaunchedEffect(action) {
     check = null
-    runCatching { write(action, true) }
+    runCatching { write(action, true, null) }
       .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
       .onFailure { check = said(context, it); checkFailed = true }
   }
 
+  // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
+  val pinned by rememberUpdatedState(busy)
   // The sheet opens at the height of what it holds, never half way: its buttons are at its bottom.
-  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -169,8 +174,8 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
           val confirmed = action
           scope.launch {
             try {
-              requireUnlock(context, context.getString(titleOf(confirmed)), "${listOf(confirmed.namespace, confirmed.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
-              write(confirmed, false)
+              val unlocked = requireUnlock(context, context.getString(titleOf(confirmed)), "${listOf(confirmed.namespace, confirmed.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
+              write(confirmed, false, unlocked)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               error = said(context, e)
@@ -185,13 +190,13 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       }
       // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
       val edit = action is WriteAction.Edit || action is WriteAction.EditYaml
-      TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (edit) R.string.write_back else R.string.write_cancel)) }
+      TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (edit) R.string.write_back else R.string.write_cancel)) }
     }
   }
 }
 
 /** What a refusal says to the person: the API server's or the app's own words, and for an object that changed under a YAML edit, where the text is. */
-private fun said(context: Context, e: Throwable): String? = if (e is ObjectChangedException) context.getString(R.string.yaml_conflict) else e.message
+internal fun said(context: Context, e: Throwable): String? = if (e is ObjectChangedException) context.getString(R.string.yaml_conflict) else e.message
 
 /** The lines an edit changes, removed ones in the error colors and added ones in the OK colors, with a copy of the whole as text. */
 @Composable
@@ -235,7 +240,8 @@ fun labelOf(a: WriteAction): Int =
   when (a) {
     is WriteAction.Restart, is WriteAction.DatabaseRestart -> R.string.write_restart
     is WriteAction.Scale -> R.string.write_scale
-    is WriteAction.DeletePod, is WriteAction.DeleteNodeShell -> R.string.write_delete_pod
+    is WriteAction.Delete -> if (a.force) R.string.delete_force else if (a.kind == "Pod" && a.group.isNullOrEmpty()) R.string.write_delete_pod else R.string.delete
+    is WriteAction.DeleteNodeShell -> R.string.write_delete_pod
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
     is WriteAction.ArgoSync -> R.string.write_argo_sync
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate
@@ -257,13 +263,13 @@ fun labelOf(a: WriteAction): Int =
 fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause
 
 /** Where the button that starts [a] sits among a page's actions. */
-fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.DeletePod || a is WriteAction.DeleteNodeShell) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
+fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.Delete || a is WriteAction.DeleteNodeShell) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
 
-private fun titleOf(a: WriteAction) =
+internal fun titleOf(a: WriteAction) =
   when (a) {
     is WriteAction.Restart -> R.string.write_restart_title
     is WriteAction.Scale -> R.string.write_scale_title
-    is WriteAction.DeletePod -> R.string.write_delete_pod_title
+    is WriteAction.Delete -> deleteTitle(a)
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_title
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
     is WriteAction.ArgoSync -> R.string.write_argo_sync_title
@@ -308,11 +314,11 @@ private fun detailOf(a: WriteAction): Int? =
     else -> null
   }
 
-private fun effectOf(a: WriteAction) =
+internal fun effectOf(a: WriteAction) =
   when (a) {
     is WriteAction.Restart -> R.string.write_restart_effect
     is WriteAction.Scale -> R.string.write_scale_effect
-    is WriteAction.DeletePod -> if (a.owned) R.string.write_delete_pod_effect else R.string.write_delete_pod_effect_bare
+    is WriteAction.Delete -> deleteEffect(a)
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_effect
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
     is WriteAction.ArgoSync -> R.string.write_argo_sync_effect
