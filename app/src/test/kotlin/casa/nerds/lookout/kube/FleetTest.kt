@@ -131,7 +131,7 @@ class FleetTest {
     val silent = Fleet.machine(node("polaris", "space"), now).copy(talosError = "no answer in 10 s")
     val gone = Fleet.machine(node("wasabi", "space", ready = false), now)
     val fine = Fleet.machine(node("beta", "space", cp = true), now)
-    assertEquals(listOf("polaris", "wasabi", "alpha", "beta"), Fleet.sites(listOf(fine, loaded, gone, silent)).single().machines.map { it.name })
+    assertEquals(listOf("wasabi", "polaris", "alpha", "beta"), Fleet.sites(listOf(fine, loaded, gone, silent)).single().machines.map { it.name })
     // The summary counts what Kubernetes calls ready: a silent Talos API does not take a machine out of it.
     assertEquals(FleetSummary(ready = 3, machines = 4, sites = 1), Fleet.summary(listOf(fine, loaded, gone, silent)))
     val far = Fleet.machine(node("zulu", "zebra", ready = false), now)
