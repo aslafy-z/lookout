@@ -155,10 +155,18 @@ class ClusterData(
   /**
    * Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a
    * read-only cluster. A delete is sent only with [unlocked], a fresh proof of the device unlock.
+   * A failure on the way to the server or of its credentials is told as a read's is
+   * ([ReadFailure]); what the API server refuses keeps its words.
    */
-  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null) =
-    if (action is WriteAction.Delete || action is WriteAction.DeleteNodeShell) gate.passUnlocked(dryRun, unlocked) { kube().writes.apply(action, dryRun) }
-    else gate.pass { kube().writes.apply(action, dryRun) }
+  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent =
+    try {
+      if (action is WriteAction.Delete || action is WriteAction.DeleteNodeShell) gate.passUnlocked(dryRun, unlocked) { kube().writes.apply(action, dryRun) }
+      else gate.pass { kube().writes.apply(action, dryRun) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      throw writeFailure(e, failure(e))
+    }
 
   /**
    * A drain of [node]: its plan from the node, the pods bound to it and the cluster's

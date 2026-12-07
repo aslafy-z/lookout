@@ -1526,6 +1526,9 @@ write. A delete is sent only with the proof the unlock hands over, taken
 once and within a minute of the prompt: the data layer refuses a delete
 without it, so the unlock is not left to each sheet. While a confirmation's
 request is out, its sheet closes with its button only, not with a swipe.
+A write or its dry run that cannot reach the server, or whose credentials
+are refused, says so in the same plain sentence a read would; what the API
+server refuses (a conflict, an invalid object, a webhook) keeps its words.
 Everything else is read-only.
 
 An object that Argo CD manages (its tracking annotation or instance label)

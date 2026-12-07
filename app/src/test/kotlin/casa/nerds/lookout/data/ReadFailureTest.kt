@@ -35,6 +35,7 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Test
 
@@ -242,5 +243,22 @@ class ReadFailureTest {
     assertEquals(false, FailureKind.FORBIDDEN.connection)
     assertEquals(false, FailureKind.OTHER.connection)
     assertEquals(true, FailureKind.CERTIFICATE_ENDED.connection)
+  }
+
+  @Test
+  fun aWriteThatCannotReachTheServerSaysItAsAReadDoes() {
+    val e = ConnectException("Failed to connect to /10.0.0.1:6443")
+    val thrown = writeFailure(e, ReadFailure.of(e))
+    assertTrue(thrown is ReadFailedException)
+    assertEquals(ReadFailure.of(e).sentence.en(), thrown.en())
+    val unauthorized = KubeApiException(401, "Unauthorized")
+    assertTrue(writeFailure(unauthorized, ReadFailure.of(unauthorized)) is ReadFailedException)
+  }
+
+  @Test
+  fun aWriteTheApiServerRefusesKeepsItsWords() {
+    for (e in listOf(KubeApiException(409, "the object has been modified"), KubeApiException(422, "is invalid"), KubeApiException(403, "forbidden: cannot delete"), KubeApiException(500, "failed calling webhook"), ReadOnlyException())) {
+      assertSame(e, writeFailure(e, ReadFailure.of(e)))
+    }
   }
 }
