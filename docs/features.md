@@ -188,6 +188,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   neutral, not as warnings), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
+  The YAML tab has a field that finds text in it, whatever the case: every
+  occurrence on screen is marked, the one in hand is outlined and counted
+  among all ("3 of 14"), and the two arrows, or the Search key of the
+  keyboard, step to the one before or after, round both ends, and bring it
+  into view. A new search starts at the first occurrence on screen or under
+  it. The text is searched off the main thread once typing pauses, and the
+  marks are drawn behind the text, so a ConfigMap of thousands of lines is
+  not laid out again at each letter. A Node's YAML tab has the same field.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
@@ -969,7 +977,10 @@ what changed), and what each integration's own tool does:
   `apiVersion`, `kind`, name or namespace is marked on its line with the
   reason, a tap on the reason goes to the line, and Review stays off until
   the text reads and differs from the object. A plain `yes`, `no`, `on` or
-  `off` is a string, as YAML 1.2 has it.
+  `off` is a string, as YAML 1.2 has it. Find, in the header, opens the
+  same search field as the YAML tab over the text being edited: the marks
+  follow what is typed, a step scrolls sideways too when the line is longer
+  than the screen, and the cursor and the selection stay where they were.
 
   Review opens the same confirmation as every write: dry run, diff, exact
   request, screen lock. The request is a `PATCH` that carries only what the

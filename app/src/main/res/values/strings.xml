@@ -791,6 +791,12 @@
     <string name="edit_back">Back to the list of edits</string>
     <string name="edit_yaml">Edit YAML</string>
     <string name="edit_yaml_secret">Not for a Secret: its values stay hidden.</string>
+    <string name="find_placeholder">Find in YAML</string>
+    <string name="find_position">%1$d of %2$d</string>
+    <string name="find_none">No match</string>
+    <string name="find_next">Next match</string>
+    <string name="find_previous">Previous match</string>
+    <string name="find_close">Close the search</string>
     <string name="yaml_close">Close the editor</string>
     <string name="yaml_review">Review</string>
     <string name="yaml_changed">This object changed on the cluster since you opened it.</string>

@@ -647,13 +647,36 @@ internal fun Events(d: ObjectDetail) {
   }
 }
 
+/**
+ * An object as YAML to read, under a field that finds text in it: the occurrences are marked,
+ * and the one in hand is brought into view when it is not on screen.
+ */
 @Composable
 internal fun Yaml(yaml: String) {
-  LazyColumn(contentPadding = PaddingValues(16.dp)) {
-    item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
-    item {
-      // Long lines wrap: a sideways drag in a tab always means the next tab.
-      Selectable { Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+  val find = rememberYamlFind(yaml)
+  val list = rememberLazyListState()
+  LaunchedEffect(find) {
+    find.visible = {
+      val info = list.layoutInfo
+      // The text is the second item; scrolled away, it has no place and nothing of it is drawn.
+      val top = info.visibleItemsInfo.firstOrNull { it.index == 1 }?.offset
+      if (top == null) 0f..0f else (info.viewportStartOffset - top).toFloat()..(info.viewportEndOffset - top).toFloat()
+    }
+  }
+  LaunchedEffect(find.jump) {
+    val at = find.place() ?: return@LaunchedEffect
+    val part = find.visible()
+    // Brought to the upper third, clear of the keyboard.
+    if (at.top < part.start || at.bottom > part.start + (part.endInclusive - part.start) / 2) list.scrollToItem(1, (at.top - (part.endInclusive - part.start) / 3).toInt().coerceAtLeast(0))
+  }
+  Column {
+    YamlFindField(find)
+    LazyColumn(state = list, contentPadding = PaddingValues(16.dp), modifier = Modifier.weight(1f)) {
+      item { Row { Spacer(Modifier.weight(1f)); CopyButton("YAML") { yaml } } }
+      item {
+        // Long lines wrap: a sideways drag in a tab always means the next tab.
+        Selectable { Text(highlightedYaml(yaml), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, onTextLayout = { find.layout = it }, modifier = Modifier.yamlFindMarks(find)) }
+      }
     }
   }
 }

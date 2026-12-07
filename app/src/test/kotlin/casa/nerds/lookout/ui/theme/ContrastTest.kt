@@ -53,6 +53,10 @@ class ContrastTest {
     check(theme, "onPrimaryContainer on primaryContainer", s.onPrimaryContainer, s.primaryContainer, TEXT)
     check(theme, "onMachineContainer on machineContainer", c.onMachineContainer, c.machineContainer, TEXT)
     check(theme, "onError on error", s.onError, s.error, TEXT)
+    // The colors of YAML, on the fill that marks what a search found in it.
+    for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant, "primary" to s.primary, "machine" to c.machine, "healthWarn" to c.healthWarn)) {
+      check(theme, "$text on a found mark", fg, s.primaryContainer, TEXT)
+    }
 
     check(theme, "OK glyph on its pill", c.healthOk, c.healthOkContainer, GLYPH)
     check(theme, "WARN glyph on its pill", c.glyphWarn, c.healthWarnContainer, GLYPH)

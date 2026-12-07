@@ -336,6 +336,10 @@ What stays out of the bar:
   container, cluster, command, or the profile and image of a Talos debug
   shell) has the width of the screen to itself under them, on two lines at
   most.
+- **Find in YAML** (`YamlFindField` in `ui/objects/YamlFind.kt`) is a search
+  field over the text it searches, as a filter is: always there on a YAML
+  tab, opened by Find in the header of the YAML editor. Its count and its
+  two steps show once something is typed.
 - **The YAML editor** (`YamlEditor`) covers the page, Close in its header.
   Its bottom is one row glued to the keyboard: the keys a phone keyboard
   hides, then Review, the editor's one action, at the end of that row where
