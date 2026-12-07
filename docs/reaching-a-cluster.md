@@ -356,7 +356,7 @@ kubectl config view --minify --flatten --context=<name> > phone.yaml
 
 Move it by USB or through the VPN, not by mail or chat, then in Lookout:
 Settings, **Add a kubeconfig**, **File**. A talosconfig goes in from the
-cluster's page, the same ways. There are two other ways in:
+cluster's page, the same ways. There are three other ways in:
 
 - **Paste** takes it from the clipboard, which other apps and keyboards may
   read: prefer the file.
@@ -366,11 +366,48 @@ cluster's page, the same ways. There are two other ways in:
   named `config`. Pictures, documents and the like are never offered to it.
   The file is read once, up to 1 MiB, and kept in memory until you answer;
   what is not a kubeconfig or a talosconfig is refused with a sentence.
+- **Scan** reads it from QR codes, with the camera, asked for at the first
+  scan. No Google Play services are involved.
 
-A shared config is never stored on its own: once the app is unlocked a
-sheet shows its contexts and where they lead, and **Add** stores it.
-Closing the sheet forgets it. Nothing read that way is logged or sent
+A shared or scanned config is never stored on its own: once the app is
+unlocked a sheet shows its contexts and where they lead, and **Add** stores
+it. Closing the sheet forgets it. Nothing read that way is logged or sent
 anywhere.
+
+### QR codes
+
+One code holds 2953 bytes at most. A kubeconfig with a token fits one code
+as it is (`dev/qr/config-qr.sh --plain`, or any QR generator fed the
+file). One with client certificates does not: the kubeconfig kind writes
+is about 5600 bytes, and 3800 once compressed. So Lookout also reads a file
+packed and spread over several codes, scanned in any order; while codes are
+missing the screen says which parts it has, of how many.
+
+| Kubeconfig | Bytes | Codes |
+|---|---|---|
+| Token, one context | about 300 | 1, as it is |
+| Client certificate and RSA 2048 key (kind, kubeadm) | about 5600 | 3 of 125 modules a side, or 2 of 177 (`QR_PART_CHARS=4264`) |
+
+`dev/qr/config-qr.sh <file> [directory]` draws the codes as PNG files
+(it needs `qrencode`). The three smaller codes read more easily off a
+screen than the two largest. Each code holds:
+
+```
+LOOKOUTQR1:<id>:<part>/<parts>:<data>
+```
+
+- `<data>` of all parts, joined in order, is the Base45 (RFC 9285) of the
+  gzip of the file. Base45 keeps to the characters of a QR code's
+  alphanumeric mode, so a code stays text every scanner returns as it is
+  and carries 2864 bytes of the compressed file, against 2214 as Base64 in
+  its byte mode.
+- `<id>` is the first 8 hexadecimal digits, in capitals, of the SHA-256 of
+  the file. It tells the codes of two files apart and checks the file put
+  back together.
+- `<parts>` is 64 at most, and the file 1 MiB at most once unpacked.
+
+A QR code on a screen or on paper is the credential itself, for anyone who
+photographs it: show it only for the scan and delete the pictures.
 
 Lookout keeps its own encrypted copy, so delete the file from the phone and
 empty the clipboard once the cluster shows.

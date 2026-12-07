@@ -8,7 +8,7 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 
 /**
- * What a config that came from another app would add, for its owner to confirm:
+ * What a config that came from another app or a QR code would add, for its owner to confirm:
  * nothing of it is stored before. A refusal is what the stores would answer to the same text.
  * None of these prints the text it holds.
  */

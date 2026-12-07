@@ -21,11 +21,11 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /**
  * The one way a config gets in, wherever it is offered: a flat row with what it is, then a file
- * or the clipboard. File is the filled button while the row is the [primary] action of its
+ * the clipboard or a QR code. File is the filled button while the row is the [primary] action of its
  * screen. A talosconfig is [machine]: its title in the Talos color.
  */
 @Composable
-fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, primary: Boolean = false, machine: Boolean = false, enabled: Boolean = true) {
+fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, primary: Boolean = false, machine: Boolean = false, enabled: Boolean = true) {
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.titleMedium, color = if (machine) LookoutTheme.colors.onMachineContainer else MaterialTheme.colorScheme.onSurface)
@@ -36,6 +36,7 @@ fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () ->
     if (primary) Button(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(file) }
     else FilledTonalButton(onClick = onFile, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(file) }
     FilledTonalButton(onClick = onPaste, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_paste)) }
+    FilledTonalButton(onClick = onScan, enabled = enabled, contentPadding = padding, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.import_scan)) }
   }
 }
 

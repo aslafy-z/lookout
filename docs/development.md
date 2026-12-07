@@ -303,6 +303,7 @@ mise run test          # JVM unit tests
 mise run test:device   # Compose UI tests on the running emulator
 mise run bench:scale   # time the derivations over a made-up 3000-pod cluster (see below)
 mise run shot          # screenshot to build/shot.png
+mise run dev:qr <file> # a kubeconfig or talosconfig as QR codes, PNG files in build/qr (see reaching-a-cluster.md, "QR codes")
 mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not used by CI)
 ```
 

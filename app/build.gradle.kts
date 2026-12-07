@@ -159,6 +159,12 @@ dependencies {
     exclude(group = "com.google.android.material")
   }
 
+  // QR import: the camera through CameraX and the decoding by ZXing, neither needs Google Play services.
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
+  implementation(libs.zxing.core)
+
   // Navigation
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)

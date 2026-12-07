@@ -344,6 +344,7 @@
         <item quantity="other">Imported %1$d Talos contexts.</item>
     </plurals>
     <string name="fleet_paste">Paste</string>
+    <string name="import_scan">Scan</string>
     <string name="import_unknown">This is not a kubeconfig or a talosconfig.</string>
     <string name="import_unreadable">Lookout could not read what was shared.</string>
     <string name="import_too_large">This is too large to be a kubeconfig or a talosconfig.</string>
@@ -354,6 +355,16 @@
     <string name="import_replaces_talos">It replaces the talosconfig stored for these contexts.</string>
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>
+    <string name="scan_title">Scan a QR code</string>
+    <string name="scan_hint">Point the camera at the code of a kubeconfig or a talosconfig.</string>
+    <string name="scan_partial">This code holds part of a file split over %2$d codes. Read so far: %1$s. Scan the others.</string>
+    <string name="scan_not_config">This code holds no kubeconfig or talosconfig.</string>
+    <string name="scan_unreadable">Lookout cannot read this code.</string>
+    <string name="scan_other_file">This code belongs to another file.</string>
+    <string name="scan_damaged">These codes do not make a file. Scan them again.</string>
+    <string name="scan_permission">Lookout needs the camera to read a code.</string>
+    <string name="scan_permission_settings">Open the phone\'s settings</string>
+    <string name="scan_no_camera">No camera to scan with.</string>
     <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
     <string name="fleet_unpair">Unpair</string>
     <string name="fleet_remove">Remove</string>

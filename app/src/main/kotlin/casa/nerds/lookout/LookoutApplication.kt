@@ -95,7 +95,7 @@ class LookoutApplication : Application() {
   /** The `lookout://` link that came in and waits to be opened, once the app is unlocked. */
   val pendingLink = MutableStateFlow<String?>(null)
 
-  /** The config another app shared, which waits for its owner to confirm it. */
+  /** The config another app shared or a scan read, which waits for its owner to confirm it, and the scan that runs. */
   val intake = ConfigIntake()
 
   lateinit var lock: AppLock

@@ -88,6 +88,7 @@ import casa.nerds.lookout.navigation.machineScreen
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.intake.IncomingConfig
+import casa.nerds.lookout.ui.intake.ScanScreen
 import casa.nerds.lookout.ui.integrations.AlertScreen
 import casa.nerds.lookout.ui.integrations.AlertsScreen
 import casa.nerds.lookout.ui.integrations.ArgoAppScreen
@@ -285,10 +286,13 @@ fun LookoutApp() {
         )
       false -> Unit
     }
+    // Over the first-run steps too, which offer it; under the lock, which also stops the camera.
+    val scan by app.intake.scan.collectAsStateWithLifecycle()
+    scan?.takeIf { !locked }?.let { ScanScreen(it) }
     if (locked) LockScreen()
   }
   PortForwardsHost()
-  // A config from another app waits behind the lock; the first-run steps take one too.
+  // A config from another app or a scan waits behind the lock; the first-run steps take one too.
   IncomingConfig(open = !locked && onboarding != null)
   // Another cluster is the owner's call: nothing is read from it before the answer.
   linkAsk?.takeIf { !locked }?.let { ask ->

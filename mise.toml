@@ -39,6 +39,10 @@ run = "mkdir -p build && android screen capture -o build/shot.png"
 description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux, Helm) and shell targets into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/apply.sh"
 
+[tasks."dev:qr"]
+description = "Draw a kubeconfig or a talosconfig as the QR codes Lookout scans: mise run dev:qr <file> [directory] (needs qrencode; the pictures hold the credentials)"
+run = "dev/qr/config-qr.sh"
+
 [tasks."dev:rollout"]
 description = "Start a slow rollout on the rollout fixtures of the kind test cluster ($KUBECONFIG): all, deployment, statefulset, daemonset, or fail for one that cannot finish"
 run = "dev/fixtures/rollout.sh"

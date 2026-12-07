@@ -8,7 +8,7 @@ import java.io.InputStream
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * What came in from another app and waits for its owner: the [text] of what may be
+ * What came in from another app or a QR code and waits for its owner: the [text] of what may be
  * a config, or the [refusal] that says why there is none. A talosconfig is paired with
  * [cluster], or with the cluster in use when that is null. It lives in memory only and never
  * prints its text.
@@ -88,7 +88,14 @@ fun InputStream.upTo(limit: Int): ByteArray? {
   }
 }
 
-/** The configs on their way in: the one another app handed over, which waits to be confirmed. */
+/** Where a scan was asked from: a talosconfig it reads is paired with [cluster], or with the cluster in use when that is null. */
+class ScanRequest(val cluster: String?) {
+  /** What the codes read so far hold: it outlives the screen, so a lock or a turn of the phone loses no code. */
+  val scan = QrScan()
+}
+
+/** The configs on their way in: one shared or scanned that waits to be confirmed, and the scan that runs. */
 class ConfigIntake {
   val pending = MutableStateFlow<Incoming?>(null)
+  val scan = MutableStateFlow<ScanRequest?>(null)
 }

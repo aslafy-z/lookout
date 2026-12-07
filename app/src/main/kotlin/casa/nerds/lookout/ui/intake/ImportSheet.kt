@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The config that came from another app and waits, shown to its owner once the app is
+ * The config that came from another app or a scan and waits, shown to its owner once the app is
  * [open] to them: what it holds, then Add. Closing the sheet forgets it.
  */
 @Composable

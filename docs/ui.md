@@ -313,7 +313,7 @@ What stays out of the bar:
   reach without scrolling.
 - **Cards and rows in lists** keep their shortcuts in them (Logs and Open on
   a failing workload and Snooze on every item of Now, Machine on a member
-  of etcd, File and Paste where a config is added, Silence
+  of etcd, File, Paste and Scan where a config is added, Silence
   on a group of alerts, Expire on a silence of an alert's page, Delete on a
   node shell pod of a cluster's Safety section, Open in browser and Stop on a
   port-forward of the Port forwards sheet). They act on that card or row, not on the page.

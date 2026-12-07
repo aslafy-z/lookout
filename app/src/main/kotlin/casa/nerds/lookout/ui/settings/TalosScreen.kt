@@ -97,6 +97,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           stringResource(if (paired == null) R.string.talos_unpaired else R.string.config_add_talos_text),
           onFile = { imports.pickTalosconfig(key) },
           onPaste = { imports.paste(key) },
+          onScan = { imports.scan(key) },
           machine = true,
           enabled = key != null,
         )
