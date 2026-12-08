@@ -41,6 +41,33 @@ opens on it, marked with the time it was read, while fresh data loads.
   the target of the VPA that sizes it: one item per workload, naming the
   container, what it had and the target, opening the VPA (a workload
   without a VPA has no such item).
+  With Karpenter found, a tile counts its NodePools that can launch (Ready
+  and under their limits) of all, amber while a pool or a NodeClaim has an
+  item; it opens that pool when one alone is flagged, else the NodePools in
+  Search, whose rows say "At its limits" or "Not ready". With Cluster
+  Autoscaler found by its status, a tile counts its node groups healthy and
+  not in backoff of all ("5/5 node groups"; its state in the page's words,
+  "Healthy", "Not reporting", when it has no group), amber while it has an
+  item, opening its page. The tiles of the integrations
+  stand three to a row, as many rows as they need.
+  With Karpenter found, its NodePools that launch no node (at 95 % of a
+  limit, or not Ready: a NodeClass not ready, a spec not valid, nodes that
+  fail to register), only while pods wait for a node, with how many wait;
+  and its NodeClaims stuck before they are ready: a launch failing for over
+  2 min, a node not joined 10 min after the launch, a node not finished
+  starting 10 min after it joined, each with what Karpenter says. With
+  Cluster Autoscaler found by its status, the autoscaler when it is
+  Unhealthy (it stops scaling) or silent (its status not written for
+  10 min: it does not run, a red item), and each node group in backoff with
+  the cloud's error. A pod the scheduler cannot place carries what a node
+  autoscaler said last about it: Cluster Autoscaler adding nodes (the group
+  and its size) or not, and why (a group at its maximum size, a selector no
+  group matches, the cluster at its maximum), Karpenter making room on a
+  NodeClaim or refusing with its reason. A failing, not ready, stuck
+  starting or stuck terminating workload whose pods sit on a node Karpenter
+  (`karpenter.sh/disrupted`) or Cluster Autoscaler
+  (`ToBeDeletedByClusterAutoscaler`) is taking away says so in a calm line:
+  the failure may be the drain.
   It lists the scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig, VMServiceScrape, VMPodScrape, VMNodeScrape,
   VMProbe, VMScrapeConfig) with targets down, from the `/api/v1/targets` of
@@ -210,7 +237,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   Wi-Fi only, never while the battery is low, and later when Android defers
   it (Doze, app standby). Each read asks what Now needs for its list, once:
   nodes, pods, Jobs, claims, warning events and the integrations Now
-  lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux, Helm);
+  lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux,
+  Karpenter, Cluster Autoscaler, Helm); the warning events alone tell
+  nothing of Cluster Autoscaler's words on a pod, which are Normal events;
   no watch, no log, no metric, and no Talos call: Talos and etcd items stay
   as Now last saw them. It saves the same encrypted snapshot Now saves, so
   the app opens on it. The widget is also drawn again whenever Now saves,
@@ -415,6 +444,35 @@ opens on it, marked with the time it was read, while fresh data loads.
   Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
   row under "Autoscalers and budgets", after the HPA's: the VPA's mode and
   its biggest gap, amber when an HPA fights it, opening the VPA.
+  A Karpenter NodePool says what it may launch in
+  words (instance categories, families and generations, capacity type, zones,
+  architectures; any other requirement as its label), its limits against
+  what it uses as bars that turn amber at 85 % and red at 95 % ("At its
+  limit: no node launches past it"), how it consolidates and after how long,
+  when its nodes expire, each disruption budget with how many nodes may go
+  at a time, for which reasons, and for a scheduled one its window and
+  whether it holds now (in UTC, as Karpenter reads it), its weight, taints
+  and NodeClass, its conditions in plain words, and its NodeClaims with their
+  instance, capacity type, zone and node. A NodeClaim says where it stands
+  (launching, registering, initializing, ready, being replaced and why), its
+  instance, capacity type, zone and age, when it expires, whether it drifted
+  or can be consolidated, its capacity, and links its NodePool, its node and
+  its NodeClass; a node Karpenter made links back to its NodeClaim and
+  NodePool from its machine page. An EC2NodeClass or AKSNodeClass says
+  whether it is ready, the first condition that is not, and what it
+  launches with (image family, role, subnets with their zones, security
+  groups, images). The status ConfigMap of Cluster Autoscaler
+  (`cluster-autoscaler-status`, in the YAML of 1.30 and later or the text
+  of older releases) opens on a page of its own: healthy or not, or not
+  reporting when it was not written for 10 min, its nodes in each state,
+  its nodes of the sum of its groups' maximums ("42 nodes of 60 at most",
+  only when every group has one),
+  what scale-up and scale-down do and since when, and each node group with
+  its nodes against its size range, at its maximum, growing, in backoff with
+  the cloud's error, and its nodes to remove; it links the Deployment that
+  runs it. A ProvisioningRequest says whether it was accepted and
+  provisioned, and its pod sets; a CapacityBuffer how many spare pods it
+  holds of how many.
   The scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig and the VM scrapes) show the namespaces and
   selector they look with, the Services, Pods or Nodes they actually select
@@ -750,8 +808,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler and
-  Flux, whose kinds have pages of their own, and vmalert detection. An Argo CD Application, an
+  cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler,
+  Flux and Karpenter (by its group `karpenter.sh`, read at v1), whose kinds have pages of
+  their own, Cluster Autoscaler (by its status ConfigMap, looked for across the cluster, else
+  in kube-system; else by a Service of its chart, listed with no page), and vmalert
+  detection. An Argo CD Application, an
   AppProject, a CephCluster and a Ceph pool, filesystem or object store
   open on the object page, from Search, Events or a link, like any
   object: their designed content is the Overview, with the Events and

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,10 +28,10 @@ import casa.nerds.lookout.ui.theme.Mono
  * What a namespace uses of one resource a quota caps: its name, what is used of what, and a
  * gray bar that turns amber from [USAGE_WARN] and red where the row says with a red glyph that
  * the API server is about to refuse more ([QuotaUse.full]). With several quotas in the namespace
- * ([named]), the one it comes from closes the row.
+ * ([named]), the one it comes from closes the row. [fullWords] say what a full one refuses.
  */
 @Composable
-internal fun QuotaRow(q: QuotaUse, named: Boolean) {
+internal fun QuotaRow(q: QuotaUse, named: Boolean, @StringRes fullWords: Int = R.string.quota_full) {
   Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Selectable {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -42,7 +43,7 @@ internal fun QuotaRow(q: QuotaUse, named: Boolean) {
     if (q.full) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         HealthGlyph(Health.FAIL, size = 10.dp)
-        Text(stringResource(R.string.quota_full), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(fullWords), style = MaterialTheme.typography.bodySmall)
       }
     }
     if (named) Text(stringResource(R.string.quota_from, q.quota), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)

@@ -38,6 +38,8 @@ import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.MonitoringPages
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
@@ -389,6 +391,39 @@ class ClusterData(
     Resource(scope, queue) {
       val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CNPG, "Cluster", "clusters")
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
+    }
+
+  /**
+   * Karpenter's NodePools that launch nothing (at their limits, or blocked) and NodeClaims stuck
+   * before they are ready. Both are cluster-wide; none where the cluster serves them at no
+   * version Lookout knows.
+   */
+  val karpenterTrouble: Resource<Karpenter.Read> =
+    Resource(scope, queue) {
+      val kube = kube()
+      coroutineScope {
+        val pools = async { versionOf(Karpenter.GROUP, "NodePool")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodepools")) }.orEmpty() }
+        val claims = async { versionOf(Karpenter.GROUP, "NodeClaim")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodeclaims")) }.orEmpty() }
+        val p = pools.await()
+        val c = claims.await()
+        withContext(Dispatchers.Default) { Karpenter.read(p, c, Instant.now()) }
+      }
+    }
+
+  /**
+   * Cluster Autoscaler silent or unhealthy, its node groups in backoff, and the figures of its
+   * tile, from the status it publishes where discovery found it.
+   */
+  val autoscalerTrouble: Resource<ClusterAutoscaler.Read> =
+    Resource(scope, queue) {
+      val kube = kube()
+      integrations.ready(kube)
+      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, 0)
+      val cm = kube.raw("/api/v1/namespaces/$ns/configmaps/${ClusterAutoscaler.STATUS}")
+      withContext(Dispatchers.Default) {
+        val status = ClusterAutoscaler.status(cm)
+        ClusterAutoscaler.read(ns, status, ClusterAutoscaler.written(cm, status), Instant.now())
+      }
     }
 
   /**

@@ -76,6 +76,12 @@ object KnownVersions {
       Known(IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", listOf("v1")),
       // v2beta1 has no history: the page reads the last applied revision instead.
       Known(IntegrationPages.FLUX_HELM, "HelmRelease", listOf("v2", "v2beta2", "v2beta1")),
+      Known(Karpenter.GROUP, "NodePool", listOf("v1")),
+      Known(Karpenter.GROUP, "NodeClaim", listOf("v1")),
+      Known(Karpenter.AWS, "EC2NodeClass", listOf("v1")),
+      Known(Karpenter.AZURE, "AKSNodeClass", listOf("v1beta1")),
+      Known(IntegrationPages.AUTOSCALING, "ProvisioningRequest", listOf("v1")),
+      Known(IntegrationPages.AUTOSCALING, "CapacityBuffer", listOf("v1beta1")),
       Known(Vpas.GROUP, Vpas.KIND, listOf("v1")),
       Known(NetworkPolicies.KUBERNETES, "NetworkPolicy", listOf("v1")),
       Known(NetworkPolicies.CILIUM, "CiliumNetworkPolicy", listOf("v2")),

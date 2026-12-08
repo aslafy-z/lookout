@@ -1,0 +1,173 @@
+# What waits on a node autoscaler and what one publishes: a batch no node can take, the pod
+# template of a ProvisioningRequest (autoscalers.yaml), and a stand-in of Cluster Autoscaler,
+# its Deployment, its Service and the status it would write (the YAML of 1.30 and later). Dates
+# written @-0m@ are replaced with the time of the load: the status reads as silent 10 min after
+# it, as one that stopped would.
+apiVersion: v1
+kind: Namespace
+metadata: {name: autoscaling}
+---
+# A batch no node of the cluster can take: its pods wait for a node autoscaler.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: render, namespace: autoscaling}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: render}}
+  template:
+    metadata: {labels: {app: render}}
+    spec:
+      containers:
+      - name: render
+        image: registry.k8s.io/pause:3.10
+        resources: {requests: {cpu: "64", memory: 128Gi}}
+---
+apiVersion: v1
+kind: PodTemplate
+metadata: {name: render-burst, namespace: autoscaling}
+template:
+  spec:
+    containers:
+    - name: render
+      image: registry.k8s.io/pause:3.10
+      resources: {requests: {cpu: "8", memory: 16Gi}}
+---
+# A stand-in of Cluster Autoscaler: what its chart installs, and what it would publish.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cluster-autoscaler, namespace: kube-system, labels: {app.kubernetes.io/name: aws-cluster-autoscaler}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: aws-cluster-autoscaler}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: aws-cluster-autoscaler}}
+    spec:
+      containers:
+      - name: aws-cluster-autoscaler
+        image: registry.k8s.io/pause:3.10
+        resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cluster-autoscaler, namespace: kube-system, labels: {app.kubernetes.io/name: aws-cluster-autoscaler}}
+spec:
+  selector: {app.kubernetes.io/name: aws-cluster-autoscaler}
+  ports: [{name: http, port: 8085, targetPort: 8085}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-autoscaler-status
+  namespace: kube-system
+  annotations: {cluster-autoscaler.kubernetes.io/last-updated: "@-0m@"}
+data:
+  status: |
+    time: "@-0m@"
+    autoscalerStatus: Running
+    clusterWide:
+      health:
+        status: Healthy
+        nodeCounts:
+          registered:
+            total: 7
+            ready: 6
+            notStarted: 1
+            unready:
+              total: 0
+              resourceUnready: 0
+          longUnregistered: 0
+          unregistered: 0
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-20d@"
+      scaleUp:
+        status: InProgress
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-3m@"
+      scaleDown:
+        status: CandidatesPresent
+        candidates: 1
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-12m@"
+    nodeGroups:
+    - name: eks-general-a
+      health:
+        status: Healthy
+        nodeCounts:
+          registered:
+            total: 4
+            ready: 3
+            notStarted: 1
+            unready:
+              total: 0
+              resourceUnready: 0
+          longUnregistered: 0
+          unregistered: 0
+        cloudProviderTarget: 5
+        minSize: 2
+        maxSize: 10
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-20d@"
+      scaleUp:
+        status: InProgress
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-3m@"
+      scaleDown:
+        status: NoCandidates
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-3m@"
+    - name: eks-general-b
+      health:
+        status: Healthy
+        nodeCounts:
+          registered:
+            total: 3
+            ready: 3
+            notStarted: 0
+            unready:
+              total: 0
+              resourceUnready: 0
+          longUnregistered: 0
+          unregistered: 0
+        cloudProviderTarget: 3
+        minSize: 2
+        maxSize: 3
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-20d@"
+      scaleUp:
+        status: NoActivity
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-2d@"
+      scaleDown:
+        status: CandidatesPresent
+        candidates: 1
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-12m@"
+    - name: eks-gpu
+      health:
+        status: Healthy
+        nodeCounts:
+          registered:
+            total: 0
+            ready: 0
+            notStarted: 0
+            unready:
+              total: 0
+              resourceUnready: 0
+          longUnregistered: 0
+          unregistered: 0
+        cloudProviderTarget: 0
+        minSize: 0
+        maxSize: 2
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-20d@"
+      scaleUp:
+        status: Backoff
+        backoffInfo:
+          errorCode: InsufficientInstanceCapacity
+          errorMessage: We currently do not have sufficient g5.xlarge capacity in the Availability Zone you requested (eu-west-1a).
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-6m@"
+      scaleDown:
+        status: NoCandidates
+        lastProbeTime: "@-0m@"
+        lastTransitionTime: "@-20d@"

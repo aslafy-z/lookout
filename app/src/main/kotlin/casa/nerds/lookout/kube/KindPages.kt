@@ -87,7 +87,8 @@ val Entry.tap: RowTap
  * [listTitle]. [lists] come after [entries], each under its own title. [needsLook] marks the
  * headline amber: the state answers but asks for a look. [search] lists the entries in Search
  * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
- * there is no entry.
+ * there is no entry. [limits] are the caps of the object against what it uses (a Karpenter
+ * NodePool's), as bars.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -103,6 +104,7 @@ data class KindPage(
   val needsLook: Boolean = false,
   val search: String? = null,
   val empty: Txt? = null,
+  val limits: List<QuotaUse> = emptyList(),
 )
 
 object KindPages {

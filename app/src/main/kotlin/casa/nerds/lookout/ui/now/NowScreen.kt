@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.store.NowSummary
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +74,10 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.ScaleUpEvents
+import casa.nerds.lookout.kube.NodeRemoval
+import casa.nerds.lookout.kube.Karpenter
+import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
@@ -250,6 +257,13 @@ private fun itemName(item: AttentionItem): String = if (item is AttentionItem.St
 /** etcd goes by its name on its row, as on its screen. */
 private const val ETCD = "etcd"
 
+/** Cluster Autoscaler goes by its product name on its row. */
+private const val CLUSTER_AUTOSCALER = "Cluster Autoscaler"
+
+/** The node of an item's pods a node autoscaler is taking away, in a calm line: what fails there may be its drain. */
+@Composable
+private fun removalLine(removal: NodeRemoval?): String? = removal?.let { stringResource(R.string.now_node_removed, it.node, it.by) }
+
 /** A time of today as its hour, of another day with its weekday. */
 private fun clockTime(epochMillis: Long): String {
   val at = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
@@ -358,22 +372,33 @@ private fun NowContent(
         }
       }
     }
-    // One tile per integration in use, each a third of the row like the tiles above, or a quarter when all four show.
-    val more = listOf(s.argo, s.ceph, s.etcd != null, s.helmOn).count { it }
-    if (more > 0) {
-      item {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          val m = s.summary
-          if (s.argo) Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) }
-          if (s.ceph) {
+    // One tile per integration in use, each a third of a row like the tiles above: up to three on
+    // one row, rows of three past that, so no label is cut to a quarter of the width.
+    val m = s.summary
+    val integrationTiles =
+      buildList<@Composable RowScope.() -> Unit> {
+        if (s.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) } }
+        if (s.ceph)
+          add {
             val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
-            Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") {
-              navigate(CephKey)
+            Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") { navigate(CephKey) }
+          }
+        s.etcd?.let { key -> add { Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } } }
+        if (s.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) } }
+        if (s.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
+        s.autoscalerAt?.let { ns ->
+          add {
+            Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerGroups, m.autoscalerGroupsOk)?.text() ?: PENDING, pluralStringResource(R.plurals.now_tile_node_groups, m.autoscalerGroups ?: 0), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty()) {
+              navigate(ObjectKey("ConfigMap", ns, ClusterAutoscaler.STATUS))
             }
           }
-          s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } }
-          if (s.helmOn) Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) }
-          repeat(3 - more) { Spacer(Modifier.weight(1f)) }
+        }
+      }
+    integrationTiles.chunked(TILES_PER_ROW).forEach { row ->
+      item {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          row.forEach { it() }
+          repeat(TILES_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }
@@ -563,6 +588,32 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, now
 private fun ItemContent(item: AttentionItem, health: Health, log: String?, note: String?, now: Instant, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   when (item) {
     is AttentionItem.FailingWorkload -> FailingRow(item, log, note, nested, navigate, onSnooze)
+    is AttentionItem.NodePool -> {
+      val detail =
+        if (item.blocked != null) pluralStringResource(R.plurals.now_node_pool_blocked, item.pending, item.pending, item.blocked.text())
+        else pluralStringResource(R.plurals.now_node_pool_limit, item.pending, item.pending, item.limits.joinToString())
+      SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { navigate(ObjectKey("NodePool", null, item.name, Karpenter.GROUP)) }
+    }
+    is AttentionItem.NodeClaim -> {
+      val since = ago(instant(item.since), now)
+      val detail =
+        when (item.stage) {
+          "Launched" -> stringResource(R.string.now_node_claim_launch, item.nodePool.orEmpty(), since)
+          "Registered" -> stringResource(R.string.now_node_claim_register, item.nodePool.orEmpty(), since)
+          else -> stringResource(R.string.now_node_claim_initialize, item.nodePool.orEmpty(), since)
+        }
+      SimpleRow(health, nested, item.name, listOfNotNull(detail, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { navigate(ObjectKey("NodeClaim", null, item.name, Karpenter.GROUP)) }
+    }
+    is AttentionItem.ClusterAutoscaler -> {
+      val detail =
+        if (item.state == "Silent") stringResource(R.string.now_autoscaler_silent, ago(instant(item.since), now))
+        else listOfNotNull(stringResource(R.string.now_autoscaler_unhealthy, item.namespace), item.detail).joinToString("\n")
+      SimpleRow(health, nested, CLUSTER_AUTOSCALER, detail, note = note, onSnooze = onSnooze) { navigate(ObjectKey("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)) }
+    }
+    is AttentionItem.NodeGroupBackoff ->
+      SimpleRow(health, nested, item.group, listOfNotNull(stringResource(R.string.now_node_group_backoff), listOfNotNull(item.code, item.message).joinToString(": ").ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey("ConfigMap", item.namespace, ClusterAutoscaler.STATUS))
+      }
     is AttentionItem.Alert -> {
       val n = item.instances.size
       val first = item.instances.first()
@@ -588,19 +639,19 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
-      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, detail, note = note, onSnooze = onSnooze) { navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first())) }
+      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) { navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first())) }
     }
     is AttentionItem.StuckStarting -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_starting_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace, item.reason)
-      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Pod", item.workload.namespace, item.pods.first()))
       }
     }
     is AttentionItem.NotReadyWorkload -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_not_ready_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
-      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         navigate(if (n == 1) ObjectKey("Pod", item.workload.namespace, item.pods.first()) else ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
     }
@@ -698,10 +749,15 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         else pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
       SimpleRow(health, nested, stringResource(R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { navigate(AlertsKey) }
     }
-    is AttentionItem.Unschedulable ->
-      SimpleRow(health, nested, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: stringResource(R.string.now_unschedulable)}", note = note, onSnooze = onSnooze) {
+    is AttentionItem.Unschedulable -> {
+      // What a node autoscaler said of it: a node on its way, or why none comes.
+      val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()
+      // The autoscaler's words come before the scheduler's, which run long and are cut.
+      val said = listOfNotNull(scaleUp, item.message ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
+      SimpleRow(health, nested, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · $said", note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
+    }
   }
 }
 
@@ -757,6 +813,9 @@ private fun groupTitle(group: AttentionEntry.Group): String {
       }
     ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
     ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)
+    ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
+    ReasonClass.NODE_CLAIM -> stringResource(R.string.now_group_node_claims, n, group.trouble)
+    ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)
     ReasonClass.OOM_BELOW_TARGET -> stringResource(R.string.now_group_oom_below_target, n)
     ReasonClass.SCRAPE ->
       stringResource(
@@ -850,6 +909,22 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
   }
 }
 
+/** The most tiles on one row: a third of the width each, where every label fits. */
+private const val TILES_PER_ROW = 3
+
+/**
+ * Karpenter's NodePools that can launch (Ready, under their limits) of all, amber while a pool
+ * or a NodeClaim has an item on Now ([items], Now's list). It opens the one pool those items
+ * flag, else the NodePools in Search.
+ */
+@Composable
+private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
+  val flagged = Karpenter.flagged(items)
+  Tile(fraction(m.nodePoolsOk, m.nodePools), pluralStringResource(R.plurals.now_tile_node_pools, m.nodePools ?: 0), modifier, warn = flagged.isNotEmpty()) {
+    navigate(flagged.singleOrNull()?.let { ObjectKey("NodePool", null, it, Karpenter.GROUP) } ?: SearchKey(Search.withKind("", "NodePool")))
+  }
+}
+
 @Composable
 private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, onClick: () -> Unit) {
   Surface(
@@ -880,6 +955,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onErrorContainer,
             )
+            removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
           }
         }
@@ -922,6 +998,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+      removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }

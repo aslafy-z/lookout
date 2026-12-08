@@ -13,7 +13,10 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.ui.integrations.Views
@@ -41,6 +44,8 @@ data class NowReads(
   val databases: List<AttentionItem>? = null,
   val vpas: List<AttentionItem>? = null,
   val flux: List<AttentionItem>? = null,
+  val karpenter: Karpenter.Read? = null,
+  val autoscaler: ClusterAutoscaler.Read? = null,
   val scrapes: List<AttentionItem>? = null,
   /** The integration [scrapes] was read under, whose failure keeps the last snapshot's. */
   val scrapeKind: IntegrationKind? = null,
@@ -66,13 +71,16 @@ data class NowReads(
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
     if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
+    if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
+    if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
+      s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
     if (scrapeKind != null && scrapeKind in failed) s = s.copy(scrapes = previous.scrapes)
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
 
   private fun fresh(previous: NowSnapshot?, now: Instant): NowSnapshot {
-    val core = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings))
+    val core = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings))
     val argo = apps?.let { Views.apps(it) }
     val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
     val cephLine = ceph?.let { Views.ceph(it) }
@@ -94,6 +102,11 @@ data class NowReads(
         helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
         helmReleases = helm?.size,
         helmWarn = helmItems.isNotEmpty(),
+        nodePoolsOk = karpenter?.poolsOk,
+        nodePools = karpenter?.pools,
+        autoscalerState = autoscaler?.state,
+        autoscalerGroups = autoscaler?.groups,
+        autoscalerGroupsOk = autoscaler?.groupsOk,
       )
     return NowSnapshot(
       core = core,
@@ -111,6 +124,8 @@ data class NowReads(
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
+      karpenter = karpenter?.items.orEmpty(),
+      autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),
       scrapes = scrapes.orEmpty(),
     )

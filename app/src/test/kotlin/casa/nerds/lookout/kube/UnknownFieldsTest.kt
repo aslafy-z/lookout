@@ -28,7 +28,7 @@ class UnknownFieldsTest {
   private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 
   /** Maps whose entries are data, which a page lists as they are: a new field of the CRD never lands in them. */
-  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus", "matchLabels")
+  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus", "matchLabels", "limits", "resources", "capacity", "allocatable", "requests", "tags")
 
   private fun withExtras(e: JsonElement): JsonElement =
     when (e) {
@@ -155,6 +155,39 @@ class UnknownFieldsTest {
     val cluster = json("""{"metadata":{"name":"rook-ceph","namespace":"rook-ceph"},"status":{"phase":"Ready","ceph":{"health":"HEALTH_OK"}}}""")
     val decode = { o: JsonObject -> KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), o) }
     assertEquals(decode(cluster), decode(extended(cluster)))
+  }
+
+  private fun fixtures(name: String): List<JsonObject> = (json(javaClass.getResource("/autoscalers/$name")!!.readText())["items"] as JsonArray).map { it.jsonObject }
+
+  @Test
+  fun karpenterPages() {
+    val claims = fixtures("nodeclaims.json")
+    for (pool in fixtures("nodepools.json")) {
+      val extra = extended(pool)
+      assertNotEquals(pool, extra)
+      assertEquals(Karpenter.nodePool(pool, claims, now), Karpenter.nodePool(extra, claims.map(::extended), now))
+    }
+    assertEquals(Karpenter.poolItems(fixtures("nodepools.json")), Karpenter.poolItems(fixtures("nodepools.json").map(::extended)))
+    assertEquals(Karpenter.claimItems(claims, now), Karpenter.claimItems(claims.map(::extended), now))
+    for (claim in claims) samePage(Karpenter.GROUP, "NodeClaim", claim.toString())
+    for (nodeClass in fixtures("ec2nodeclasses.json")) samePage(Karpenter.AWS, "EC2NodeClass", nodeClass.toString())
+    samePage(
+      Karpenter.AZURE,
+      "AKSNodeClass",
+      """{"metadata":{"name":"default"},"spec":{"imageFamily":"Ubuntu2204","osDiskSizeGB":128,"vnetSubnetID":"/subscriptions/x/subnets/nodes"},
+      "status":{"kubernetesVersion":"1.34.1","images":[{"id":"/CommunityGalleries/AKSUbuntu/images/2204gen2containerd/versions/202611.01.0"}],"conditions":[{"type":"Ready","status":"True"}]}}""",
+    )
+  }
+
+  @Test
+  fun clusterAutoscalerKinds() {
+    samePage(IntegrationPages.AUTOSCALING, "ProvisioningRequest", javaClass.getResource("/autoscalers/provisioningrequest.json")!!.readText())
+    samePage(
+      IntegrationPages.AUTOSCALING,
+      "CapacityBuffer",
+      """{"metadata":{"namespace":"batch","name":"spare"},"spec":{"replicas":3,"podTemplateRef":{"name":"spare"}},
+      "status":{"replicas":3,"conditions":[{"type":"ReadyForProvisioning","status":"True"}]}}""",
+    )
   }
 
   @Test

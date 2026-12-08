@@ -1,0 +1,193 @@
+# Node autoscalers as their controllers would leave them, with no cloud behind: Karpenter's
+# NodePools, NodeClaims and EC2NodeClasses, and a ProvisioningRequest. Their status sits behind
+# the status subresource: apply.sh applies this file twice, the second time to the status.
+# Dates written @-8m@ are replaced with times relative to now.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata: {name: default}
+spec:
+  role: KarpenterNodeRole-lab
+  amiSelectorTerms: [{alias: al2023@latest}]
+  subnetSelectorTerms: [{tags: {karpenter.sh/discovery: lab}}]
+  securityGroupSelectorTerms: [{tags: {karpenter.sh/discovery: lab}}]
+status:
+  instanceProfile: lab_8812345678901234567
+  amis:
+  - id: ami-0a1b2c3d4e5f60718
+    name: amazon-eks-node-al2023-x86_64-standard-1.34-v20261120
+    requirements: [{key: kubernetes.io/arch, operator: In, values: [amd64]}]
+  - id: ami-0b2c3d4e5f6071829
+    name: amazon-eks-node-al2023-arm64-standard-1.34-v20261120
+    requirements: [{key: kubernetes.io/arch, operator: In, values: [arm64]}]
+  subnets:
+  - {id: subnet-0aa11bb22cc33dd44, zone: eu-west-1a, zoneID: euw1-az1}
+  - {id: subnet-0ee55ff66aa77bb88, zone: eu-west-1b, zoneID: euw1-az2}
+  securityGroups: [{id: sg-0123456789abcdef0, name: lab-node}]
+  conditions:
+  - {type: AMIsReady, status: "True", reason: AMIsReady, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: SubnetsReady, status: "True", reason: SubnetsReady, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: SecurityGroupsReady, status: "True", reason: SecurityGroupsReady, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: InstanceProfileReady, status: "True", reason: InstanceProfileReady, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: ValidationSucceeded, status: "True", reason: ValidationSucceeded, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: Ready, status: "True", reason: Ready, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata: {name: gpu}
+spec:
+  role: KarpenterNodeRole-lab
+  amiSelectorTerms: [{alias: bottlerocket@latest}]
+  subnetSelectorTerms: [{tags: {karpenter.sh/discovery: lab-gpu}}]
+  securityGroupSelectorTerms: [{tags: {karpenter.sh/discovery: lab}}]
+status:
+  conditions:
+  - {type: SubnetsReady, status: "False", reason: SubnetsNotFound, message: SubnetSelector did not match any Subnets, lastTransitionTime: "@-2h@", observedGeneration: 1}
+  - {type: Ready, status: "False", reason: UnhealthyDependents, message: SubnetsReady=False, lastTransitionTime: "@-2h@", observedGeneration: 1}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata: {name: default}
+spec:
+  weight: 10
+  limits: {cpu: "100", memory: 400Gi}
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 1m
+    budgets:
+    - nodes: 10%
+    - nodes: "0"
+      reasons: [Underutilized, Empty]
+      schedule: "0 9 * * mon-fri"
+      duration: 8h
+  template:
+    spec:
+      expireAfter: 720h
+      nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: default}
+      requirements:
+      - {key: karpenter.k8s.aws/instance-category, operator: In, values: [c, m, r]}
+      - {key: karpenter.k8s.aws/instance-generation, operator: Gt, values: ["5"]}
+      - {key: karpenter.sh/capacity-type, operator: In, values: [spot, on-demand]}
+      - {key: topology.kubernetes.io/zone, operator: In, values: [eu-west-1a, eu-west-1b]}
+      - {key: kubernetes.io/arch, operator: In, values: [amd64, arm64]}
+status:
+  nodes: 4
+  resources: {cpu: "96", memory: 384Gi, pods: "440", ephemeral-storage: 320Gi, nodes: "4"}
+  conditions:
+  - {type: ValidationSucceeded, status: "True", reason: ValidationSucceeded, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: NodeClassReady, status: "True", reason: NodeClassReady, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: NodeRegistrationHealthy, status: "True", reason: NodeRegistrationHealthy, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+  - {type: Ready, status: "True", reason: Ready, message: "", lastTransitionTime: "@-30d@", observedGeneration: 1}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata: {name: gpu}
+spec:
+  limits: {nvidia.com/gpu: "8"}
+  disruption: {consolidationPolicy: WhenEmpty, consolidateAfter: 10m}
+  template:
+    spec:
+      expireAfter: Never
+      nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: gpu}
+      taints: [{key: nvidia.com/gpu, value: "true", effect: NoSchedule}]
+      requirements:
+      - {key: karpenter.k8s.aws/instance-family, operator: In, values: [g5, g6]}
+      - {key: karpenter.sh/capacity-type, operator: In, values: [on-demand]}
+status:
+  nodes: 0
+  resources: {cpu: "0", memory: "0", nvidia.com/gpu: "0"}
+  conditions:
+  - {type: ValidationSucceeded, status: "True", reason: ValidationSucceeded, message: "", lastTransitionTime: "@-2h@", observedGeneration: 1}
+  - {type: NodeClassReady, status: "False", reason: NodeClassNotReady, message: EC2NodeClass gpu is not ready, lastTransitionTime: "@-2h@", observedGeneration: 1}
+  - {type: Ready, status: "False", reason: UnhealthyDependents, message: NodeClassReady=False, lastTransitionTime: "@-2h@", observedGeneration: 1}
+---
+apiVersion: karpenter.sh/v1
+kind: NodeClaim
+metadata:
+  name: default-7x2kq
+  labels: {karpenter.sh/nodepool: default, node.kubernetes.io/instance-type: m6i.2xlarge, karpenter.sh/capacity-type: spot, topology.kubernetes.io/zone: eu-west-1a, kubernetes.io/arch: amd64}
+spec:
+  expireAfter: 720h
+  nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: default}
+  requirements:
+  - {key: karpenter.sh/nodepool, operator: In, values: [default]}
+  - {key: node.kubernetes.io/instance-type, operator: In, values: [m6i.2xlarge, m7i.2xlarge]}
+  resources: {requests: {cpu: 6500m, memory: 22Gi, pods: "18"}}
+status:
+  nodeName: lookout-control-plane
+  providerID: aws:///eu-west-1a/i-0123456789abcdef0
+  imageID: ami-0a1b2c3d4e5f60718
+  capacity: {cpu: "8", memory: 32Gi, pods: "58", ephemeral-storage: 80Gi}
+  allocatable: {cpu: 7910m, memory: 30Gi, pods: "58", ephemeral-storage: 72Gi}
+  conditions:
+  - {type: Launched, status: "True", reason: Launched, message: "", lastTransitionTime: "@-12d@"}
+  - {type: Registered, status: "True", reason: Registered, message: "", lastTransitionTime: "@-12d@"}
+  - {type: Initialized, status: "True", reason: Initialized, message: "", lastTransitionTime: "@-12d@"}
+  - {type: Consolidatable, status: "True", reason: Consolidatable, message: "", lastTransitionTime: "@-40m@"}
+  - {type: Ready, status: "True", reason: Ready, message: "", lastTransitionTime: "@-12d@"}
+---
+apiVersion: karpenter.sh/v1
+kind: NodeClaim
+metadata:
+  name: default-k9w4m
+  labels: {karpenter.sh/nodepool: default, node.kubernetes.io/instance-type: c6i.4xlarge, karpenter.sh/capacity-type: on-demand, topology.kubernetes.io/zone: eu-west-1b, kubernetes.io/arch: amd64}
+spec:
+  expireAfter: 720h
+  nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: default}
+  requirements:
+  - {key: karpenter.sh/nodepool, operator: In, values: [default]}
+status:
+  nodeName: ip-10-0-2-17.eu-west-1.compute.internal
+  providerID: aws:///eu-west-1b/i-0fedcba9876543210
+  imageID: ami-0a1b2c3d4e5f60718
+  capacity: {cpu: "16", memory: 32Gi, pods: "234"}
+  allocatable: {cpu: 15890m, memory: 29Gi, pods: "234"}
+  conditions:
+  - {type: Launched, status: "True", reason: Launched, message: "", lastTransitionTime: "@-26d@"}
+  - {type: Registered, status: "True", reason: Registered, message: "", lastTransitionTime: "@-26d@"}
+  - {type: Initialized, status: "True", reason: Initialized, message: "", lastTransitionTime: "@-26d@"}
+  - {type: Drifted, status: "True", reason: NodeClassDrift, message: "", lastTransitionTime: "@-1h@"}
+  - {type: DisruptionReason, status: "True", reason: Drifted, message: "", lastTransitionTime: "@-4m@"}
+  - {type: Ready, status: "True", reason: Ready, message: "", lastTransitionTime: "@-26d@"}
+---
+apiVersion: karpenter.sh/v1
+kind: NodeClaim
+metadata:
+  name: default-p5t8z
+  labels: {karpenter.sh/nodepool: default}
+spec:
+  nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: default}
+  requirements:
+  - {key: karpenter.sh/nodepool, operator: In, values: [default]}
+  - {key: node.kubernetes.io/instance-type, operator: In, values: [r7i.8xlarge]}
+status:
+  conditions:
+  - {type: Launched, status: "False", reason: InsufficientCapacityError, message: "creating instance, insufficient capacity, all requested instance types were unavailable during launch", lastTransitionTime: "@-8m@"}
+  - {type: Ready, status: "False", reason: NotLaunched, message: Launched=False, lastTransitionTime: "@-8m@"}
+---
+apiVersion: karpenter.sh/v1
+kind: NodeClaim
+metadata:
+  name: default-b3n6r
+  labels: {karpenter.sh/nodepool: default, node.kubernetes.io/instance-type: m6i.xlarge, karpenter.sh/capacity-type: spot, topology.kubernetes.io/zone: eu-west-1a}
+spec:
+  nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: default}
+  requirements:
+  - {key: karpenter.sh/nodepool, operator: In, values: [default]}
+status:
+  providerID: aws:///eu-west-1a/i-0abcdef1234567890
+  imageID: ami-0a1b2c3d4e5f60718
+  conditions:
+  - {type: Launched, status: "True", reason: Launched, message: "", lastTransitionTime: "@-14m@"}
+  - {type: Registered, status: "Unknown", reason: NodeNotFound, message: Node not registered with cluster, lastTransitionTime: "@-14m@"}
+  - {type: Ready, status: "Unknown", reason: AwaitingReconciliation, message: Registered=Unknown, lastTransitionTime: "@-14m@"}
+---
+apiVersion: autoscaling.x-k8s.io/v1
+kind: ProvisioningRequest
+metadata: {name: render-burst, namespace: autoscaling}
+spec:
+  provisioningClassName: check-capacity.autoscaling.x-k8s.io
+  podSets: [{podTemplateRef: {name: render-burst}, count: 4}]
+status:
+  conditions:
+  - {type: Accepted, status: "True", reason: Accepted, message: Provisioning Request was accepted, lastTransitionTime: "@-20m@", observedGeneration: 1}
+  - {type: Provisioned, status: "True", reason: CapacityIsFound, message: Capacity is found in the cluster, lastTransitionTime: "@-19m@", observedGeneration: 1}

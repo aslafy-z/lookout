@@ -114,6 +114,8 @@ object NowRefresh {
     val databases = async { listed(IntegrationKind.CLOUDNATIVE_PG, data.databaseTrouble) }
     val vpas = async { listed(IntegrationKind.VERTICAL_POD_AUTOSCALER, data.vpaTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
+    val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
+    val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
     // One list covers both operators: it is read under the first one found.
     val scrapeKind = listOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR).firstOrNull { on(it) != null }
     val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
@@ -133,6 +135,8 @@ object NowRefresh {
       databases = databases.await(),
       vpas = vpas.await(),
       flux = flux.await(),
+      karpenter = karpenter.await(),
+      autoscaler = autoscaler.await(),
       scrapes = scrapes.await(),
       scrapeKind = scrapeKind,
       helm = helm.await(),

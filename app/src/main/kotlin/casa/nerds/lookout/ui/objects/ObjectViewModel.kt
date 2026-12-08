@@ -47,7 +47,10 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.Karpenter
+import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
@@ -89,6 +92,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -461,6 +465,27 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
+    // A NodePool lists its NodeClaims; a node made by Karpenter links its NodeClaim, found among those of its NodePool.
+    val claimList =
+      async {
+        val pool =
+          when {
+            designed && type.group == Karpenter.GROUP && key.kind == "NodePool" -> key.name
+            key.kind == "Node" && type.group.isEmpty() -> objectRead.await().path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()
+            else -> null
+          } ?: return@async emptyList()
+        val version = versionOf(Karpenter.GROUP, "NodeClaim") ?: return@async emptyList()
+        items(runCatching { client.raw("/apis/${Karpenter.GROUP}/$version/nodeclaims?labelSelector=" + java.net.URLEncoder.encode("${Karpenter.NODEPOOL_LABEL}=$pool", "UTF-8")) }.getOrNull())
+      }
+    // The status of Cluster Autoscaler links the Deployment that runs it, in its namespace.
+    val autoscalerDeployment =
+      async {
+        if (key.kind != "ConfigMap" || type.group.isNotEmpty() || key.name != ClusterAutoscaler.STATUS || ns == null) return@async null
+        items(runCatching { client.raw("/apis/apps/v1/namespaces/$ns/deployments") }.getOrNull())
+          .map { it.path("metadata", "name")?.str().orEmpty() to it.toString() }
+          .firstOrNull { (name, text) -> "cluster-autoscaler" in name || "cluster-autoscaler" in text }
+          ?.first
+      }
     val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
@@ -502,7 +527,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
         containers = KindPages.podContainers(raw, p)
-        problem = PodTrouble.of(p, EventFold.about(eventList.await(), uid))
+        val about = EventFold.about(eventList.await(), uid)
+        problem = PodTrouble.of(p, about)
+        // A pod that waits for a node says what a node autoscaler did about it: room coming under the
+        // facts, room refused with what is wrong.
+        if (p.isUnschedulable) {
+          ScaleUpEvents.last(about)?.let { ScaleUpEvents.said(it.reason, it.message) }?.let { word ->
+            if (word.coming) facts = listOf(txt(R.string.label_node_autoscaler) to word.said) else problem = problem?.let { it + "\n" + word.said } ?: word.said
+          }
+        }
         val now = Instant.now()
         headline = PodDeletion.said(p, now) ?: containersReady(p)
         needsLook = PodDeletion.stuck(p, now)
@@ -568,6 +601,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
         headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
         if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        raw.path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()?.let { pool ->
+          Karpenter.claimOf(raw, claimList.await())?.path("metadata", "name")?.str()?.let { links += Link(txt(R.string.link_node_claim), it, ObjectKey("NodeClaim", null, it, Karpenter.GROUP)) }
+          links += Link(txt(R.string.link_node_pool), pool, ObjectKey("NodePool", null, pool, Karpenter.GROUP))
+        }
       }
       "PersistentVolumeClaim" -> {
         val users = namespacePods.await().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
@@ -604,7 +641,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
       }
-      "ConfigMap" -> page = KindPages.configMap(raw)
+      "ConfigMap" -> {
+        val status = if (key.name == ClusterAutoscaler.STATUS && type.group.isEmpty()) ClusterAutoscaler.status(raw) else null
+        val own = status?.let { ClusterAutoscaler.page(raw, it, autoscalerDeployment.await()) }
+        page = own ?: KindPages.configMap(raw)
+        own?.let {
+          headline = it.headline ?: headline
+          problem = it.problem
+          needsLook = it.needsLook
+          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+        }
+      }
       "Secret" -> page = KindPages.secret(raw)
       "Ingress" -> page = KindPages.ingress(raw)
       "CronJob" -> {
@@ -641,6 +688,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val designedPage =
           when {
             !designed -> null
+            type.group == Karpenter.GROUP && key.kind == "NodePool" -> Karpenter.nodePool(raw, claimList.await())
             around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
             vpaPage -> {
               val target = Vpas.target(raw)

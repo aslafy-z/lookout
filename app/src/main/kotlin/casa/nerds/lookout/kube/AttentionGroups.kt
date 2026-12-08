@@ -37,6 +37,10 @@ object ReasonClass {
   const val OOM_BELOW_TARGET = "oom-below-target"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
+  const val NODE_POOL = "node-pool"
+  const val NODE_CLAIM = "node-claim"
+  const val AUTOSCALER = "autoscaler"
+  const val NODE_GROUP = "node-group"
   const val SCRAPE = "scrape"
 }
 
@@ -58,6 +62,8 @@ object Reason {
   const val PROGRESSING = "progressing"
   const val FILLING = "filling"
   const val FULL = "full"
+  const val AT_LIMIT = "at-limit"
+  const val BLOCKED = "blocked"
   const val DOWN = "down"
   const val SELECTS_NOTHING = "selects-nothing"
 
@@ -103,6 +109,10 @@ val AttentionItem.id: ItemId
       is AttentionItem.OomBelowTarget -> ItemId(kind, namespace, workload, ReasonClass.OOM_BELOW_TARGET)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
+      is AttentionItem.NodePool -> ItemId("NodePool", "", name, ReasonClass.NODE_POOL)
+      is AttentionItem.NodeClaim -> ItemId("NodeClaim", "", name, ReasonClass.NODE_CLAIM)
+      is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
+      is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
       is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
     }
 
@@ -159,6 +169,13 @@ val AttentionItem.trouble: String
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
+      // A pool that cannot launch at all is another trouble than one at its limits.
+      is AttentionItem.NodePool -> if (blocked != null) Reason.BLOCKED else Reason.AT_LIMIT
+      // Claims stuck at the same step go together.
+      is AttentionItem.NodeClaim -> stage
+      is AttentionItem.ClusterAutoscaler -> state
+      // Groups backing off for the same error go together.
+      is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       is AttentionItem.Scrape -> if (empty) Reason.SELECTS_NOTHING else if (failing) Reason.FAILING else Reason.DOWN
     }

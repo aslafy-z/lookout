@@ -436,6 +436,10 @@ private fun LazyListScope.kindOverview(
       item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
       rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = true, navigate, browse) }
     }
+    if (page.limits.isNotEmpty()) {
+      item(key = "limits") { SectionTitle(stringResource(R.string.object_limits)) }
+      rowList("limit-rows", page.limits) { q -> QuotaRow(q, named = false, fullWords = R.string.kp_limit_full) }
+    }
     if (d.quotas.isNotEmpty()) {
       item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }
       val named = d.quotas.distinctBy { it.quota }.size > 1
