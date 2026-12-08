@@ -26,12 +26,18 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Point
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.util.Locale
@@ -68,10 +74,11 @@ class ChartLine(val points: List<Point>, val color: Color, val label: String? = 
 
 /**
  * Metrics over time inside a [ChartCard]: the range (or [summary] in its place), a line each,
- * and [levels] they are read against. The axis reaches [ceiling] when the values have a known end.
+ * and [levels] they are read against, over a value axis in [unit]. The axis reaches [ceiling]
+ * when the values have a known end.
  */
 @Composable
-fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
+fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
   val drawn = lines.map { line -> line to line.points.map { it.value }.filter { !it.isNaN() } }
   val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second }
   val grid = MaterialTheme.colorScheme.outlineVariant
@@ -88,23 +95,21 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
     val min = all.min().coerceAtMost(0.0)
     // The axis holds the levels too, so the lines read against them.
     val top = (levels.mapNotNull { it.value } + listOfNotNull(max, ceiling)).max()
+    val axis = rememberAxis(top, unit, LINE_HEIGHT)
     Text(summary ?: stringResource(R.string.metrics_max, format(max), window), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
     Canvas(
-      Modifier.fillMaxWidth().height(72.dp).padding(top = 8.dp).semantics {
+      Modifier.padding(top = 8.dp).fillMaxWidth().height(LINE_HEIGHT).semantics {
         contentDescription = described
       }
     ) {
-      val span = (top - min).takeIf { it > 0 } ?: 1.0
-      // A level at the top of the axis keeps its whole stroke.
-      val plot = size.height - 2.dp.toPx()
-      fun y(v: Double) = size.height - ((v - min) / span * plot).toFloat()
-      drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
-      levels.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it)) } }
+      val y = axis.draw(this, grid, min)
+      levels.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it), axis.gutter) } }
+      val width = size.width - axis.gutter
       drawn.forEach { (line, values) ->
         if (values.size < 2) return@forEach
         val path = Path()
         values.forEachIndexed { i, v ->
-          val x = size.width * i / (values.size - 1)
+          val x = axis.gutter + width * i / (values.size - 1)
           if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
         }
         drawPath(path, line.color, style = Stroke(width = 2.dp.toPx()))
@@ -118,7 +123,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: String, format: (Do
       named.forEach { (line, values) ->
         LegendEntry(listOfNotNull(line.label, values.lastOrNull()?.let(format)).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
       }
-      levels.forEach { level -> LegendEntry(level.label, if (level.value == null) null else ({ drawLevel(level.dashed, levelColor, size.height / 2) })) }
+      levels.forEach { level -> LegendEntry(level.label, if (level.value == null) null else ({ drawLevel(level.dashed, levelColor, size.height / 2, 0f) })) }
     }
   }
 }
@@ -132,32 +137,80 @@ private fun LegendEntry(label: String, sample: (DrawScope.() -> Unit)?) {
   }
 }
 
-/** Counts over time inside a [ChartCard], one bar each, the latest at the end. */
+/** Counts over time inside a [ChartCard], one bar each, the latest at the end, over a value axis. */
 @Composable
 fun BarChart(bars: List<Double>, described: String) {
   val color = LookoutTheme.colors.usage
   val grid = MaterialTheme.colorScheme.outlineVariant
+  val axis = rememberAxis(bars.max(), ChartUnit.COUNT, BAR_HEIGHT)
   Canvas(
-    Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp).semantics {
+    Modifier.padding(top = 8.dp).fillMaxWidth().height(BAR_HEIGHT).semantics {
       contentDescription = described
     }
   ) {
-    drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
-    val top = bars.max().coerceAtLeast(1.0)
-    val slot = size.width / bars.size
+    val y = axis.draw(this, grid, 0.0)
+    val slot = (size.width - axis.gutter) / bars.size
     val gap = 2.dp.toPx()
+    val base = y(0.0)
     bars.forEachIndexed { i, v ->
-      val height = (v / top * size.height).toFloat()
-      if (height > 0) drawRect(color, topLeft = Offset(i * slot + gap / 2, size.height - height), size = Size(slot - gap, height))
+      val height = base - y(v)
+      if (height > 0) drawRect(color, topLeft = Offset(axis.gutter + i * slot + gap / 2, base - height), size = Size(slot - gap, height))
     }
   }
 }
 
-private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float) {
+/**
+ * A value axis laid out for a chart [height] tall: its gridlines, their labels measured, the
+ * [gutter] the labels take on the left, and the [inset] that keeps the top and bottom labels whole.
+ */
+private class MeasuredAxis(val ticks: List<AxisTick>, val labels: List<TextLayoutResult>, val gutter: Float, val inset: Float, val gap: Float) {
+  /** Draws the gridlines and their labels, and gives where a value sits on the plot from [min] up. */
+  fun draw(scope: DrawScope, grid: Color, min: Double): (Double) -> Float =
+    with(scope) {
+      val top = ticks.last().value
+      val span = (top - min).takeIf { it > 0 } ?: 1.0
+      val bottom = size.height - inset
+      val plot = bottom - inset
+      val y = { v: Double -> bottom - ((v - min) / span * plot).toFloat() }
+      ticks.forEachIndexed { i, tick ->
+        val at = y(tick.value)
+        drawLine(grid, Offset(gutter, at), Offset(size.width, at), strokeWidth = 1f)
+        val label = labels[i]
+        drawText(label, topLeft = Offset(gutter - gap - label.size.width, at - label.size.height / 2f))
+      }
+      y
+    }
+}
+
+/**
+ * The value axis of a chart [height] tall reaching [top] in [unit]: three labels (zero, the middle,
+ * the top) where they fit apart at the font size in use, else two.
+ */
+@Composable
+private fun rememberAxis(top: Double, unit: ChartUnit, height: Dp): MeasuredAxis {
+  val measurer = rememberTextMeasurer()
+  val style = MaterialTheme.typography.labelSmall.copy(color = LookoutTheme.colors.textTertiary)
+  val density = LocalDensity.current
+  val resources = LocalContext.current.resources
+  return remember(top, unit, height, style, density, resources, LocalConfiguration.current) {
+    val line = measurer.measure("0", style).size.height.toFloat()
+    val gap = with(density) { 8.dp.toPx() }
+    val apart = with(density) { 2.dp.toPx() }
+    val room = with(density) { height.toPx() } - line
+    val ticks = valueAxis(top, unit, if (room >= 2 * (line + apart)) 2 else 1)
+    val labels = ticks.map { measurer.measure(it.label.resolve(resources), style) }
+    MeasuredAxis(ticks, labels, labels.maxOf { it.size.width } + gap, line / 2, gap)
+  }
+}
+
+private val LINE_HEIGHT = 80.dp
+private val BAR_HEIGHT = 56.dp
+
+private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float, from: Float) {
   if (dashed) {
-    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+    drawLine(color, Offset(from, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
   } else {
-    drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+    drawLine(color, Offset(from, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
   }
 }
 
