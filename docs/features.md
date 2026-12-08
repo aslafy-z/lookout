@@ -360,7 +360,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   receiver by name and type only, never its settings. VMAuth shows its host,
   version, whether requests without credentials pass, and the VMUsers it
   takes; VMUser its username, whether a password or token is set and from
-  which Secret, never the value (the YAML tab hides them too), and what it
+  which Secret, never the value (the YAML tab and Edit YAML hide them too: a
+  value left as the word `<hidden>` is kept, a new one is sent but never
+  shown in the request or the change), and what it
   may reach. Each of these pages is held to the versions it was built for:
   `monitoring.coreos.com/v1` (`v1alpha1` for ScrapeConfig, PrometheusAgent
   and AlertmanagerConfig) and `operator.victoriametrics.com/v1beta1`,

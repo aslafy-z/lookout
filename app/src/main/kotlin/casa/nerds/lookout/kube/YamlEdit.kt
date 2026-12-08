@@ -80,7 +80,7 @@ object YamlEdit {
         val expected = base.string(keys)
         if (obj.string(keys) != expected) return@parse YamlRead.Bad(line(field), YamlProblem.Identity(field, expected.orEmpty()))
       }
-      YamlRead.Ok(obj)
+      YamlRead.Ok(unmasked(obj, base))
     }
 
   /**
@@ -128,10 +128,66 @@ object YamlEdit {
   }
 
   /** What changes from [before] to [after], both as the API server gave them, as lines of the YAML the editor shows. */
-  fun diff(before: JsonObject, after: JsonObject): List<DiffLine> = LineDiff.of(write(clean(before)), write(clean(after)))
+  fun diff(before: JsonObject, after: JsonObject): List<DiffLine> =
+    LineDiff.of(YamlWrite.text(masked(clean(before), clean(before))), YamlWrite.text(masked(clean(after), clean(before))))
 
-  /** [obj] as the YAML [read] gives back unchanged. */
-  fun write(obj: JsonObject): String = YamlWrite.text(obj)
+  /** [obj] as the YAML [read] gives back unchanged; the credentials a VMUser holds in clear are written as a word ([holdsCredentials]). */
+  fun write(obj: JsonObject): String = YamlWrite.text(masked(obj, obj))
+
+  /**
+   * Whether [obj] is a VictoriaMetrics VMUser, whose spec may hold a password or a bearer token
+   * in clear, and its last-applied annotation a copy of them. The editor shows each as
+   * [YamlView.HIDDEN] and [read] puts the value back where that word is left as it was.
+   */
+  fun holdsCredentials(obj: JsonObject): Boolean =
+    (obj["kind"] as? JsonPrimitive)?.contentOrNull == "VMUser" && (obj["apiVersion"] as? JsonPrimitive)?.contentOrNull.orEmpty().startsWith("operator.victoriametrics.com/")
+
+  /** The paths, as a JSON Patch writes them, of what [holdsCredentials] hides. */
+  val CREDENTIAL_PATHS = setOf("spec/password", "spec/bearerToken", "metadata/annotations/" + YamlView.LAST_APPLIED.replace("/", "~1"))
+
+  /** [obj] with each credential replaced by [YamlView.HIDDEN], or by [HIDDEN_NEW] where it is not what [before] holds. */
+  private fun masked(obj: JsonObject, before: JsonObject): JsonObject {
+    if (!holdsCredentials(obj)) return obj
+    fun word(now: JsonElement?, was: JsonElement?) = JsonPrimitive(if (now == was) YamlView.HIDDEN else HIDDEN_NEW)
+    return JsonObject(
+      obj.mapValues { (key, value) ->
+        when {
+          key == "spec" && value is JsonObject -> JsonObject(value.mapValues { (k, v) -> if (k in USER_CREDENTIALS && v is JsonPrimitive && v != JsonNull) word(v, (before["spec"] as? JsonObject)?.get(k)) else v })
+          key == "metadata" && value is JsonObject -> {
+            val annotations = value["annotations"] as? JsonObject
+            val applied = annotations?.get(YamlView.LAST_APPLIED)
+            if (annotations == null || applied == null) value
+            else JsonObject(value + ("annotations" to JsonObject(annotations + (YamlView.LAST_APPLIED to word(applied, ((before["metadata"] as? JsonObject)?.get("annotations") as? JsonObject)?.get(YamlView.LAST_APPLIED))))))
+          }
+          else -> value
+        }
+      }
+    )
+  }
+
+  /** [edited] with each credential the editor showed as [YamlView.HIDDEN] and left so put back as [base] holds it. */
+  private fun unmasked(edited: JsonObject, base: JsonObject): JsonObject {
+    if (!holdsCredentials(base)) return edited
+    fun hidden(e: JsonElement?) = (e as? JsonPrimitive)?.contentOrNull == YamlView.HIDDEN
+    return JsonObject(
+      edited.mapValues { (key, value) ->
+        when {
+          key == "spec" && value is JsonObject ->
+            JsonObject(value.mapValues { (k, v) -> if (k in USER_CREDENTIALS && hidden(v)) (base["spec"] as? JsonObject)?.get(k) ?: v else v })
+          key == "metadata" && value is JsonObject -> {
+            val annotations = value["annotations"] as? JsonObject
+            val was = ((base["metadata"] as? JsonObject)?.get("annotations") as? JsonObject)?.get(YamlView.LAST_APPLIED)
+            if (annotations == null || was == null || !hidden(annotations[YamlView.LAST_APPLIED])) value
+            else JsonObject(value + ("annotations" to JsonObject(annotations + (YamlView.LAST_APPLIED to was))))
+          }
+          else -> value
+        }
+      }
+    )
+  }
+
+  private val USER_CREDENTIALS = setOf("password", "bearerToken")
+  private const val HIDDEN_NEW = "<hidden, new value>"
 
   /** What a scalar written without quotes is when it is not a string: null, a boolean or a number. */
   private fun typed(s: String): JsonElement? =
