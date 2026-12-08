@@ -1569,7 +1569,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     profiles, with **Remove**. [reaching-a-cluster.md](reaching-a-cluster.md#aws-profiles)
     has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
-  kubeconfig and an optional talosconfig (or explore the demo cluster), then
+  kubeconfig, and an optional talosconfig once the cluster's nodes report
+  Talos (or explore the demo cluster), then
   the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices

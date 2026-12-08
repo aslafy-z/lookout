@@ -183,7 +183,8 @@
     <string name="events_open_fleet">Open Settings</string>
     <string name="cluster_clear_cache">Clear cache</string>
     <string name="cluster_clear_cache_title">Clear what Lookout kept for %1$s?</string>
-    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, the sign-in and the talosconfig.</string>
+    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch and the sign-in.</string>
+    <string name="cluster_clear_cache_text_talos">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, the sign-in and the talosconfig.</string>
     <string name="cluster_cache_cleared">Cache cleared.</string>
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
@@ -277,7 +278,6 @@
     <string name="config_kube">Kubeconfig</string>
     <string name="config_talos">Talosconfig</string>
     <string name="config_optional">Optional</string>
-    <string name="config_optional_after">Optional, after a kubeconfig</string>
     <string name="onboarding_open">Open Lookout</string>
     <string name="copy_value">Copy value</string>
     <string name="copy_key">Copy key</string>
@@ -356,7 +356,7 @@
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_integration_open">Open %1$s</string>
-    <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
+    <string name="cluster_not_in_use">Its integrations appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_rename">Rename</string>
     <string name="cluster_rename_title">Rename the cluster</string>
