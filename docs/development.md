@@ -888,10 +888,14 @@ running build itself, so from the second update on) and the app is not on
 screen, followed by a notification naming the new version. Otherwise a toast
 above the tab bar says it is ready, with Update and a cross; Update turns
 into the download's progress, then a spinner until Android's prompt, and
-comes back with the reason when either fails. A horizontal swipe past
+comes back with the reason when either fails. The installer opens only
+while Lookout is on screen: when it left during the download, the release
+waits, and the toast, the Settings card and a notification offer the install
+on return. A horizontal swipe past
 its threshold, either way and in every state, dismisses it like the cross;
 a shorter drag springs back. Once dismissed,
-that release keeps only a dot on the Settings gear of Now, and the Settings
+that release keeps only a dot on the Settings gear of Now, while it is
+found, downloads (or failed to), is downloaded or installs, and the Settings
 card installs it. A notification says it too. Android asks to
 confirm that install and, the first time, to allow Lookout to install apps.
 Notifications need the permission asked when the switch is turned on; the
