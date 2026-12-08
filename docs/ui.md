@@ -110,7 +110,9 @@ The grammar, in the order a screen is checked against it:
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
-   turns amber from there; a chart line turns amber past its level. A
+   turns amber from there, and red (`failing`) only where the page says
+   with a red glyph next to it that the room is about to refuse more (a
+   claim's volume from 95 %); a chart line turns amber past its level. A
    second line of a chart is the softer gray, never a second hue. A bar of
    progress (a download, a rollout) is gray too.
 
@@ -471,7 +473,7 @@ it a list of `PageAction` and never lays out action buttons itself.
   in the menu (`PageAction.menu`). Without Talos, Node shell has a button
   too.
 - **One Edit.** The quick edits (image, environment variable, requests
-  and limits, data key, spec field, label, annotation) and Edit YAML share
+  and limits, data key, spec field, size of a claim, label, annotation) and Edit YAML share
   one action, Edit, the first change of an object's page. Its sheet (`EditSheet`) lists the ones
   the kind takes, one line each; they never get a button each. A form goes
   back to that list with the arrow next to its title.
@@ -626,6 +628,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Views of the cluster in use, by name | Now tiles | Machines chips and integration rows on the cluster page open them too; Search does not list them (the user found them out of place there) |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
+| How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
+| Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |
 | The state of an object in a word (a claim's "Bound", a Flux object's "Ready") | The headline of its page | No tile repeats it; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, or for a pod being deleted for how long it has been terminating and, past its grace period, the finalizers that hold it, amber once Now lists it as stuck (`PodDeletion`, the one rule for both); what is wrong under it (a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its row, init containers and sidecars first | Details leaves the phase out once the rows tell a state, as on any page whose headline is its phase; a row leaves out the reason the page gives under its headline, and offers no shell it cannot open: the action bar says why |
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |

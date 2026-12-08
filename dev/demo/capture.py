@@ -3,7 +3,8 @@
 
 Reads the cluster through `kubectl proxy`, as Lookout reads it, and writes what the in-app demo
 answers with to app/src/main/assets/demo/cluster.json: discovery, every listable kind, the
-pod table, a few log lines per container, and the alerts and silences of the Alertmanager.
+pod table, a few log lines per container, the alerts and silences of the Alertmanager, and
+what each kubelet's stats/summary tells of the claims' volumes (see kubelets).
 
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
@@ -65,6 +66,15 @@ TALOS_KERNELS = {"v1.14.6": "6.18.63-talos"}
 CONTROL_PLANE_DISK = 256_060_514_304
 WORKER_DISKS = (512_110_190_592, 1_000_204_886_016)
 TALOS_PARTITIONS = 1 << 30
+# How full the volume of a claim is, in percent: the volumes of the demo homelab are host paths
+# in Docker, which a kubelet measures as the host's disk, so each claim reports a fill of its
+# own size instead. Two need a person: the photo library filling up, a database nearly full.
+# Any other claim takes one between FILL_LOW and FILL_HIGH, from its name.
+VOLUME_FILLS = {("media", "immich-library"): 91.3, ("databases", "pg-main-1"): 96.2}
+FILL_LOW, FILL_HIGH = 12, 64
+# What ext4 keeps for itself of a volume, and the bytes it gives each inode.
+FILESYSTEM_SHARE = 0.984
+BYTES_PER_INODE = 16384
 
 
 def proxy():
@@ -236,6 +246,55 @@ def own_logs(logs, pods, nodes):
     return out
 
 
+def quantity(text):
+    """A storage quantity of a claim (20Gi, 4Ti, 500M) in bytes."""
+    units = {"Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50, "k": 10**3, "M": 10**6, "G": 10**9, "T": 10**12, "P": 10**15}
+    match = re.fullmatch(r"(\d+)([A-Za-z]*)", text)
+    if not match or match.group(2) not in units and match.group(2):
+        sys.exit(f"no size known for {text!r}")
+    return int(match.group(1)) * units.get(match.group(2), 1)
+
+
+def kubelets(lists, captured_at):
+    """The stats/summary of each node, cut to what Lookout reads of it: the volumes of the
+    claims its running pods mount. Made from the claims and pods held, not read from the cluster:
+    a host path in Docker would report the host's disk. Each claim reports its own size, less
+    what ext4 keeps, filled as VOLUME_FILLS says, the same at every run."""
+    claims = {(c["metadata"]["namespace"], c["metadata"]["name"]): c for c in lists.get("v1/persistentvolumeclaims", [])}
+    # Every kubelet answers, the ones without such a pod with no pod.
+    out = {n["metadata"]["name"]: {"node": {"nodeName": n["metadata"]["name"]}, "pods": []} for n in lists.get("v1/nodes", [])}
+    for pod in sorted(lists.get("v1/pods", []), key=lambda p: (p["metadata"]["namespace"], p["metadata"]["name"])):
+        node, ns = pod["spec"].get("nodeName"), pod["metadata"]["namespace"]
+        if not node or pod.get("status", {}).get("phase") != "Running":
+            continue
+        volumes = []
+        for volume in pod["spec"].get("volumes") or []:
+            name = (volume.get("persistentVolumeClaim") or {}).get("claimName")
+            claim = claims.get((ns, name))
+            if not claim or claim.get("status", {}).get("phase") != "Bound":
+                continue
+            fill = VOLUME_FILLS.get((ns, name))
+            if fill is None:
+                fill = FILL_LOW + hashlib.sha256(f"{ns}/{name}".encode()).digest()[0] % (FILL_HIGH - FILL_LOW)
+            capacity = int(quantity(claim["status"]["capacity"]["storage"]) * FILESYSTEM_SHARE) // 4096 * 4096
+            used = int(capacity * fill / 100) // 4096 * 4096
+            inodes = capacity // BYTES_PER_INODE
+            volumes.append({
+                "time": captured_at,
+                "availableBytes": capacity - used,
+                "capacityBytes": capacity,
+                "usedBytes": used,
+                "inodesFree": inodes - inodes * int(fill) // 400,
+                "inodes": inodes,
+                "inodesUsed": inodes * int(fill) // 400,
+                "name": volume["name"],
+                "pvcRef": {"name": name, "namespace": ns},
+            })
+        if volumes:
+            out[node]["pods"].append({"podRef": {"name": pod["metadata"]["name"], "namespace": ns, "uid": pod["metadata"].get("uid", "")}, "volume": volumes})
+    return {node: {"/stats/summary": summary} for node, summary in sorted(out.items())}
+
+
 def without_schema(obj):
     for version in obj.get("spec", {}).get("versions", []):
         version.pop("schema", None)
@@ -358,6 +417,7 @@ def main():
         data = json.loads(OUT.read_text())
         data["lists"]["v1/nodes"] = [own_node(n) for n in data["lists"]["v1/nodes"]]
         data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
+        data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         write(data, [])
         return
     process, base = proxy()
@@ -372,6 +432,7 @@ def main():
         }
         data["lists"], releases = lists(base, discovery)
         data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
+        data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
         data["services"] = {f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}}

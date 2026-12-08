@@ -52,6 +52,8 @@ import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
+import casa.nerds.lookout.kube.VolumeStats
+import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
@@ -282,7 +284,7 @@ class ClusterData(
    * changed them.
    */
   suspend fun namespacesChanged() {
-    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads) }
+    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads, volumeUse) }
     runCatching { events.refresh() }
   }
 
@@ -404,6 +406,23 @@ class ClusterData(
           null
         }
       withContext(Dispatchers.Default) { Attention.claims(claims, classes, Instant.now()) }
+    }
+
+  /**
+   * How full the volumes of the bound claims are, from each kubelet's `stats/summary` through
+   * the API server (`nodes/proxy`, get): what Now and a claim's page show of a fill, with a
+   * metrics store or without. It costs a call per ready node, so it is read seldom, and no node
+   * is asked while no claim is bound.
+   */
+  val volumeUse: Resource<VolumeUse> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      val bound = kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }.filter { it.status.phase == "Bound" }
+      if (bound.isEmpty()) return@Resource VolumeUse()
+      val nodes = kube.access.list(Listed.NODES) { kube.listNodes().items }
+      val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
+      if (nodes.isNotEmpty() && ready.isEmpty()) return@Resource VolumeUse(unread = nodes.map { it.metadata.name }.sorted())
+      VolumeStats.read(kube, ready, bound)
     }
 
   /** Active alerts, silenced and inhibited ones included, of the Alertmanager in use. */

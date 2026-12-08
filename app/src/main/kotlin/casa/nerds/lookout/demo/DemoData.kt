@@ -19,8 +19,9 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * The demo cluster as `dev/demo/capture.py` captured lookout-demo: discovery, every listable
  * kind keyed by `group/version/plural` (`v1/pods` for the core group), the pod table, log lines
- * by `namespace/pod/container` (`/previous` for the run before), and the answers of the services
- * reached through the API server's proxy, by `namespace/name:port` and path. Every time in it is
+ * by `namespace/pod/container` (`/previous` for the run before), the answers of the services
+ * reached through the API server's proxy, by `namespace/name:port` and path, and those of the
+ * kubelets reached through it, by node and path. Every time in it is
  * as of [capturedAt]; [shifted] moves them to a later moment.
  */
 class DemoData(private val root: JsonObject) {
@@ -39,6 +40,7 @@ class DemoData(private val root: JsonObject) {
   private val lists: JsonObject = root.obj("lists")
   private val logs: JsonObject = root.obj("logs")
   private val services: JsonObject = root.obj("services")
+  private val kubelets: JsonObject = root.obj("kubelets")
 
   /** The objects of `group/version/plural`, or null when the cluster did not serve that list. */
   fun list(key: String): List<JsonObject>? = (lists[key] as? JsonArray)?.mapNotNull { it as? JsonObject }
@@ -51,6 +53,9 @@ class DemoData(private val root: JsonObject) {
 
   /** What the service [service] (`namespace/name:port`) answered at [path], without its query. */
   fun service(service: String, path: String): JsonElement? = (services[service] as? JsonObject)?.get(path)
+
+  /** What the kubelet of [node] answers at [path] (`/stats/summary`), without its query. */
+  fun kubelet(node: String, path: String): JsonElement? = (kubelets[node] as? JsonObject)?.get(path)
 
   companion object {
     private val json = Json { ignoreUnknownKeys = true }

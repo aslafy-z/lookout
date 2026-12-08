@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.Attention
 import java.time.Instant
 import kotlin.math.roundToInt
 
@@ -23,7 +24,7 @@ data class VolumeFill(val claim: String, val percent: List<Point>, val used: Dou
     get() = if (percent.size < 2) null else percent.last().value - percent.first().value
 
   companion object {
-    const val WARN_PERCENT = 85.0
+    val WARN_PERCENT = Attention.VOLUME_WARN.toDouble()
   }
 }
 

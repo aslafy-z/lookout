@@ -27,7 +27,7 @@ object NodeUsageParse {
     return number.toDoubleOrNull()?.times(scale)
   }
 
-  /** A Kubernetes memory quantity in bytes: binary (Ki, Mi, Gi, Ti) or decimal (k, M, G, T) suffixes. */
+  /** A Kubernetes memory or storage quantity in bytes: binary (Ki to Ei) or decimal (k to E) suffixes. */
   fun bytes(q: String): Double? {
     val unit = UNITS.firstOrNull { q.endsWith(it.first) }
     val number = if (unit != null) q.removeSuffix(unit.first) else q
@@ -55,5 +55,18 @@ object NodeUsageParse {
   }
 
   private val UNITS =
-    listOf("Ki" to 1024.0, "Mi" to 1024.0 * 1024, "Gi" to 1024.0 * 1024 * 1024, "Ti" to 1024.0 * 1024 * 1024 * 1024, "k" to 1e3, "M" to 1e6, "G" to 1e9, "T" to 1e12)
+    listOf(
+      "Ki" to 1024.0,
+      "Mi" to 1024.0 * 1024,
+      "Gi" to 1024.0 * 1024 * 1024,
+      "Ti" to 1024.0 * 1024 * 1024 * 1024,
+      "Pi" to 1024.0 * 1024 * 1024 * 1024 * 1024,
+      "Ei" to 1024.0 * 1024 * 1024 * 1024 * 1024 * 1024,
+      "k" to 1e3,
+      "M" to 1e6,
+      "G" to 1e9,
+      "T" to 1e12,
+      "P" to 1e15,
+      "E" to 1e18,
+    )
 }

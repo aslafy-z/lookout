@@ -98,7 +98,9 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Instant
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.kube.VolumeUse
 import kotlinx.coroutines.delay
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -181,6 +183,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
+        val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
+        val volumeUse = if (claim) rememberVolumeUse() else null
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -228,7 +232,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
             else -> null
           }
-        val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         // metrics-server has no volume figures: a claim's tab needs a metrics store.
         val source = metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
@@ -245,7 +248,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Modifier.fillMaxSize(),
           browse = browse,
           pulling = pulling,
-          onPull = viewModel::pull,
+          // A pull on a claim's page asks the kubelets again too.
+          onPull = {
+            viewModel.pull()
+            volumeUse?.refresh(Priority.USER)
+          },
           overview = list,
           banners = {
             if (owner != null) {
@@ -277,6 +284,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               unfolded = unfolded,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
+              volumeUse = volumeUse,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
@@ -396,6 +404,7 @@ private fun LazyListScope.kindOverview(
   unfolded: List<String>,
   onUnfold: (String) -> Unit,
   onDebug: (container: String) -> Unit,
+  volumeUse: Resource<VolumeUse>?,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
@@ -405,6 +414,10 @@ private fun LazyListScope.kindOverview(
     val stats = page.stats.filterNot { it.value == d.headline }
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
+    // A claim's fill, between what it asks for and the pods that mount it.
+    if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
+      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse) } }
+    }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
       val open = "entries" in unfolded

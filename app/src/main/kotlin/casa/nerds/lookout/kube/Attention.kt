@@ -114,6 +114,18 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A claim whose volume is [percent] full, and [inodePercent] of its inodes where the
+   * filesystem counts them, as the kubelet measures it ([usedBytes] of [capacityBytes]), mounted
+   * by [pods]. From [Attention.VOLUME_WARN] it needs a look; from [Attention.VOLUME_FULL], of its
+   * bytes or of its inodes, writes are about to fail.
+   */
+  @Serializable
+  data class VolumeFilling(val namespace: String, val name: String, val percent: Int, val inodePercent: Int?, val usedBytes: Long, val capacityBytes: Long, val pods: List<String>) : AttentionItem {
+    override val severity: Severity
+      get() = if (percent >= Attention.VOLUME_FULL || (inodePercent ?: 0) >= Attention.VOLUME_FULL) Severity.FAIL else Severity.WARN
+  }
+
+  /**
    * A critical alert firing, neither silenced nor inhibited: every instance of one alert name
    * that is not told on the item of the object it names.
    */
@@ -288,6 +300,12 @@ object Attention {
 
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
+
+  /** A volume this full, in percent of its bytes, needs a look. */
+  const val VOLUME_WARN = 85
+
+  /** A volume this full, in percent of its bytes or of its inodes, is about to refuse writes. */
+  const val VOLUME_FULL = 95
 
   /** A rollout or a sync that waits on its resources ends within this, or something holds it. */
   val PROGRESSING_GRACE: Duration = Duration.ofMinutes(30)
@@ -466,6 +484,22 @@ object Attention {
   }
 
   /**
+   * The claims of [use] whose volume is [VOLUME_WARN] % full or more, or [VOLUME_FULL] % of its
+   * inodes, the fullest first. A volume that shares a larger disk with its node (a local path) is
+   * left out: its fill is the node's disk, which the node tells (DiskPressure).
+   */
+  fun volumes(use: VolumeUse): List<AttentionItem> =
+    use.fills.values
+      .filter { !it.shared }
+      .mapNotNull { f ->
+        val percent = f.percent.toInt()
+        val inodes = f.inodePercent?.toInt()
+        if (percent < VOLUME_WARN && (inodes ?: 0) < VOLUME_FULL) return@mapNotNull null
+        AttentionItem.VolumeFilling(f.namespace, f.claim, percent, inodes, f.usedBytes, f.capacityBytes, f.pods)
+      }
+      .sortedWith(compareBy<AttentionItem.VolumeFilling>({ it.severity }, { -maxOf(it.percent, it.inodePercent ?: 0) }, { it.namespace }, { it.name }))
+
+  /**
    * The alerts of [alerts] worth an interruption, one item per alert name, by name: firing with
    * a severity of [PAGING], neither silenced nor inhibited. Its instances are the oldest first.
    */
@@ -531,6 +565,7 @@ object Attention {
         is AttentionItem.TalosTime -> listOf(Subject("Node", "", machine))
         is AttentionItem.TalosStage -> listOf(Subject("Node", "", machine))
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         else -> emptyList()
       }
 
