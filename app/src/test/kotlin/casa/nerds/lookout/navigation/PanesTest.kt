@@ -33,7 +33,7 @@ class PanesTest {
   @Test
   fun anObjectTakesThePaneOfTheScreenItOpensOn() {
     assertEquals(Pane.LIST, paneOf(ObjectKey("ApplicationSet", "argocd", "apps", "argoproj.io")))
-    assertEquals(Pane.LIST, paneOf(ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
+    assertEquals(Pane.DETAIL, paneOf(ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
     assertEquals(Pane.DETAIL, paneOf(ObjectKey("Application", "argocd", "home", "argoproj.io")))
   }
 

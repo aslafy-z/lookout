@@ -145,7 +145,8 @@ class LinksTest {
 
   @Test
   fun objectsOfAnIntegrationOpenItsScreen() {
-    assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Object("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
+    val vmAlertmanager = ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(vmAlertmanager)), Links.route(LinkTarget.Object(vmAlertmanager.kind, vmAlertmanager.namespace, vmAlertmanager.name, vmAlertmanager.group)))
   }
 
   @Test

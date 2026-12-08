@@ -792,7 +792,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /**
    * What the page of a monitoring kind reads around its object, with the pods of a server; null
    * for any other kind. A monitor reads what its selector picks and the targets of the scrapers;
-   * a server the objects it may select, its pods and its claims; a VMAuth its VMUsers. A read
+   * a server the objects it may select, its pods and its claims; a VMAlertmanager the same; a VMAuth its VMUsers. A read
    * that fails leaves its part out.
    */
   private suspend fun monitoringContext(client: KubeClient, type: ResourceType, obj: JsonObject, found: List<Integration>, versionOf: VersionOf): Pair<MonitoringContext, List<KubePod>?>? = coroutineScope {
@@ -834,6 +834,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val running = pods.await()
       val version = running?.firstNotNullOfOrNull { it.metadata.labels["app.kubernetes.io/version"] }?.let { if (it.startsWith("v")) it else "v$it" }
       return@coroutineScope MonitoringContext(selections = MonitoringPages.selections(kind, obj, candidates, namespaces.await()), claims = claims.await(), runningVersion = version) to running
+    }
+    if (group == Monitoring.VM && kind == "VMAlertmanager") {
+      val selector = MonitoringPages.vmAlertmanagerPods(obj)
+      val pods = async { if (ns == null) null else runCatching { client.listPods(ns, selector).items }.getOrNull() }
+      val claims = async { if (ns == null) emptyList() else runCatching { MonitoringReads.selected(client, "/api/v1/namespaces/$ns/persistentvolumeclaims", selector).mapNotNull { it.path("metadata", "name")?.str() }.sorted() }.getOrDefault(emptyList()) }
+      val configs = async { runCatching { MonitoringReads.list(client, versionOf, group, "VMAlertmanagerConfig") }.getOrDefault(emptyList()) }
+      val running = pods.await()
+      val version = running?.firstNotNullOfOrNull { p -> p.spec.containers.firstOrNull { it.name == "alertmanager" }?.image?.substringAfterLast(':', "")?.ifEmpty { null } }
+      return@coroutineScope MonitoringContext(selections = listOf(MonitoringPages.vmAlertmanagerSelection(obj, configs.await(), MonitoringReads.namespaceLabels(client))), claims = claims.await(), runningVersion = version) to running
     }
     if (group == Monitoring.VM && kind == "VMAuth") {
       val users = async { runCatching { MonitoringReads.list(client, versionOf, group, "VMUser") }.getOrDefault(emptyList()) }

@@ -257,6 +257,20 @@ class MonitoringPagesTest {
   }
 
   @Test
+  fun aVmAlertmanagerHasItsOwnPage() {
+    val am = json("vmalertmanager-main")
+    val selection = MonitoringPages.vmAlertmanagerSelection(am, listOf(json("vmalertmanagerconfig-vm-team-web")), null)
+    val page = MonitoringPages.of(Monitoring.VM, "VMAlertmanager", am, MonitoringContext(selections = listOf(selection)), now)!!.en()
+    assertEquals(listOf(Stat("1", "replicas"), Stat("v0.34.1", "version"), Stat("120h", "retention"), Stat("none", "storage")), page.stats)
+    assertEquals("none: lost when a pod restarts", page.rows.first { it.first == "Storage" }.second)
+    // selectAllByDefault with no selector takes every VMAlertmanagerConfig of its namespace.
+    assertEquals(listOf(EntryEn("VMAlertmanagerConfig", "1 selected", search = "kind:vmalertmanagerconfig ")), page.entries)
+    assertTrue("svc" to Ref("Service", "mon-demo", "vmalertmanager-main") in page.links)
+    assertTrue("statefulset" to Ref("StatefulSet", "mon-demo", "vmalertmanager-main") in page.links)
+    assertEquals("app.kubernetes.io/name=vmalertmanager,app.kubernetes.io/instance=main", MonitoringPages.vmAlertmanagerPods(am))
+  }
+
+  @Test
   fun aVmUserNeverShowsItsPasswordOrToken() {
     val grafana = MonitoringPages.vmUser(json("vmuser-grafana")).en()
     assertEquals("set, from Secret grafana-reader (key password)", grafana.rows.first { it.first == "Password" }.second)

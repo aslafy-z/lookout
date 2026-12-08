@@ -54,6 +54,7 @@ object MonitoringPages {
       group == Monitoring.PROMETHEUS && kind == "AlertmanagerConfig" -> alertmanagerConfig(obj, vm = false)
       group == Monitoring.VM && kind == "VMAlertmanagerConfig" -> alertmanagerConfig(obj, vm = true)
       group == Monitoring.VM && kind == "VMAuth" -> vmAuth(obj, ctx)
+      group == Monitoring.VM && kind == "VMAlertmanager" -> vmAlertmanager(obj, ctx)
       group == Monitoring.VM && kind == "VMUser" -> vmUser(obj)
       else -> null
     }
@@ -581,20 +582,80 @@ object MonitoringPages {
    * `selectAllByDefault` is set and none otherwise; a selector left out takes everything when
    * the other one is set. [namespaces] are as for [selections].
    */
-  fun vmAuthSelection(obj: JsonObject, users: List<JsonObject>, namespaces: Map<String, Map<String, String>>?): Selection {
+  fun vmAuthSelection(obj: JsonObject, users: List<JsonObject>, namespaces: Map<String, Map<String, String>>?): Selection =
+    vmSelection(obj, "VMUser", "userSelector", "userNamespaceSelector", users, namespaces)
+
+  /**
+   * What a VictoriaMetrics object selects of [candidates] (objects of [kind]) with the selector
+   * [field] and the namespace selector [nsField] of its spec, as [vmAuthSelection] tells it.
+   */
+  private fun vmSelection(obj: JsonObject, kind: String, field: String, nsField: String, candidates: List<JsonObject>, namespaces: Map<String, Map<String, String>>?): Selection {
     val spec = obj.at("spec")
-    val selector = spec?.at("userSelector")
-    val nsSelector = spec?.at("userNamespaceSelector")
+    val selector = spec?.at(field)
+    val nsSelector = spec?.at(nsField)
     val selectAll = spec?.at("selectAllByDefault")?.text() == "true"
     val items =
       if (selector == null && nsSelector == null && !selectAll) emptyList()
       else
-        users.filter { u ->
-          val inScope = nsSelector == null || (if (namespaces == null) u.namespace() == obj.namespace() else Monitoring.matches(nsSelector, namespaces[u.namespace()].orEmpty()))
-          inScope && Monitoring.matches(selector, u.labels())
+        candidates.filter { c ->
+          val inScope = nsSelector == null || (if (namespaces == null) c.namespace() == obj.namespace() else Monitoring.matches(nsSelector, namespaces[c.namespace()].orEmpty()))
+          inScope && Monitoring.matches(selector, c.labels())
         }
-    val search = if (nsSelector == null) Monitoring.plainLabels(selector)?.let { labels -> (listOf("kind:vmuser") + labels.map { (k, v) -> "$k=$v" }).joinToString(" ", postfix = " ") } else null
-    return Selection("VMUser", Monitoring.VM, items.map { Ref("VMUser", it.namespace(), it.name(), Monitoring.VM) }, search)
+    val search = if (nsSelector == null) Monitoring.plainLabels(selector)?.let { labels -> (listOf("kind:" + kind.lowercase()) + labels.map { (k, v) -> "$k=$v" }).joinToString(" ", postfix = " ") } else null
+    return Selection(kind, Monitoring.VM, items.map { Ref(kind, it.namespace(), it.name(), Monitoring.VM) }, search)
+  }
+
+  /** What a VMAlertmanager selects of [configs] (VMAlertmanagerConfig objects), as [vmAuthSelection] tells it for a VMAuth. */
+  fun vmAlertmanagerSelection(obj: JsonObject, configs: List<JsonObject>, namespaces: Map<String, Map<String, String>>?): Selection =
+    vmSelection(obj, "VMAlertmanagerConfig", "configSelector", "configNamespaceSelector", configs, namespaces)
+
+  /** The label selector of a VMAlertmanager's pods and claims, as the VictoriaMetrics operator labels them. */
+  fun vmAlertmanagerPods(obj: JsonObject): String = "app.kubernetes.io/name=vmalertmanager,app.kubernetes.io/instance=" + obj.name()
+
+  /**
+   * A VMAlertmanager: what the operator says of it, replicas, version, retention and storage, the
+   * external URL in the browser, the VMAlertmanagerConfigs it takes; its pods are listed by the page.
+   */
+  fun vmAlertmanager(obj: JsonObject, ctx: MonitoringContext): KindPage {
+    val ns = obj.namespace()
+    val name = obj.name()
+    val spec = obj.at("spec")
+    val version = spec?.at("image", "tag")?.text() ?: obj.at("status", "lastAppliedSpec", "image", "tag")?.text() ?: ctx.runningVersion
+    val retention = spec?.at("retention")?.text() ?: "120h"
+    val claim = spec?.at("storage", "volumeClaimTemplate")
+    val size = claim?.at("spec", "resources", "requests", "storage")?.text()
+    val storage: Txt =
+      when {
+        size != null -> raw(listOfNotNull(size, claim.at("spec", "storageClassName")?.text()).joinToString(" · "))
+        spec?.at("storage", "emptyDir") != null -> txt(R.string.mon_storage_empty_dir)
+        else -> txt(R.string.mon_storage_none)
+      }
+    val external = spec?.at("externalURL")?.text()
+    val stats =
+      listOfNotNull(
+        stat("${spec.int("replicaCount") ?: 1}", R.string.stat_replicas),
+        version?.let { stat(it, R.string.mon_stat_version) },
+        stat(retention, R.string.stat_retention),
+        stat(size?.let(::raw) ?: txt(R.string.mon_none), R.string.stat_storage),
+      )
+    val rows =
+      listOfNotNull(
+        row(R.string.label_storage, storage).takeIf { size == null || claim?.at("spec", "storageClassName") != null },
+        external?.let { row(R.string.mon_label_external_url, it) },
+      )
+    val (state, failed) = vmState(obj)
+    return KindPage(
+      stats,
+      rows,
+      txt(R.string.mon_list_selects).takeIf { ctx.selections.isNotEmpty() },
+      ctx.selections.map(::selectionEntry),
+      headline = state,
+      problem = failed,
+      links =
+        listOf(txt(R.string.link_svc) to Ref("Service", ns, "vmalertmanager-$name"), txt(R.string.link_statefulset) to Ref("StatefulSet", ns, "vmalertmanager-$name")) +
+          ctx.claims.map { txt(R.string.link_claim) to Ref("PersistentVolumeClaim", ns, it) },
+      urls = listOfNotNull(external?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { raw(it) to it }).toMap(),
+    )
   }
 
   /** A VMUser: its name, whether a password or a token is set and where it comes from (never what it is), and what it may reach. */

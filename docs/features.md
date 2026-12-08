@@ -436,7 +436,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   selector and its namespace selector can be said there, else unfolding the
   names. AlertmanagerConfig and VMAlertmanagerConfig show where the route
   sends alerts (receiver, group by, matchers, timing, sub-routes) and each
-  receiver by name and type only, never its settings. VMAuth shows its host,
+  receiver by name and type only, never its settings. A VMAlertmanager shows
+  what the operator says of it, its replicas, version, retention, storage
+  (claim links), external URL, its pods and the VMAlertmanagerConfigs it
+  takes (a count, opening Search). VMAuth shows its host,
   version, whether requests without credentials pass, and the VMUsers it
   takes; VMUser its username, whether a password or token is set and from
   which Secret, never the value (the YAML tab and Edit YAML hide them too: a
@@ -753,9 +756,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   open on the object page, from Search, Events or a link, like any
   object: their designed content is the Overview, with the Events and
   YAML tabs, Edit and Delete of every object. An object of an integration
-  with a screen of its own opens on it: an ApplicationSet on the apps, a
-  VMAlertmanager on the alerts (an Alertmanager of the Prometheus operator
-  on its own page). The ones that add screens, tiles or panels (metrics,
+  with a screen of its own opens on it: an ApplicationSet on the apps;
+  an Alertmanager or a VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found". Each designed page, screen, Now item and action of an
