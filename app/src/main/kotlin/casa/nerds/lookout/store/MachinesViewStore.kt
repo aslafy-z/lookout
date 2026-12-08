@@ -1,18 +1,20 @@
 package casa.nerds.lookout.store
 
 import android.content.SharedPreferences
+import casa.nerds.lookout.kube.FleetGrouping
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * How the person looks at the machines of one cluster: [grid] draws a cell per machine in place
- * of a row, and [poolLabel] is the node label that names the pools of this cluster, tried before
- * the built-in ones.
+ * How the person looks at the machines of one cluster. [grouping] is null until they choose one
+ * (the tab then picks, `Fleet.grouping`); [grid] draws a cell per machine in place of a row;
+ * [poolLabel] is the node label that names the pools of this cluster, tried before the built-in
+ * ones.
  */
-data class MachinesView(val grid: Boolean = false, val poolLabel: String? = null) {
+data class MachinesView(val grouping: FleetGrouping? = null, val grid: Boolean = false, val poolLabel: String? = null) {
   internal val stored: String
-    get() = listOf(if (grid) "grid" else "", poolLabel.orEmpty()).joinToString(SEPARATOR)
+    get() = listOf(grouping?.name.orEmpty(), if (grid) "grid" else "", poolLabel.orEmpty()).joinToString(SEPARATOR)
 
   companion object {
     /** No label key holds a line break. */
@@ -20,7 +22,11 @@ data class MachinesView(val grid: Boolean = false, val poolLabel: String? = null
 
     internal fun read(stored: String): MachinesView {
       val parts = stored.split(SEPARATOR)
-      return MachinesView(grid = parts.getOrNull(0) == "grid", poolLabel = parts.getOrNull(1)?.takeIf { it.isNotEmpty() })
+      return MachinesView(
+        grouping = parts.getOrNull(0)?.let { name -> FleetGrouping.entries.firstOrNull { it.name == name } },
+        grid = parts.getOrNull(1) == "grid",
+        poolLabel = parts.getOrNull(2)?.takeIf { it.isNotEmpty() },
+      )
     }
   }
 }

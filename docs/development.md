@@ -236,8 +236,8 @@ Then it starts the app once more with the `demo_machines` extra, which makes a
 debug build list 194 made-up nodes after the demo's six (`demo/DemoFleet.kt`:
 five pools, three zones, two nodes not ready, one cordoned, one under disk
 pressure), and takes the Machines tab of that large cluster:
-`machines-large` (rows by pool), `machines-large-grid`, then `search-pool`
-and `pool-label`. The
+`machines-large` (rows by pool), `machines-large-menu`,
+`machines-large-grid`, then `search-pool` and `pool-label`. The
 demo's data was captured at one moment (`capturedAt` of
 `assets/demo/cluster.json`): the app is started with that instant as the
 demo's clock (the `demo_now` extra, read by debug builds only) and the

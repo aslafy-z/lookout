@@ -351,7 +351,10 @@ nears its room the second. The header of a group is a row as well: the glyph
 of its worst machine, its name (Mono when it is data: a pool, a zone, a
 role), its count of ready machines and a chevron, down while folded and up
 once open; under the name, how many need a look, in the first text color.
-The grid draws a machine as a square of 32 dp on `surfaceContainer` with its
+What a large cluster is grouped by, and rows or grid, are chosen in one menu
+behind the three dots at the end of the summary line, never in a row of
+chips above the list: the list is what the tab is for. The grid draws a
+machine as a square of 32 dp on `surfaceContainer` with its
 glyph alone: the shape and the color of the glyph tell the state, the
 square is the target, and a screen reader hears the name and the state.
 
@@ -632,7 +635,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on the Talos page, by name |
-| Talos resources of every machine | Its screen | A chip on the Talos page, by name; in Search, a row per type (the type and its group only), opening that screen |
+| Talos resources of every machine | Its screen | "On every machine" in the bar of a type's screen on one machine; a chip on the Talos page, by name; in Search, a row per type (the type and its group only), opening that screen |
 | The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
 | The events of the Talos machines | Events, merged with the cluster's, behind the "Talos machines" chip | Nowhere |
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |

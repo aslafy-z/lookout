@@ -1514,6 +1514,7 @@
         <item quantity="other">%1$d machines · %2$s</item>
     </plurals>
     <string name="talos_fleet_scope">Every machine</string>
+    <string name="talos_on_every_machine">On every machine</string>
     <string name="talos_fleet_reading">Reading…</string>
     <string name="talos_fleet_no_machines">No node of this cluster reports Talos with an address.</string>
     <string name="talos_fleet_capped">%1$d of %2$d machines read. Pick a machine for the others.</string>
@@ -1566,6 +1567,12 @@
     <string name="sites_no_zone">no zone label</string>
 
     <string name="fleet_loading">Reading the machines…</string>
+    <string name="fleet_view_menu">Group and layout</string>
+    <string name="fleet_group_by">Group by</string>
+    <string name="fleet_group_pool">Pool</string>
+    <string name="fleet_group_zone">Zone</string>
+    <string name="fleet_group_role">Role</string>
+    <string name="fleet_group_none">None</string>
     <string name="fleet_grid">Grid</string>
     <string name="fleet_rows">Rows</string>
     <string name="fleet_group_no_pool">no pool</string>

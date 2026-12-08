@@ -44,6 +44,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
@@ -86,13 +87,14 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
     val machines = s.machines
     val compact = machines != null && FleetLayout.compact(machines.size)
-    val groups = remember(machines, compact) { if (compact) machines.orEmpty().let { Fleet.groups(it, Fleet.grouping(it)) } else emptyList() }
+    val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
+    val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-          if (!s.noNodeAccess) item(key = "summary") { Summary(s, compact, vm::grid) }
+          if (!s.noNodeAccess) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
           if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = gap) } }
           if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
@@ -122,9 +124,9 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   }
 }
 
-/** How many machines are ready, in how many sites; in a large cluster ([compact]) the line ends with the way to the grid, or back to the rows. */
+/** How many machines are ready, in how many sites; in a large cluster ([compact]) the line ends with the menu of its view ([ViewMenu]). */
 @Composable
-private fun Summary(s: FleetUiState.Ready, compact: Boolean, onGrid: (Boolean) -> Unit) {
+private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, onGrid: (Boolean) -> Unit) {
   val sum = s.summary ?: return
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
@@ -133,7 +135,7 @@ private fun Summary(s: FleetUiState.Ready, compact: Boolean, onGrid: (Boolean) -
       color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.weight(1f),
     )
-    if (compact) TextButton(onClick = { onGrid(!s.view.grid) }) { Text(stringResource(if (s.view.grid) R.string.fleet_rows else R.string.fleet_grid)) }
+    if (compact) ViewMenu(grouping, s.view.grid, onGroup, onGrid)
   }
 }
 

@@ -9,6 +9,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
 import casa.nerds.lookout.store.MachinesView
@@ -94,6 +95,13 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   private var shown: String? = null
   private val folds = MutableStateFlow<Map<String, Fold>>(emptyMap())
 
+  /** Groups the machines of the cluster shown by [grouping] from now on; what was folded is of the grouping before. */
+  fun group(grouping: FleetGrouping) {
+    val cluster = shown ?: return
+    folds.value = emptyMap()
+    app.machinesViews.change(cluster) { it.copy(grouping = grouping) }
+  }
+
   /** Draws the machines of the cluster shown as a grid of cells, or back as rows. */
   fun grid(on: Boolean) {
     val cluster = shown ?: return
@@ -101,7 +109,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
     app.machinesViews.change(cluster) { it.copy(grid = on) }
   }
 
-  /** Shows [fold] of the group [key] while the tab lives; null lets it fold by itself again. */
+  /** Shows [fold] of the group [key] until the grouping changes; null lets it fold by itself again. */
   fun fold(key: String, fold: Fold?) {
     folds.value = if (fold == null) folds.value - key else folds.value + (key to fold)
   }
