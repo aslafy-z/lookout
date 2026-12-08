@@ -773,8 +773,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   newest 500 of each machine are held, in memory only.
 - **Machines**: up to 12 machines, the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
-  uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned
-  from 85 %), and with Talos its
+  uses now (from VictoriaMetrics, Mimir or Prometheus, the store that draws the
+  charts of the Metrics tab, in one query for all machines; metrics-server for a
+  machine the store does not answer for; warned from 85 %; a line under the list
+  names the source, and how many machines the other one read), and with Talos its
   version, unhealthy services, KubeSpan link and, when its 1 minute load is
   above its CPU count, that load: a warning above the count, a failure over
   twice the count, each with its shape. A machine flagged for its load
@@ -897,10 +899,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   Talos has its Talos version under the headline, from the machine when a
   talosconfig is paired, else from the image its Node names. Tabs, each
   shown only when it has something:
-  - **Overview**: "Right now", from one source: the Talos live numbers (see
-    "Talos machine, live") when the machine is read through Talos, else
-    what metrics-server reports (CPU and memory against what the node can
-    allocate), else nothing. Then what Kubernetes knows: roles, zone, the
+  - **Overview**: "Right now": CPU and memory from the metrics store where
+    it read the machine, so they agree with the Metrics tab, from the read
+    Machines shares (never one per machine); else the Talos live numbers
+    (see "Talos machine, live") when the machine is read through Talos,
+    whose load is always Talos's; else what metrics-server reports. CPU and
+    memory are against what the node can allocate, or for Talos against the
+    machine, and a line under them names the source. Then what Kubernetes knows: roles, zone, the
     addresses the header does not carry, kubelet, runtime, OS (left out for
     Talos, told above), kernel, architecture, and CPU, memory, ephemeral
     storage and pods as what the machine has and what is left for pods;

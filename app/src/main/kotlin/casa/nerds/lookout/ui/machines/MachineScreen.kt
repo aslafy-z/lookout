@@ -164,7 +164,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val scope = rememberCoroutineScope()
   val pull: () -> Unit = {
     viewModel.pull()
-    val reads = listOfNotNull(infoRead, statsRead) + systemReads
+    // What the machine uses now is the read the Machines list shares, refreshed with the page.
+    val reads = listOfNotNull(infoRead, statsRead, data?.nodeUsage?.takeIf { detail != null }) + systemReads
     if (reads.isNotEmpty()) {
       talosPulling = true
       scope.launch {

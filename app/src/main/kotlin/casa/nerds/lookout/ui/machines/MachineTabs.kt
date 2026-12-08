@@ -47,6 +47,7 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
+import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosNodeInfo
@@ -58,6 +59,8 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NodeTop
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.hasMetricsServer
+import casa.nerds.lookout.ui.components.rememberMetricsStore
+import casa.nerds.lookout.ui.components.rememberNodeUsage
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.ConditionRow
@@ -69,20 +72,29 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * The machine now, then its Node. What it uses comes from one source: Talos's own count in
- * [stats] when the machine is read through Talos, else metrics-server's reading where the cluster
- * serves it. The Node ([detail], null for a machine without one) gives what Kubernetes knows of
- * it, its conditions apart from Ready, which is the headline of the page, its taints and labels.
+ * The machine now, then its Node. CPU and memory come from the metrics store in use where it
+ * read this machine, so they agree with the Metrics tab; else from Talos's own count in [stats]
+ * when the machine is read through Talos (its load always is), else from metrics-server where the
+ * cluster serves it. The store and metrics-server are read for all machines at once, the read
+ * the Machines list shares. The Node ([detail], null for a machine without one) gives what
+ * Kubernetes knows of it, its conditions apart from Ready, which is the headline of the page,
+ * its taints and labels.
  */
 @Composable
 fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?) {
-  val top = stats == null && detail != null && hasMetricsServer()
-  // "Right now" comes once Talos or metrics-server is known to tell it: the list then starts at it, not under it.
+  val hasStore = rememberMetricsStore() != null
+  val top = stats == null && detail != null && (hasStore || hasMetricsServer())
+  // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
+  val usage = if (detail != null && (top || hasStore)) rememberNodeUsage() else null
+  val read = usage?.value
+  val store = read?.sourceOf?.get(name)?.takeIf { it != NodeUsageParse.METRICS_SERVER }
+  val stored = read?.byNode?.get(name)?.takeIf { store != null }
+  // "Right now" comes once Talos, a store or metrics-server is known to tell it: the list then starts at it, not under it.
   val list = remember(stats != null || top) { LazyListState() }
   LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (stats != null || top) item(key = "now-title") { SectionTitle(stringResource(R.string.machine_live)) }
-    if (stats != null) item(key = "now") { LiveStats(stats, cpu) }
-    if (top) item(key = "now") { NodeTop(name, Modifier) }
+    if (stats != null) item(key = "now") { LiveStats(stats, cpu, stored, store) }
+    if (top) item(key = "now") { NodeTop(name, usage, Modifier) }
     if (detail == null) return@LazyColumn
     val page = detail.page
     val facts = page?.rows.orEmpty() + detail.facts

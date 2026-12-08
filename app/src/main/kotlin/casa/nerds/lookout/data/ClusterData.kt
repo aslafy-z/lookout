@@ -817,29 +817,49 @@ class ClusterData(
     }
 
   /**
-   * What each machine uses now: metrics-server when the cluster serves it (one light call), else
-   * the root cgroup of every node from VictoriaMetrics or Prometheus.
+   * What each machine uses now, from the metrics store in use (VictoriaMetrics, Prometheus,
+   * Mimir) so it agrees with the charts of the Metrics tab: the root cgroup of every node in one
+   * query for CPU and one for memory. metrics-server (one light call) is asked only for what the
+   * store did not answer: no store, a failed query, a node of [nodes] it left out.
    */
   val nodeUsage: Resource<NodeUsages> =
     Resource(scope, queue) {
       val kube = kube()
-      val served =
+      var storeName: String? = null
+      var storeFailure: Exception? = null
+      val stored =
         try {
-          kube.get("/apis/metrics.k8s.io/v1beta1/nodes", NodeMetricsList.serializer())
-        } catch (e: KubeApiException) {
-          if (e.code != 404 && e.code != 503) throw e
+          integrations.ready(kube)
+          integrations.metricsStore()?.let { store ->
+            storeName = store.kind.title
+            val prom = Prom(kube, store)
+            val window = java.time.Duration.ofMinutes(5)
+            coroutineScope {
+              val cpu = async { prom.range(NodeUsageParse.Queries.CPU, window, points = 5) }
+              val memory = async { prom.range(NodeUsageParse.Queries.MEMORY, window, points = 5) }
+              NodeUsageParse.fromSeries(cpu.await(), memory.await())
+            }
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          storeFailure = e
           null
         }
-      if (served != null) return@Resource NodeUsages("metrics-server", NodeUsageParse.fromMetricsServer(served))
-      integrations.ready(kube)
-      val source = integrations.metricsStore() ?: refuse(txt(R.string.metrics_no_source))
-      val prom = Prom(kube, source)
-      val window = java.time.Duration.ofMinutes(5)
-      coroutineScope {
-        val cpu = async { prom.range(NodeUsageParse.Queries.CPU, window, points = 5) }
-        val memory = async { prom.range(NodeUsageParse.Queries.MEMORY, window, points = 5) }
-        NodeUsages(source.kind.title, NodeUsageParse.fromSeries(cpu.await(), memory.await()))
-      }
+      val served =
+        if (!NodeUsageParse.needsServer(stored, nodes.last.value.value?.map { it.metadata.name })) {
+          null
+        } else {
+          try {
+            NodeUsageParse.fromMetricsServer(kube.get("/apis/metrics.k8s.io/v1beta1/nodes", NodeMetricsList.serializer()))
+          } catch (e: KubeApiException) {
+            // Without metrics-server what the store read stands; with neither, the store's failure is the one told.
+            if (e.code != 404 && e.code != 503 && stored.isNullOrEmpty()) throw e
+            null
+          }
+        }
+      if (stored.isNullOrEmpty() && served == null) throw storeFailure ?: refuse(txt(R.string.metrics_no_source))
+      NodeUsageParse.choose(storeName, stored, served)
     }
 
   /**
