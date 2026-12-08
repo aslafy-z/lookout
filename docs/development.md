@@ -307,9 +307,14 @@ written from the demo's data, and `DemoStoryTest` holds it.
 change, after answering its dry run. On the story day the gate lets a
 confirmed operation through (still behind the screen lock), and the demo
 answers the one change of the road as if it had been sent, then moves its
-day on: for 20 s the app has an operation running and the workload rolls
-out, then the day is at its after. Nothing is sent anywhere, and every
-other change is refused as ever. The two roads:
+day on a step at a time, as Argo CD would write it, so the app's page
+follows it live (the demo's watch of that app tells each step): on the
+revert road the refresh asked (10 s), then the app compared and found out
+of sync with the revert (10 s); on both roads a sync that applies the
+app's resources in three waves, the first (10 s), then the second while
+the workload rolls out (12 s); then the day is at its after. The steps are
+long enough for a page to show each and for the film to catch it. Nothing
+is sent anywhere, and every other change is refused as ever. The two roads:
 
 - `revert`, the README's: `media` syncs by itself, so the fix belongs in
   Git. The app's page opens its repository in the browser, on the **mock

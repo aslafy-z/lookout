@@ -101,7 +101,7 @@ def widget():
 
 
 def unlock(pin):
-    """Passes the screen lock the confirmation asks for. The system keeps its prompt out of screenshots, so the film has none of it."""
+    """Passes the screen lock the confirmation asks for, and gives the moment it did. The system keeps its prompt out of screenshots, so the film has none of it."""
     for _ in range(20):
         if PACKAGE not in front() or not texts():
             break
@@ -109,7 +109,7 @@ def unlock(pin):
     time.sleep(2)
     adb("shell", "input", "text", pin)
     adb("shell", "input", "keyevent", "66")
-    wait("Application", until=lambda screen: not any(found == CONFIRM for found, _ in screen))
+    return time.monotonic()
 
 
 def asked(path):
@@ -203,6 +203,27 @@ def reverted(shots):
     wait("Application", "Degraded")
 
 
+def followed(shots, played, steps):
+    """
+    The app's page as it follows the played change by itself: a still in the middle of each step
+    of the story day, by its name, [steps] giving how long each lasts in seconds
+    (`demo/DemoStory.kt`), and whether the page is read again as it starts. By the clock, not
+    by the screen: a page that moves cannot be read.
+    """
+    start = played
+    for name, lasts, *read in steps:
+        if read:
+            # A sync Argo CD starts by itself after a refresh is seen at the page's next read: the page is read now.
+            time.sleep(max(0, start + 1 - time.monotonic()))
+            adb("shell", "input", "swipe", "540", "700", "540", "1500", "300")
+        time.sleep(max(0, start + lasts / 2 - 2 - time.monotonic()))
+        shots[name] = still()
+        start += lasts
+    time.sleep(max(0, start + 3 - time.monotonic()))
+    wait("Synced to")
+    shots["synced"] = still()
+
+
 def until(*wanted):
     """The page in front, read again until it shows every text wanted."""
     for _ in range(30):
@@ -267,19 +288,19 @@ def record(theme, road, pin):
         shots["on_change"], _ = tap("Roll back", "Roll this application back?", DRY_RUN)
         shots["change"] = still()
         shots["on_confirm"] = exact(CONFIRM)
-        unlock(pin)
-        # Once the sync has ended: while it runs the app is Progressing.
+        played = unlock(pin)
+        # The history is at the foot of the page, its progress at the top.
+        time.sleep(2)
+        for _ in range(8):
+            adb("shell", "input", "swipe", "540", "700", "540", "1900", "150")
+        followed(shots, played, (("applying", 10), ("waiting", 12)))
         shots["after"] = refreshed("Argo CD app · OutOfSync")
     else:
         reverted(shots)
         shots["on_change"], _ = tap("Refresh", "Refresh this application?", DRY_RUN)
         shots["change"] = still()
         shots["on_confirm"] = exact(CONFIRM)
-        unlock(pin)
-        shots["syncing"] = until("operation running", "Running")
-        shots["synced"] = until("Synced · Healthy")
-        down(f"#{BAD['id'] + 1}")
-        shots["history"] = still()
+        followed(shots, unlock(pin), (("refreshing", 10), ("compared", 10), ("applying", 10, "read"), ("waiting", 12)))
         shots["after"] = refreshed("Nothing needs you", "Changed lately")
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     return shots
@@ -315,6 +336,9 @@ def film(theme, road, shots):
         show("syncs", READ_MS, "on_entry")
         show("entry", READ_MS, "on_change", f"#{GOOD['id']} ran fine for six days")
         show("change", READ_MS + 400, "on_confirm", "Roll back: dry run, then unlock")
+        show("applying", GLANCE_MS, caption=f"Argo CD syncs back to #{GOOD['id']}")
+        show("waiting", READ_MS - 400)
+        show("synced", READ_MS - 400)
         show("after", LAST_MS, caption="It runs. Git is next, tomorrow")
     else:
         show("app", READ_MS, "on_link", "The app: Degraded. Open its Git")
@@ -324,10 +348,12 @@ def film(theme, road, shots):
         show("merged", GLANCE_MS)
         show("app", GLANCE_MS, "on_change", "Back in Lookout: Refresh")
         show("change", READ_MS, "on_confirm", "Dry run, then the screen lock")
-        show("syncing", READ_MS, caption="Argo CD syncs the revert")
-        show("synced", GLANCE_MS - 200)
-        show("history", GLANCE_MS + 300)
-        show("after", LAST_MS, caption="Synced: nothing needs you")
+        show("refreshing", GLANCE_MS, caption="Refreshed: Git has the revert")
+        show("compared", READ_MS - 400)
+        show("applying", GLANCE_MS + 300, caption="Auto-sync, wave by wave")
+        show("waiting", READ_MS - 400)
+        show("synced", READ_MS, caption="Synced to the revert")
+        show("after", LAST_MS, caption="Nothing needs you")
     write(frames, ASSETS / f"journey-{theme}.gif" if road == README else OUT / f"journey-{road}-{theme}.gif")
 
 
