@@ -37,7 +37,7 @@ class TalosSpecRowsTest {
     assertEquals(2, status.size)
     assertFalse(status.list)
     assertTrue(status.nested!!.startsWith("ready: false\nunmetConditions:\n    - name: services\n"))
-    assertTrue(status.nested!!.endsWith("\n        yet"))
+    assertTrue(status.nested.endsWith("\n        yet"))
   }
 
   @Test

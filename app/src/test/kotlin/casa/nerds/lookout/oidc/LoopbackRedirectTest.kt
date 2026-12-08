@@ -3,7 +3,6 @@ package casa.nerds.lookout.oidc
 import casa.nerds.lookout.text.raw
 import java.io.IOException
 import java.net.ServerSocket
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -58,7 +57,7 @@ class LoopbackRedirectTest {
     val loopback = LoopbackRedirect.open(listOf(freePort()), "app:/back")
     val answer = async(Dispatchers.IO) { loopback.await(request) }
     answer.cancelAndJoin()
-    assertTrue(answer.getCompletionExceptionOrNull() is CancellationException)
+    assertTrue(answer.isCancelled)
     assertThrows(IOException::class.java) { get(loopback.uri + "/?code=c1&state=st") }
   }
 }

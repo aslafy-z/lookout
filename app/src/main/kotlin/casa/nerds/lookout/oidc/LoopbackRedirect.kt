@@ -75,7 +75,7 @@ class LoopbackRedirect private constructor(private val socket: ServerSocket, pri
       if (location != null) append("Location: $location\r\n")
       append("Content-Type: text/html; charset=utf-8\r\nContent-Length: ${body.length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
     }
-    runCatching {
+    val _ = runCatching {
       client.getOutputStream().apply {
         write((head + body).toByteArray())
         flush()
@@ -84,7 +84,7 @@ class LoopbackRedirect private constructor(private val socket: ServerSocket, pri
   }
 
   override fun close() {
-    runCatching { socket.close() }
+    val _ = runCatching { socket.close() }
   }
 
   companion object {

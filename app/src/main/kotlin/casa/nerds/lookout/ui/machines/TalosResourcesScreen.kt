@@ -182,7 +182,7 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
     if (type == null) {
       // The catalog is still being read, could not be, or does not hold this type.
       LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-    } else if (locked != null && data != null) {
+    } else if (locked != null) {
       LockedResources(data, key, type, locked, listState, Modifier.weight(1f), everywhere, navigate)
     } else {
       Box(Modifier.weight(1f)) {

@@ -90,7 +90,7 @@ import java.util.concurrent.Executors
 fun ScanScreen(request: ScanRequest) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
-  val close = { app.intake.scan.compareAndSet(request, null) }
+  val close: () -> Unit = { app.intake.scan.compareAndSet(request, null) }
   BackHandler { close() }
 
   var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -270,7 +270,9 @@ private fun Camera(onCode: (String) -> Unit, onFailed: () -> Unit, modifier: Mod
     )
     onDispose {
       disposed = true
-      if (cameras.isDone) runCatching { cameras.get().unbindAll() }
+      if (cameras.isDone) {
+        val _ = runCatching { cameras.get().unbindAll() }
+      }
       frames.shutdown()
     }
   }

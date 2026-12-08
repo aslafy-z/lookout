@@ -85,7 +85,7 @@ object ClusterAutoscaler {
   /** A time as Go or the API server writes it; null when it reads as neither. */
   fun time(text: String?): Instant? {
     if (text.isNullOrBlank()) return null
-    runCatching { return Instant.parse(text.trim()) }
+    runCatching { Instant.parse(text.trim()) }.getOrNull()?.let { return it }
     val m = GO_TIME.find(text) ?: return null
     val local = LocalDateTime.parse(m.groupValues[1], DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
     val nanos = m.groupValues[2].takeIf { it.isNotEmpty() }?.drop(1)?.padEnd(9, '0')?.take(9)?.toLong() ?: 0

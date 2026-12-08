@@ -405,7 +405,7 @@ object IntegrationPages {
       stats,
       rows,
       headline = phase?.replaceFirstChar { it.uppercase() }?.let(::raw) ?: txt(R.string.state_pending),
-      problem = if (failed) status?.at("error")?.text()?.let(::raw) ?: txt(R.string.intg_backup_failed) else null,
+      problem = if (failed) status.at("error")?.text()?.let(::raw) ?: txt(R.string.intg_backup_failed) else null,
       links = listOfNotNull(cluster?.let { txt(R.string.link_cluster) to Ref("Cluster", ns, it, CNPG) }, pod?.let { txt(R.string.link_pod) to Ref("Pod", ns, it) }),
     )
   }

@@ -11,6 +11,7 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.R
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -23,6 +24,7 @@ import org.junit.Test
  * The order of the confirm sheet, with the gate [ClusterData.write][casa.nerds.lookout.data.ClusterData.write]
  * passes and a fake cluster that records what reached it.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConfirmStepsTest {
   private var readOnly = false
   private val gate = WriteGate { readOnly }

@@ -67,7 +67,7 @@ class OAuthProvidersTest {
 
     server.enqueue(MockResponse(code = 400, body = """{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"""))
     val e = assertThrows(CredentialsRefused::class.java) { google.refresh("cid", "csecret", "1//0g", 2000) }
-    assertTrue(e.message!!.contains("invalid_grant: Token has been expired or revoked."))
+    assertTrue(e.message.contains("invalid_grant: Token has been expired or revoked."))
   }
 
   @Test
@@ -114,7 +114,7 @@ class OAuthProvidersTest {
 
     server.enqueue(MockResponse(code = 401, body = """{"error":"invalid_client","error_description":"AADSTS7000215: Invalid client secret provided.\r\nTrace ID: 1"}"""))
     val e = assertThrows(CredentialsRefused::class.java) { entra.clientCredentials(AzureCloud.PUBLIC, "t", "app", "wrong", "srv", 1000) }
-    assertEquals(false, e.message!!.contains("Trace ID"))
+    assertEquals(false, e.message.contains("Trace ID"))
   }
 
   @Test

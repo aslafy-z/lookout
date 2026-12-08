@@ -93,7 +93,7 @@ class PortForwardsTest {
   private fun assertNotRelayed(forward: PortForward) {
     val socket = runCatching { connect(forward).apply { soTimeout = 1_000 } }.getOrNull() ?: return
     socket.use { s ->
-      runCatching { s.say("hi") }
+      val _ = runCatching { s.say("hi") }
       assertNotEquals("echo:hi", runCatching { s.hear(7) }.getOrNull())
     }
   }

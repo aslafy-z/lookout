@@ -18,7 +18,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +78,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
   val run = TalosDebugRun(node, image.trim(), profile, TalosDebug.args(arguments.getValue(profile)))
   val title = stringResource(R.string.talos_debug_title)
 
-  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val sheet = rememberSheetState()
   ModalBottomSheet(onDismissRequest = onCancel, sheetState = sheet) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
