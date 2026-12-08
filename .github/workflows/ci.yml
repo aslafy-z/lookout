@@ -35,7 +35,7 @@ jobs:
       - name: Release build
         run: ./gradlew assembleRelease
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: lookout-pr-${{ github.event.pull_request.number }}
           path: app/build/outputs/apk/release/*.apk
