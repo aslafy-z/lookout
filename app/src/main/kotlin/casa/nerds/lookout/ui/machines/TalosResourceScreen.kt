@@ -114,7 +114,7 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit) {
 /** The page of a resource whose type holds secrets: the unlock, one read, and the page while this screen lives. */
 @Composable
 private fun LockedResource(data: ClusterData, key: TalosResourceKey, type: TalosType, why: Txt, onBack: () -> Unit) {
-  val read = rememberLockedRead(key, type, key.machine, data.demo) { unlock -> data.talosReveal(key.node, type, key.id, unlock).firstOrNull()?.let { TalosFound(it) } ?: TalosFound(null) }
+  val read = rememberLockedRead(key, type, key.machine, data.demo, data::failure) { unlock -> data.talosReveal(key.node, type, key.id, unlock).firstOrNull()?.let { TalosFound(it) } ?: TalosFound(null) }
   val found = read.value
   val model by produceState<PageModel?>(null, found) { value = found?.resource?.let { withContext(Dispatchers.Default) { TalosPage.of(type, it, key.machine) } } }
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.deleteScope
@@ -186,8 +187,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return sent
   }
 
-  /** What a delete of this object takes with it, for its sheet. */
-  suspend fun deleteScope(d: ObjectDetail): DeleteScope = (data ?: throw TxtException(txt(R.string.error_no_cluster))).deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path)
+  /** What a delete of this object takes with it, for its sheet; a failed read throws it put in its kind. */
+  suspend fun deleteScope(d: ObjectDetail): DeleteScope {
+    val data = data ?: throw TxtException(txt(R.string.error_no_cluster))
+    return try {
+      data.deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      throw ReadFailedException(data.failure(e))
+    }
+  }
 
   /** A delete was sent from this page: once the object is gone, the page says it was deleted here. */
   private var deleted = false
