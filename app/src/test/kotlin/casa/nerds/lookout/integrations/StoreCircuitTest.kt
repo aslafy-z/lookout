@@ -98,15 +98,15 @@ class StoreCircuitTest {
     timesOut()
     now += StoreCircuit.HOLD_MS
     // The link to the API server failed: nothing is known about the store.
-    runCatching { circuit.call("vm") { throw java.io.IOException("Failed to connect") } }
+    val _ = runCatching { circuit.call("vm") { throw java.io.IOException("Failed to connect") } }
     assertEquals("vm", circuit.down.value?.store)
     now += StoreCircuit.HOLD_MS
     // The store answered 404 through the proxy: it is there.
-    runCatching { circuit.call("vm") { throw casa.nerds.lookout.kube.KubeApiException(404, "not found") } }
+    val _ = runCatching { circuit.call("vm") { throw casa.nerds.lookout.kube.KubeApiException(404, "not found") } }
     assertNull(circuit.down.value)
     timesOut()
     now += StoreCircuit.HOLD_MS
-    runCatching { circuit.call("vm") { throw IllegalStateException("query failed") } }
+    val _ = runCatching { circuit.call("vm") { throw IllegalStateException("query failed") } }
     assertNull(circuit.down.value)
   }
 

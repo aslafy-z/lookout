@@ -166,7 +166,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
           }
           // The one field of a form takes the keyboard when the form opens.
           val first = remember { FocusRequester() }
-          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES || form == ObjectEdits.Kind.SIZE) LaunchedEffect(form, slot, container, remove) { if (!remove) runCatching { first.requestFocus() } }
+          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES || form == ObjectEdits.Kind.SIZE) LaunchedEffect(form, slot, container, remove) { if (!remove) { val _ = runCatching { first.requestFocus() } } }
           when (form) {
             ObjectEdits.Kind.SIZE -> {
               Field(R.string.edit_field_size, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; touched = true }

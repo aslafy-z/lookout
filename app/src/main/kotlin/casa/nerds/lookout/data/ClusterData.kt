@@ -251,7 +251,7 @@ class ClusterData(
         if (i == 0) throw e
       } finally {
         made?.let { name ->
-          runCatching {
+          val _ = runCatching {
             gate.send(confirmed)
             kube.writes.apply(WriteAction.Delete("$collection/$name", "DownloadRequest", VeleroPages.GROUP, action.namespace, name, null), dryRun = false, ::versionOf)
           }
@@ -498,8 +498,8 @@ class ClusterData(
    * changed them.
    */
   suspend fun namespacesChanged() {
-    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads, volumeUse) }
-    runCatching { events.refresh() }
+    val _ = runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads, volumeUse) }
+    val _ = runCatching { events.refresh() }
   }
 
   /** The nodes, or none when the credentials may not list them. */

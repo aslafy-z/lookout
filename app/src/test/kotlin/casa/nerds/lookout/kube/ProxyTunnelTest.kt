@@ -48,7 +48,7 @@ class ProxyTunnelTest {
 
   @After
   fun stop() {
-    opened.forEach { runCatching { it.close() } }
+    opened.forEach { val _ = runCatching { it.close() } }
     server.close()
   }
 
@@ -262,7 +262,7 @@ class ProxyTunnelTest {
         while (true) {
           val client = runCatching { listener.accept() }.getOrNull() ?: break
           sockets += client
-          thread(isDaemon = true) { runCatching { serve(client) } }
+          thread(isDaemon = true) { val _ = runCatching { serve(client) } }
         }
       }
     }
@@ -272,14 +272,17 @@ class ProxyTunnelTest {
       val output = client.getOutputStream()
       if (!runCatching { speak(input, output) }.getOrDefault(false)) return client.close()
       val upstream = Socket(InetAddress.getLoopbackAddress(), target).also { sockets += it }
-      thread(isDaemon = true) { runCatching { upstream.getInputStream().copyTo(output) }.also { runCatching { client.close() } } }
-      runCatching { input.copyTo(upstream.getOutputStream()) }
+      thread(isDaemon = true) {
+        val _ = runCatching { upstream.getInputStream().copyTo(output) }
+        val _ = runCatching { client.close() }
+      }
+      val _ = runCatching { input.copyTo(upstream.getOutputStream()) }
       upstream.close()
     }
 
     override fun close() {
       listener.close()
-      sockets.forEach { runCatching { it.close() } }
+      sockets.forEach { val _ = runCatching { it.close() } }
     }
   }
 }

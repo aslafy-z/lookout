@@ -500,7 +500,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
   deleting?.let { pod ->
     ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), clusterName(cluster), null, data::write) { done ->
       deleting = null
-      if (done != null) scope.launch { runCatching { data.refresh(data.nodeShellPods()) } }
+      if (done != null) scope.launch { val _ = runCatching { data.refresh(data.nodeShellPods()) } }
     }
   }
 }

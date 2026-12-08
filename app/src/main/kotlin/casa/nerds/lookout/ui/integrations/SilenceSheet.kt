@@ -271,7 +271,7 @@ private fun AlertWriteSheet(
           error = null
           scope.launch {
             try {
-              write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
+              val _ = write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
               onDone(done)
             } catch (e: Exception) {
               error = e.message
