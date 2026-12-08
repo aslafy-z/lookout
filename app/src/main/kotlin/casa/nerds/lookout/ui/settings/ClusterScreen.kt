@@ -55,6 +55,8 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.RescanSummary
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ClusterKey
@@ -109,6 +111,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var removing by remember { mutableStateOf(false) }
   var clearing by remember { mutableStateOf(false) }
   var cleared by remember { mutableStateOf(false) }
+  var rescanning by remember { mutableStateOf(false) }
+  // What the last rescan changed, and whether it failed.
+  var rescanned by remember { mutableStateOf<Pair<Txt, Boolean>?>(null) }
   val scope = rememberCoroutineScope()
   val session = rememberOidcSession(cluster)
   val signIn = session?.status?.collectAsStateWithLifecycle()?.value
@@ -184,7 +189,19 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     ActionBar(
       listOfNotNull(
         // Signed out, nothing is read: the card says so and Rescan waits in the menu.
-        if (inUse) PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ, menu = signedOut) { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }
+        if (inUse)
+          PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ, menu = signedOut, busy = rescanning) {
+            rescanning = true
+            rescanned = null
+            cleared = false
+            scope.launch {
+              val before = app.integrations.known.value.takeIf { it.cluster == cluster.key }?.found
+              val result = runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } }
+              val failure = result.exceptionOrNull()?.let(app::failure) ?: app.integrations.problem.value
+              rescanned = RescanSummary.of(before, result.getOrNull() ?: before.orEmpty(), failure) to (failure != null)
+              rescanning = false
+            }
+          }
         else PageAction(stringResource(R.string.cluster_use), ActionRole.CHANGE, primary = true, enabled = cluster.problem == null) { app.clusters.select(cluster) },
         // What the page is opened for while the cluster in use waits for a sign-in.
         signIn?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { signingIn = true } },
@@ -196,7 +213,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // The demo has no kubeconfig to remove: only itself.
         PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
-      notice = if (cleared) stringResource(R.string.cluster_cache_cleared) else null,
+      notice = if (cleared) stringResource(R.string.cluster_cache_cleared) else rescanned?.first?.text(),
+      failed = !cleared && rescanned?.second == true,
     )
   }
   if (signingIn && cluster != null) SignInSheet(cluster) { signingIn = false }
@@ -213,6 +231,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             clearing = false
             scope.launch {
               app.clearCache(cluster)
+              rescanned = null
               cleared = true
             }
           }

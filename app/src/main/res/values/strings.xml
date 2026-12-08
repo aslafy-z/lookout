@@ -595,6 +595,14 @@
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan integrations</string>
+    <plurals name="integrations_rescan_found">
+        <item quantity="one">%1$d integration found</item>
+        <item quantity="other">%1$d integrations found</item>
+    </plurals>
+    <string name="integrations_rescan_new">new: %1$s</string>
+    <string name="integrations_rescan_gone">gone: %1$s</string>
+    <string name="integrations_rescan_nothing">Nothing changed</string>
+    <string name="integrations_rescan_failed">Rescan failed: %1$s</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integration_cluster">cluster</string>

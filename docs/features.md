@@ -1014,7 +1014,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   Talos when a talosconfig reaches a control plane), its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
-  what was kept for the cluster. Clear cache forgets what was read for the
+  what was kept for the cluster. While Rescan runs its button is dimmed
+  and turns; when it ends, the line above the actions says what changed:
+  "6 integrations found · new: Argo CD · gone: Loki", "Nothing changed", or
+  why it failed, in the plain words of any read and the failing color.
+  Clear cache forgets what was read for the
   cluster (the saved Now and Events, every read in memory, the integrations
   found) and keeps the person's choices (pins, snoozes, recent
   objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
