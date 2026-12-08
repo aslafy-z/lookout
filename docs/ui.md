@@ -17,13 +17,8 @@ person. Nothing on a screen is there to decorate it.
 Two square brackets around a square: a machine in view. The brackets are
 the frame of what is being watched, and the sign of a list in YAML and in a
 shell; the square is one machine of the cluster. The brackets take the
-Kubernetes blue, the square the machine violet, on the page color.
-
-The launcher icon is the one place where the mark is white, on a tile of
-the Kubernetes blue (`#326CE5`): a launcher draws it on a wallpaper or a
-drawer of any color, where a tile of the dark page color reads as a hole.
-There the mark fills the 66 dp safe zone of an adaptive icon, so no mask
-of a launcher (circle, squircle, rounded square) cuts it.
+Kubernetes blue, the square the machine violet, on the dark page color
+(`#0E1012`).
 
 - One geometry, on the 24 dp icon grid, serves every size, so the mark is
   the same shape wherever it shows: the launcher layers
