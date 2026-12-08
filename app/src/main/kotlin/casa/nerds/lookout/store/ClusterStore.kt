@@ -78,7 +78,8 @@ data class UnreadableFile(
 
 /**
  * Imported kubeconfigs, encrypted at rest, and which context is in use. The files are kept in
- * [dir], sealed by [box]; the selection, the read-only set and the added namespaces in [prefs].
+ * [dir], sealed by [box]; the selection, the read-only set, the added namespaces and the names
+ * given in [prefs].
  */
 class ClusterStore internal constructor(private val dir: File, private val prefs: SharedPreferences, private val box: SecretBox) {
 
@@ -118,6 +119,24 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     val kept = namespaces.distinct()
     prefs.edit().apply { if (kept.isEmpty()) remove(KEY_NAMESPACES + clusterKey) else putString(KEY_NAMESPACES + clusterKey, kept.joinToString(",")) }.apply()
     _namespaces.value = if (kept.isEmpty()) _namespaces.value - clusterKey else _namespaces.value + (clusterKey to kept)
+  }
+
+  private val _names = MutableStateFlow(prefs.all.mapNotNull { (k, v) -> if (k.startsWith(KEY_NAME) && v is String) k.removePrefix(KEY_NAME) to v else null }.toMap())
+
+  /**
+   * The names the person gave clusters, by key, shown in place of the context name. Kept here
+   * only: the kubeconfig is never changed.
+   */
+  val names: StateFlow<Map<String, String>> = _names.asStateFlow()
+
+  /** What [cluster] is called: the name the person gave it, else its context name. */
+  fun nameOf(cluster: StoredCluster): String = _names.value[cluster.key] ?: cluster.context
+
+  /** Gives the cluster [clusterKey] the name [name]; a blank or null name goes back to the context name. */
+  fun setName(clusterKey: String, name: String?) {
+    val kept = name?.trim()?.takeIf { it.isNotEmpty() && it != clusterKey.substringAfter('/') }
+    prefs.edit().apply { if (kept == null) remove(KEY_NAME + clusterKey) else putString(KEY_NAME + clusterKey, kept) }.apply()
+    _names.value = if (kept == null) _names.value - clusterKey else _names.value + (clusterKey to kept)
   }
 
   private val loaded = CompletableDeferred<Unit>()
@@ -183,13 +202,16 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
       val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
-      val kept = (_readOnly.value + _namespaces.value.keys).filter { it.startsWith("$fileId/") }
+      val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys).filter { it.startsWith("$fileId/") }
       val gone = (listed + kept).distinct()
       if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").delete()
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
       keepReadOnly(_readOnly.value - gone.toSet())
-      gone.forEach { setNamespaces(it, emptyList()) }
+      gone.forEach {
+        setNamespaces(it, emptyList())
+        setName(it, null)
+      }
       refresh()
       if (wasSelected) _clusters.value.firstOrNull { it.problem == null }?.let(::select)
       gone
@@ -248,5 +270,8 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
 
     /** Followed by a cluster's key: its added namespaces, joined by commas, which no namespace name holds. */
     private const val KEY_NAMESPACES = "namespaces|"
+
+    /** Followed by a cluster's key: the name the person gave it. */
+    private const val KEY_NAME = "name|"
   }
 }

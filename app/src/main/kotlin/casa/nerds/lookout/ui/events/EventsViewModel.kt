@@ -114,10 +114,10 @@ class EventsViewModel(private val app: LookoutApplication) : ViewModel() {
               val events = feed.events
               when {
                 events == null || index == null ->
-                  if (feed.problem != null) EventsUiState.Failed(cluster.context, feed.problem) else EventsUiState.Loading(cluster.context)
+                  if (feed.problem != null) EventsUiState.Failed(app.clusters.nameOf(cluster), feed.problem) else EventsUiState.Loading(app.clusters.nameOf(cluster))
                 else ->
                   EventsUiState.Live(
-                    cluster = cluster.context,
+                    cluster = app.clusters.nameOf(cluster),
                     rows = index.filter(query),
                     total = events.size + (talos.second?.events?.size ?: 0),
                     unfiltered = index.rows.size,

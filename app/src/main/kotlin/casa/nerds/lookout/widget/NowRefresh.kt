@@ -110,7 +110,7 @@ object NowRefresh {
     val alerts = async { on(IntegrationKind.ALERTMANAGER)?.let { am -> part(IntegrationKind.ALERTMANAGER) { data.call(Priority.BACKGROUND) { Integrations.alerts(it, am) } } } }
     val apps = async { listed(IntegrationKind.ARGO_CD, data.argoApps) }
     val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
-    val certificates = async { listed(IntegrationKind.CERT_MANAGER, data.certificateTrouble) }
+    val certificates = async { listed(IntegrationKind.CERT_MANAGER, data.certificates)?.trouble }
     val databases = async { listed(IntegrationKind.CLOUDNATIVE_PG, data.databaseTrouble) }
     val vpas = async { listed(IntegrationKind.VERTICAL_POD_AUTOSCALER, data.vpaTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }

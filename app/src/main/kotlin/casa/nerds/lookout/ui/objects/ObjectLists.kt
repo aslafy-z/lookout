@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Search
@@ -23,11 +22,8 @@ object ObjectLists {
   /** [pods] failing first, then those not ready, then the ready ones, by name within each. */
   fun pods(pods: List<KubePod>): List<KubePod> = pods.sortedWith(compareBy<KubePod> { RANK.getValue(health(it)) }.thenBy { it.metadata.name })
 
-  /** The addresses of a Service, those not ready first, in their order otherwise. */
-  fun endpoints(endpoints: List<Endpoint>): List<Endpoint> = endpoints.sortedBy { it.ready }
-
-  /** The entries of a kind's list, the failing ones first, in their order otherwise. */
-  fun entries(entries: List<Entry>): List<Entry> = entries.sortedBy { it.ok != false }
+  /** The entries of a kind's list, the failing ones first, then those that need a look, in their order otherwise. */
+  fun entries(entries: List<Entry>): List<Entry> = entries.sortedBy { if (it.ok == false && !it.look) 0 else if (it.look) 1 else 2 }
 
   /** The Search query that lists the pods of [key], a workload or a Job: what it owns, at any depth. */
   fun podsQuery(key: ObjectKey): String = listOfNotNull("kind:pod", "of:" + Search.short(key.kind) + "/" + key.name, key.namespace?.let { "ns:$it" }).joinToString(" ", postfix = " ")

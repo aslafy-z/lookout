@@ -372,7 +372,7 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
 
 /** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
-  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
@@ -442,10 +442,18 @@ private fun LazyListScope.kindOverview(
       val more: (@Composable RowScope.() -> Unit)? =
         if (entries.size > cap || (query != null && d.key.kind == "Namespace")) ({ SeeAll(entries.size, query, open, counted = d.key.kind == "Namespace", { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
-      val glyphs = entries.any { it.ok != null }
+      val glyphs = entries.any { it.ok != null || it.look }
       // A namespace lists every kind it holds: Search lists the objects themselves.
       rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
+    }
+    page.lists.forEach { list ->
+      val open = list.key in unfolded
+      val more: (@Composable RowScope.() -> Unit)? = if (list.entries.size > cap) ({ SeeAll(list.entries.size, null, open, counted = false, { onUnfold(list.key) }, navigate) }) else null
+      item(key = "list-${list.key}") { SectionTitle(list.title.text(), trailing = more) }
+      list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+      val glyphs = list.entries.any { it.ok != null || it.look }
+      rowList("rows-${list.key}", list.entries, if (open) list.entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
   }
   if (d.containers.isNotEmpty()) {
@@ -465,12 +473,11 @@ private fun LazyListScope.kindOverview(
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
     rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate) }
   }
-  d.endpoints?.let { eps ->
-    // An address is no object Search lists: the endpoints unfold here.
+  d.endpoints?.takeIf { it.isNotEmpty() }?.let { eps ->
+    // The endpoints of a Service that are not ready; its slices hold the table of all of them.
     val open = "endpoints" in unfolded
     val more: (@Composable RowScope.() -> Unit)? = if (eps.size > cap) ({ SeeAll(eps.size, null, open, counted = false, { onUnfold("endpoints") }, navigate) }) else null
-    item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints), trailing = more) }
-    if (eps.isEmpty()) item(key = "no-endpoints") { Text(stringResource(R.string.object_no_endpoints), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints_not_ready), trailing = more) }
     rowList("endpoint-rows", eps, if (open) eps.size else cap) { e -> EndpointRow(e, d.key.namespace, navigate) }
   }
 }
