@@ -677,12 +677,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
   cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler and
-  Flux, whose kinds have pages
-  of their own, and vmalert detection. An object of an integration opens on
-  the screen that knows it, from Search, Events or a link: an Argo CD
-  Application on its app, an ApplicationSet or AppProject on the apps, a
-  CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
-  object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
+  Flux, whose kinds have pages of their own, and vmalert detection. An Argo CD Application, an
+  AppProject, a CephCluster and a Ceph pool, filesystem or object store
+  open on the object page, from Search, Events or a link, like any
+  object: their designed content is the Overview, with the Events and
+  YAML tabs, Edit and Delete of every object. An object of an integration
+  with a screen of its own opens on it: an ApplicationSet on the apps, an
+  Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found". Each designed page, screen, Now item and action of an
@@ -709,7 +710,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   state (out of sync, degraded or missing, with an error condition, health
   unknown, progressing) and by project when
   the apps span several; each chip carries the count it would show. An
-  app's page says why it is not synced or healthy: its
+  app opens on the object page: its sync state and health are the
+  headline ("OutOfSync · Degraded"), Sync, Refresh and Hard refresh lead
+  its actions, and its Overview says why it is not synced or healthy: its
   conditions in full (ComparisonError, SyncError, InvalidSpecError,
   OrphanedResourceWarning...), errors first, the health message, every
   source with the revision last compared (an app with several sources has
@@ -724,7 +727,29 @@ opens on it, marked with the time it was read, while fresh data loads.
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back.
   Messages and revisions copy, and so do the sync results and the resources
-  as tab-separated lines.
+  as tab-separated lines. The app's page links its project by name, and
+  says in a sentence when the project's sync windows keep it from syncing
+  now: an open deny window that applies to it, or allow windows that apply
+  to it all closed, and whether manual syncs still run (Argo CD's rule:
+  a deny window wins, manual syncs pass a deny only when every open deny
+  window allows them).
+  - **An AppProject** has its page, for argoproj.io/v1alpha1: its
+    description, source repositories and the namespaces its apps may live
+    in, its destinations, the kinds its apps may create in words ("May
+    create only Namespace", "May create any namespaced kind except
+    NetworkPolicy", as Argo CD reads its allow and deny lists: no
+    cluster-scoped kind without an allow list, any namespaced kind without
+    one), orphaned resources monitoring and how many signature keys its
+    commits need. Its sync windows each say whether they are open now and
+    for how long, or when they next open, computed on the phone's clock in
+    each window's time zone, with what they apply to and whether manual
+    syncs run; the headline says when a deny window is open or all its
+    allow windows are closed. Its apps follow, worst first (those naming
+    it, beside it or in its source namespaces), then its roles with their
+    description, policy count and groups; their tokens are never shown. The
+    page reads the project in v1alpha1 whenever the cluster serves it, a
+    newer version preferred or not; a project served only in a version
+    Lookout does not know opens on the generic page, with a line saying so.
 - **Helm**: the releases installed with the helm CLI or library, read from
   what Helm stores: Secrets of type `helm.sh/release.v1` labelled
   `owner=helm`, and ConfigMaps with the same label for `HELM_DRIVER=configmap`.
@@ -744,7 +769,12 @@ opens on it, marked with the time it was read, while fresh data loads.
     deployment, description (the reason, in red, for a failed release), the
     objects the manifest names, the notes and the values. An object opens
     its page where the cluster serves its kind, and is plain text where it
-    does not.
+    does not. The page has the Overview and YAML tabs of an object page:
+    the status is the headline, and the YAML tab is the manifest of the
+    latest revision, with the find and copy of any YAML tab. It holds the
+    Secrets the chart renders, so it is masked like the values until Show,
+    and its copy is marked sensitive. A release is no Kubernetes object: no
+    Events tab.
   - **The history** fills in by itself with the chart and chart version each
     revision ran. Once the latest revision is read, the older ones are read
     one at a time from the newest, behind every read a screen or a person
@@ -781,8 +811,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its
     HelmRelease.
-- **Rook Ceph**: one screen for every CephCluster. With several, a chip per
-  cluster (its namespace, a glyph when it is not healthy) chooses, and the
+- **Rook Ceph**: the Ceph view is the object page of a CephCluster, with
+  its Events and YAML tabs. With several, a chip per cluster under the
+  header (its namespace, a glyph when it is not healthy) chooses, and the
   one that needs a look first shows: errors, warnings, then the healthy.
   Now's tile reads that same cluster. A cluster shows its namespace and
   version, its health only when that is not `HEALTH_OK`, its phase and
@@ -815,8 +846,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   - **Block pools, filesystems, object stores**: a row each with its layout
     ("3 replicas · host · ssd", "Erasure coding 2+1"), what it stores when
     the metrics tell, and its phase as a pill only when it is not Ready.
-    A row opens the object's page: what Rook says is wrong (its message or
-    its failing condition), a chip back to its cluster, its spec
+    A row opens the object's page: its phase as the headline, what Rook
+    says is wrong under it (its message or its failing condition), a link
+    to its cluster, its spec
     (replication or erasure coding, failure domain, device class, CRUSH
     root, quota, compression, mirroring, other parameters; the metadata
     and data pools and the metadata servers of a filesystem; the pools,
@@ -824,8 +856,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     behind it (stored, free, how full, objects, and its placement groups
     when some are not active and clean), the StorageClasses that provision
     from it (RBD by `pool` or `dataPool`, CephFS by `fsName`, buckets by
-    `objectStoreName`), each opening its page, and its conditions. Each of
-    those parts is a read of its own with its own line of state.
+    `objectStoreName`), each opening its page, then the conditions,
+    labels and annotations of every object page. The usage and the
+    StorageClasses are each a read of their own with their own line of
+    state.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
@@ -1059,7 +1093,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   holds secrets the view reads each machine once after one unlock, and a
   pull asks it again.
 - **Settings**: clusters from a kubeconfig file, the clipboard or QR codes
-  (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
+  (**File**, **Paste**, **Scan**), which also take the AWS CLI's
+  `~/.aws/config` and `~/.aws/credentials` (see Cloud sign-in), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server, which kubeconfig fields are read and the format of the
   codes). Importing a file with the same contexts replaces it. A stored file
@@ -1067,7 +1102,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   after a restore from a backup, or it no longer reads as a kubeconfig) is
   listed under the clusters with when it was stored, why, and **Remove**,
   which deletes it. Another app
-  can also share a kubeconfig or a talosconfig with Lookout, as text or as a
+  can also share a kubeconfig, a talosconfig or an AWS config with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each
   leads or what keeps it from working (the field, its line, the fix; a file
@@ -1204,15 +1239,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   them with the cloud, and makes the same token the plugin would:
   | Plugin | What Lookout asks for | The token |
   |---|---|---|
-  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role, then a code to approve | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
+  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role (and the role of `--role-arn` to assume with its credentials), then a code to approve; or the AWS profile the kubeconfig names, from an imported `~/.aws/config` | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
   | `gke-gcloud-auth-plugin`, the `gcp` auth provider (GKE) | The ID and secret of an OAuth client of the Desktop type, created in a project of the person's; then Google's sign-in in the browser, for the `cloud-platform` scope | The access token, renewed with the refresh token a minute before it expires |
   | Azure's `kubelogin get-token` (AKS) | A Microsoft Entra ID account, signed in with a code (the device code flow, tenant and client of the kubeconfig), or a service principal's tenant, client ID and secret | An access token for the cluster's `--server-id`, renewed with the refresh token (Entra ID rotates it) or the client secret |
   | `doctl kubernetes cluster kubeconfig exec-credential` (DigitalOcean) | An API token | The cluster's own token, from the API as doctl gets it, made again before its `expires_at` |
   | `rancher token`, `rancher auth get-token` (Rancher) | An API key | The key itself, through Rancher's `/k8s/clusters/` address |
 
   The region of an EKS cluster comes from `--region`, `AWS_REGION` or
-  `AWS_DEFAULT_REGION`, its endpoint or its ARN; the AWS profile of the
-  laptop is named as a hint. A Rancher kubeconfig that holds its token
+  `AWS_DEFAULT_REGION`, its endpoint or its ARN, then the profile's
+  `region`. A Rancher kubeconfig that holds its token
   (Rancher's default) needs nothing of this.
   - **When it asks**: importing a kubeconfig opens the sheet of each of its
     clusters that signs in at a cloud and has no credentials yet, one after
@@ -1249,6 +1284,24 @@ opens on it, marked with the time it was read, while fresh data loads.
     typed into masked fields that the screen's saved state never holds, and
     never logged or shown again. Removing the kubeconfig deletes them. The
     read-only switch and the path of writes are those of any cluster.
+  - **AWS profiles**: `~/.aws/config` comes in the ways a kubeconfig does
+    (the QR script's AWS entries, a file, the clipboard, a share), its
+    credentials file only when it is chosen too. The import sheet lists each
+    profile with the way it signs in (IAM Identity Center with its role and
+    account and start URL, an access key, a role assumed with either) or why
+    a phone cannot (`credential_process`, `credential_source`, a web
+    identity token file, an MFA code, an external ID, a chain of roles), says
+    how many profiles hold an access key, and the lines it skipped. Only the
+    settings a sign-in uses are kept, encrypted in one file. The sheet of an
+    EKS cluster whose kubeconfig names an imported profile (or none, with a
+    `default` profile) starts from it: what it is and one button, **Get a
+    code** or **Check and keep**, with **Enter other credentials** for the
+    form. When the profile was not imported, the sheet says so with **File**,
+    **Paste** and **Scan**; a scan closes the sheet and the import opens it
+    again. A profile whose access key is in the credentials file left on the
+    laptop gets the form, its role filled in. Settings lists the imported
+    profiles, with **Remove**. [reaching-a-cluster.md](reaching-a-cluster.md#aws-profiles)
+    has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig and an optional talosconfig (or explore the demo cluster), then
   the app lock and, on a build
@@ -1462,8 +1515,16 @@ own tool does:
   its kind go too (listed in its stored version, "more than 500" past
   that); for a PersistentVolumeClaim the pods that still mount it (the claim
   then stays until they are gone) and what becomes of its volume by its
-  reclaim policy. A Namespace or a CRD asks for its name to be typed before
-  the button wakes. The request is `DELETE` on the object with
+  reclaim policy. For an Argo CD Application with the
+  `resources-finalizer.argocd.argoproj.io` finalizer (or its `/background`
+  or `/foreground` form), the sheet says first, in red, that Argo CD will
+  also delete the resources the app deployed, counted from its status with
+  the largest kinds named ("Argo CD will also delete the 8 resources this
+  app deployed: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds."), and
+  asks for the app's name to be typed; without the finalizer it says those
+  resources stay. A Namespace or a CRD asks for its name to be typed too
+  before the button wakes, and so does an Argo CD app until its read says
+  it has no such finalizer. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

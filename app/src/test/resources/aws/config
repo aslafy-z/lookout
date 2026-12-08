@@ -1,0 +1,71 @@
+# A made-up ~/.aws/config: every value here is an example.
+[default]
+region = eu-west-3
+output = json
+
+[sso-session example]
+sso_start_url = https://example.awsapps.com/start
+sso_region = eu-west-1
+sso_registration_scopes = sso:account:access
+
+; IAM Identity Center through an sso-session block.
+[profile dev]
+sso_session = example
+sso_account_id = 123456789012
+sso_role_name = ReadOnly
+region = us-west-2
+
+# The legacy form, every setting in the profile.
+[profile legacy]
+sso_start_url = https://example.awsapps.com/start#/
+sso_region = us-east-1
+sso_account_id = 123456789012
+sso_role_name = Admin
+
+# A role assumed with the IAM Identity Center credentials of dev.
+[profile prod-admin]
+role_arn = arn:aws:iam::210987654321:role/eks-admin
+source_profile = dev
+
+# A role assumed with an access key of the credentials file.
+[profile ci]
+role_arn = arn:aws:iam::123456789012:role/ci-viewer
+source_profile = keys
+region = eu-central-1
+
+[profile keys]
+region = eu-central-1
+
+[profile vault]
+credential_process = /usr/local/bin/aws-vault export --format=json vault
+
+[profile ec2]
+role_arn = arn:aws:iam::123456789012:role/from-instance
+credential_source = Ec2InstanceMetadata
+
+[profile mfa]
+role_arn = arn:aws:iam::123456789012:role/needs-mfa
+source_profile = keys
+mfa_serial = arn:aws:iam::123456789012:mfa/ada
+
+[profile chain]
+role_arn = arn:aws:iam::123456789012:role/second-hop
+source_profile = ci
+
+[profile lost]
+sso_session = nowhere
+sso_account_id = 123456789012
+sso_role_name = ReadOnly
+
+[profile login-only]
+sso_session = example
+
+[profile   spaced   ]
+REGION   :   ap-southeast-2    # a comment after the value
+s3 =
+  max_concurrent_requests = 20
+  region = not-a-region
+
+[services local]
+eks =
+  endpoint_url = http://localhost:4566

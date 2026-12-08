@@ -88,8 +88,8 @@ class QrScanTest {
 
   @Test
   fun aCodeThatHoldsSomethingElseIsRefused() {
-    assertEquals("This code holds no kubeconfig or talosconfig.", QrScan().read("https://example.com").refusal())
-    assertEquals("This code holds no kubeconfig or talosconfig.", QrScan().read("").refusal())
+    assertEquals("This code holds no kubeconfig, talosconfig or AWS config.", QrScan().read("https://example.com").refusal())
+    assertEquals("This code holds no kubeconfig, talosconfig or AWS config.", QrScan().read("").refusal())
   }
 
   @Test
@@ -168,7 +168,13 @@ class QrScanTest {
 
   @Test
   fun aPackedFileThatIsNoConfigIsRefused() {
-    assertEquals("This code holds no kubeconfig or talosconfig.", QrScan().read(QrPack.pack("hello world\n")[0]).refusal())
+    assertEquals("This code holds no kubeconfig, talosconfig or AWS config.", QrScan().read(QrPack.pack("hello world\n")[0]).refusal())
+  }
+
+  @Test
+  fun anAwsConfigIsReadFromItsCodes() {
+    val aws = "[profile dev]\nsso_session = example\nsso_account_id = 123456789012\nsso_role_name = ReadOnly\n\n[sso-session example]\nsso_start_url = https://example.awsapps.com/start\nsso_region = eu-west-1\n"
+    assertEquals(aws, QrScan().read(QrPack.pack(aws)[0]).config())
   }
 
   @Test

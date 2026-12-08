@@ -5,13 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -54,6 +54,9 @@ import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.helmObjectKey
+import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.page.PageModel
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FilterField
@@ -74,7 +77,10 @@ import casa.nerds.lookout.ui.machines.loaded
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.Link
 import casa.nerds.lookout.ui.objects.LinkChip
+import casa.nerds.lookout.ui.objects.PageBody
+import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.Stats
+import casa.nerds.lookout.ui.objects.rowList
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -151,22 +157,26 @@ private fun ReleaseRow(r: HelmRelease, now: Instant, onClick: () -> Unit) {
 }
 
 /**
- * One release. Its status, revision and history come from the labels of its storage objects,
- * shown at once; the chart, the notes, the objects and the values from the payload of its latest
- * revision, read when the page opens, under a line that says how that read goes. The chart of
- * each older revision fills in after that read, from what was kept of it or from its payload.
+ * One release, as the page of an object: its status is the headline, under it what went wrong.
+ * Its status, revision and history come from the labels of its storage objects, shown at once;
+ * the chart, the notes, the objects and the values from the payload of its latest revision,
+ * read when the page opens, under a line that says how that read goes. The chart of each older
+ * revision fills in after that read, from what was kept of it or from its payload. The YAML tab
+ * is the manifest of the latest revision; a release is no Kubernetes object and has no events.
  */
 @Composable
 fun HelmReleaseScreen(key: HelmReleaseKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
+  // The tab shown, kept here so the list read again does not lose it.
+  var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, stringResource(R.string.helm_release_subtitle, key.namespace), onBack, titleIsData = true, subtitleIsData = true)
     WhenOn(IntegrationKind.HELM) {
       LoadContent(data.helmReleases) { list ->
         val release = remember(list, key) { list.releases.firstOrNull { it.namespace == key.namespace && it.name == key.name } }
-        if (release == null) Gone(key, list) else ReleaseContent(data, release, navigate)
+        if (release == null) Gone(key, list) else ReleaseContent(data, release, tab, { tab = it }, navigate)
       }
     }
   }
@@ -182,7 +192,7 @@ private fun Gone(key: HelmReleaseKey, list: HelmList) {
 }
 
 @Composable
-private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (NavKey) -> Unit) {
+private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String, onTab: (String) -> Unit, navigate: (NavKey) -> Unit) {
   val latest = release.latest
   val read = loaded(remember(data, latest) { data.helmPayload(latest) })
   val payload = read.value
@@ -195,23 +205,23 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (N
   // The older revisions wait for the page's own read to end, well or not.
   val settled = payload != null || read.error != null
   LaunchedEffect(data, release.history, settled) { if (settled) data.helmHistory.fill(release) }
-  val bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom)) {
-    item(key = "state") {
-      Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Selectable { Text(latest.status, style = MaterialTheme.typography.titleLarge) }
-        val problem =
-          when {
-            latest.status == Helm.FAILED -> payload?.description
-            stuck != null -> stringResource(R.string.helm_pending_for, ago(stuck, now))
-            else -> null
-          }
-        problem?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
-      }
+  val problem =
+    when {
+      latest.status == Helm.FAILED -> payload?.description?.let(::raw)
+      stuck != null -> txt(R.string.helm_pending_for, ago(stuck, now))
+      else -> null
     }
-    item(key = "links") {
-      Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  val model = PageModel(title = release.name, subtitle = release.namespace, copies = emptyList(), headline = raw(latest.status), problem = problem, yaml = payload?.manifest.orEmpty(), maskedYaml = MASK)
+
+  PageBody(
+    model,
+    tab,
+    onTab,
+    Modifier.fillMaxSize(),
+    // No action bar: the tabs end above the navigation bar themselves.
+    bottom = { Spacer(Modifier.navigationBarsPadding()) },
+    links = {
+      Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         payload?.flux?.let { (namespace, name) ->
           val target = ObjectKey("HelmRelease", namespace, name, IntegrationPages.FLUX_HELM)
           LinkChip(Link(txt(R.string.helm_link_flux), name, target)) { navigate(target) }
@@ -219,21 +229,21 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (N
         val stored = ObjectKey(latest.storage.kind, latest.namespace, latest.storedAs)
         LinkChip(Link(txt(R.string.helm_link_stored), latest.storedAs, stored)) { navigate(stored) }
       }
-    }
-    item(key = "stats") {
-      val stats =
-        listOfNotNull(
-          stat("${latest.revision}", R.string.helm_stat_revision),
-          latest.modifiedAt?.let { stat(ago(it, now), R.string.helm_stat_last_change) },
-          known?.chartVersion?.let { stat(it, R.string.stat_chart_version) },
-          known?.appVersion?.let { stat(it, R.string.helm_stat_app_version) },
-        )
-      Box(Modifier.padding(top = 12.dp)) { Stats(stats) }
-    }
-    if (payload == null) {
-      item(key = "reading") { Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp)) { StateLine(read, stringResource(R.string.helm_reading)) } }
-    } else {
-      item(key = "chart") {
+    },
+    top = {
+      item(key = "stats") {
+        val stats =
+          listOfNotNull(
+            stat("${latest.revision}", R.string.helm_stat_revision),
+            latest.modifiedAt?.let { stat(ago(it, now), R.string.helm_stat_last_change) },
+            known?.chartVersion?.let { stat(it, R.string.stat_chart_version) },
+            known?.appVersion?.let { stat(it, R.string.helm_stat_app_version) },
+          )
+        Stats(stats)
+      }
+      if (payload == null) {
+        item(key = "reading") { Column(Modifier.padding(horizontal = 4.dp)) { StateLine(read, stringResource(R.string.helm_reading)) } }
+      } else {
         val rows =
           listOfNotNull(
             payload.chart?.let { row(R.string.label_chart, it) },
@@ -241,36 +251,28 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, navigate: (N
             payload.lastDeployed?.let { row(R.string.helm_last_deployed, clock(it)) },
             payload.description?.takeIf { latest.status != Helm.FAILED }?.let { row(R.string.helm_description, it) },
           )
-        if (rows.isNotEmpty()) Box(Modifier.padding(top = 12.dp)) { Facts(rows) }
+        if (rows.isNotEmpty()) item(key = "chart") { Facts(rows) }
       }
-    }
 
-    item(key = "history-title") { SectionTitle(stringResource(R.string.helm_section_history)) }
-    itemsIndexed(release.history, key = { _, r -> "revision-${r.storage}-${r.revision}" }) { i, revision ->
-      Column {
-        if (i > 0) Hairline()
+      item(key = "history-title") { SectionTitle(stringResource(R.string.helm_section_history)) }
+      rowList("revision", release.history) { revision ->
         val key = Helm.summaryKey(revision)
         // The line under the headline says how the read of the latest revision goes.
         RevisionRow(revision, now, summary = if (revision == latest) known else charts.summaries[key], error = charts.failed[key].takeIf { revision != latest })
       }
-    }
 
-    if (payload != null) {
-      item(key = "objects-title") { CephSection(stringResource(R.string.helm_section_objects), payload.objects.size.toString()) }
-      if (payload.objects.isEmpty()) item(key = "objects-none") { Note(stringResource(R.string.helm_objects_none), Modifier.padding(horizontal = 4.dp)) }
-      itemsIndexed(payload.objects, key = { i, _ -> "object-$i" }) { i, o ->
-        Column {
-          if (i > 0) Hairline()
-          ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate)
+      if (payload != null) {
+        item(key = "objects-title") { CephSection(stringResource(R.string.helm_section_objects), payload.objects.size.toString()) }
+        if (payload.objects.isEmpty()) item(key = "objects-none") { Note(stringResource(R.string.helm_objects_none), Modifier.padding(horizontal = 4.dp)) }
+        rowList("object", payload.objects) { o -> ObjectRow(o, helmObjectKey(o, release.namespace, catalog), navigate) }
+        payload.notes?.let { notes ->
+          item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_section_notes)) { notes } }) }
+          item(key = "notes") { Block { Text(notes, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
         }
+        item(key = "values") { Values(payload) }
       }
-      payload.notes?.let { notes ->
-        item(key = "notes-title") { SectionTitle(stringResource(R.string.helm_section_notes), trailing = { CopyButton(stringResource(R.string.helm_section_notes)) { notes } }) }
-        item(key = "notes") { Block { Text(notes, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
-      }
-      item(key = "values") { Values(payload) }
-    }
-  }
+    },
+  )
 }
 
 /**
@@ -329,4 +331,3 @@ private fun Block(content: @Composable () -> Unit) {
   Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) { Selectable(Modifier.padding(12.dp)) { content() } }
 }
 
-private const val MASK = "••••••••"

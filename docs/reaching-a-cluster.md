@@ -264,7 +264,7 @@ there encrypted (see [Cloud sign-in](features.md)):
 
 | Cloud | Give the phone | Notes |
 |---|---|---|
-| EKS | An access key, or IAM Identity Center (start URL, region, account, role) | The key's user or role needs an access entry or an `aws-auth` mapping, as on the laptop. A role in `--role-arn` is assumed with the key. The laptop's `AWS_PROFILE` is not on the phone: its values are in `~/.aws/config` |
+| EKS | An access key, or IAM Identity Center (start URL, region, account, role), or the laptop's `~/.aws/config` | The key's user or role needs an access entry or an `aws-auth` mapping, as on the laptop. A role in `--role-arn` is assumed with the key or with the IAM Identity Center role. The profile of `--profile` or `AWS_PROFILE` is read from an imported `~/.aws/config`, see [AWS profiles](#aws-profiles) |
 | GKE | The ID and secret of an OAuth client of the Desktop type in a project of yours | Google takes a loopback redirect from a Desktop client only, and Lookout ships no client of its own. The account signs in in the browser, as with `gcloud auth login` |
 | AKS | An Entra ID account (a code to approve, as `--login devicecode`), or a service principal's secret | Each `--login` mode is in [Azure's kubelogin](#azures-kubelogin) below. Local accounts (`az aks get-credentials --admin`) hold a certificate and need none of this |
 | DigitalOcean | An API token that can read Kubernetes | DigitalOcean gives the cluster's own token for it, valid for days |
@@ -274,6 +274,43 @@ The cloud still decides who gets in: these are the credentials of a person
 or a robot, and the cluster's RBAC applies to them. For a phone that may be
 lost, [An identity for the phone](#an-identity-for-the-phone) is the
 narrower choice.
+
+### AWS profiles
+
+A kubeconfig of `aws eks update-kubeconfig` or eksctl often names an AWS
+profile, with `--profile` or `AWS_PROFILE`, whose settings live in
+`~/.aws/config` on the laptop. Bring that file to the phone the way a
+kubeconfig comes (the QR script's **AWS config** entry or `-w`, a file,
+the clipboard, a share) and the sign-in sheet of the cluster starts from
+the profile. The sheet of a cluster whose profile was not imported has
+**File**, **Paste** and **Scan** for it; a scan closes the sheet and opens
+it again once the file is added.
+
+| The profile | On the phone |
+|---|---|
+| `sso_session` and its `[sso-session name]` block, or the legacy `sso_start_url`, `sso_region`, `sso_account_id`, `sso_role_name` | IAM Identity Center filled in: **Get a code** goes straight to the code to approve |
+| `role_arn` with a `source_profile` that uses IAM Identity Center | The same, then the role assumed with the credentials of the permission set |
+| `role_arn` with a `source_profile` that has an access key | The key, then the role assumed with it, when the credentials file was imported too |
+| An access key in `~/.aws/credentials` (or in the config file) | **Check and keep** with that key, when the credentials file was imported; else the form, its role filled in, and a way to import it |
+| `credential_process`, `credential_source`, `web_identity_token_file` | Said in the sheet: a program, the machine's own identity or a token file on the laptop cannot come to a phone. Enter a key or IAM Identity Center values instead |
+| `mfa_serial`, `external_id`, a role assumed through another role, a role in both the profile and `--role-arn` | Said in the sheet: Lookout assumes one role, without an MFA code or an external ID |
+
+The region of the kubeconfig wins over the profile's `region`. With no
+profile named, the `default` profile is used when it was imported.
+**Enter other credentials** in the sheet leaves the profile for the form.
+
+Only the settings above are kept, encrypted like the kubeconfigs; the
+rest of the file (`output`, `s3`, `services`) is left out. Access keys come
+only with the credentials file, which goes when it is asked for: the QR
+script's **AWS config and access keys** entry or `-W`, or the file itself
+shared or picked. The script's **AWS config** entry leaves out the keys a
+config file may hold; a config file brought another way keeps them, and
+the import sheet says how many profiles hold one before **Add**. A file
+imported alone replaces only what came from that file. Settings, **AWS
+profiles**, **Remove** deletes them from the phone; the credentials of a
+cluster already signed in stay until its own **Sign out**. The phone never
+sees `~/.aws/sso/cache`: each cluster signs in to IAM Identity Center on
+its own.
 
 ### Azure's kubelogin
 
@@ -457,7 +494,8 @@ cluster's page, the same ways. There are three other ways in:
   type, which is what Android makes of most `.yaml` files and of a file
   named `config`. Pictures, documents and the like are never offered to it.
   The file is read once, up to 1 MiB, and kept in memory until you answer;
-  what is not a kubeconfig or a talosconfig is refused with a sentence.
+  what is not a kubeconfig, a talosconfig or an AWS config is refused with a
+  sentence.
 - **Scan** reads it from QR codes, with the camera, asked for at the first
   scan. No Google Play services are involved. The Scan screen also shows
   the command that draws the codes on the computer (see QR codes below),
@@ -477,8 +515,13 @@ curl -fsSL https://raw.githubusercontent.com/aslafy-z/lookout/main/scripts/looko
 ```
 
 It asks what to send: one context of the kubeconfig (Enter takes the
-current one), all of them, or the talosconfig (`$TALOSCONFIG` or
-`~/.talos/config`) when there is one. It then shows the codes in the
+current one), all of them, the talosconfig (`$TALOSCONFIG` or
+`~/.talos/config`) when there is one, and the AWS config
+(`$AWS_CONFIG_FILE` or `~/.aws/config`) without its access keys, or with
+those of the credentials file (`$AWS_SHARED_CREDENTIALS_FILE` or
+`~/.aws/credentials`), when there is one (see [AWS profiles](#aws-profiles)).
+In WSL, point `AWS_CONFIG_FILE` at the Windows file
+(`/mnt/c/Users/<you>/.aws/config`) when the AWS CLI runs on Windows. It then shows the codes in the
 terminal one at a time (Enter for the next) and clears the screen at the end; scan them with
 **Scan** in Lookout, in any order. Nothing is written to disk, and nothing
 else is needed: the script draws the codes itself, in awk, from bash, gzip
@@ -491,6 +534,8 @@ The menu only shows when nothing is named. These skip it:
 | `... \| bash -s -- -c prod` | the context `prod` |
 | `... \| bash -s -- -a` | every context of the kubeconfig |
 | `... \| bash -s -- ~/.talos/config` | a file as it is: a talosconfig, another kubeconfig |
+| `... \| bash -s -- -w` | the AWS config, its access keys left out |
+| `... \| bash -s -- -W` | the AWS config and the credentials file, after a line `#lookout:aws-credentials` |
 | `... \| bash -s -- -o codes` | SVG files in `codes/` instead of the terminal |
 
 A context is read with `kubectl config view --minify --flatten`: the other

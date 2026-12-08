@@ -1,0 +1,154 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "AppProject",
+      "metadata": {
+        "creationTimestamp": "2026-12-08T01:00:42Z",
+        "generation": 1,
+        "name": "open",
+        "namespace": "lk-appproj",
+        "resourceVersion": "544",
+        "uid": "82e07b91-41a5-4293-ada5-a553e25c681d"
+      },
+      "spec": {
+        "clusterResourceWhitelist": [
+          {
+            "group": "*",
+            "kind": "*"
+          }
+        ],
+        "destinations": [
+          {
+            "namespace": "*",
+            "server": "*"
+          }
+        ],
+        "sourceRepos": [
+          "*"
+        ]
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "AppProject",
+      "metadata": {
+        "creationTimestamp": "2026-12-08T01:00:42Z",
+        "generation": 1,
+        "name": "tenants",
+        "namespace": "lk-appproj",
+        "resourceVersion": "543",
+        "uid": "a988d875-34b5-42aa-bd57-139556e5b61e"
+      },
+      "spec": {
+        "clusterResourceWhitelist": [
+          {
+            "group": "",
+            "kind": "Namespace"
+          }
+        ],
+        "description": "Team applications, deployed from the tenants repositories",
+        "destinations": [
+          {
+            "namespace": "media",
+            "server": "https://kubernetes.default.svc"
+          },
+          {
+            "name": "staging",
+            "namespace": "team-*"
+          }
+        ],
+        "namespaceResourceBlacklist": [
+          {
+            "group": "networking.k8s.io",
+            "kind": "NetworkPolicy"
+          },
+          {
+            "group": "",
+            "kind": "ResourceQuota"
+          }
+        ],
+        "orphanedResources": {
+          "ignore": [
+            {
+              "kind": "ConfigMap",
+              "name": "kube-root-ca.crt"
+            }
+          ],
+          "warn": true
+        },
+        "roles": [
+          {
+            "description": "Syncs from the pipeline",
+            "jwtTokens": [
+              {
+                "iat": 1765000000,
+                "id": "0b6e7f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+              }
+            ],
+            "name": "ci",
+            "policies": [
+              "p, proj:tenants:ci, applications, sync, tenants/*, allow",
+              "p, proj:tenants:ci, applications, get, tenants/*, allow"
+            ]
+          },
+          {
+            "groups": [
+              "shop-team",
+              "billing-team"
+            ],
+            "name": "readers",
+            "policies": [
+              "p, proj:tenants:readers, applications, get, tenants/*, allow"
+            ]
+          }
+        ],
+        "signatureKeys": [
+          {
+            "keyID": "4AEE18F83AFDEB23"
+          },
+          {
+            "keyID": "8B3A9C21D4E5F607"
+          }
+        ],
+        "sourceNamespaces": [
+          "lookout-argo",
+          "team-*"
+        ],
+        "sourceRepos": [
+          "https://github.com/example/shop.git",
+          "https://charts.example.com/*"
+        ],
+        "syncWindows": [
+          {
+            "applications": [
+              "*"
+            ],
+            "duration": "1h",
+            "kind": "deny",
+            "manualSync": true,
+            "schedule": "* * * * *"
+          },
+          {
+            "andOperator": true,
+            "clusters": [
+              "in-cluster"
+            ],
+            "duration": "8h",
+            "kind": "allow",
+            "namespaces": [
+              "media"
+            ],
+            "schedule": "0 22 * * 1-5",
+            "timeZone": "Europe/Paris"
+          }
+        ]
+      }
+    }
+  ],
+  "kind": "List",
+  "metadata": {
+    "resourceVersion": ""
+  }
+}

@@ -221,8 +221,12 @@ def walk(theme):
     link(f"logs/media/{jellyfin}", "Previous run")
     shot("pod-logs", theme)
     gateway_pages(theme)
-    link("object/Application.argoproj.io/argocd/home", "Argo CD application")
+    link("object/Application.argoproj.io/argocd/home", "Application · argocd")
     shot("argo", theme, readme="argo")
+    link("object/Application.argoproj.io/argocd/media", "Application · argocd", "deny sync window")
+    shot("argo-window", theme)
+    link("object/AppProject.argoproj.io/argocd/homelab", "Sync windows")
+    shot("argo-project", theme)
     # A Release link without a namespace opens the list of releases.
     link("object/Release.helm.sh/releases", "Helm releases", "to look at")
     no_keyboard()

@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
@@ -23,7 +24,9 @@ data class KindCount(val kind: String, val count: Int)
  * it owns, at any depth, among the kinds Search indexes; [held] what a Namespace holds, among the
  * same kinds; [custom] the objects of the kind a CustomResourceDefinition defines, [customExact]
  * false when there are more than were counted. A claim has the pods that still mount it
- * ([mountedBy]) and the volume it is bound to with its reclaim policy.
+ * ([mountedBy]) and the volume it is bound to with its reclaim policy. An Argo CD Application has
+ * the resources it deployed by kind ([argoResources], from its status), and whether Argo CD
+ * deletes them with it ([argoCascade]: its resources finalizer is set).
  */
 data class DeleteScope(
   val owned: List<KindCount> = emptyList(),
@@ -34,6 +37,8 @@ data class DeleteScope(
   val mountedBy: List<String>? = null,
   val volume: String? = null,
   val reclaimPolicy: String? = null,
+  val argoResources: List<KindCount>? = null,
+  val argoCascade: Boolean = false,
 )
 
 /** The requests and the words of a delete of any kind. */
@@ -76,6 +81,44 @@ object Deletes {
   /** Whether a delete of this kind asks for its name to be typed: a Namespace or a CRD takes a lot with it. */
   fun typed(kind: String, group: String?): Boolean =
     (kind == "Namespace" && group.isNullOrEmpty()) || (kind == "CustomResourceDefinition" && group in setOf(null, CRD_GROUP))
+
+  /**
+   * Whether [kind] in [group] may be an Argo CD Application, whose delete can take what it
+   * deployed with it. A null group (an event names no group) may be one until it is read.
+   */
+  fun argoApplication(kind: String, group: String?): Boolean = kind == "Application" && group in setOf(null, KnownVersions.ARGO)
+
+  /**
+   * Whether Argo CD deletes what the Application [app] deployed when it is deleted (its resources
+   * finalizer, in the foreground or the background), and those resources by kind, from its status.
+   */
+  fun argoScope(app: JsonObject): Pair<Boolean, List<KindCount>> {
+    val metadata = app["metadata"] as? JsonObject
+    val finalizers = (metadata?.get("finalizers") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    val cascade = finalizers.any { it == ARGO_FINALIZER || it.startsWith("$ARGO_FINALIZER/") }
+    val resources = ((app["status"] as? JsonObject)?.get("resources") as? JsonArray).orEmpty().mapNotNull { r -> ((r as? JsonObject)?.get("kind") as? JsonPrimitive)?.contentOrNull }
+    return cascade to resources.groupingBy { it }.eachCount().map { KindCount(it.key, it.value) }.sortedWith(compareByDescending<KindCount> { it.count }.thenBy { it.kind })
+  }
+
+  /** The finalizer with which Argo CD deletes what an Application deployed before the Application goes. */
+  const val ARGO_FINALIZER = "resources-finalizer.argocd.argoproj.io"
+
+  /** The kinds a line names in full; the others are counted. */
+  private const val NAMED_KINDS = 3
+
+  /** The warning a delete sheet shows first, in the error color: Argo CD deletes what the app deployed with it. Null when it does not. */
+  fun argoWarning(scope: DeleteScope): Txt? {
+    val resources = scope.argoResources ?: return null
+    if (!scope.argoCascade) return null
+    return plural(R.plurals.delete_argo_cascade, resources.total, resources.total, kinds(resources))
+  }
+
+  /** "3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds": the largest kinds named with their counts, the rest counted. */
+  private fun kinds(counts: List<KindCount>): Txt {
+    val named = counts.take(NAMED_KINDS).listed
+    val more = counts.size - NAMED_KINDS
+    return if (more > 0) plural(R.plurals.delete_argo_more_kinds, more, named, more) else raw(named)
+  }
 
   /** Whether a pod asked to go at [deletionTimestamp] (the end of its grace period) is past it at [now]: what a force delete is for. */
   fun forceable(deletionTimestamp: String?, now: Instant): Boolean = deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let(now::isAfter) == true
@@ -138,6 +181,10 @@ object Deletes {
         }
       scope.owned.isNotEmpty() -> add(plural(R.plurals.delete_owned, scope.owned.total, scope.owned.total, scope.owned.listed))
       else -> add(txt(R.string.delete_owned_none))
+    }
+    // With the finalizer the sheet warns apart, in the error color; without it, what was deployed stays.
+    scope.argoResources?.takeIf { !scope.argoCascade }?.let { resources ->
+      add(if (resources.isEmpty()) txt(R.string.delete_argo_keeps_none) else plural(R.plurals.delete_argo_keeps, resources.total, resources.total, kinds(resources)))
     }
     scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { add(plural(R.plurals.delete_claim_mounted, it.size, it.joinToString())) }
     scope.volume?.let { pv ->

@@ -178,6 +178,20 @@ class IntegrationWritesTest {
   }
 
   @Test
+  fun anArgoAppSyncsOrStopsTheOperationThatRuns() {
+    val path = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop"
+    val refresh = listOf(WriteAction.ArgoRefresh("argocd", "shop", hard = false), WriteAction.ArgoRefresh("argocd", "shop", hard = true))
+    val idle = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{"source":{"repoURL":"https://git.example/shop","targetRevision":"main"},"syncPolicy":{"syncOptions":["CreateNamespace=true"]}}}"""
+    assertEquals(listOf(WriteAction.ArgoSync("argocd", "shop", "main", listOf("CreateNamespace=true"))) + refresh, IntegrationWrites.actions("argoproj.io", "Application", json(idle), path))
+    // Each source of an app with several keeps its own revision.
+    val sources = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{"sources":[{"repoURL":"https://git.example/a","targetRevision":"v1"},{"repoURL":"https://git.example/b","targetRevision":"v2"}]}}"""
+    assertEquals(listOf(WriteAction.ArgoSync("argocd", "shop", null)) + refresh, IntegrationWrites.actions("argoproj.io", "Application", json(sources), path))
+    val running = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{},"status":{"operationState":{"phase":"Running"}}}"""
+    assertEquals(listOf(WriteAction.ArgoTerminate("argocd", "shop")) + refresh, IntegrationWrites.actions("argoproj.io", "Application", json(running), path))
+    assertTrue(IntegrationWrites.actions("app.k8s.io", "Application", json(idle), path).isEmpty())
+  }
+
+  @Test
   fun renewReadsTheCertificateThenPatchesItsStatus() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"41"},"status":{"conditions":[]}}"""))
     server.enqueue(MockResponse(body = "{}"))

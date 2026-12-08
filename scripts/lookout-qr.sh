@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Shows a kubeconfig or a talosconfig as the QR codes Lookout scans.
+# Shows a kubeconfig, a talosconfig or an AWS config as the QR codes Lookout
+# scans.
 #
-#   lookout-qr.sh                      a menu: a context, all of them or the talosconfig
-#                                      (Enter takes the current context)
+#   lookout-qr.sh                      a menu: a context, all of them, the talosconfig,
+#                                      the AWS config (Enter takes the current context)
 #   lookout-qr.sh -c <context>         that context, no menu
 #   lookout-qr.sh -a                   every context of the kubeconfig
+#   lookout-qr.sh -w                   the AWS config, its access keys left out
+#   lookout-qr.sh -W                   the AWS config and the credentials file
 #   lookout-qr.sh <file>               a file as it is (a talosconfig, a kubeconfig)
 #   lookout-qr.sh -o <dir> ...         SVG files in <dir> instead of the terminal
 #   lookout-qr.sh -s <chars> ...       at most <chars> characters of data per code
@@ -18,11 +21,16 @@
 # cleared at the end. Needs only bash, awk, gzip and od (kubectl for contexts):
 # the QR codes are drawn by the awk program below.
 #
+# The AWS config is $AWS_CONFIG_FILE or ~/.aws/config, the credentials file
+# $AWS_SHARED_CREDENTIALS_FILE or ~/.aws/credentials. The credentials file goes
+# only with -W or its menu entry, after a line #lookout:aws-credentials; else
+# the access keys a config file may hold are left out.
+#
 # A code is the credential itself for anyone who photographs it.
 set -euo pipefail
 
 usage() {
-  echo "usage: lookout-qr.sh [-c context | -a | file] [-o dir] [-s chars]" >&2
+  echo "usage: lookout-qr.sh [-c context | -a | -w | -W | file] [-o dir] [-s chars]" >&2
   exit 2
 }
 
@@ -237,11 +245,15 @@ END {
 AWK
 )
 
-context="" all=false out="" size="" file=""
+context="" all=false out="" size="" file="" aws=""
+awsconfig=${AWS_CONFIG_FILE:-$HOME/.aws/config}
+awskeys=${AWS_SHARED_CREDENTIALS_FILE:-$HOME/.aws/credentials}
 while [ $# -gt 0 ]; do
   case $1 in
     -c) [ $# -ge 2 ] || usage; context=$2; shift 2 ;;
     -a) all=true; shift ;;
+    -w) aws=config; shift ;;
+    -W) aws=keys; shift ;;
     -o) [ $# -ge 2 ] || usage; out=$2; shift 2 ;;
     -s) [ $# -ge 2 ] || usage; size=$2; shift 2 ;;
     -*) usage ;;
@@ -250,9 +262,10 @@ while [ $# -gt 0 ]; do
 done
 
 # With nothing named and a terminal to ask in, a menu of what can go to the
-# phone: the kubeconfig's contexts, all of them, and the talosconfig. It reads
+# phone: the kubeconfig's contexts, all of them, the talosconfig and the AWS
+# config, with or without the access keys of the credentials file. It reads
 # the answer from the terminal itself, since piped into bash stdin is the script.
-if [ -z "$context$file" ] && ! $all && [ -t 1 ] && { : < /dev/tty; } 2> /dev/null; then
+if [ -z "$context$file$aws" ] && ! $all && [ -t 1 ] && { : < /dev/tty; } 2> /dev/null; then
   names=() kinds=() current=""
   if command -v kubectl > /dev/null; then
     current=$(kubectl config current-context 2> /dev/null || true)
@@ -263,6 +276,10 @@ if [ -z "$context$file" ] && ! $all && [ -t 1 ] && { : < /dev/tty; } 2> /dev/nul
   fi
   talos=${TALOSCONFIG:-$HOME/.talos/config}
   [ -r "$talos" ] && names+=("Talosconfig $talos") && kinds+=(talos)
+  if [ -r "$awsconfig" ]; then
+    names+=("AWS config $awsconfig, without access keys") && kinds+=(aws)
+    [ -r "$awskeys" ] && names+=("AWS config and access keys of $awskeys") && kinds+=(awskeys)
+  fi
   if [ "${#names[@]}" -gt 1 ]; then
     pick=1
     for ((i = 0; i < ${#names[@]}; i++)); do [ "${kinds[i]}" = context ] && [ "${names[i]}" = "$current" ] && pick=$((i + 1)); done
@@ -280,6 +297,8 @@ if [ -z "$context$file" ] && ! $all && [ -t 1 ] && { : < /dev/tty; } 2> /dev/nul
       context) context=${names[answer - 1]} ;;
       all) all=true ;;
       talos) file=$talos ;;
+      aws) aws=config ;;
+      awskeys) aws=keys ;;
     esac
   fi
 fi
@@ -287,7 +306,16 @@ fi
 umask 077
 config=$(mktemp)
 trap 'rm -f "$config"' EXIT
-if [ -n "$file" ]; then
+if [ -n "$aws" ]; then
+  [ -r "$awsconfig" ] || { echo "no AWS config at $awsconfig" >&2; exit 1; }
+  if [ "$aws" = keys ]; then
+    [ -r "$awskeys" ] || { echo "no AWS credentials file at $awskeys" >&2; exit 1; }
+    { cat -- "$awsconfig"; printf '\n#lookout:aws-credentials\n'; cat -- "$awskeys"; } > "$config"
+  else
+    # Keys are case-insensitive in these files, as in Python's configparser.
+    awk '{ l = tolower($0) } l !~ /^[ \t]*(aws_access_key_id|aws_secret_access_key|aws_session_token)[ \t]*[=:]/' "$awsconfig" > "$config"
+  fi
+elif [ -n "$file" ]; then
   cat -- "$file" > "$config"
 elif $all; then
   kubectl config view --flatten > "$config"
