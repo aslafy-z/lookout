@@ -21,6 +21,7 @@ import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.demo.DemoData
+import casa.nerds.lookout.demo.DemoDown
 import casa.nerds.lookout.demo.DemoHttp
 import casa.nerds.lookout.demo.DemoStory
 import casa.nerds.lookout.demo.DemoTalos
@@ -100,7 +101,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp)
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp)
     }
 
   /**
@@ -354,10 +355,16 @@ class LookoutApplication : Application() {
   @Volatile var demoStory: DemoStory? = null
 
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock) { demoStory } } }
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock, { demoStory }) { demoDown } } }
+
+  /**
+   * The day the demo's Kubernetes API is down, if it is that day: set by the `demo_down` extra,
+   * for the film of a journey, whose one change the demo then plays. Only the demo cluster reads it.
+   */
+  @Volatile var demoDown: DemoDown? = null
 
   /** What the demo's machines answer, read from the app's assets on their first call. */
-  private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, demoClock) } }
+  private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, down = { demoDown }, clock = demoClock) } }
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo })
