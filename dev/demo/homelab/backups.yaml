@@ -1,6 +1,7 @@
 # Velero backs the homelab up to an S3 bucket: a nightly backup of the applications with their
 # volumes and an hourly one of the home automation's configuration, all of them fine. No
-# server runs: the objects carry the status Velero writes.
+# server runs: the objects carry the status Velero writes. The schedules run @every: the app
+# moves the demo's times with its clock, which a time of day in a cron would not follow.
 apiVersion: v1
 kind: Namespace
 metadata: {name: velero}
@@ -29,7 +30,7 @@ apiVersion: velero.io/v1
 kind: Schedule
 metadata: {name: nightly, namespace: velero}
 spec:
-  schedule: "0 2 * * *"
+  schedule: "@every 24h"
   template:
     includedNamespaces: [media, home, databases]
     excludedResources: [events]
@@ -44,7 +45,7 @@ apiVersion: velero.io/v1
 kind: Schedule
 metadata: {name: home-config, namespace: velero}
 spec:
-  schedule: "15 * * * *"
+  schedule: "@every 1h"
   template:
     includedNamespaces: [home]
     excludedResources: [secrets]
