@@ -508,7 +508,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A VPA's page compares its targets with the pods of its workload, and looks for an HPA that fights it.
     val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
     val namespacePodsOfVpa = async { if (vpaPage) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
-    val hpaList = async { if (vpaPage) hpas(client, ns!!) else emptyList() }
+    val hpaList = async { if (vpaPage) hpas(client, ns) else emptyList() }
     // Whether a claim may grow is its StorageClass's to say, named on the claim.
     val expansion =
       async {
@@ -636,7 +636,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             "Complete" -> headline = txt(R.string.object_job_complete)
             "Failed" -> {
               headline = txt(R.string.state_failed)
-              problem = problem ?: ended?.path("message")?.str()?.let(::raw)
+              problem = problem ?: ended.path("message")?.str()?.let(::raw)
             }
           }
         }
@@ -685,7 +685,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
               // An empty selector picks every pod of the namespace.
               val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
-              val selected = workloadPods.await() ?: if (everyPod) runCatching { client.listPods(ns!!).items }.getOrDefault(emptyList()) else emptyList()
+              val selected = workloadPods.await() ?: if (everyPod) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList()
               Budgets.page(raw, selected)
             }
             namespaced -> {

@@ -205,7 +205,7 @@ class Updater(
       val apk = steps.apkOf(release)
       val installer = context.packageManager.packageInstaller
       // A session left at its confirmation would wait there next to the new one.
-      session?.let { runCatching { installer.abandonSession(it) } }
+      session?.let { val _ = runCatching { installer.abandonSession(it) } }
       session = null
       confirming = false
       val params =
@@ -250,7 +250,7 @@ class Updater(
           context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {
           // Nobody is there to confirm: drop the session and leave the install to a tap.
-          runCatching { context.packageManager.packageInstaller.abandonSession(result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)) }
+          val _ = runCatching { context.packageManager.packageInstaller.abandonSession(result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)) }
           steps.settle(release)
           notifyReady(release, again = true)
         }

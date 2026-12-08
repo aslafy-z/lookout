@@ -22,7 +22,7 @@ import androidx.compose.material3.ModalBottomSheet
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +90,7 @@ fun PortForwardsHost() {
   val locked by app.lock.locked.collectAsStateWithLifecycle()
   if (!open || locked) return
   val forwards by app.forwards.running.collectAsStateWithLifecycle()
-  ModalBottomSheet(onDismissRequest = { ForwardsList.open.value = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  ModalBottomSheet(onDismissRequest = { ForwardsList.open.value = false }, sheetState = rememberSheetState()) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),

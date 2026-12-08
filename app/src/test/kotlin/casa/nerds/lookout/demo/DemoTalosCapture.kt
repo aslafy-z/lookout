@@ -44,7 +44,7 @@ class DemoTalosCapture {
   fun capture() = runBlocking {
     assumeTrue("set LOOKOUT_DEMO_TALOS_CAPTURE to write the Talos data set", System.getenv("LOOKOUT_DEMO_TALOS_CAPTURE") != null)
     val assets = assets()
-    val dir = System.getenv("LOOKOUT_DEMO_DIR") ?: (System.getProperty("user.home") + "/.talos/lookout-demo")
+    val dir = System.getenv("LOOKOUT_DEMO_DIR") ?: File(System.getProperty("user.home"), ".talos/lookout-demo").path
     val config = Talosconfig.parse(File(dir, "talosconfig").readText())
     val context = config.resolve(config.context ?: config.contexts.keys.first())
     val grpc = TalosClient.grpc(context)

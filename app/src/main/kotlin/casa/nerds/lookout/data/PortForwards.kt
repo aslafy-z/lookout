@@ -153,7 +153,7 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
     }
 
     fun close() {
-      runCatching { server.close() }
+      val _ = runCatching { server.close() }
       connections.forEach { it.drop() }
     }
 
@@ -199,13 +199,13 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
 
       override fun closed(problem: String?) {
         over = true
-        runCatching { socket.close() }
+        val _ = runCatching { socket.close() }
         if (connections.remove(this)) change(id) { it.copy(open = it.open - 1, problem = problem ?: it.problem) }
       }
 
       fun drop() {
         over = true
-        runCatching { socket.close() }
+        val _ = runCatching { socket.close() }
         tunnel?.cancel()
         connections.remove(this)
       }

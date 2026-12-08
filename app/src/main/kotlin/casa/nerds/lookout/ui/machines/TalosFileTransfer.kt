@@ -254,7 +254,7 @@ suspend fun unlockFile(context: Context, machine: String, name: String, size: Lo
 
 /** Removes the document the picker made at [uri], which a transfer that did not finish leaves empty or cut. */
 private fun discard(context: Context, uri: Uri) {
-  runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+  val _ = runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
 }
 
 /** The share sheet for [file]: the app picked there may read it, and no other. */

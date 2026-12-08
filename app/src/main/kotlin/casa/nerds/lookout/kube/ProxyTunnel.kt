@@ -206,7 +206,7 @@ private inline fun negotiating(socket: Socket, proxy: ProxyConfig, timeout: Int,
     handshake()
     socket.soTimeout = before
   } catch (e: IOException) {
-    runCatching { socket.close() }
+    val _ = runCatching { socket.close() }
     throw (e as? ProxyException) ?: ProxyException(txt(R.string.proxy_no_tunnel, proxy.address, raw(e.message ?: e.javaClass.simpleName)), e)
   }
 }

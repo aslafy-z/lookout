@@ -233,7 +233,7 @@ class IntegrationWritesTest {
     assertEquals("PATCH", patch.method)
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop?fieldManager=lookout&dryRun=All", patch.target)
     assertEquals(sent.body, patch.body!!.utf8())
-    assertTrue(sent.body!!, """"sync":{"revision":"bbbbbbb","source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main"},"syncStrategy":{"apply":{}}""" in sent.body!!)
+    assertTrue(sent.body!!, """"sync":{"revision":"bbbbbbb","source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main"},"syncStrategy":{"apply":{}}""" in sent.body)
   }
 
   @Test
