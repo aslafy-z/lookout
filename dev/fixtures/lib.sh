@@ -55,6 +55,8 @@ gateway.networking.k8s.io v1 TLSRoute tlsroutes Namespaced
 gateway.networking.k8s.io v1 TCPRoute tcproutes Namespaced
 gateway.networking.k8s.io v1 UDPRoute udproutes Namespaced
 gateway.networking.k8s.io v1 ReferenceGrant referencegrants Namespaced
+cilium.io v2 CiliumNetworkPolicy ciliumnetworkpolicies Namespaced
+cilium.io v2 CiliumClusterwideNetworkPolicy ciliumclusterwidenetworkpolicies Cluster
 kustomize.toolkit.fluxcd.io v1 Kustomization kustomizations Namespaced
 helm.toolkit.fluxcd.io v2 HelmRelease helmreleases Namespaced
 source.toolkit.fluxcd.io v1 GitRepository gitrepositories Namespaced

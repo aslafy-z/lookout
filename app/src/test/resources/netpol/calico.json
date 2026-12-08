@@ -1,0 +1,76 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "crd.projectcalico.org/v1",
+   "kind": "NetworkPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:08:58Z",
+    "name": "db",
+    "namespace": "netpol-shop"
+   },
+   "spec": {
+    "egress": [
+     {
+      "action": "Allow"
+     }
+    ],
+    "ingress": [
+     {
+      "action": "Allow",
+      "destination": {
+       "ports": [
+        "postgres"
+       ]
+      },
+      "protocol": "TCP",
+      "source": {
+       "selector": "app == 'api'"
+      }
+     }
+    ],
+    "selector": "app == 'db'",
+    "tier": "default",
+    "types": [
+     "Ingress",
+     "Egress"
+    ]
+   }
+  },
+  {
+   "apiVersion": "crd.projectcalico.org/v1",
+   "kind": "NetworkPolicy",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:08:58Z",
+    "name": "deny-ops",
+    "namespace": "netpol-shop"
+   },
+   "spec": {
+    "ingress": [
+     {
+      "action": "Log",
+      "source": {
+       "namespaceSelector": "team == 'ops'"
+      }
+     },
+     {
+      "action": "Deny",
+      "source": {
+       "namespaceSelector": "team == 'ops'"
+      }
+     },
+     {
+      "action": "Pass"
+     }
+    ],
+    "order": 100,
+    "selector": "all()",
+    "tier": "default",
+    "types": [
+     "Ingress"
+    ]
+   }
+  }
+ ],
+ "kind": "List"
+}

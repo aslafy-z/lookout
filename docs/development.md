@@ -323,6 +323,16 @@ exist, and after a minute its rollout is `ProgressDeadlineExceeded`. A
 ReplicaSet no Deployment owns (`alone`) is there for the page of one that
 can be scaled.
 
+`mise run dev:fixtures:netpol` loads network policies of the three families
+Lookout reads, after the examples of their docs, in the namespaces
+`netpol-shop` (web, api, db) and `netpol-ops` (prometheus): the CRDs of
+Cilium (v1.20.5) and Calico (v3.33.1) come from their upstream releases, and
+neither CNI runs, so kindnet enforces nothing and the objects are only read.
+Calico's `projectcalico.org/v3` needs its API server, which is not installed:
+the Calico fixtures are `crd.projectcalico.org/v1`, of the same shape. The
+unit tests read these objects as the cluster served them
+(`app/src/test/resources/netpol`).
+
 The log store keeps the lines of pods that are gone. To get one, run a pod
 that writes and delete it; its events stay an hour, so it can still be
 opened from the Events tab, where its page offers the lines VictoriaLogs

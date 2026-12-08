@@ -82,6 +82,14 @@ object KnownVersions {
       Known(IntegrationPages.AUTOSCALING, "ProvisioningRequest", listOf("v1")),
       Known(IntegrationPages.AUTOSCALING, "CapacityBuffer", listOf("v1beta1")),
       Known(Vpas.GROUP, Vpas.KIND, listOf("v1")),
+      Known(NetworkPolicies.KUBERNETES, "NetworkPolicy", listOf("v1")),
+      Known(NetworkPolicies.CILIUM, "CiliumNetworkPolicy", listOf("v2")),
+      Known(NetworkPolicies.CILIUM, "CiliumClusterwideNetworkPolicy", listOf("v2")),
+      // The Calico API server serves projectcalico.org; without it, the same shapes are its CRDs'.
+      Known(NetworkPolicies.CALICO, "NetworkPolicy", listOf("v3")),
+      Known(NetworkPolicies.CALICO, "GlobalNetworkPolicy", listOf("v3")),
+      Known(NetworkPolicies.CALICO_CRD, "NetworkPolicy", listOf("v1")),
+      Known(NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy", listOf("v1")),
     )
 
   private val byKind = all.associateBy { it.group to it.kind }

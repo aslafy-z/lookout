@@ -507,7 +507,34 @@ opens on it, marked with the time it was read, while fresh data loads.
   operator v0.75.2. The object is read in such a version even when the
   cluster prefers a newer one; a kind served only in versions the page does
   not know opens on the generic page with one line saying so. Fields a page
-  does not know are left out. A workload, a Job or a CronJob lists its containers, init containers and
+  does not know are left out.
+  Network policies share one page across their families: Kubernetes
+  NetworkPolicy (networking.k8s.io/v1), Cilium CiliumNetworkPolicy and
+  CiliumClusterwideNetworkPolicy (cilium.io/v2), and Calico NetworkPolicy and
+  GlobalNetworkPolicy (projectcalico.org/v3 through the Calico API server,
+  crd.projectcalico.org/v1 where only the CRDs are served). The headline says
+  what the policy makes of each direction ("All incoming denied", "Outgoing
+  restricted"); tiles count the pods it selects and its rules (and Calico's
+  order). Its pods are listed, each opening its page, with "See all" opening
+  Search when the selector is one namespace and plain labels; then its
+  incoming and outgoing rules, one line per peer, the ports as title and the
+  rule in words: "Allows TCP 8080 from pods app=web in namespace shop",
+  "Denies all traffic from 192.0.2.0/24", Cilium entities ("anywhere outside
+  the cluster (world)") and DNS names, Calico's Log and Pass. A named port of
+  an incoming rule shows the number it stands for on the selected pods
+  (`TCP http (8080)`); Cilium's HTTP and DNS rules and Calico's HTTP match
+  show under their line, and a peer that picks pods lists the first three it
+  matches, or opens the pod when it matches one. Calico selectors are read
+  in their common forms (`==`, `!=`, `has()`, `in {}`, `all()`, joined by
+  `&&`); any other expression is shown as written and matches no pod on the
+  page. A policy is read in the version listed above even when the cluster
+  prefers a newer one; served only in a version Lookout does not know, it
+  opens on the generic page with one gray line saying so. Fields Lookout
+  does not know are ignored. A pod's page has a "Network policies" section
+  when any policy selects it: what incoming and outgoing traffic become ("All
+  denied", "Denied unless one of these policies allows it"), then one line
+  per policy, opening its page. Nothing goes to Now: a policy that selects
+  no pod is no fault. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under

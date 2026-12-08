@@ -1,0 +1,201 @@
+# Network policies of the three families Lookout reads, after the examples of their docs:
+# Kubernetes (kubernetes.io/docs/concepts/services-networking/network-policies), Cilium
+# (docs.cilium.io, policy language) and Calico (docs.tigera.io, network policy). kindnet
+# enforces none of them and no Cilium or Calico runs: the objects are what the pages read.
+# The Cilium and Calico kinds need their CRDs (netpol.sh installs them).
+apiVersion: v1
+kind: Namespace
+metadata: {name: netpol-shop, labels: {team: shop}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: netpol-ops, labels: {team: ops}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: netpol-shop}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web, tier: front}}
+    spec:
+      containers:
+      - {name: web, image: registry.k8s.io/pause:3.10, imagePullPolicy: IfNotPresent, ports: [{name: http, containerPort: 80}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: netpol-shop}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api, tier: back}}
+    spec:
+      containers:
+      - {name: api, image: registry.k8s.io/pause:3.10, imagePullPolicy: IfNotPresent, ports: [{name: http, containerPort: 8080}, {name: metrics, containerPort: 9090}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: db, namespace: netpol-shop}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db, tier: back}}
+    spec:
+      containers:
+      - {name: db, image: registry.k8s.io/pause:3.10, imagePullPolicy: IfNotPresent, ports: [{name: postgres, containerPort: 5432}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: netpol-ops}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      containers:
+      - {name: prometheus, image: registry.k8s.io/pause:3.10, imagePullPolicy: IfNotPresent, ports: [{name: web, containerPort: 9090}]}
+---
+# Kubernetes: a default deny of incoming traffic for the whole namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-ingress, namespace: netpol-shop}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# Kubernetes: the api takes the web on its named port and Prometheus of the ops namespace on
+# its metrics, and reaches only the database and an address range.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: api, namespace: netpol-shop}
+spec:
+  podSelector: {matchLabels: {app: api}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from: [{podSelector: {matchLabels: {app: web}}}]
+    ports: [{protocol: TCP, port: http}]
+  - from: [{namespaceSelector: {matchLabels: {team: ops}}, podSelector: {matchLabels: {app: prometheus}}}]
+    ports: [{protocol: TCP, port: 9090}]
+  egress:
+  - to: [{podSelector: {matchLabels: {app: db}}}]
+    ports: [{protocol: TCP, port: 5432}]
+  - to: [{ipBlock: {cidr: 10.0.0.0/8, except: [10.1.0.0/16]}}]
+    ports: [{protocol: TCP, port: 32000, endPort: 32768}]
+---
+# Kubernetes: everything denied both ways in the ops namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-all, namespace: netpol-ops}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Cilium: layer 7, the web may only GET /public on the api.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: api-l7, namespace: netpol-shop}
+spec:
+  description: Only GET /public from the web
+  endpointSelector: {matchLabels: {app: api}}
+  ingress:
+  - fromEndpoints: [{matchLabels: {app: web}}]
+    toPorts:
+    - ports: [{port: "8080", protocol: TCP}]
+      rules:
+        http: [{method: GET, path: /public}]
+---
+# Cilium: the web is open to the world on port 80, and asks DNS and one name outside.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: web-edge, namespace: netpol-shop}
+spec:
+  endpointSelector: {matchLabels: {app: web}}
+  ingress:
+  - fromEntities: [world, cluster]
+    toPorts: [{ports: [{port: "80", protocol: TCP}]}]
+  ingressDeny:
+  - fromCIDRSet: [{cidr: 192.0.2.0/24}]
+  egress:
+  - toEndpoints:
+    - matchLabels: {k8s:io.kubernetes.pod.namespace: kube-system, k8s:k8s-app: kube-dns}
+    toPorts:
+    - ports: [{port: "53", protocol: ANY}]
+      rules:
+        dns: [{matchPattern: "*"}]
+  - toFQDNs: [{matchName: api.example.com}]
+    toPorts: [{ports: [{port: "443", protocol: TCP}]}]
+---
+# Cilium: a clusterwide default deny of incoming traffic for every pod but kube-system's.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata: {name: lockdown}
+spec:
+  description: Default deny ingress outside kube-system
+  endpointSelector:
+    matchExpressions:
+    - {key: io.kubernetes.pod.namespace, operator: NotIn, values: [kube-system]}
+  ingress:
+  - {}
+---
+# Calico: the database takes the api on 5432 (Calico's docs: allow-tcp-6379).
+apiVersion: crd.projectcalico.org/v1
+kind: NetworkPolicy
+metadata: {name: db, namespace: netpol-shop}
+spec:
+  selector: app == 'db'
+  types: [Ingress, Egress]
+  ingress:
+  - action: Allow
+    protocol: TCP
+    source: {selector: app == 'api'}
+    destination: {ports: [postgres]}
+  egress:
+  - action: Allow
+---
+# Calico: the ops namespace is logged and denied on its way to the shop, before anything else.
+apiVersion: crd.projectcalico.org/v1
+kind: NetworkPolicy
+metadata: {name: deny-ops, namespace: netpol-shop}
+spec:
+  order: 100
+  selector: all()
+  types: [Ingress]
+  ingress:
+  - action: Log
+    source: {namespaceSelector: team == 'ops'}
+  - action: Deny
+    source: {namespaceSelector: team == 'ops'}
+  - action: Pass
+---
+# Calico: every pod outside kube-system reaches DNS and nothing else (Calico's docs: default-app-policy).
+apiVersion: crd.projectcalico.org/v1
+kind: GlobalNetworkPolicy
+metadata: {name: default-app-policy}
+spec:
+  namespaceSelector: has(projectcalico.org/name) && projectcalico.org/name not in {"kube-system", "calico-system"}
+  types: [Ingress, Egress]
+  egress:
+  - action: Allow
+    protocol: UDP
+    destination:
+      selector: k8s-app == "kube-dns"
+      ports: [53]
+---
+# Calico: a selector Lookout keeps as written.
+apiVersion: crd.projectcalico.org/v1
+kind: GlobalNetworkPolicy
+metadata: {name: monitoring-scrape}
+spec:
+  order: 500
+  selector: app == 'prometheus' || role == 'monitoring'
+  types: [Egress]
+  egress:
+  - action: Allow
+    protocol: TCP
+    destination:
+      nets: [10.96.0.0/12]
+      ports: ["9000:9100"]

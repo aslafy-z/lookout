@@ -191,6 +191,25 @@ class UnknownFieldsTest {
   }
 
   @Test
+  fun networkPolicies() {
+    fun items(name: String) = (Json.parseToJsonElement(javaClass.getResource("/netpol/$name.json")!!.readText()).jsonObject["items"] as JsonArray).map { it as JsonObject }
+    val pods = PodInfo.of(json(javaClass.getResource("/netpol/pods.json")!!.readText()))
+    val namespaces = NetworkPolicyPages.namespaceLabels(json(javaClass.getResource("/netpol/namespaces.json")!!.readText()))
+    listOf(
+      Triple("kubernetes", NetworkPolicies.KUBERNETES, "NetworkPolicy"),
+      Triple("cilium", NetworkPolicies.CILIUM, "CiliumNetworkPolicy"),
+      Triple("cilium-clusterwide", NetworkPolicies.CILIUM, "CiliumClusterwideNetworkPolicy"),
+      Triple("calico", NetworkPolicies.CALICO_CRD, "NetworkPolicy"),
+      Triple("calico-global", NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy"),
+    ).forEach { (file, group, kind) ->
+      items(file).forEach { obj ->
+        val page = { o: JsonObject -> NetworkPolicyPages.page(NetworkPolicies.read(group, kind, o)!!, pods, namespaces) }
+        assertEquals("$kind ${obj["metadata"]}", page(obj), page(extended(obj)))
+      }
+    }
+  }
+
+  @Test
   fun verticalPodAutoscaler() {
     fun text(name: String) = javaClass.getResource("/vpa/$name")!!.readText()
     val pods = KubeClient.json.decodeFromString(PodList.serializer(), text("pods.json")).items
