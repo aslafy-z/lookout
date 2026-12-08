@@ -6,7 +6,6 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.text.TxtException
 import dev.talos.api.machine.Machine
 
 /**
@@ -59,28 +58,18 @@ object TalosOps {
   fun shown(op: TalosOp): Txt =
     (listOfNotNull(op.node?.let { "node: $it" }, op.method).map(::raw) + op.fields().map { raw("  $it") }.ifEmpty { listOf(raw("  ") + txt(R.string.talos_op_no_field)) }).joined("\n")
 
-  /** What the machine answered to [op], in a few words. Fails with the machine's words when its answer carries an error. */
+  /**
+   * What the machine answered to [op], in a few words. A failure comes back as a gRPC status:
+   * Lookout names one machine per call, which apid proxies one to one.
+   */
   fun answer(op: TalosOp, response: ByteArray): Txt =
     when (op) {
-      is TalosOp.ServiceRestart -> {
-        val m = Machine.ServiceRestartResponse.parseFrom(response).messagesList.firstOrNull()
-        refused(m?.metadata?.error)
-        m?.resp?.takeIf { it.isNotBlank() }?.let(::raw) ?: txt(R.string.talos_op_restarts, op.service)
-      }
-      is TalosOp.Reboot -> {
-        refused(Machine.RebootResponse.parseFrom(response).messagesList.firstOrNull()?.metadata?.error)
-        txt(R.string.talos_op_reboot_accepted)
-      }
-      is TalosOp.ForfeitLeadership -> {
-        val m = Machine.EtcdForfeitLeadershipResponse.parseFrom(response).messagesList.firstOrNull()
-        refused(m?.metadata?.error)
-        m?.member?.takeIf { it.isNotBlank() }?.let { txt(R.string.talos_op_leadership_handed, it) } ?: txt(R.string.talos_op_not_leader)
-      }
+      is TalosOp.ServiceRestart ->
+        Machine.ServiceRestartResponse.parseFrom(response).messagesList.firstOrNull()?.resp?.takeIf { it.isNotBlank() }?.let(::raw) ?: txt(R.string.talos_op_restarts, op.service)
+      is TalosOp.Reboot -> txt(R.string.talos_op_reboot_accepted)
+      is TalosOp.ForfeitLeadership ->
+        Machine.EtcdForfeitLeadershipResponse.parseFrom(response).messagesList.firstOrNull()?.member?.takeIf { it.isNotBlank() }?.let { txt(R.string.talos_op_leadership_handed, it) } ?: txt(R.string.talos_op_not_leader)
     }
-
-  private fun refused(error: String?) {
-    if (!error.isNullOrBlank()) throw TxtException(txt(R.string.talos_machine_answered, brief(error)))
-  }
 
   /** Why [op] failed: a refusal names the roles that may ask for it, anything else is the machine's own words. */
   fun failure(e: Throwable): Txt {
