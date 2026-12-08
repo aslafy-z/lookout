@@ -23,10 +23,19 @@ import okhttp3.HttpUrl
  * What the API server of the demo cluster answers, from [data]: reads of lists, of objects, of
  * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
- * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
+ * With [machines] above zero the node list holds that many made-up nodes more. Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
  * even pretended.
  */
-class DemoApi(private val data: DemoData, private val clock: () -> Instant = Instant::now) {
+class DemoApi(private val data: DemoData, private val machines: () -> Int = { 0 }, private val clock: () -> Instant = Instant::now) {
+
+  /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
+  private var fleet: Pair<Int, List<JsonObject>> = 0 to emptyList()
+
+  private fun fleet(): List<JsonObject> {
+    val count = machines()
+    if (fleet.first != count) fleet = count to DemoFleet.nodes(count, data.capturedAt)
+    return fleet.second
+  }
 
   /** One answer: [stays] keeps the stream open after [body], as a watch or a followed log does, until the call is left. */
   data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false)
@@ -60,7 +69,7 @@ class DemoApi(private val data: DemoData, private val clock: () -> Instant = Ins
     val plural = parts.firstOrNull() ?: return notFound()
     val name = parts.getOrNull(1)
     val sub = parts.drop(2)
-    val objects = data.list("$groupVersion/$plural") ?: return notFound()
+    val objects = data.list("$groupVersion/$plural")?.let { if (groupVersion == "v1" && plural == "nodes") it + fleet() else it } ?: return notFound()
     if (name == null) return list(groupVersion, plural, objects, namespace, url, accept, shift)
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
     if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) return proxied("$namespace/$name", sub.drop(1), shift)

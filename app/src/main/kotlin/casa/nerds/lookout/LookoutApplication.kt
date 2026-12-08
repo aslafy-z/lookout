@@ -320,10 +320,16 @@ class LookoutApplication : Application() {
   private val demoClock = { demoNow ?: Instant.now() }
 
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), demoClock) } }
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoMachines }, demoClock) } }
 
   /** What the demo's machines answer, read from the app's assets on their first call. */
   private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, demoClock) } }
+
+  /**
+   * How many made-up nodes the demo cluster lists after its own: set by a debug or a profile
+   * build started with the `demo_machines` extra, to look at the Machines tab of a large cluster.
+   */
+  @Volatile var demoMachines: Int = 0
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo })
