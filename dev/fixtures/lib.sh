@@ -54,6 +54,8 @@ kustomize.toolkit.fluxcd.io v1 Kustomization kustomizations Namespaced
 helm.toolkit.fluxcd.io v2 HelmRelease helmreleases Namespaced
 source.toolkit.fluxcd.io v1 GitRepository gitrepositories Namespaced
 source.toolkit.fluxcd.io v1 HelmRepository helmrepositories Namespaced
+autoscaling.k8s.io v1 VerticalPodAutoscaler verticalpodautoscalers Namespaced status
+autoscaling.k8s.io v1 VerticalPodAutoscalerCheckpoint verticalpodautoscalercheckpoints Namespaced
 EOF
   )
 }
