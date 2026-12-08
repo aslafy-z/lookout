@@ -46,6 +46,18 @@ class DiscoveryTest {
   }
 
   @Test
+  fun anOperatorServedAtUnknownVersionsOnlyIsFoundButUnread() {
+    val versions = mapOf("argoproj.io" to listOf("v1"), "ceph.rook.io" to listOf("v1"), "kustomize.toolkit.fluxcd.io" to listOf("v2"), "helm.toolkit.fluxcd.io" to listOf("v2"))
+    val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "kustomize.toolkit.fluxcd.io", "helm.toolkit.fluxcd.io"), versions)
+    val argo = found.single { it.kind == IntegrationKind.ARGO_CD }
+    assertEquals(true, argo.unread)
+    assertEquals("argoproj.io serves v1, a version Lookout does not know yet", argo.detail.en())
+    assertEquals(false, found.single { it.kind == IntegrationKind.ROOK_CEPH }.unread)
+    // Flux is usable while one of its kinds is: its HelmReleases here.
+    assertEquals(false, found.single { it.kind == IntegrationKind.FLUX }.unread)
+  }
+
+  @Test
   fun findsTalosFromTheNodesOsImage() {
     val talos = Discovery.fromNodes(listOf("Talos (v1.14.7)", "Talos (v1.14.7)", "Ubuntu 24.04 LTS")).single()
     assertEquals(IntegrationKind.TALOS, talos.kind)

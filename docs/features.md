@@ -41,7 +41,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   (the alert list when several fire). An alert that names an object already
   listed (a pod or its workload, a node, a claim) is not an item of its own:
   it shows as one more line on that object's card, "Alert X firing".
-  Warnings and the other severities stay behind the alerts tile.
+  Warnings and the other severities stay behind the alerts tile, which
+  counts every firing alert but those of severity `none`: the Watchdog of
+  kube-prometheus-stack always fires, by design, and its InfoInhibitor
+  serves inhibit rules.
   With vmalert (else the ruler of Mimir, else Prometheus) found, its `/api/v1/rules` says whether the
   alerting rules evaluate: rules that fail, or a rule engine that does not
   answer, make one item "Alerts not evaluated" with the first error, so a
@@ -626,7 +629,18 @@ opens on it, marked with the time it was read, while fresh data loads.
   object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
-  found".
+  found". Each designed page, screen, Now item and action of an
+  integration knows the CRD versions it was written for, and reads the
+  newest of them the cluster serves, so an operator upgrade that adds a
+  version changes nothing until Lookout knows it. A kind served only at
+  versions Lookout does not know opens on the generic object page, with
+  one gray line: "Lookout's page for Application does not know version
+  v1 yet; showing the object as it is.", and offers no action. An
+  integration none of whose kinds is served at a known version is listed
+  on the cluster's page as found, with "argoproj.io serves v1, a version
+  Lookout does not know yet" in gray, adds no view, and Now skips it. On
+  an HTTPRoute's page, a Gateway it names that cannot be read gets a row
+  with why, under the route's own parents.
 - **Argo CD**: the list of apps, the ones that need a look first
   (degraded or missing, then out of sync, with an error condition, such
   as an app Argo CD cannot compare with its source, or with a health it
