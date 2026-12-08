@@ -1173,8 +1173,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   it fails with "no leader" after several seconds, so it is given 4 s, and
   each control plane the cluster discovered is then asked for its own
   member's status (`TalosClient.etcdViews`). The etcd screen says so above
-  the cards; a member that does not answer keeps its card. A control
-  plane's page links to etcd by name.
+  the cards; a member that does not answer keeps its card. Now's etcd tile
+  reads the members the same way: without a leader it counts those that
+  answer, amber, as "etcd members, no leader". A control plane's page links
+  to etcd by name.
   The page of the cluster in use has a Talos section of its own when a
   node reports Talos or a talosconfig is paired (none while discovery has
   not answered), right after how the cluster is reached and signed in to and

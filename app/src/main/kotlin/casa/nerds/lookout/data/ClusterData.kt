@@ -83,6 +83,7 @@ import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
 import casa.nerds.lookout.talos.EtcdMemberView
+import casa.nerds.lookout.talos.EtcdMembers
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.MachineHealth
@@ -95,7 +96,6 @@ import casa.nerds.lookout.talos.TalosRoster
 import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.MemberSpec
-import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosFileGate
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.talos.TalosLocked
@@ -1065,8 +1065,11 @@ class ClusterData(
       }
     }
 
-  /** etcd's members as the control plane at [node] lists them, through the Talos API. */
-  fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }
+  /**
+   * etcd's members as the control plane at [node] lists them, through the Talos API, or, without
+   * a leader, as each control plane tells of its own: read as the etcd screen reads them.
+   */
+  fun etcdMembers(node: String?): Resource<EtcdMembers> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdViews(node) } }
 
   /** The alarms etcd raises (NOSPACE, CORRUPT), as the control plane at [node] lists them: one call, whatever the member count. */
   fun etcdAlarms(node: String?): Resource<List<String>> = read("talos|etcd-alarms|$node", SLOW_POLL) { talosCall { talos().etcdAlarms(node) } }

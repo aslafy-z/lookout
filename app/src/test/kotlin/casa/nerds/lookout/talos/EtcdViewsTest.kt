@@ -79,6 +79,8 @@ class EtcdViewsTest {
     assertEquals(listOf("cp-1", "cp-2", "cp-3"), read.views.map { it.member.hostname })
     assertNull(read.views[1].status)
     assertEquals(1L, Etcd.read(read).members[0].status?.leader)
+    // Now's tile counts every member the list names, one away included.
+    assertEquals(EtcdTile(3, noLeader = false), Etcd.tile(read))
   }
 
   @Test
@@ -95,5 +97,14 @@ class EtcdViewsTest {
     assertFalse(reading.listed)
     assertNull(reading.leader)
     assertEquals(2, reading.quorum)
+    // Now's tile counts the members that answer, and says there is no leader.
+    assertEquals(EtcdTile(2, noLeader = true), Etcd.tile(read))
+  }
+
+  @Test
+  fun aListAskedOfAMachineThatIsAwayStillFindsTheLeader() {
+    // The list was not had, yet the members that answer follow one leader: etcd has one.
+    val views = listOf(1L to 1L, 3L to 1L).map { (id, leader) -> EtcdMemberView(TalosEtcdMember("cp-$id", id, false, "10.9.0.1$id"), EtcdMemberStatus(id, 0, 0, leader, 0, 2, 0, emptyList(), false, ""), emptyList(), null) }
+    assertEquals(EtcdTile(2, noLeader = false), Etcd.tile(EtcdMembers(views, listed = false)))
   }
 }

@@ -46,6 +46,10 @@
         <item quantity="one">etcd member</item>
         <item quantity="other">etcd members</item>
     </plurals>
+    <plurals name="now_tile_etcd_no_leader">
+        <item quantity="one">etcd member, no leader</item>
+        <item quantity="other">etcd members, no leader</item>
+    </plurals>
     <string name="now_argo_app">Argo CD app</string>
     <string name="now_argo_progressing">Progressing for %1$s</string>
     <string name="now_argo_syncing">Sync running for %1$s</string>
