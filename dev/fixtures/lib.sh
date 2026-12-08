@@ -63,6 +63,8 @@ karpenter.sh v1 NodePool nodepools Cluster status
 karpenter.sh v1 NodeClaim nodeclaims Cluster status
 karpenter.k8s.aws v1 EC2NodeClass ec2nodeclasses Cluster status
 autoscaling.x-k8s.io v1 ProvisioningRequest provisioningrequests Namespaced status
+autoscaling.k8s.io v1 VerticalPodAutoscaler verticalpodautoscalers Namespaced status
+autoscaling.k8s.io v1 VerticalPodAutoscalerCheckpoint verticalpodautoscalercheckpoints Namespaced
 EOF
   )
 }

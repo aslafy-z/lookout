@@ -28,6 +28,7 @@ enum class IntegrationKind(val title: String) {
   GATEWAY_API("Gateway API"),
   KARPENTER("Karpenter"),
   CLUSTER_AUTOSCALER("Cluster Autoscaler"),
+  VERTICAL_POD_AUTOSCALER("Vertical Pod Autoscaler"),
   TALOS("Talos Linux");
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
@@ -78,6 +79,7 @@ object Discovery {
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
       Karpenter.GROUP to IntegrationKind.KARPENTER,
+      "autoscaling.k8s.io" to IntegrationKind.VERTICAL_POD_AUTOSCALER,
     )
 
   /** Talos, when the kubelets report it as their OS image (`Talos (v1.14.7)`). */

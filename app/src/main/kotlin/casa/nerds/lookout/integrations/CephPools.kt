@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.talos.TalosValues
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -34,17 +35,6 @@ data class CephPoolRow(val kind: CephPoolKind, val namespace: String, val name: 
     get() = phase != null && !CephPools.settled(phase)
 }
 
-data class CephCondition(val type: String, val status: String, val reason: String?, val message: String?)
-
-/**
- * The page of a block pool, filesystem or object store: its [phase], what Rook says is wrong
- * while it is not settled, its spec as labelled [rows], and its [conditions].
- */
-data class CephPoolPage(val phase: String?, val problem: Txt?, val rows: List<Pair<Txt, Txt>>, val conditions: List<CephCondition>) {
-  val troubled: Boolean
-    get() = phase != null && !CephPools.settled(phase)
-}
-
 /** What a CephBlockPool, a CephFilesystem or a CephObjectStore says, read from its JSON. */
 object CephPools {
 
@@ -66,12 +56,16 @@ object CephPools {
     return CephPoolRow(kind, obj.text("metadata", "namespace").orEmpty(), obj.text("metadata", "name").orEmpty(), obj.text("status", "phase"), summary, cephName(obj))
   }
 
-  fun page(kind: CephPoolKind, obj: JsonObject): CephPoolPage {
+  /**
+   * The designed part of the page of a block pool, filesystem or object store: its phase as the
+   * headline, what Rook says is wrong while it is not settled, and its spec as labelled rows.
+   * Its conditions are the ones every object page lists.
+   */
+  fun page(kind: CephPoolKind, obj: JsonObject): KindPage {
     val spec = obj.at("spec")
     val status = obj.at("status")
     val phase = status?.text("phase")
-    val conditions =
-      status.list("conditions").map { c -> CephCondition(c.text("type").orEmpty(), c.text("status").orEmpty(), c.text("reason")?.takeIf { it.isNotEmpty() }, c.text("message")?.takeIf { it.isNotEmpty() }) }
+    val conditions = status.list("conditions")
     val rows =
       when (kind) {
         CephPoolKind.BLOCK -> poolRows(spec) + listOfNotNull(spec?.text("name")?.takeIf { it != obj.text("metadata", "name") }?.let { txt(R.string.ceph_label_ceph_pool) to raw(it) })
@@ -93,9 +87,10 @@ object CephPools {
           )
       }
     val troubled = phase != null && !settled(phase)
-    val failure = conditions.firstOrNull { it.type == "Failure" && it.status == "True" } ?: conditions.lastOrNull { it.message != null }
-    val problem = if (!troubled) null else (status.text("message")?.takeIf { it.isNotBlank() } ?: failure?.let { listOfNotNull(it.reason, it.message).joinToString(": ") }?.takeIf { it.isNotEmpty() })?.let(::raw)
-    return CephPoolPage(phase, problem, rows, conditions)
+    val failure = conditions.firstOrNull { it.text("type") == "Failure" && it.text("status") == "True" } ?: conditions.lastOrNull { !it.text("message").isNullOrEmpty() }
+    val said = failure?.let { c -> listOfNotNull(c.text("reason")?.takeIf { it.isNotEmpty() }, c.text("message")?.takeIf { it.isNotEmpty() }).joinToString(": ") }
+    val problem = if (!troubled) null else (status.text("message")?.takeIf { it.isNotBlank() } ?: said?.takeIf { it.isNotEmpty() })?.let(::raw)
+    return KindPage(rows = rows, headline = phase?.let(::raw), problem = problem)
   }
 
   /** How a pool keeps its data: "3 replicas", or "Erasure coding 2+1" for two data chunks and one coding chunk. */

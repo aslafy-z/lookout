@@ -80,10 +80,10 @@ import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
-import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.ui.integrations.argoHealthLabel
 import casa.nerds.lookout.ui.integrations.argoSyncLabel
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -93,6 +93,7 @@ import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
@@ -497,7 +498,7 @@ private fun LatelySection(lines: Shown<Change>, now: Instant, navigate: (NavKey)
       val ago = agoPhrase(line.at, now)
       when (line) {
         is Change.ArgoSync ->
-          QuietRow(line.name, line.revision?.let { stringResource(R.string.now_change_argo_revision, it, ago) } ?: stringResource(R.string.now_change_argo, ago)) { navigate(ArgoAppKey(line.namespace, line.name)) }
+          QuietRow(line.name, line.revision?.let { stringResource(R.string.now_change_argo_revision, it, ago) } ?: stringResource(R.string.now_change_argo, ago)) { navigate(ObjectKey("Application", line.namespace, line.name, KnownVersions.ARGO)) }
         is Change.HelmRevision -> QuietRow(line.name, stringResource(R.string.now_change_helm, line.namespace, line.revision, ago)) { navigate(HelmReleaseKey(line.namespace, line.name)) }
       }
     }
@@ -696,7 +697,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.namespace, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.namespace, item.revision)
       SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { navigate(HelmReleaseKey(item.namespace, item.name)) }
     }
-    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
+    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { navigate(ObjectKey("Application", item.namespace, item.name, KnownVersions.ARGO)) }
     is AttentionItem.Storage -> SimpleRow(health, nested, itemName(item), item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
       SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
@@ -706,6 +707,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
       }
+    is AttentionItem.OomBelowTarget -> {
+      val killed = stringResource(R.string.now_vpa_oom, item.kind, item.namespace, item.container, agoPhrase(instant(item.killedAt), now))
+      val gap = stringResource(if (item.limit) R.string.now_vpa_oom_limit else R.string.now_vpa_oom_request, item.below, item.target)
+      SimpleRow(health, nested, item.workload, "$killed\n$gap", note = note, onSnooze = onSnooze) { navigate(ObjectKey(Vpas.KIND, item.namespace, item.vpa, Vpas.GROUP)) }
+    }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
       val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
@@ -792,6 +798,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
     ReasonClass.NODE_CLAIM -> stringResource(R.string.now_group_node_claims, n, group.trouble)
     ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)
+    ReasonClass.OOM_BELOW_TARGET -> stringResource(R.string.now_group_oom_below_target, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

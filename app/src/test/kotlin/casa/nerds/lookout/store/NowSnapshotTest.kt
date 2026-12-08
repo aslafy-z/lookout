@@ -23,6 +23,7 @@ class NowSnapshotTest {
         savedAt = 42,
         certificates = listOf(AttentionItem.Certificate("media", "tv", raw("Expired 2 d ago"), failing = true)),
         databases = listOf(AttentionItem.Database("media", "pg-main", raw("No primary"), failing = true)),
+        vpas = listOf(AttentionItem.OomBelowTarget("media", "Deployment", "worker", "worker", "worker", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")),
       )
     val json = Json { ignoreUnknownKeys = true }
     val back = json.decodeFromString(NowSnapshot.serializer(), json.encodeToString(NowSnapshot.serializer(), snapshot))

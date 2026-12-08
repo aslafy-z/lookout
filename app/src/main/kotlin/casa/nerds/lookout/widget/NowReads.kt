@@ -40,6 +40,7 @@ data class NowReads(
   val ceph: List<CephCluster>? = null,
   val certificates: List<AttentionItem>? = null,
   val databases: List<AttentionItem>? = null,
+  val vpas: List<AttentionItem>? = null,
   val flux: List<AttentionItem>? = null,
   val karpenter: List<AttentionItem>? = null,
   val autoscaler: List<AttentionItem>? = null,
@@ -63,6 +64,7 @@ data class NowReads(
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
     if (IntegrationKind.CERT_MANAGER in failed) s = s.copy(certificates = previous.certificates)
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
+    if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter)
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed) s = s.copy(autoscaler = previous.autoscaler)
@@ -112,6 +114,7 @@ data class NowReads(
       helm = helmItems,
       karpenter = karpenter.orEmpty(),
       autoscaler = autoscaler.orEmpty(),
+      vpas = vpas.orEmpty(),
     )
   }
 }

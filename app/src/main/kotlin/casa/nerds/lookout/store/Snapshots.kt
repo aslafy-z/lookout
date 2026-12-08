@@ -60,6 +60,7 @@ data class NowSnapshot(
   val helm: List<AttentionItem> = emptyList(),
   val karpenter: List<AttentionItem> = emptyList(),
   val autoscaler: List<AttentionItem> = emptyList(),
+  val vpas: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */

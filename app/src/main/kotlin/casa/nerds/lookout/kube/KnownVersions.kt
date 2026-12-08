@@ -63,6 +63,7 @@ object KnownVersions {
       Known(Karpenter.AZURE, "AKSNodeClass", listOf("v1beta1")),
       Known(IntegrationPages.AUTOSCALING, "ProvisioningRequest", listOf("v1")),
       Known(IntegrationPages.AUTOSCALING, "CapacityBuffer", listOf("v1beta1")),
+      Known(Vpas.GROUP, Vpas.KIND, listOf("v1")),
     )
 
   private val byKind = all.associateBy { it.group to it.kind }

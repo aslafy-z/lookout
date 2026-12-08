@@ -234,8 +234,8 @@ package `casa.nerds.lookout`).
   machine, and a call that sends as it receives without reading it.
   `ClusterData` takes the Talos client to make (`makeTalos`), and the demo
   has a talosconfig context of its own whose endpoint never resolves.
-  A debug build started with the `demo_now` extra holds the demo's clock on
-  that instant, for screenshots. `ClusterStore` lists
+  The app started with the `demo_now` extra holds the demo's clock on that
+  instant, for screenshots; only the demo cluster reads it. `ClusterStore` lists
   it (`StoredCluster.demo`, file id `demo`) while a preference says so; no
   file holds it.
 - `oidc/`: OpenID Connect sign-in for kubeconfig users that run kubelogin.
@@ -295,7 +295,9 @@ package `casa.nerds.lookout`).
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
   rules, the download with its hash check, the install session and the daily
-  job.
+  job. `UpdateTestSource` reads, from a file only adb can write, a URL that
+  stands for GitHub's releases in a test on an emulator; Android's signature
+  check still refuses any APK the installed build's key did not sign.
 - `ui/`: screens per tab, shared components and the theme (a light and a
   dark palette, their Material color schemes, bundled fonts; a unit test holds
   both palettes to WCAG contrast). Font licences are in `app/src/main/assets/licenses/`,

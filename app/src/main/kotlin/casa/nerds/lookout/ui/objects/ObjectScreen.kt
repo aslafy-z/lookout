@@ -90,7 +90,11 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.ui.integrations.argoProjectSections
+import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.integrations.rememberProjectApps
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
@@ -109,9 +113,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
 
+/** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
+fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
@@ -156,6 +161,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         )
       }
     }
+    above()
     when (val s = state) {
       ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
@@ -185,6 +191,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
+        val projectApps = d.argoProject?.scope?.let { rememberProjectApps(it) }
+        val designed = designedOverview(d.designed, readOnly, navigate) { pending = it }
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -195,7 +203,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
             }
           }
-        val actions =
+        // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
+        val integration = d.actions.map { ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate)) }
+        val general =
           listOfNotNull(
             logPod?.let { pod ->
               val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
@@ -223,9 +233,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.kind == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
             removal(d, ns, readOnly) { removing = it },
-          ) +
-            // On a page without logs, bringing a Flux object up to date is what it is opened for.
-            d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
+          )
+        // The actions of the integration a page is opened for come before the edits every object has.
+        val actions = if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
             volumeFiles?.reason != null -> volumeFiles.reason
@@ -288,9 +298,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
               volumeUse = volumeUse,
+              projectApps = projectApps,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
+            designed?.items?.invoke(this)
           },
           metrics =
             if (!metrics) null
@@ -304,6 +316,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
         ) {
           ActionBar(actions, reason = dimmed, notice = notice)
+          designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
               shell = null
@@ -370,7 +383,7 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
   return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null) { ask(delete) }
 }
 
-/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscaler and budgets that open an object. */
+/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
   (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
@@ -395,8 +408,8 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
 
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
- * has: a rollout that runs, the tiles, the rows and list of its kind, its containers, its pods,
- * the endpoints of a Service.
+ * has: a rollout that runs, the tiles, the rows and list of its kind, the apps and roles of an
+ * AppProject ([projectApps] once read), its containers, its pods, the endpoints of a Service.
  */
 private fun LazyListScope.kindOverview(
   d: ObjectDetail,
@@ -408,6 +421,7 @@ private fun LazyListScope.kindOverview(
   onUnfold: (String) -> Unit,
   onDebug: (container: String) -> Unit,
   volumeUse: Resource<VolumeUse>?,
+  projectApps: List<ArgoApp>?,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
@@ -460,6 +474,7 @@ private fun LazyListScope.kindOverview(
       rowList("rows-${list.key}", list.entries, if (open) list.entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
   }
+  d.argoProject?.let { argoProjectSections(it, projectApps, unfolded, onUnfold, navigate, browse) }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
     // The shell sheet opens in the containers and sidecars that run, and a debug container goes next to one; a plain init container offers neither.

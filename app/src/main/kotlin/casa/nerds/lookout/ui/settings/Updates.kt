@@ -31,9 +31,12 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -175,7 +178,8 @@ fun SettingsGear(onClick: () -> Unit, modifier: Modifier = Modifier) {
  * the dot on the Settings gear. While the release downloads it shows the share done in place of
  * Update, and a spinner while Android takes the install; a download or an install that failed
  * gives Update back, with why under the title. It shows nothing otherwise, so it can sit over any
- * screen.
+ * screen. A horizontal swipe past the threshold, either way and in every state, does what the
+ * cross does; a shorter drag springs back. The cross stays the path TalkBack takes.
  */
 @Composable
 fun UpdateToast(modifier: Modifier = Modifier) {
@@ -186,52 +190,60 @@ fun UpdateToast(modifier: Modifier = Modifier) {
   val error by app.updater.error.collectAsStateWithLifecycle()
   val toast = UpdateToastModel.of(state, dismissed, error) ?: return
   val content = MaterialTheme.colorScheme.inverseOnSurface
-  Snackbar(
+  // One state per release: a swiped one never leaves the next release's toast off screen.
+  val swipe = key(toast.release.versionCode) { rememberSwipeToDismissBoxState() }
+  SwipeToDismissBox(
+    state = swipe,
+    backgroundContent = {},
     modifier = modifier,
-    action = {
-      when (toast) {
-        is UpdateToastModel.Offer ->
-          TextButton(
-            onClick = { if (state is UpdateState.Ready) activity?.installUpdate() else downloadAndInstall(app, activity) },
-            colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
-          ) {
-            Text(stringResource(R.string.updates_toast_update))
-          }
-        is UpdateToastModel.Downloading -> {
-          val described = stringResource(R.string.updates_toast_progress, toast.percent)
-          // In the place of Update, and as tall, so the toast keeps its size; in the words' color, as it takes no tap.
-          Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = described },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            CircularProgressIndicator(progress = { toast.progress }, modifier = Modifier.size(24.dp), color = content, trackColor = MaterialTheme.colorScheme.outline)
-            Text(stringResource(R.string.updates_toast_percent, toast.percent), color = content, style = MaterialTheme.typography.labelLarge)
-          }
-        }
-        is UpdateToastModel.Installing -> {
-          val described = stringResource(R.string.updates_toast_installing_progress)
-          Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = described }, contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(24.dp), color = content, trackColor = Color.Transparent)
-          }
-        }
-      }
-    },
-    dismissAction = {
-      IconButton(onClick = { app.updater.dismiss(toast.release) }) {
-        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.updates_toast_dismiss))
-      }
-    },
+    onDismiss = { app.updater.dismiss(toast.release) },
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(
+    Snackbar(
+      action = {
         when (toast) {
-          is UpdateToastModel.Offer -> stringResource(R.string.updates_toast, toast.release.versionName)
-          is UpdateToastModel.Downloading -> stringResource(R.string.updates_toast_downloading, toast.release.versionName)
-          is UpdateToastModel.Installing -> stringResource(R.string.updates_toast_installing, toast.release.versionName)
+          is UpdateToastModel.Offer ->
+            TextButton(
+              onClick = { if (state is UpdateState.Ready) activity?.installUpdate() else downloadAndInstall(app, activity) },
+              colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
+            ) {
+              Text(stringResource(R.string.updates_toast_update))
+            }
+          is UpdateToastModel.Downloading -> {
+            val described = stringResource(R.string.updates_toast_progress, toast.percent)
+            // In the place of Update, and as tall, so the toast keeps its size; in the words' color, as it takes no tap.
+            Row(
+              Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = described },
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              CircularProgressIndicator(progress = { toast.progress }, modifier = Modifier.size(24.dp), color = content, trackColor = MaterialTheme.colorScheme.outline)
+              Text(stringResource(R.string.updates_toast_percent, toast.percent), color = content, style = MaterialTheme.typography.labelLarge)
+            }
+          }
+          is UpdateToastModel.Installing -> {
+            val described = stringResource(R.string.updates_toast_installing_progress)
+            Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = described }, contentAlignment = Alignment.Center) {
+              CircularProgressIndicator(Modifier.size(24.dp), color = content, trackColor = Color.Transparent)
+            }
+          }
         }
-      )
-      (toast as? UpdateToastModel.Offer)?.failure?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+      },
+      dismissAction = {
+        IconButton(onClick = { app.updater.dismiss(toast.release) }) {
+          Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.updates_toast_dismiss))
+        }
+      },
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          when (toast) {
+            is UpdateToastModel.Offer -> stringResource(R.string.updates_toast, toast.release.versionName)
+            is UpdateToastModel.Downloading -> stringResource(R.string.updates_toast_downloading, toast.release.versionName)
+            is UpdateToastModel.Installing -> stringResource(R.string.updates_toast_installing, toast.release.versionName)
+          }
+        )
+        (toast as? UpdateToastModel.Offer)?.failure?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+      }
     }
   }
 }

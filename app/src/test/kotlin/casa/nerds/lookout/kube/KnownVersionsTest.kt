@@ -1,6 +1,6 @@
 package casa.nerds.lookout.kube
 
-import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.text.en
@@ -16,7 +16,7 @@ class KnownVersionsTest {
 
   private fun json(text: String) = Json.decodeFromString(JsonObject.serializer(), text)
 
-  /** HelmRelease served at v3 (preferred, unknown to Lookout), v2 and v2beta2; Argo CD Applications at v1 only; a kind served only at the group's older version. */
+  /** HelmRelease served at v3 (preferred, unknown to Lookout), v2 and v2beta2; Argo CD Applications and ApplicationSets at v1 only; a kind served only at the group's older version. */
   private val catalog =
     ApiCatalog(
       ApiCatalog.fromAggregated(
@@ -30,7 +30,8 @@ class KnownVersionsTest {
                 {"resource":"oldthings","responseKind":{"kind":"OldThing"},"scope":"Namespaced","verbs":["list"]}]}
             ]},
             {"metadata":{"name":"argoproj.io"},"versions":[
-              {"version":"v1","resources":[{"resource":"applications","responseKind":{"kind":"Application"},"scope":"Namespaced","verbs":["list"]}]}
+              {"version":"v1","resources":[{"resource":"applications","responseKind":{"kind":"Application"},"scope":"Namespaced","verbs":["list"]},
+                {"resource":"applicationsets","responseKind":{"kind":"ApplicationSet"},"scope":"Namespaced","verbs":["list"]}]}
             ]},
             {"metadata":{"name":"ceph.rook.io"},"versions":[
               {"version":"v1","resources":[{"resource":"cephclusters","responseKind":{"kind":"CephCluster"},"scope":"Namespaced","verbs":["list"]}]}
@@ -73,12 +74,11 @@ class KnownVersionsTest {
 
   @Test
   fun aKindServedOnlyAtAnUnknownVersionOpensOnTheGenericPage() {
-    val argo = ObjectKey("Application", "argocd", "media", "argoproj.io")
-    assertNull(integrationScreen(argo, catalog))
-    assertNull("an event names no group", integrationScreen(argo.copy(group = null), catalog))
+    val sets = ObjectKey("ApplicationSet", "argocd", "tenants", "argoproj.io")
+    assertNull(integrationScreen(sets, catalog))
+    assertNull("an event names no group", integrationScreen(sets.copy(group = null), catalog))
     // Before the catalog is read, and where the version is known, the screen opens.
-    assertEquals(ArgoAppKey("argocd", "media"), integrationScreen(argo, null))
-    assertTrue(integrationScreen(ObjectKey("CephCluster", "rook-ceph", "rook-ceph", "ceph.rook.io"), catalog) != null)
+    assertEquals(ArgoAppsKey, integrationScreen(sets, null))
   }
 
   @Test

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.intake
 
+import casa.nerds.lookout.cloud.aws.AwsConfig
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -100,5 +101,35 @@ class QrFrameTest {
       val reads = codes.map { scan.read(readText(it).single()) }
       assertEquals(text, (reads.last() as QrRead.Config).text)
     }
+  }
+
+  /**
+   * The AWS entries of the script, run in a home of made-up files: `-w` leaves out the keys a
+   * config file holds, `-W` adds the credentials file after its mark.
+   */
+  @Test
+  fun theScriptSendsTheAwsConfig() {
+    val script = listOf("scripts/lookout-qr.sh", "../scripts/lookout-qr.sh").map(::File).first { it.exists() }
+    assumeTrue(File("/bin/bash").exists())
+    val home = tempDir()
+    val aws = File(home, ".aws").apply { mkdirs() }
+    val config = javaClass.getResource("/aws/config")!!.readText() + "[profile inline]\nAWS_Secret_Access_Key = inline-secret\naws_access_key_id: AKIDINLINE\nregion = eu-west-1\n"
+    val credentials = javaClass.getResource("/aws/credentials")!!.readText()
+    File(aws, "config").writeText(config)
+    File(aws, "credentials").writeText(credentials)
+    fun send(flag: String): String {
+      val run = ProcessBuilder("/bin/bash", script.absolutePath, flag).apply {
+        environment()["HOME"] = home.path
+        environment().remove("AWS_CONFIG_FILE")
+        environment().remove("AWS_SHARED_CREDENTIALS_FILE")
+      }.start()
+      val said = run.inputStream.bufferedReader().readText()
+      assertEquals(run.errorStream.bufferedReader().readText(), 0, run.waitFor())
+      val code = said.replace(Regex("\u001B\\[[0-9;]*m"), "").lines().filter { it.isNotEmpty() && !it.startsWith("Code ") }
+      return (QrScan().read(readText(code).single()) as QrRead.Config).text
+    }
+    assertEquals(config.replace("AWS_Secret_Access_Key = inline-secret\naws_access_key_id: AKIDINLINE\n", ""), send("-w"))
+    assertEquals(config + "\n" + AwsConfig.CREDENTIALS_MARK + "\n" + credentials, send("-W"))
+    assertEquals(listOf("default", "keys", "inline"), AwsConfig.parse(send("-W")).config.withKeys)
   }
 }
