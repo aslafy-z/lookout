@@ -50,6 +50,7 @@ import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.ServiceSelector
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
@@ -611,6 +612,12 @@ class ClusterData(
     // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
     return known?.find(kind, group) ?: known?.resolve(kind, group)
   }
+
+  /**
+   * The Services of [namespace] by their selector, for the pages of pods and workloads to link
+   * those in front of them: one light read shared by every page of the namespace.
+   */
+  fun serviceSelectors(namespace: String): Resource<List<ServiceSelector>> = read("services|$namespace", SLOW_POLL) { kube().serviceSelectors(namespace) }
 
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }

@@ -198,7 +198,7 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
  */
 @Composable
 private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: TalosType, why: Txt, listState: LazyListState, modifier: Modifier, navigate: (NavKey) -> Unit) {
-  val read = rememberLockedRead(key, type, key.machine, data.demo) { unlock -> data.talosReveal(key.node, type, null, unlock) }
+  val read = rememberLockedRead(key, type, key.machine, data.demo, data::failure) { unlock -> data.talosReveal(key.node, type, null, unlock) }
   val list = read.value
   Box(modifier) {
     if (list == null) LockedType(why, data.demo, read, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
