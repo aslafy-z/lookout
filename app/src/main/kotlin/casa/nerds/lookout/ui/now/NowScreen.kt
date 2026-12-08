@@ -723,6 +723,9 @@ private fun SnoozeButton(tint: Color, onClick: () -> Unit, modifier: Modifier = 
 /** A group names this many namespaces or objects, then counts the rest. */
 private const val SHOWN_IN_GROUP = 3
 
+private val PILL_WIDTH = 264.dp
+private val PILL_HEIGHT = 56.dp
+
 @Composable
 private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: () -> Unit) {
   Surface(
@@ -730,9 +733,10 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
     shape = Corners.pill,
     color = MaterialTheme.colorScheme.surfaceContainer,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+    // One size for every cluster, one line per text: switching cluster never resizes it.
+    modifier = Modifier.padding(start = 16.dp, top = 12.dp).size(width = PILL_WIDTH, height = PILL_HEIGHT),
   ) {
-    Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(start = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
         Box(contentAlignment = Alignment.Center) {
           Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -740,11 +744,11 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
       }
       Column {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(name, style = MaterialTheme.typography.titleSmall)
+          Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
           if (demo) DemoTag()
         }
-        if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
       }
     }
   }
