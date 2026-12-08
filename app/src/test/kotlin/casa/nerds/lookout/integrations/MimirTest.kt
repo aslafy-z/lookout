@@ -85,6 +85,18 @@ class MimirTest {
   }
 
   @Test
+  fun findsTheSingleBinaryOnThePortOfMimirsExamples() {
+    // A monolithic Mimir labelled by its name, with the one port its tutorials use.
+    val found = Discovery.fromServices(listOf(ServiceInfo("metrics", "store", listOf(9009), mapOf("app.kubernetes.io/name" to "mimir")))).single()
+    assertEquals(IntegrationKind.MIMIR, found.kind)
+    assertEquals(ServiceRef("metrics", "store", 9009), found.service)
+    assertEquals("/prometheus", found.pathPrefix)
+    assertEquals("single binary", found.detail.en())
+    // The server's default port goes first when both are there.
+    assertEquals(ServiceRef("metrics", "mimir", 8080), Discovery.fromServices(listOf(ServiceInfo("metrics", "mimir", listOf(9009, 8080)))).single().service)
+  }
+
+  @Test
   fun readsTheChartLabelsWhenNamesDiffer() {
     val services =
       listOf(

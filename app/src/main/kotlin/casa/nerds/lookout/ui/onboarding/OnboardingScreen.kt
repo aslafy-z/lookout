@@ -44,6 +44,7 @@ import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.settings.AddConfigRow
+import casa.nerds.lookout.ui.settings.ClusterIntegrations
 import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.DemoOfferRow
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
@@ -99,7 +100,7 @@ private fun StepTitle(title: String, text: String? = null) {
   }
 }
 
-/** A kubeconfig, the cluster to open first once there is a choice, then the talosconfig of that cluster. */
+/** A kubeconfig, the cluster to open first once there is a choice, then the talosconfig of that cluster when it runs Talos. */
 @Composable
 private fun ColumnScope.ClusterStep() {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -107,6 +108,7 @@ private fun ColumnScope.ClusterStep() {
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val pairs by app.talos.pairs.collectAsStateWithLifecycle()
   val talosConfigs by app.talos.configs.collectAsStateWithLifecycle()
+  val known by app.integrations.known.collectAsStateWithLifecycle()
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
   val paired = talosConfigs.firstOrNull { it.key == pairs[selected?.key] }
@@ -134,21 +136,19 @@ private fun ColumnScope.ClusterStep() {
     primary = clusters.isEmpty(),
   )
   Hairline()
-  // A talosconfig is paired with the cluster in use, so there has to be one.
-  AddConfigRow(
-    stringResource(R.string.config_talos),
-    when {
-      paired != null -> stringResource(R.string.fleet_talos_paired, paired.context)
-      selected?.demo != false -> stringResource(R.string.config_optional_after)
-      else -> stringResource(R.string.config_optional)
-    },
-    onFile = { imports.pickTalosconfig(null) },
-    onPaste = { imports.paste(null) },
-    onScan = { imports.scan(null) },
-    // The demo reaches no machine: a talosconfig waits for a real cluster.
-    enabled = selected?.demo == false,
-  )
-  Hairline()
+  // A talosconfig is paired with the cluster in use, and offered only once that cluster is known
+  // to run Talos (or has one already). The demo reaches no machine: it never takes one.
+  val talos = selected?.let { c -> !c.demo && (paired != null || ClusterIntegrations.of(c.key, c.key, known).talos) } == true
+  if (talos) {
+    AddConfigRow(
+      stringResource(R.string.config_talos),
+      if (paired != null) stringResource(R.string.fleet_talos_paired, paired.context) else stringResource(R.string.config_optional),
+      onFile = { imports.pickTalosconfig(null) },
+      onPaste = { imports.paste(null) },
+      onScan = { imports.scan(null) },
+    )
+    Hairline()
+  }
   if (clusters.none { it.demo }) {
     DemoOfferRow { scope.launch { app.clusters.addDemo() } }
     Hairline()

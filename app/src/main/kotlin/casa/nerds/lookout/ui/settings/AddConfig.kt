@@ -24,13 +24,13 @@ import casa.nerds.lookout.ui.components.FilledTonalButton
  * screen.
  */
 @Composable
-fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, primary: Boolean = false, enabled: Boolean = true) {
+fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, primary: Boolean = false) {
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.titleMedium)
       if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    ConfigWays(onFile, onPaste, onScan, primary, enabled, Modifier)
+    ConfigWays(onFile, onPaste, onScan, primary, enabled = true, Modifier)
   }
 }
 

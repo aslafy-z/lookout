@@ -50,4 +50,14 @@ class NodeUsageTest {
     assertNull(NodeUsageParse.percent(null, 16.0))
     assertNull(NodeUsageParse.percent(1.0, 0.0))
   }
+
+  @Test
+  fun `machines without a root cgroup are read from node-exporter, by node`() {
+    assertEquals(
+      "sum by (node) (container_memory_working_set_bytes{id=\"/\"}) or " +
+        "sum by (node) (label_replace((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) * on(instance) group_left(nodename) node_uname_info, \"node\", \"\$1\", \"nodename\", \"(.*)\"))",
+      NodeUsageParse.Queries.MEMORY,
+    )
+    assertEquals(true, NodeUsageParse.Queries.CPU.startsWith("sum by (node) (rate(container_cpu_usage_seconds_total{id=\"/\"}[5m])) or sum by (node) (label_replace(rate(node_cpu_seconds_total"))
+  }
 }

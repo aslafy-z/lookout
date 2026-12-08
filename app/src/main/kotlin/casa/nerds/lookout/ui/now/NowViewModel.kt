@@ -358,7 +358,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       data.pods.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
         val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
         pods = light
-        update { it.copy(summary = it.summary.copy(podsRunning = light.count { pod -> pod.status.phase == "Running" || pod.status.phase == "Succeeded" }, pods = light.size)) }
+        update { it.copy(summary = it.summary.withPods(light)) }
         reassess()
         // The few pods that need a person are read whole: container names, the scheduler's message,
         // and for a running pod not ready, since when (the table line carries no time).

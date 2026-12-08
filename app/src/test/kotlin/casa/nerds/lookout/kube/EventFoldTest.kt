@@ -31,6 +31,15 @@ class EventFoldTest {
   }
 
   @Test
+  fun anEventOfAClusterWideObjectNamesNoNamespace() {
+    // The API server keeps the events of cluster-wide objects in "default"; the object has none.
+    fun of(kind: String, namespace: String?) =
+      KubeEvent(ObjectMeta(name = "e-$kind", namespace = "default", uid = "e-$kind"), ObjectReference(kind = kind, name = "x", namespace = namespace, uid = "u-$kind"), reason = "R", lastTimestamp = "2026-12-04T13:00:00Z")
+    val rows = EventFold.rows(listOf(of("PersistentVolume", null), of("Node", ""), of("ClusterIssuer", null), of("Pod", "media")), warningsOnly = false, foldRepeats = true)
+    assertEquals(mapOf("PersistentVolume" to null, "Node" to null, "ClusterIssuer" to null, "Pod" to "media"), rows.associate { it.objectKind to it.namespace })
+  }
+
+  @Test
   fun foldsSameReasonOnSameObjectAndAddsCounts() {
     val rows =
       EventFold.rows(
