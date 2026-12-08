@@ -30,6 +30,14 @@ data class AmAlert(
   val firing: Boolean
     get() = !silenced && !inhibited
 
+  /**
+   * Firing and of a severity that asks for someone. Severity `none` marks alerts that always
+   * fire by design: the Watchdog of kube-prometheus-stack, which shows alerting works, and its
+   * InfoInhibitor, which serves inhibit rules.
+   */
+  val counted: Boolean
+    get() = firing && severity != "none"
+
   val summary: String?
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]
 

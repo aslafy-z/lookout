@@ -72,6 +72,15 @@ class NowReadsTest {
   }
 
   @Test
+  fun anAlertOfSeverityNoneIsNotCounted() {
+    // The Watchdog of kube-prometheus-stack always fires, to show alerting works; InfoInhibitor serves inhibit rules.
+    val watchdog = AmAlert(labels = mapOf("alertname" to "Watchdog", "severity" to "none"), fingerprint = "w")
+    val warn = AmAlert(labels = mapOf("alertname" to "Slow", "severity" to "warning"), fingerprint = "b")
+    assertEquals(0, reads.copy(alerts = listOf(watchdog)).snapshot(null, now).summary.firingAlerts)
+    assertEquals(1, reads.copy(alerts = listOf(watchdog, warn)).snapshot(null, now).summary.firingAlerts)
+  }
+
+  @Test
   fun anIntegrationThatFailedKeepsWhatItLastSaid() {
     val down = listOf(AttentionItem.Alert("Down", emptyList()))
     val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = NowSummary(firingAlerts = 4), savedAt = 1, alerts = down)

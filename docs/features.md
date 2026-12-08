@@ -41,7 +41,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   (the alert list when several fire). An alert that names an object already
   listed (a pod or its workload, a node, a claim) is not an item of its own:
   it shows as one more line on that object's card, "Alert X firing".
-  Warnings and the other severities stay behind the alerts tile.
+  Warnings and the other severities stay behind the alerts tile, which
+  counts every firing alert but those of severity `none`: the Watchdog of
+  kube-prometheus-stack always fires, by design, and its InfoInhibitor
+  serves inhibit rules.
   With vmalert (else the ruler of Mimir, else Prometheus) found, its `/api/v1/rules` says whether the
   alerting rules evaluate: rules that fail, or a rule engine that does not
   answer, make one item "Alerts not evaluated" with the first error, so a
