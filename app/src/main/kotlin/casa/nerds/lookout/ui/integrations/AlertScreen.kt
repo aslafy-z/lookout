@@ -129,8 +129,8 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       scope.launch { data.refresh(data.alerts, data.silences) }
     }
   }
-  if (silencing && alert != null) SilenceSheet(alert.labels, alerts, alertmanager, cluster.context, data::alertWrite, done)
-  expiring?.let { ExpireSilenceSheet(it, alertmanager, cluster.context, data::alertWrite, done) }
+  if (silencing && alert != null) SilenceSheet(alert.labels, alerts, alertmanager, app.clusters.nameOf(cluster), data::alertWrite, done)
+  expiring?.let { ExpireSilenceSheet(it, alertmanager, app.clusters.nameOf(cluster), data::alertWrite, done) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

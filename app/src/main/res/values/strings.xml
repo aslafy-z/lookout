@@ -333,6 +333,12 @@
     <string name="cluster_integration_open">Open %1$s</string>
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
+    <string name="cluster_rename">Rename</string>
+    <string name="cluster_rename_title">Rename the cluster</string>
+    <string name="cluster_rename_text">The name shows in Lookout only. The kubeconfig keeps %1$s.</string>
+    <string name="cluster_rename_reset">Use the kubeconfig name</string>
+    <string name="cluster_rename_name">Name</string>
+    <string name="cluster_context_name">Context %1$s in the kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
     <string name="cluster_unreadable_stored">Stored %1$s</string>
@@ -593,6 +599,14 @@
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan integrations</string>
+    <plurals name="integrations_rescan_found">
+        <item quantity="one">%1$d integration found</item>
+        <item quantity="other">%1$d integrations found</item>
+    </plurals>
+    <string name="integrations_rescan_new">new: %1$s</string>
+    <string name="integrations_rescan_gone">gone: %1$s</string>
+    <string name="integrations_rescan_nothing">Nothing changed</string>
+    <string name="integrations_rescan_failed">Rescan failed: %1$s</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integration_cluster">cluster</string>

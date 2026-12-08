@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.Button
@@ -298,7 +299,7 @@ private fun NowContent(
   LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { ClusterPill(s.cluster, s.server, demo = cluster?.demo == true, onSwitch) }
+        Box(Modifier.weight(1f)) { ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, onSwitch) }
         SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
       }
     }

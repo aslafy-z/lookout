@@ -144,7 +144,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(stringResource(R.string.write_target, namespace, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.write_target, namespace, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           CopyButton(name) { name }
         }
@@ -205,7 +205,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
                 askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 answer.await()
               }
-              val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port} · ${cluster.context}")
+              val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port} · ${app.clusters.nameOf(cluster)}")
               withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to, proof) }
               PortForwardService.start(context)
               ForwardsList.open.value = true
