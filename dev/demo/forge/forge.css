@@ -28,9 +28,10 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
-.bar { display: flex; align-items: baseline; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
-.mark { font-weight: 700; font-size: 20px; letter-spacing: 0.02em; }
-.note { color: var(--muted); font-size: 13px; }
+/* The bar is the same in both themes: near black, the name in white. */
+.bar { display: flex; align-items: baseline; gap: 12px; padding: 14px 16px; background: #0d0f12; }
+.mark { font-weight: 700; font-size: 20px; letter-spacing: 0.01em; color: #ffffff; }
+.note { color: #aab1bb; font-size: 13px; }
 main { padding: 16px; max-width: 720px; margin: 0 auto; }
 h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
 h1 .owner { color: var(--muted); font-weight: 400; }

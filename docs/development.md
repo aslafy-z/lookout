@@ -319,7 +319,7 @@ is sent anywhere, and every other change is refused as ever. The two roads:
 
 - `revert`, the README's: `media` syncs by itself, so the fix belongs in
   Git. The app's page opens its repository in the browser, on the **mock
-  forge** of `dev/demo/forge/`: a made-up forge (one page, its style and
+  forge** of `dev/demo/forge/`, "forgehub": a made-up forge (one page, its style and
   its script, no request to anywhere else) with the pull request behind
   #87, a Revert button and a Merge button. The change Lookout plays is then
   a Refresh: the app syncs the revert as #88 and is healthy. The forge's

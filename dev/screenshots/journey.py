@@ -120,7 +120,7 @@ def asked(path):
 
 def page(screen):
     """The bounds of the forge's page on [screen]: the web view, which the screen names by itself or by the page's title."""
-    return next((bounds for text, bounds in screen if text in ("Web View", "homelab/gitops · forge")), None)
+    return next((bounds for text, bounds in screen if text in ("Web View", "homelab/gitops · forgehub")), None)
 
 
 def drawn_by_forge(mark, path=None, state=None):
