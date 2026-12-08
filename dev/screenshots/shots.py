@@ -83,13 +83,14 @@ def wait(*wanted, timeout=60):
     sys.exit(f"not on screen after {timeout} s: {wanted}")
 
 
-def tap(text, *then, exact=True):
-    """Taps the text, then waits for what follows."""
-    for found, x, y in wait(text):
-        if found == text or (not exact and text in found):
-            adb("shell", "input", "tap", str(x), str(y))
-            return wait(*then) if then else None
-    sys.exit(f"no '{text}' to tap")
+def tap(text, *then, exact=True, last=False):
+    """Taps the text, then waits for what follows: the first on screen that says it, or the last (a row's name after the control that is named like it)."""
+    said = [(x, y) for found, x, y in wait(text) if found == text or (not exact and text in found)]
+    if not said:
+        sys.exit(f"no '{text}' to tap")
+    x, y = said[-1 if last else 0]
+    adb("shell", "input", "tap", str(x), str(y))
+    return wait(*then) if then else None
 
 
 def scroll_to(text):
@@ -212,7 +213,7 @@ def walk(theme):
     link("now", "need you")
     tap("Settings", "Clusters")
     shot("settings", theme)
-    tap("lookout-demo", "Integrations")
+    tap("lookout-demo", "Integrations", last=True)
     shot("cluster", theme, readme="cluster")
     large(theme)
 
@@ -239,7 +240,7 @@ def large(theme):
     shot("search-pool", theme)
     link("now", "need you")
     tap("Settings", "Clusters")
-    tap("lookout-demo", "Integrations")
+    tap("lookout-demo", "Integrations", last=True)
     scroll_to("Group nodes by label")
     tap("Change", "Labels the nodes carry")
     shot("pool-label", theme)
