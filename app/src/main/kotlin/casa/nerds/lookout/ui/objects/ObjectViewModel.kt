@@ -20,6 +20,7 @@ import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
+import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -158,6 +159,8 @@ data class ObjectDetail(
   val fluxOwner: FluxOwner? = null,
   /** Who owns the object, named by the banner at the top of its page, which opens it. */
   val owner: Owner? = null,
+  /** What that Flux object does with a live edit; null when it could not be read. */
+  val fluxDrift: FluxDrift? = null,
   val links: List<Link>,
   val pod: KubePod?,
   /** The containers of a Pod, each with what its spec says and how it runs. */
@@ -551,6 +554,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val gitOps = Owners.argoApp(labels, annotations)
+    val flux = Owners.flux(labels)
+    // The Flux object that manages this one says by its spec what becomes of a live edit.
+    val fluxRead =
+      async {
+        val owner = flux ?: return@async null
+        val group = if (owner.kind == "Kustomization") IntegrationPages.FLUX_KUSTOMIZE else IntegrationPages.FLUX_HELM
+        val version = versionOf(group, owner.kind) ?: return@async null
+        val plural = FluxDrift.plural(owner.kind) ?: return@async null
+        val namespace = owner.namespace ?: ns ?: return@async null
+        runCatching { client.raw(ResourceType(owner.kind, group, version, plural, true).path(namespace, owner.name)) }.getOrNull()?.let { FluxDrift.of(owner.kind, it) }
+      }
 
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
@@ -804,7 +818,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       problem = problem,
       needsLook = needsLook,
       gitOpsOwner = gitOps,
-      fluxOwner = Owners.flux(labels),
+      fluxOwner = flux,
+      fluxDrift = fluxRead.await(),
       links = links,
       pod = pod,
       containers = containers,

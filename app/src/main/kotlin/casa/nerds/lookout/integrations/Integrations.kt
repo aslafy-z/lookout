@@ -64,11 +64,14 @@ class Integrations(context: Context) {
    */
   val known: StateFlow<Known> = _known.asStateFlow()
 
-  /** What is known of the integrations of [cluster], the one in use. */
-  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: ReadFailure?)
+  /**
+   * What is known of the integrations of [cluster], the one in use. [nodesRead] says whether
+   * discovery ever read the OS of a node there: until then nothing says it does not run Talos.
+   */
+  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: ReadFailure?, val nodesRead: Boolean = false)
 
   private fun publish() {
-    _known.value = Known(cluster, _found.value, _disabled.value, _problem.value)
+    _known.value = Known(cluster, _found.value, _disabled.value, _problem.value, nodesRead = !seen.nodeOs.isNullOrEmpty())
   }
 
   /** Whether the metrics store of the cluster in use answers, as the charts read from it find out. */

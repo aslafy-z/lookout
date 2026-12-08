@@ -28,6 +28,7 @@ import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.WorkloadWarning
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.FleetSubject
 import casa.nerds.lookout.navigation.EtcdKey
@@ -563,17 +564,22 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
    */
   private suspend fun followEtcd(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     val key = if (data.hasTalos()) data.nodes.state.first { it.value != null || it.error != null }.let { Views.etcdKey(true, it.value, unread = it.error != null) } else null
-    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
+    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null, etcdNoLeader = false) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
     if (key == null) return
     val members = data.etcdMembers(key.node)
     val alarms = data.etcdAlarms(key.node)
     followed(listOf(members, alarms))
     coroutineScope {
-      launch { members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { list -> update { it.copy(summary = it.summary.copy(etcdMembers = list.size)) } } }
+      launch {
+        members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+          val tile = Etcd.tile(read)
+          update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)) }
+        }
+      }
       launch {
         val controlPlanes = data.nodes.state.mapNotNull { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
         // What an earlier run showed stays until the members answer, or fail.
-        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value, a.value.orEmpty(), cps, key.node) }
+        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value?.takeIf { it.listed }?.views?.map { it.member }, a.value.orEmpty(), cps, key.node) }
           .distinctUntilChanged()
           .flowOn(Dispatchers.Default)
           .collect { items -> update { it.copy(etcdTrouble = items) } }

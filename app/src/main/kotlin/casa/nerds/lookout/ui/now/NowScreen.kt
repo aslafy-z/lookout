@@ -398,7 +398,13 @@ private fun NowContent(
             val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
             Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") { navigate(CephKey) }
           }
-        s.etcd?.let { key -> add { Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } } }
+        s.etcd?.let { key ->
+          add {
+            // Without a leader etcd lists no member: the tile counts those that answer, and says so.
+            val label = if (m.etcdNoLeader) R.plurals.now_tile_etcd_no_leader else R.plurals.now_tile_etcd
+            Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(label, m.etcdMembers ?: 0), Modifier.weight(1f), warn = m.etcdNoLeader) { navigate(key) }
+          }
+        }
         if (s.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) } }
         if (s.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
         s.autoscalerAt?.let { ns ->

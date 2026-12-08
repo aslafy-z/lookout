@@ -29,6 +29,9 @@ data class EtcdMemberView(val member: TalosEtcdMember, val status: EtcdMemberSta
  */
 data class EtcdMembers(val views: List<EtcdMemberView>, val listed: Boolean = true)
 
+/** Now's etcd tile: how many [members] it counts, and whether etcd has no leader. */
+data class EtcdTile(val members: Int, val noLeader: Boolean)
+
 data class EtcdReading(
   val members: List<EtcdMemberView>,
   val quorum: Int,
@@ -56,6 +59,14 @@ object Etcd {
 
   /** Whether defragmenting [s] would give back space worth asking for. */
   fun fragmented(s: EtcdMemberStatus): Boolean = s.dbSize > 0 && s.dbSize - s.dbSizeInUse >= FRAGMENTED_BYTES && 1 - s.dbSizeInUse.toDouble() / s.dbSize > FRAGMENTED
+
+  /**
+   * What Now's tile counts of [read]: the members etcd lists, or, when the list does not answer,
+   * those that answer for their own, and whether none of them follows a leader.
+   */
+  fun tile(read: EtcdMembers): EtcdTile =
+    if (read.listed) EtcdTile(read.views.size, noLeader = false)
+    else EtcdTile(read.views.count { it.status != null }, noLeader = read(read.views).leader == null)
 
   /** Reads quorum, leadership and the troubles worth a sentence from the members' answers. */
   fun read(read: EtcdMembers): EtcdReading = read(read.views).copy(listed = read.listed)

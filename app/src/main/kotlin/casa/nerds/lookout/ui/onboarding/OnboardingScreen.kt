@@ -100,7 +100,7 @@ private fun StepTitle(title: String, text: String? = null) {
   }
 }
 
-/** A kubeconfig, the cluster to open first once there is a choice, then the talosconfig of that cluster when it runs Talos. */
+/** A kubeconfig, the cluster to open first once there is a choice, then the talosconfig of that cluster when it may run Talos. */
 @Composable
 private fun ColumnScope.ClusterStep() {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -136,9 +136,10 @@ private fun ColumnScope.ClusterStep() {
     primary = clusters.isEmpty(),
   )
   Hairline()
-  // A talosconfig is paired with the cluster in use, and offered only once that cluster is known
-  // to run Talos (or has one already). The demo reaches no machine: it never takes one.
-  val talos = selected?.let { c -> !c.demo && (paired != null || ClusterIntegrations.of(c.key, c.key, known).talos) } == true
+  // A talosconfig is paired with the cluster in use, and offered once that cluster may run Talos
+  // (a node reports it, or the nodes cannot be read) or has one already. The demo reaches no
+  // machine: it never takes one.
+  val talos = selected?.let { c -> !c.demo && (paired != null || ClusterIntegrations.of(c.key, c.key, known).mayRunTalos) } == true
   if (talos) {
     AddConfigRow(
       stringResource(R.string.config_talos),

@@ -82,7 +82,6 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -100,6 +99,7 @@ import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoDrift
+import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
@@ -316,7 +316,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // The banner is the way to the owner: a tap opens it.
             d.owner?.let { o ->
               val name = o.label.text()
-              OwnerBanner(stringResource(gitOpsLine(d), name), stringResource(R.string.owner_open, name), o.target?.let { t -> { navigate(t) } })
+              OwnerBanner(gitOpsLine(d, name).text(), stringResource(R.string.owner_open, name), o.target?.let { t -> { navigate(t) } })
             }
             d.managedBy?.let { m ->
               val name = stringResource(R.string.owner_object, m.kind, m.name)
@@ -683,17 +683,24 @@ private fun madeNotice(made: ObjectKey): Int =
   }
 
 /**
- * The banner of an object Argo CD, Flux or Helm manages: what becomes of a live edit. Argo CD
- * reverts one only with self-heal; Flux applies its source again at each reconcile; Helm only
- * says who installed it.
+ * The banner of an object Argo CD, Flux or Helm manages, named [owner]: what becomes of a live edit.
+ * Argo CD reverts one only with self-heal. Flux reverts one at each reconcile of a Kustomization
+ * and of a HelmRelease with drift detection on; another HelmRelease keeps it until an upgrade.
+ * A Helm release only names itself: Helm puts nothing back between two upgrades.
  */
-internal fun gitOpsLine(d: ObjectDetail): Int =
-  if (d.owner?.kind == OwnerKind.HELM_RELEASE) R.string.object_gitops_owner_unknown
-  else if (d.gitOpsOwner == null) R.string.object_gitops_owner
-  else
+internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
+  if (d.gitOpsOwner != null)
     when (d.gitOpsDrift) {
-      ArgoDrift.REVERTED -> R.string.object_gitops_owner
-      ArgoDrift.NEXT_SYNC -> R.string.object_gitops_owner_next_sync
-      ArgoDrift.MANUAL -> R.string.object_gitops_owner_manual
-      null -> R.string.object_gitops_owner_unknown
+      ArgoDrift.REVERTED -> txt(R.string.object_gitops_owner, owner)
+      ArgoDrift.NEXT_SYNC -> txt(R.string.object_gitops_owner_next_sync, owner)
+      ArgoDrift.MANUAL -> txt(R.string.object_gitops_owner_manual, owner)
+      null -> txt(R.string.object_gitops_owner_unknown, owner)
+    }
+  else
+    when (val drift = d.fluxDrift) {
+      is FluxDrift.Reverted -> txt(R.string.object_gitops_owner_flux_reverted, owner, drift.interval)
+      FluxDrift.Warned -> txt(R.string.object_gitops_owner_flux_warned, owner)
+      FluxDrift.NextUpgrade -> txt(R.string.object_gitops_owner_flux_upgrade, owner)
+      FluxDrift.Suspended -> txt(R.string.object_gitops_owner_flux_suspended, owner)
+      null -> txt(R.string.object_gitops_owner_unknown, owner)
     }

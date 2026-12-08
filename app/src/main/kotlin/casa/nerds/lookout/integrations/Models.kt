@@ -109,8 +109,9 @@ data class ArgoApp(
   val health: String
     get() = status.health.status ?: "Unknown"
 
+  /** Argo CD syncs the app on its own: an `automated` block that Argo CD 3's `enabled: false` does not turn off. */
   val autoSync: Boolean
-    get() = spec.syncPolicy?.automated != null
+    get() = drift != ArgoDrift.MANUAL
 
   /**
    * What becomes of a live edit to an object the app manages. Argo CD 3 keeps an `automated`

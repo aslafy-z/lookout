@@ -100,7 +100,8 @@ object IntegrationWrites {
    * for an entry that kept no source.
    */
   fun argoRollback(action: WriteAction.ArgoRollback, current: JsonObject): String {
-    checkTxt(current.at("spec", "syncPolicy", "automated") !is JsonObject) { txt(R.string.write_argo_rollback_auto_sync) }
+    val automated = current.at("spec", "syncPolicy", "automated") as? JsonObject
+    checkTxt(automated == null || automated.text("enabled") == "false") { txt(R.string.write_argo_rollback_auto_sync) }
     checkTxt(current["operation"] == null) { txt(R.string.write_argo_operation_running) }
     val entry = (current.at("status", "history") as? JsonArray).orEmpty().firstOrNull { it.text("id") == action.id.toString() } as? JsonObject
     if (entry == null) refuse(txt(R.string.write_argo_no_deployment, action.id))
