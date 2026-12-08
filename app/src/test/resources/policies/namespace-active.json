@@ -1,0 +1,21 @@
+{
+ "apiVersion": "v1",
+ "kind": "Namespace",
+ "metadata": {
+  "creationTimestamp": "2026-12-08T00:43:51Z",
+  "labels": {
+   "kubernetes.io/metadata.name": "hp-lab"
+  },
+  "name": "hp-lab",
+  "resourceVersion": "108054",
+  "uid": "5e044d99-d3e7-4a0c-a8c9-03b1aa49318e"
+ },
+ "spec": {
+  "finalizers": [
+   "kubernetes"
+  ]
+ },
+ "status": {
+  "phase": "Active"
+ }
+}

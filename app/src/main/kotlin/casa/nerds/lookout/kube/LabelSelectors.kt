@@ -32,4 +32,26 @@ object LabelSelectors {
       }
     return (labels + expressions).joinToString(",").ifEmpty { null }
   }
+
+  /**
+   * Whether [selector] picks an object with [labels]. An empty selector picks every object, as a
+   * PodDisruptionBudget of `policy/v1` reads it; an absent one or an operator not known picks none.
+   */
+  fun matches(selector: JsonElement?, labels: Map<String, String>): Boolean {
+    val obj = selector as? JsonObject ?: return false
+    val pairs = (obj["matchLabels"] as? JsonObject).orEmpty().all { (k, v) -> labels[k] == (v as? JsonPrimitive)?.contentOrNull }
+    return pairs &&
+      (obj["matchExpressions"] as? JsonArray).orEmpty().all { e ->
+        val o = e as? JsonObject ?: return false
+        val key = (o["key"] as? JsonPrimitive)?.contentOrNull ?: return false
+        val values = (o["values"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        when ((o["operator"] as? JsonPrimitive)?.contentOrNull) {
+          "In" -> labels[key] in values
+          "NotIn" -> labels[key] !in values
+          "Exists" -> key in labels
+          "DoesNotExist" -> key !in labels
+          else -> false
+        }
+      }
+  }
 }

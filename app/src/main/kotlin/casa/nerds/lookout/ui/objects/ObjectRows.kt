@@ -221,15 +221,15 @@ internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> 
  */
 @Composable
 internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
-  val target = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) }
+  val target: NavKey? = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } ?: e.search?.let(::SearchKey)
   // An entry with more to tell and nowhere to go unfolds in place on a tap anywhere on it.
   val folds = e.tap == RowTap.UNFOLD
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   var open by rememberSaveable(e.title + "open") { mutableStateOf(false) }
   val lines = e.lines?.text()
-  val health = e.ok?.let { if (it) Health.OK else Health.FAIL } ?: Health.PENDING.takeIf { glyphs }
+  val health = if (e.look) Health.WARN else e.ok?.let { if (it) Health.OK else Health.FAIL } ?: Health.PENDING.takeIf { glyphs }
   ListRow(
-    onClick = { if (folds) open = !open else target?.let(navigate) ?: e.search?.let { navigate(SearchKey(it)) } },
+    onClick = { if (folds) open = !open else target?.let(navigate) },
     enabled = e.tap != RowTap.NONE,
     modifier = Modifier.bleed(),
     // A published host has its browser control at the end of the row, centered on its two lines.
@@ -248,7 +248,7 @@ internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, bro
       // A published host is data to take away, on a row that opens its Service too.
       Selectable(Modifier.weight(1f), enabled = target == null || e.url != null) { Text(e.title, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
       if (folds) FoldChevron(open)
-      if ((target != null || e.search != null) && e.url == null) OpensChevron()
+      if (target != null && e.url == null) OpensChevron()
       // The lines of an entry (the rules of a group) copy as a ConfigMap's value does.
       if (lines != null) CopyMenu(e.title, listOf(stringResource(R.string.copy_value) to { lines }, stringResource(R.string.copy_key) to { e.title }, stringResource(R.string.copy_pair) to { "${e.title}=$lines" }))
     }

@@ -37,7 +37,9 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
 /**
  * One line of a kind's own list: a container, a group of rules, a job. [lines] is a block under
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
- * folded until asked for. [url] is the address a browser opens for it.
+ * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
+ * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
+ * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum).
  */
 data class Entry(
   val title: String,
@@ -48,8 +50,8 @@ data class Entry(
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val more: List<Pair<Txt, Txt>> = emptyList(),
   val url: String? = null,
-  /** A Search query that lists what the entry counts, opened on a tap. */
   val search: String? = null,
+  val look: Boolean = false,
 )
 
 /**
@@ -66,7 +68,7 @@ enum class RowTap {
   NONE,
 }
 
-/** An entry naming an object opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
+/** An entry naming an object or a search opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
 val Entry.tap: RowTap
   get() =
     when {
@@ -81,7 +83,8 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle]. Lists of their own come after, in [sections].
+ * [listTitle]. Lists of their own come after, in [sections]. [needsLook] marks the headline
+ * amber: the state answers but asks for a look.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -94,6 +97,7 @@ data class KindPage(
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
   val sections: List<EntrySection> = emptyList(),
+  val needsLook: Boolean = false,
 )
 
 object KindPages {

@@ -32,6 +32,10 @@ object ResourceTypes {
       ResourceType("CronJob", "batch", "v1", "cronjobs", true),
       ResourceType("Ingress", "networking.k8s.io", "v1", "ingresses", true),
       ResourceType("HTTPRoute", "gateway.networking.k8s.io", "v1", "httproutes", true),
+      ResourceType("HorizontalPodAutoscaler", "autoscaling", "v2", "horizontalpodautoscalers", true),
+      ResourceType("PodDisruptionBudget", "policy", "v1", "poddisruptionbudgets", true),
+      ResourceType("ResourceQuota", "", "v1", "resourcequotas", true),
+      ResourceType("LimitRange", "", "v1", "limitranges", true),
     )
 
   private val byKind = builtIn.associateBy { it.kind }
@@ -42,7 +46,7 @@ object ResourceTypes {
   fun forWord(word: String): ResourceType? = word.lowercase().let { w -> builtIn.firstOrNull { it.kind.lowercase() == w || it.plural == w } }
 
   /** The kinds the search index covers. */
-  val searchable: List<ResourceType> = builtIn.filter { it.kind != "ReplicaSet" && it.kind != "ServiceAccount" && it.kind != "PersistentVolume" }
+  val searchable: List<ResourceType> = builtIn.filter { it.kind !in setOf("ReplicaSet", "ServiceAccount", "PersistentVolume", "ResourceQuota", "LimitRange") }
 }
 
 /**
