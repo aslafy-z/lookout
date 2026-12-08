@@ -225,6 +225,14 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun completionsIgnoreTheCaseAKeyboardPutsIn() {
+    // A phone keyboard corrects `pvc` into `PVC`; Kubernetes names and kinds are lower case.
+    assertEquals(listOf("uses:cm/web-config"), family("uses:CM/").completions)
+    assertEquals(listOf("of:deploy/web", "of:rs/web-1"), family("of:We").completions)
+    assertEquals(listOf("kind:deploy"), family("kind:Dep").completions)
+  }
+
+  @Test
   fun anOwnerThatIsNotThereIsSaidAndListsNothing() {
     val s = family("kind:pod of:deploy/gone ")
     assertEquals("deploy/gone", s.notFound)

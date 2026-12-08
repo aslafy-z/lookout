@@ -15,7 +15,8 @@ window. A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet, which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added
-and each has its page. Every
+and each has its page; there too, the radio of a cluster puts it in use and
+the rest of its row opens its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
@@ -41,7 +42,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   (the alert list when several fire). An alert that names an object already
   listed (a pod or its workload, a node, a claim) is not an item of its own:
   it shows as one more line on that object's card, "Alert X firing".
-  Warnings and the other severities stay behind the alerts tile.
+  Warnings and the other severities stay behind the alerts tile, which
+  counts every firing alert but those of severity `none`: the Watchdog of
+  kube-prometheus-stack always fires, by design, and its InfoInhibitor
+  serves inhibit rules.
   With vmalert (else the ruler of Mimir, else Prometheus) found, its `/api/v1/rules` says whether the
   alerting rules evaluate: rules that fail, or a rule engine that does not
   answer, make one item "Alerts not evaluated" with the first error, so a
@@ -1204,6 +1208,12 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
+  A newer release also shows a toast over every screen but Settings, with
+  Update and a cross. After Update the toast stays: the share downloaded
+  turns in place of Update, then a spinner while Android takes the install,
+  until its prompt. A download or an install that fails gives Update back,
+  with why in one line ("This phone is offline: try again once it is
+  back."); a check that fails is said in Settings only.
 
 ## Links
 
