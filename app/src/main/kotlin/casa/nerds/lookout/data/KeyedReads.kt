@@ -24,6 +24,9 @@ internal class KeyedReads(private val idleMs: Long = IDLE, private val clock: ()
       entry.resource as Resource<T>
     }
 
+  /** The reads kept under a key [matches] accepts. */
+  fun matching(matches: (String) -> Boolean): List<Resource<*>> = synchronized(entries) { entries.filterKeys(matches).values.map { it.resource } }
+
   companion object {
     const val IDLE = 10 * 60_000L
   }

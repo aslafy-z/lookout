@@ -111,6 +111,14 @@ class KeyedReadsTest {
     watcher.cancel()
   }
 
+  @Test
+  fun theReadsUnderTheKeysAskedForAreFound() = runTest {
+    val reads = KeyedReads(IDLE, clock())
+    val node = reads.get("talos|node|10.5.0.2", resource())
+    reads.get("talos|node|10.5.0.3", resource())
+    assertEquals(listOf<Resource<*>>(node), reads.matching { it.endsWith("|10.5.0.2") })
+  }
+
   private companion object {
     const val START = 1_000_000L
     const val IDLE = 600_000L

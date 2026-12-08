@@ -22,6 +22,12 @@ once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
+While the nodes or pods fail to be read, Now never tells what it shows as
+current: "As of 14:02, not read now" (the time of the snapshot, or of the
+last read of this run), the headline dimmed, and why under it. Once the
+cluster answers again, every list that failed with it is read again at
+once, and what the snapshot held of a part not read again since (nearly
+full volumes, from the kubelets, say) goes until that part's read answers.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line, and the Argo CD app that
@@ -2326,6 +2332,19 @@ roles that may ask (`os:admin`, `os:operator`).
   forfeit-leadership`), sent to the leader's machine; the answer names the
   new leader. Dimmed, with the reason, when etcd has one voting member or no
   known leader.
+
+Once the machine took the call, what shows it is read again at once, on
+every screen: its row in Machines, its page and its System tab, and etcd
+(members, alarms, the etcd screen, the tile on Now) after a restart of
+`etcd`, a reboot or a leadership handed over. Then the machine is followed:
+read every 3 s, with what shows it, until the restarted service runs again
+without a failing health check (2 min at most), or until the rebooted
+machine went away and answers again with every service settled (10 min at
+most, the node and pod lists read once more at the end). The end of a debug
+shell has the machine's reads made again too. On the Kubernetes side, a
+cordon, an edit or a delete of a node, an eviction, a deleted pod or node
+shell has the node and pod lists that Machines, a machine's page and Now
+share read again a second later.
 
 Before a reboot of a machine that may hold an etcd member (every machine
 but a known worker), and before a restart of `etcd`, the sheet reads etcd's

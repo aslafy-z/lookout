@@ -109,6 +109,23 @@ class Resource<T>(
   }
 
   /**
+   * The cluster changed under this read: its value stays shown, and it is read again now at
+   * [priority] while a screen collects [state], else by the next screen that does.
+   */
+  fun stale(priority: Priority = Priority.VISIBLE) {
+    val shown =
+      synchronized(this) {
+        triedAt = 0L
+        watchers > 0
+      }
+    if (shown) refresh(priority)
+  }
+
+  /** Whether a screen collects [state] now. */
+  val shown: Boolean
+    get() = idleSince == null
+
+  /**
    * Reads again unless a read is already on its way, in which case that one is raised to
    * [priority]. The result completes once [state] holds the outcome.
    */

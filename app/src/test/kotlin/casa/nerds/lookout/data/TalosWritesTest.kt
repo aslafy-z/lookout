@@ -13,12 +13,18 @@ class TalosWritesTest {
 
   private var readOnly = false
   private val called = mutableListOf<TalosOp>()
+  private val followed = mutableListOf<TalosOp>()
   private var answer: () -> ByteArray = { Machine.RebootResponse.newBuilder().addMessages(Machine.Reboot.getDefaultInstance()).build().toByteArray() }
 
   private fun writes() =
-    TalosWrites(WriteGate { readOnly }) {
-      called += it
-      answer()
+    TalosWrites(
+      WriteGate { readOnly },
+      {
+        called += it
+        answer()
+      },
+    ) {
+      followed += it
     }
 
   @Test
@@ -26,6 +32,7 @@ class TalosWritesTest {
     val said = writes().send(TalosOp.Reboot("10.5.0.3"), freshProof())
     assertEquals("The machine accepted the reboot", said.en())
     assertEquals(listOf<TalosOp>(TalosOp.Reboot("10.5.0.3")), called)
+    assertEquals(called, followed)
   }
 
   @Test
@@ -34,6 +41,7 @@ class TalosWritesTest {
     val e = runCatching { writes().send(TalosOp.ServiceRestart("10.5.0.3", "kubelet"), freshProof()) }.exceptionOrNull()
     assertTrue(e is ReadOnlyException)
     assertTrue(called.isEmpty())
+    assertTrue(followed.isEmpty())
   }
 
   @Test
@@ -42,6 +50,7 @@ class TalosWritesTest {
     val e = runCatching { writes().send(TalosOp.ForfeitLeadership(null), freshProof()) }.exceptionOrNull()
     assertTrue(e is IllegalStateException)
     assertTrue(e!!.en().contains("os:admin or os:operator"))
+    assertTrue(followed.isEmpty())
   }
 
   @Test

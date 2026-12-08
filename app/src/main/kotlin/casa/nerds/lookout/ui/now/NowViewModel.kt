@@ -95,6 +95,10 @@ sealed interface NowUiState {
     val problem: ReadFailure? = null,
     /** Set while the screen shows a snapshot saved by an earlier run: when it was taken. */
     val savedAt: Long? = null,
+    /** When the nodes and pods were last read and worked out in this run; null before. */
+    val readAt: Long? = null,
+    /** The parts still as the snapshot saved them: no read of this run told them yet. */
+    val saved: Set<NowPart> = emptySet(),
     /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
     val argo: Boolean = false,
     val ceph: Boolean = false,
@@ -173,6 +177,10 @@ sealed interface NowUiState {
     val lately: Shown<Change>
       get() = QuietNow.lately(comingUp.shown.size, argoSyncs, helmRevisions)
 
+    /** While the latest read of the nodes or pods failed: when what is shown was read. It is not now. */
+    val notReadSince: Long?
+      get() = if (problem != null && core != null) savedAt ?: readAt else null
+
     val items: List<AttentionItem>?
       get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, kubeconfigCertificate, velero) }
   }
@@ -209,7 +217,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
@@ -218,13 +226,14 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               current = change(current)
               last = current
               trySend(current)
-              // Saved a moment after the last change, as soon as there is something worth opening on.
+              // Saved a moment after the last change, as soon as there is something worth opening on, with
+              // the time the nodes and pods were read: a change after a failed read is not newer data.
               val fresh = current.takeIf { it.core != null && it.savedAt == null } ?: return
               saving?.cancel()
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, volumes = fresh.volumes, alertRules = fresh.alertRules))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, volumes = fresh.volumes, alertRules = fresh.alertRules))
                 }
             }
             send(current)
@@ -233,6 +242,15 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             var followed = emptyList<Resource<*>>()
             var etcd = emptyList<Resource<*>>()
             integrations(data, { followed = it }, ::update)
+            launch {
+              // A cluster back from a failure: what failed with it is read again now, not at its next poll.
+              var failing = false
+              combine(data.nodes.state, data.pods.state) { n, p -> n.error != null || p.error != null }.distinctUntilChanged().collect { now ->
+                val back = failing && !now
+                failing = now
+                if (back) data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
+              }
+            }
             launch { followEtcd(data, { etcd = it }, ::update) }
             launch { followTalosServices(data, ::update) }
             launch { followTalosAnswers(data, ::update) }
@@ -297,15 +315,21 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
     var scaleUps: Map<Pair<String, String>, String> = emptyMap()
+    // The nodes or pods failed while parts of the snapshot still showed.
+    var failedMeanwhile = false
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
       val c = cronJobs ?: return
       val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings, replicas, workloadWarnings, scaleUps) }
-      update { it.copy(core = items, savedAt = null) }
+      update { it.assessed(items, System.currentTimeMillis(), failedMeanwhile) }
+      failedMeanwhile = false
     }
     launch {
-      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e -> update { it.copy(problem = e) } }
+      combine(data.nodes.state, data.pods.state) { n, p -> n.error ?: p.error }.distinctUntilChanged().collect { e ->
+        if (e != null && current().saved.isNotEmpty()) failedMeanwhile = true
+        update { it.copy(problem = e) }
+      }
     }
     launch {
       // Warnings of the last hour, refolded as the watch brings more.
@@ -331,7 +355,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         reassess()
       }
     }
-    launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
+    launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims).read(NowPart.CLAIMS) } } }
     launch {
       // The list is read seldom; which runs fall within the hour is worked out again as time passes.
       data.cronJobs.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { jobs ->
@@ -343,10 +367,10 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       }
     }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
-    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)) } } }
+    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)).read(NowPart.VOLUMES) } } }
     launch {
       // Before the first answer nothing is known; a failed read keeps the last answer.
-      data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)) } }
+      data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)).read(NowPart.ALERT_RULES) } }
     }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
@@ -475,24 +499,24 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (alerts) launch { followAlerts(data, update) }
             if (argo) launch { followArgo(data, update) }
             if (ceph) launch { followCeph(data, update) }
-            if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead) } } }
-            if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
-            if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items) } } }
-            if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items) } } }
+            if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead).read(NowPart.CERTIFICATES) } } }
+            if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items).read(NowPart.DATABASES) } } }
+            if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items).read(NowPart.VPAS) } } }
+            if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items).read(NowPart.FLUX) } } }
             if (velero) launch { followVelero(data, update) }
             if (karpenter)
               launch {
                 data.karpenterTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
-                  update { it.copy(karpenter = read.items, summary = it.summary.copy(nodePoolsOk = read.poolsOk, nodePools = read.pools)) }
+                  update { it.copy(karpenter = read.items, summary = it.summary.copy(nodePoolsOk = read.poolsOk, nodePools = read.pools)).read(NowPart.KARPENTER) }
                 }
               }
             if (autoscaler)
               launch {
                 data.autoscalerTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
-                  update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerGroups = read.groups, autoscalerGroupsOk = read.groupsOk)) }
+                  update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerGroups = read.groups, autoscalerGroupsOk = read.groupsOk)).read(NowPart.AUTOSCALER) }
                 }
               }
-            if (scrapes) launch { data.scrapeTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(scrapes = items) } } }
+            if (scrapes) launch { data.scrapeTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(scrapes = items).read(NowPart.SCRAPES) } } }
             if (helm) launch { followHelm(data, update) }
           }
         }
@@ -502,7 +526,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   /** Velero's items, and its next backups within the hour, worked out again as time passes between two reads. */
   private suspend fun followVelero(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     data.velero.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { read ->
-      update { it.copy(velero = read.trouble) }
+      update { it.copy(velero = read.trouble).read(NowPart.VELERO) }
       while (true) {
         val runs = withContext(Dispatchers.Default) { VeleroPages.runsAhead(read.schedules, Instant.now()) }
         update { if (it.runsAhead[VELERO_RUNS].orEmpty() != runs) it.withRuns(VELERO_RUNS, runs) else it }
@@ -521,7 +545,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val firing = l.value?.second?.count { it.counted }
         // A read that failed keeps the alerts last listed, as it keeps the count.
         val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
-        update { it.copy(summary = it.summary.copy(firingAlerts = firing), alerts = critical ?: it.alerts) }
+        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing), alerts = critical ?: s.alerts).let { if (critical != null) it.read(NowPart.ALERTS) else it } }
       }
   }
 
@@ -531,7 +555,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       val (items, line, syncs) = withContext(Dispatchers.Default) { Triple(Attention.argo(apps, now), Views.apps(apps), QuietNow.argoSyncs(apps, now)) }
       val owners = withContext(Dispatchers.Default) { Owners.argoWorkloads(apps) }
       // The tile warns for every app that has an item.
-      update { it.copy(gitOps = items, argoSyncs = syncs, owners = owners, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
+      update { it.copy(gitOps = items, argoSyncs = syncs, owners = owners, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())).read(NowPart.GIT_OPS) }
     }
   }
 
@@ -541,7 +565,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       while (true) {
         val now = Instant.now()
         val (items, revisions) = withContext(Dispatchers.Default) { Helm.attention(list.releases, now) to QuietNow.helmRevisions(list.releases, now) }
-        update { it.copy(helm = items, helmRevisions = revisions, summary = it.summary.copy(helmDeployed = list.releases.count { r -> r.latest.status == Helm.DEPLOYED }, helmReleases = list.releases.size, helmWarn = items.isNotEmpty())) }
+        update { it.copy(helm = items, helmRevisions = revisions, summary = it.summary.copy(helmDeployed = list.releases.count { r -> r.latest.status == Helm.DEPLOYED }, helmReleases = list.releases.size, helmWarn = items.isNotEmpty())).read(NowPart.HELM) }
         if (list.releases.none { Helm.isPending(it.latest.status) }) break
         delay(RECHECK)
       }
@@ -552,7 +576,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->
       val items = Ceph.attention(clusters)
       val line = Views.ceph(clusters)
-      update { it.copy(storage = items, summary = it.summary.copy(cephHealth = line?.health, cephFill = line?.fill)) }
+      update { it.copy(storage = items, summary = it.summary.copy(cephHealth = line?.health, cephFill = line?.fill)).read(NowPart.STORAGE) }
     }
   }
 
@@ -573,7 +597,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       launch {
         members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
           val tile = Etcd.tile(read)
-          update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)) }
+          update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)).read(NowPart.ETCD) }
         }
       }
       launch {
@@ -582,7 +606,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value?.takeIf { it.listed }?.views?.map { it.member }, a.value.orEmpty(), cps, key.node) }
           .distinctUntilChanged()
           .flowOn(Dispatchers.Default)
-          .collect { items -> update { it.copy(etcdTrouble = items) } }
+          .collect { items -> update { it.copy(etcdTrouble = items).read(NowPart.ETCD) } }
       }
     }
   }
@@ -620,7 +644,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           .map { all -> Attention.talosServices(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
           .distinctUntilChanged()
           .flowOn(Dispatchers.Default)
-          .collect { items -> update { it.copy(talos = items) } }
+          .collect { items -> update { it.copy(talos = items).read(NowPart.TALOS) } }
       }
   }
 
@@ -651,7 +675,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           .map { all -> FleetHealth.attention(all.filterNotNull(), Instant.now()) }
           .distinctUntilChanged()
           .flowOn(Dispatchers.Default)
-          .collect { items -> update { it.copy(fleet = items) } }
+          .collect { items -> update { it.copy(fleet = items).read(NowPart.FLEET) } }
       }
   }
 

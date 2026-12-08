@@ -132,10 +132,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   forfeit?.let { op ->
     TalosOpSheet(op, forfeitFrom, guarded = false, drainNode = null) { answer ->
       forfeit = null
-      if (answer != null) {
-        notice = answer
-        pull()
-      }
+      if (answer != null) notice = answer
     }
   }
 }

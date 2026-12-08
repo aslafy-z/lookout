@@ -390,10 +390,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       drainNode = kubeNode?.takeIf { op is TalosOp.Reboot && it.isReady }?.metadata?.name,
     ) { answer ->
       talosOp = null
-      if (answer != null) {
-        notice = answer
-        infoRead?.refresh(Priority.USER)
-      }
+      if (answer != null) notice = answer
     }
   }
   if (debugShell) {
