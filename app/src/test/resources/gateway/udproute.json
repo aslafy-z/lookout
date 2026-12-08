@@ -1,0 +1,71 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "UDPRoute",
+  "metadata": {
+    "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"gateway.networking.k8s.io/v1\",\"kind\":\"UDPRoute\",\"metadata\":{\"annotations\":{},\"name\":\"dns\",\"namespace\":\"gwfx-apps\"},\"spec\":{\"parentRefs\":[{\"name\":\"edge\",\"namespace\":\"gwfx-edge\",\"sectionName\":\"udp\"}],\"rules\":[{\"backendRefs\":[{\"name\":\"dns\",\"port\":53,\"weight\":1}]}]}}\n"
+    },
+    "creationTimestamp": "2026-12-08T01:01:18Z",
+    "generation": 1,
+    "name": "dns",
+    "namespace": "gwfx-apps",
+    "resourceVersion": "902",
+    "uid": "cb4a2533-6a8d-4ad3-aebd-0125d0a3bb86"
+  },
+  "spec": {
+    "parentRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "Gateway",
+        "name": "edge",
+        "namespace": "gwfx-edge",
+        "sectionName": "udp"
+      }
+    ],
+    "rules": [
+      {
+        "backendRefs": [
+          {
+            "group": "",
+            "kind": "Service",
+            "name": "dns",
+            "port": 53,
+            "weight": 1
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "parents": [
+      {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-08T01:00:00Z",
+            "message": "Route is accepted",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          },
+          {
+            "lastTransitionTime": "2026-12-08T01:00:00Z",
+            "message": "Resolved all the Object references for the Route",
+            "observedGeneration": 1,
+            "reason": "ResolvedRefs",
+            "status": "True",
+            "type": "ResolvedRefs"
+          }
+        ],
+        "controllerName": "example.com/gwfx-controller",
+        "parentRef": {
+          "group": "gateway.networking.k8s.io",
+          "kind": "Gateway",
+          "name": "edge",
+          "namespace": "gwfx-edge",
+          "sectionName": "udp"
+        }
+      }
+    ]
+  }
+}

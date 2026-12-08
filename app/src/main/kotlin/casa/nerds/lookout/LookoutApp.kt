@@ -23,6 +23,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -332,10 +333,10 @@ fun LookoutApp() {
   }
   // Another cluster is the owner's call: nothing is read from it before the answer.
   linkAsk?.takeIf { !locked }?.let { ask ->
-    val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.context
+    val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.let { clusterName(it) }
     AlertDialog(
       onDismissRequest = { linkAsk = null },
-      title = { Text(stringResource(R.string.link_switch_title, ask.cluster.context)) },
+      title = { Text(stringResource(R.string.link_switch_title, clusterName(ask.cluster))) },
       text = { Text(if (inUse != null) stringResource(R.string.link_switch_text, inUse) else stringResource(R.string.link_switch_text_none)) },
       confirmButton = {
         TextButton(onClick = {

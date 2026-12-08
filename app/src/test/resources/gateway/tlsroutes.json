@@ -1,0 +1,52 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "items": [
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "TLSRoute",
+      "metadata": {
+        "annotations": {
+          "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"gateway.networking.k8s.io/v1\",\"kind\":\"TLSRoute\",\"metadata\":{\"annotations\":{},\"name\":\"secure\",\"namespace\":\"gwfx-apps\"},\"spec\":{\"hostnames\":[\"secure.lab.example\"],\"parentRefs\":[{\"name\":\"edge\",\"namespace\":\"gwfx-edge\",\"sectionName\":\"tls\"}],\"rules\":[{\"backendRefs\":[{\"name\":\"web\",\"port\":443}]}]}}\n"
+        },
+        "creationTimestamp": "2026-12-08T01:01:18Z",
+        "generation": 1,
+        "name": "secure",
+        "namespace": "gwfx-apps",
+        "resourceVersion": "729",
+        "uid": "378a5180-5652-40b9-93fc-594437962201"
+      },
+      "spec": {
+        "hostnames": [
+          "secure.lab.example"
+        ],
+        "parentRefs": [
+          {
+            "group": "gateway.networking.k8s.io",
+            "kind": "Gateway",
+            "name": "edge",
+            "namespace": "gwfx-edge",
+            "sectionName": "tls"
+          }
+        ],
+        "rules": [
+          {
+            "backendRefs": [
+              {
+                "group": "",
+                "kind": "Service",
+                "name": "web",
+                "port": 443,
+                "weight": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "kind": "TLSRouteList",
+  "metadata": {
+    "continue": "",
+    "resourceVersion": "1604"
+  }
+}

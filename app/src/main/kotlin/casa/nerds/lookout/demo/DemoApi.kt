@@ -24,9 +24,9 @@ import okhttp3.HttpUrl
  * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
  * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
- * even pretended.
+ * even pretended. While [quiet] says so, the answers are those of [DemoQuiet].
  */
-class DemoApi(private val data: DemoData, private val clock: () -> Instant = Instant::now) {
+class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { false }, private val clock: () -> Instant = Instant::now) {
 
   /** One answer: [stays] keeps the stream open after [body], as a watch or a followed log does, until the call is left. */
   data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false)
@@ -60,7 +60,7 @@ class DemoApi(private val data: DemoData, private val clock: () -> Instant = Ins
     val plural = parts.firstOrNull() ?: return notFound()
     val name = parts.getOrNull(1)
     val sub = parts.drop(2)
-    val objects = data.list("$groupVersion/$plural") ?: return notFound()
+    val objects = data.list("$groupVersion/$plural")?.let { if (quiet()) DemoQuiet.list("$groupVersion/$plural", it, data.capturedAt) else it } ?: return notFound()
     if (name == null) return list(groupVersion, plural, objects, namespace, url, accept, shift)
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
     if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) return proxied("$namespace/$name", sub.drop(1), shift)
@@ -68,7 +68,7 @@ class DemoApi(private val data: DemoData, private val clock: () -> Instant = Ins
     return when {
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
-      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(it, shift) } ?: notFound()
+      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (quiet()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
       else -> notFound()
     }
   }
@@ -135,7 +135,10 @@ class DemoApi(private val data: DemoData, private val clock: () -> Instant = Ins
   }
 
   /** What a service answered at the capture; anything else it was never asked for is not there. */
-  private fun proxied(service: String, path: List<String>, shift: Duration): Answer = data.service(service, "/" + path.joinToString("/"))?.let { ok(it, shift) } ?: notFound()
+  private fun proxied(service: String, path: List<String>, shift: Duration): Answer {
+    val at = "/" + path.joinToString("/")
+    return data.service(service, at)?.let { ok(if (quiet()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
+  }
 
   private fun firstContainer(pod: JsonObject): String? = (((pod["spec"] as? JsonObject)?.get("containers") as? JsonArray)?.firstOrNull() as? JsonObject)?.str("name")
 

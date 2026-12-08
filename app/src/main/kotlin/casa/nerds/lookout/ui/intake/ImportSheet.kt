@@ -26,6 +26,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.intake.ConfigPreview
@@ -120,7 +121,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
         }
         preview is ConfigPreview.Talos -> {
           val replaces = TalosImport.plan(talosConfigs, preview.contexts.associate { it.name to it.where?.split(", ").orEmpty() }).replaced.isNotEmpty()
-          val paired = clusters.firstOrNull { it.key == pairWith }?.context
+          val paired = clusters.firstOrNull { it.key == pairWith }?.let { clusterName(it) }
           Text(stringResource(R.string.import_title_talos), style = MaterialTheme.typography.headlineSmall)
           Consequence(listOfNotNull(stringResource(if (replaces) R.string.import_replaces_talos else R.string.settings_add_text), paired?.let { stringResource(R.string.import_pairs, it) }).joinToString(" "))
           Contexts(preview.contexts)

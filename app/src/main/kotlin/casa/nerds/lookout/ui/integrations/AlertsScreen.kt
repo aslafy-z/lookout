@@ -150,7 +150,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
             }
             silencing?.let { group ->
               // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-              SilenceSheet(Silences.commonLabels(group.alerts), alerts, am.service.toString(), cluster.context, data::alertWrite) { message ->
+              SilenceSheet(Silences.commonLabels(group.alerts), alerts, am.service.toString(), app.clusters.nameOf(cluster), data::alertWrite) { message ->
                 silencing = null
                 if (message != null) {
                   notice = message

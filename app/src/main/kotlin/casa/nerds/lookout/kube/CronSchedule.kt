@@ -1,0 +1,115 @@
+package casa.nerds.lookout.kube
+
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * When a CronJob runs, as its controller reads `spec.schedule`: five fields (minute, hour, day
+ * of the month, month, day of the week) with lists, ranges, steps and the names of months and
+ * days, or a macro (`@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`, `@yearly`,
+ * `@annually`), in [zone]. `@every` is not read: it counts from the start of the controller,
+ * which the cluster does not tell.
+ */
+class CronSchedule private constructor(private val minutes: Set<Int>, private val hours: Set<Int>, private val days: Set<Int>?, private val months: Set<Int>, private val weekdays: Set<Int>?, val zone: ZoneId) {
+
+  /** Whether a run starts in the minute of [at]. A day matches on either of its two fields when both are set, as cron has it. */
+  fun matches(at: Instant): Boolean {
+    val t = at.atZone(zone)
+    if (t.minute !in minutes || t.hour !in hours || t.monthValue !in months) return false
+    val day = days?.contains(t.dayOfMonth)
+    val weekday = weekdays?.contains(t.dayOfWeek.value % 7)
+    return if (day != null && weekday != null) day || weekday else day ?: weekday ?: true
+  }
+
+  /**
+   * The first run after [after] and no later than [within] from it, or null when there is none.
+   * Each minute is looked at as an instant, so a time of day that a change of clocks skips does
+   * not run that day, and one it repeats is found at its first passage.
+   */
+  fun next(after: Instant, within: Duration): Instant? {
+    var at = after.truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.MINUTES)
+    val end = after.plus(within)
+    while (!at.isAfter(end)) {
+      if (matches(at)) return at
+      at = at.plus(1, ChronoUnit.MINUTES)
+    }
+    return null
+  }
+
+  companion object {
+    private val MACROS =
+      mapOf("@yearly" to "0 0 1 1 *", "@annually" to "0 0 1 1 *", "@monthly" to "0 0 1 * *", "@weekly" to "0 0 * * 0", "@daily" to "0 0 * * *", "@midnight" to "0 0 * * *", "@hourly" to "0 * * * *")
+    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    private val WEEKDAYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+    private val ZONE_PREFIX = Regex("^(?:CRON_TZ|TZ)=(\\S+)\\s+(.*)$")
+
+    /**
+     * [schedule] read in the zone [timeZone] names (`spec.timeZone`), else the one its `TZ=` or
+     * `CRON_TZ=` prefix names, else UTC, the zone of a controller that is not told another.
+     * Null when the schedule or the zone does not read.
+     */
+    fun parse(schedule: String, timeZone: String? = null): CronSchedule? {
+      val prefixed = ZONE_PREFIX.find(schedule.trim())
+      val zone = runCatching { (timeZone?.takeIf { it.isNotBlank() } ?: prefixed?.groupValues?.get(1))?.let(ZoneId::of) ?: ZoneOffset.UTC }.getOrNull() ?: return null
+      val text = (prefixed?.groupValues?.get(2) ?: schedule).trim()
+      val fields = (MACROS[text.lowercase()] ?: text).split(Regex("\\s+"))
+      if (fields.size != 5) return null
+      val minutes = field(fields[0], 0, 59) ?: return null
+      val hours = field(fields[1], 0, 23) ?: return null
+      val days = field(fields[2], 1, 31) ?: return null
+      val months = field(fields[3], 1, 12, MONTHS, 1) ?: return null
+      // Sunday is 0, and 7 as well.
+      val weekdays = field(fields[4], 0, 7, WEEKDAYS, 0)?.mapTo(mutableSetOf()) { it % 7 } ?: return null
+      return CronSchedule(minutes, hours, days.takeUnless { any(fields[2]) }, months, weekdays.takeUnless { any(fields[4]) }, zone)
+    }
+
+    /** A field that does not narrow its unit: `*` or `?`, whatever its step. */
+    private fun any(field: String) = field.startsWith("*") || field.startsWith("?")
+
+    /** The values a field names between [min] and [max]; null when a part of it does not read. */
+    private fun field(text: String, min: Int, max: Int, names: List<String> = emptyList(), firstName: Int = 0): Set<Int>? {
+      fun value(word: String): Int? = word.toIntOrNull() ?: names.indexOf(word.lowercase()).takeIf { it >= 0 }?.plus(firstName)
+      val values = mutableSetOf<Int>()
+      for (part in text.split(',')) {
+        val range = part.substringBefore('/')
+        val step = if ('/' in part) part.substringAfter('/').toIntOrNull()?.takeIf { it > 0 } ?: return null else 1
+        val (from, to) =
+          when {
+            range == "*" || range == "?" -> min to max
+            '-' in range -> (value(range.substringBefore('-')) ?: return null) to (value(range.substringAfter('-')) ?: return null)
+            // A single value with a step runs from it to the end of its unit.
+            else -> (value(range) ?: return null).let { it to if ('/' in part) max else it }
+          }
+        if (from < min || to > max || from > to) return null
+        values += from..to step step
+      }
+      return values
+    }
+  }
+}
+
+/** The CronJobs that run soon, for "Coming up" on a quiet Now. */
+object CronRuns {
+
+  /**
+   * The next run of each CronJob of a list answer (its `items`) within [within] of [now], the
+   * soonest first. A suspended CronJob and one whose schedule does not read have none.
+   */
+  fun ahead(items: List<JsonObject>, now: Instant, within: Duration = QuietNow.RUN_AHEAD): List<ComingUp.Run> =
+    items
+      .mapNotNull { o ->
+        val meta = o["metadata"] as? JsonObject
+        val spec = o["spec"] as? JsonObject ?: return@mapNotNull null
+        fun text(from: JsonObject?, key: String) = (from?.get(key) as? JsonPrimitive)?.contentOrNull
+        if (text(spec, "suspend") == "true") return@mapNotNull null
+        val at = CronSchedule.parse(text(spec, "schedule") ?: return@mapNotNull null, text(spec, "timeZone"))?.next(now, within) ?: return@mapNotNull null
+        ComingUp.Run("CronJob", text(meta, "namespace").orEmpty(), text(meta, "name").orEmpty(), at)
+      }
+      .sortedWith(compareBy({ it.at }, { it.namespace }, { it.name }))
+}
