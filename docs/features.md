@@ -715,7 +715,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   of Now and on a container row open on that container. Under its header,
   the log of a pod names its workload as a link ("Deployment web"; a pod of
   none names itself), and the log of a workload names the workload: the way
-  to its page when the log was opened from Now. When the kubelet answers that
+  to its page when the log was opened from Now. When an Argo CD app, a Flux
+  object or a Helm release owns that workload, a second link names it
+  ("Deployment web · Argo CD app shop"), so the app is one tap from the log. When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
