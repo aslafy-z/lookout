@@ -154,16 +154,15 @@ private fun downloadAndInstall(app: LookoutApplication, activity: MainActivity?)
 }
 
 /**
- * The Settings gear, with a dot while a newer release waits and its toast was dismissed: the
- * reminder that stays. The Updates section of Settings is where it is acted on.
+ * The Settings gear, with a dot while a newer release is pending (found, downloading, downloaded
+ * or installing) and its toast was dismissed: the reminder that stays. The Updates section of Settings is where it is acted on.
  */
 @Composable
 fun SettingsGear(onClick: () -> Unit, modifier: Modifier = Modifier) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val state by app.updater.state.collectAsStateWithLifecycle()
   val dismissed by app.updater.dismissed.collectAsStateWithLifecycle()
-  val release = (state as? UpdateState.Available)?.release ?: (state as? UpdateState.Ready)?.release
-  val waiting = release != null && release.versionCode == dismissed
+  val waiting = UpdateToastModel.gearDot(state, dismissed)
   val label = stringResource(if (waiting) R.string.settings_update_waiting else R.string.settings_title)
   IconButton(onClick = onClick, modifier = modifier) {
     BadgedBox(badge = { if (waiting) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
