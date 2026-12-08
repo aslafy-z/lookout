@@ -55,8 +55,11 @@ private fun lookoutColors(p: Palette) =
     series = p.series,
   )
 
-/** Starts from the Material baseline of the same brightness, which fills the roles the palette leaves alone (scrim, inverse colors). */
-private fun colorScheme(p: Palette, base: ColorScheme) =
+/**
+ * Starts from the Material baseline of the same brightness, which fills the roles the palette
+ * leaves alone (scrim). The inverse roles, drawn by a snackbar, come from the [other] palette.
+ */
+private fun colorScheme(p: Palette, other: Palette, base: ColorScheme) =
   base.copy(
     primary = p.kube,
     surfaceTint = p.kube,
@@ -89,12 +92,15 @@ private fun colorScheme(p: Palette, base: ColorScheme) =
     surfaceContainerHighest = p.surfaceHigh,
     outline = p.textTertiary,
     outlineVariant = p.hairline,
+    inverseSurface = other.surfaceHigh,
+    inverseOnSurface = other.textPrimary,
+    inversePrimary = other.kube,
   )
 
 internal val DarkColors = lookoutColors(DarkPalette)
 internal val LightColors = lookoutColors(LightPalette)
-internal val DarkScheme = colorScheme(DarkPalette, darkColorScheme())
-internal val LightScheme = colorScheme(LightPalette, lightColorScheme())
+internal val DarkScheme = colorScheme(DarkPalette, LightPalette, darkColorScheme())
+internal val LightScheme = colorScheme(LightPalette, DarkPalette, lightColorScheme())
 
 private val LocalLookoutColors = staticCompositionLocalOf { DarkColors }
 
