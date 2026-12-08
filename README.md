@@ -176,7 +176,7 @@ ones that add screens can be turned off per cluster.
 | Routing | Gateway API |
 | Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
-| Autoscaling | Vertical Pod Autoscaler (`autoscaling.k8s.io/v1`) |
+| Autoscaling | Vertical Pod Autoscaler |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
 
@@ -185,6 +185,19 @@ DaemonSets, Pods, Services, EndpointSlices, Ingresses, Nodes, PVCs,
 ConfigMaps, Secrets, CronJobs, Jobs, HorizontalPodAutoscalers,
 PodDisruptionBudgets and Namespaces. Any other kind, CRDs included, opens on
 a generic page.
+
+## Sign-in
+
+| Kubeconfig user | How Lookout signs in |
+|---|---|
+| Client certificate, token | As written in the kubeconfig |
+| kubelogin (`kubectl oidc-login`) | At the OIDC issuer itself: a device code, else the browser with PKCE |
+| EKS, GKE, AKS, DigitalOcean, Rancher exec plugins | Credentials given once on the phone; the token is made and renewed on the phone |
+| Any other exec plugin or credential helper | Not supported: use embedded certificates or a token |
+
+The API server is reached directly, over a VPN, or through the kubeconfig's
+`proxy-url` (HTTP, HTTPS or SOCKS5). Details in [First steps](#first-steps)
+and [docs/features.md](docs/features.md).
 
 ## What it does
 
