@@ -338,6 +338,7 @@
     <string name="cluster_rename_title">Rename the cluster</string>
     <string name="cluster_rename_text">The name shows in Lookout only. The kubeconfig keeps %1$s.</string>
     <string name="cluster_rename_reset">Use the kubeconfig name</string>
+    <string name="cluster_rename_name">Name</string>
     <string name="cluster_context_name">Context %1$s in the kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>

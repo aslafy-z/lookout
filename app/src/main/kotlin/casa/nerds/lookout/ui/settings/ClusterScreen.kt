@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
@@ -30,7 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -68,7 +72,6 @@ import casa.nerds.lookout.store.StoredTalos
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
-import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.FlatRows
@@ -274,10 +277,11 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
  */
 @Composable
 private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String?) -> Unit, onDismiss: () -> Unit) {
-  var text by rememberSaveable(cluster.key) { mutableStateOf(name) }
+  // Selected whole, so typing replaces it.
+  var text by rememberSaveable(cluster.key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
   val focus = remember { FocusRequester() }
   val save = {
-    onRename(text)
+    onRename(text.text)
     onDismiss()
   }
   AlertDialog(
@@ -286,19 +290,20 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.cluster_rename_text, cluster.context), style = MaterialTheme.typography.bodyMedium)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          InsetField(
-            text,
-            { text = it },
-            Modifier.weight(1f).focusRequester(focus),
-            placeholder = cluster.context,
-            label = stringResource(R.string.cluster_rename_title),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { save() }),
-          )
-          if (text.isNotEmpty()) TextButton(onClick = { text = "" }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.filter_clear)) }
-        }
-        TextButton(onClick = { text = cluster.context }, enabled = text != cluster.context, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_rename_reset)) }
+        OutlinedTextField(
+          value = text,
+          onValueChange = { text = it },
+          label = { Text(stringResource(R.string.cluster_rename_name)) },
+          placeholder = { Text(cluster.context) },
+          singleLine = true,
+          trailingIcon = {
+            if (text.text.isNotEmpty()) IconButton(onClick = { text = TextFieldValue() }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.filter_clear)) }
+          },
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+          keyboardActions = KeyboardActions(onDone = { save() }),
+          modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        TextButton(onClick = { text = TextFieldValue(cluster.context, TextRange(cluster.context.length)) }, enabled = text.text != cluster.context, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_rename_reset)) }
       }
     },
     confirmButton = { TextButton(onClick = save) { Text(stringResource(R.string.cluster_rename)) } },

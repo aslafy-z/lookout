@@ -1031,7 +1031,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   cleared, renamed or removed.
   Rename, in the menu of the page, gives the cluster a name of its own,
   kept on the phone with its other settings and never written into the
-  kubeconfig: a field opened on the name in use, a Clear button, and "Use
+  kubeconfig: a field opened on the name in use and selected, a clear icon, and "Use
   the kubeconfig name" to go back (an empty field does the same). The name
   shows wherever the cluster is named: Now's cluster pill and its sheet,
   the rows of Settings, the title of the cluster page, the widget, the

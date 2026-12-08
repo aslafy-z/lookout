@@ -91,7 +91,8 @@ private fun ActionRow(actions: List<PageAction>, menuOnly: List<PageAction>) {
     // A menu-only action keeps the menu there: a width that never fits makes the row leave it room.
     val widths = buttons.map { it.width } + if (menuOnly.isEmpty()) emptyList() else listOf(Int.MAX_VALUE / 2)
     val fitting = buttonsThatFit(widths, gap, TARGET.roundToPx(), constraints.maxWidth).coerceAtMost(buttons.size)
-    val inMenu = actions.drop(fitting) + menuOnly
+    // Removals stay last in the menu too.
+    val inMenu = (actions.drop(fitting) + menuOnly).sortedBy { it.role }
     val more = if (inMenu.isNotEmpty()) subcompose(Slot.MORE) { MoreActions(inMenu) }.first().measure(Constraints()) else null
     val height = (buttons.take(fitting) + listOfNotNull(more)).maxOf { it.height }
     layout(constraints.maxWidth, height) {
