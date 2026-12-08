@@ -319,9 +319,9 @@ object VeleroPages {
     val paused = spec.text("paused") == "true"
     val invalid = status.text("phase") == "FailedValidation" || cron == null
     val next = nextRun(obj)
-    val newest = backups.maxByOrNull { it.text("metadata", "creationTimestamp").orEmpty() }
+    val newest = backups.maxByOrNull { started(it) ?: Instant.MIN }
     // The newest backup it made, by hand too, else when Velero last ran it.
-    val lastAt = newest?.let { time(it.at("metadata", "creationTimestamp")) } ?: time(status?.at("lastBackup"))
+    val lastAt = newest?.let(::started) ?: time(status?.at("lastBackup"))
     // Its backups that went wrong in the last day are told here as Now tells them.
     val failed = failedBackups(backups, now).firstOrNull()
     val trouble =
@@ -358,7 +358,7 @@ object VeleroPages {
         )
     val entries =
       backups
-        .sortedWith(compareBy<JsonObject> { BACKUP_FAILED.indexOf(it.text("status", "phase")).let { i -> if (i < 0) BACKUP_FAILED.size else i } }.thenByDescending { it.text("metadata", "creationTimestamp").orEmpty() })
+        .sortedWith(compareBy<JsonObject> { BACKUP_FAILED.indexOf(it.text("status", "phase")).let { i -> if (i < 0) BACKUP_FAILED.size else i } }.thenByDescending { started(it) ?: Instant.MIN })
         .map { b ->
           val phase = b.text("status", "phase")
           val at = time(b.at("status", "completionTimestamp")) ?: time(b.at("status", "startTimestamp")) ?: time(b.at("metadata", "creationTimestamp"))
@@ -652,7 +652,7 @@ object VeleroPages {
     if (period != null && Duration.between(since, now) > period.multipliedBy(LATE_PERIODS)) {
       return VeleroTrouble.Found(if (last == null) txt(R.string.velero_schedule_never, ObjectFacts.age(Duration.between(since, now))) else txt(R.string.velero_schedule_late, ObjectFacts.age(Duration.between(last, now)), ObjectFacts.age(period)), failing = false, VeleroTrouble.SCHEDULE_LATE)
     }
-    val newest = backups.filter { it.at("status").text("phase") in ENDED }.maxByOrNull { it.text("metadata", "creationTimestamp").orEmpty() } ?: return null
+    val newest = backups.filter { it.at("status").text("phase") in ENDED }.maxByOrNull { started(it) ?: Instant.MIN } ?: return null
     val phase = newest.at("status").text("phase")
     val at = ended(newest) ?: return null
     if (phase !in BACKUP_FAILED || Duration.between(at, now) <= FAILED_RECENT) return null
@@ -696,6 +696,12 @@ object VeleroPages {
   data class FailedBackups(val namespace: String, val schedule: String?, val newest: String, val failed: Int, val partial: Int, val at: Instant, val phase: String, val reason: String?)
 
   /** When a backup or a restore ended, or was last known to be going. */
+  /**
+   * When a backup started, else when its object was made: a backup Velero synced from its
+   * storage location into a cluster carries the time of the sync as its creation.
+   */
+  private fun started(o: JsonObject): Instant? = time(o.at("status", "startTimestamp")) ?: time(o.at("metadata", "creationTimestamp"))
+
   private fun ended(o: JsonObject): Instant? = time(o.at("status", "completionTimestamp")) ?: time(o.at("status", "startTimestamp")) ?: time(o.at("metadata", "creationTimestamp"))
 
   // Reading JSON

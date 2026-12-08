@@ -96,6 +96,21 @@ class VeleroPagesTest {
   }
 
   @Test
+  fun backupsSyncedFromTheLocationGoByWhenTheyStarted() {
+    // A backup synced from its storage location is created at the sync: its start says when it ran.
+    fun backup(name: String, created: String, started: String, phase: String) =
+      json(
+        """{"metadata":{"name":"$name","namespace":"velero","creationTimestamp":"$created","labels":{"velero.io/schedule-name":"nightly"}},
+        "status":{"phase":"$phase","startTimestamp":"$started","completionTimestamp":"$started"}}"""
+      )
+    val schedule = json("""{"metadata":{"name":"nightly","namespace":"velero","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"schedule":"0 2 * * *"},"status":{"phase":"Enabled","lastBackup":"2026-12-08T02:00:01Z"}}""")
+    val synced = backup("nightly-old", "2026-12-08T05:10:00Z", "2026-12-01T02:00:01Z", "Completed")
+    val last = backup("nightly-new", "2026-12-08T02:00:01Z", "2026-12-08T02:00:01Z", "PartiallyFailed")
+    val page = VeleroPages.schedule(schedule, listOf(synced, last), now).en()
+    assertEquals("3 h ago · Partially failed", page.rows.first { it.first == "Last backup" }.second)
+  }
+
+  @Test
   fun schedulesPausedOrUnread() {
     val paused = VeleroPages.schedule(named("schedules", "weekly-offsite"), now = now).en()
     assertEquals("Paused", paused.headline)
