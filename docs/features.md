@@ -751,11 +751,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
-  The page of the cluster in use has a Talos section of its own, right
-  after how the cluster is reached and signed in to and before access,
-  versions and integrations: one row, "Paired · lookout-demo, os:admin" (the
-  context and the roles of its certificate) or "Not paired" with whether the
-  nodes report Talos, which opens the Talos page. That page has three parts:
+  The page of the cluster in use has a Talos section of its own when a
+  node reports Talos or a talosconfig is paired (none while discovery has
+  not answered), right after how the cluster is reached and signed in to and
+  before access, versions and integrations: one row, "Paired · lookout-demo,
+  os:admin" (the context and the roles of its certificate) or "Not paired",
+  which opens the Talos page. A talosconfig for a cluster without that
+  section is added with Paste or Scan in Settings. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
@@ -1186,6 +1188,12 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
+  A newer release also shows a toast over every screen but Settings, with
+  Update and a cross. After Update the toast stays: the share downloaded
+  turns in place of Update, then a spinner while Android takes the install,
+  until its prompt. A download or an install that fails gives Update back,
+  with why in one line ("This phone is offline: try again once it is
+  back."); a check that fails is said in Settings only.
 
 ## Links
 

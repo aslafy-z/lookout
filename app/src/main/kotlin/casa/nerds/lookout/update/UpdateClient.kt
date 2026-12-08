@@ -1,6 +1,8 @@
 package casa.nerds.lookout.update
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import java.io.File
@@ -21,6 +23,8 @@ class UpdateClient(
   private val downloads: String = "https://github.com/aslafy-z/lookout/releases/download",
   private val api: String = "https://api.github.com/repos/aslafy-z/lookout",
   private val wait: suspend (Long) -> Unit = { delay(it) },
+  /** Whether the phone has a network, as the system says now: a failure without one says so. */
+  private val online: () -> Boolean = { true },
 ) {
   /** The newest release of [channel], or null when the channel has none yet. */
   suspend fun latest(channel: Channel): ReleaseManifest? =
@@ -70,7 +74,7 @@ class UpdateClient(
         }
         if (!part.renameTo(into)) throw UpdateException(txt(R.string.update_apk_not_stored, release.apk))
       } catch (e: IOException) {
-        throw UpdateException(txt(R.string.update_download_failed, release.apk, e.message ?: e::class.simpleName.orEmpty()))
+        throw UpdateException(unreachable(e) ?: txt(R.string.update_download_failed, release.apk, e.message ?: e::class.simpleName.orEmpty()))
       } finally {
         part.delete()
       }
@@ -88,7 +92,19 @@ class UpdateClient(
         }
       }
     } catch (e: IOException) {
-      throw UpdateException(txt(R.string.update_read_failed, what, e.message ?: e::class.simpleName.orEmpty()))
+      throw UpdateException(unreachable(e) ?: txt(R.string.update_read_failed, what, e.message ?: e::class.simpleName.orEmpty()))
+    }
+
+  /**
+   * The plain sentence for a failure on the way to GitHub, put in its kind as a read of a cluster
+   * is; null for any other failure, which keeps its own words.
+   */
+  private fun unreachable(e: IOException): Txt? =
+    when (ReadFailure.of(e, online = online()).kind) {
+      FailureKind.OFFLINE -> txt(R.string.update_offline)
+      FailureKind.NO_NAME -> txt(R.string.update_no_name)
+      FailureKind.REFUSED, FailureKind.NO_ANSWER -> txt(R.string.update_no_answer)
+      else -> null
     }
 
   companion object {
