@@ -35,6 +35,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
+  With the Vertical Pod Autoscaler found, a workload with a container
+  OOMKilled in the last hour whose memory limit, or else request, is below
+  the target of the VPA that sizes it: one item per workload, naming the
+  container, what it had and the target, opening the VPA (a workload
+  without a VPA has no such item).
   With an Alertmanager in use it lists the alerts that page: firing with a
   severity of `critical` or `page`, neither silenced nor inhibited, one item
   per alert name with the count of its instances, opening the alert's page
@@ -322,7 +327,21 @@ opens on it, marked with the time it was read, while fresh data loads.
   (listeners with their state, attached routes), GatewayClasses and what each
   gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source). A workload, a Job or a CronJob lists its containers, init containers and
+  (Ready, revision, source); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
+  (the workload they size, linked; the update mode in plain words, an unknown
+  one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
+  ConfigUnsupported in plain words; per container the target and its range
+  from lower to upper bound next to the requests of the running pods, the
+  biggest gap said as "memory requests 64 MiB, VPA targets 410 MiB", and
+  folded under it the uncapped target, the allowed range and what it
+  controls; an HPA on the same workload and resource while the VPA applies
+  its targets to running pods is said to fight it, amber).
+  A VPA served only in a version the page was not written for (any but
+  `v1`) opens on the generic page with one gray line saying so;
+  VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
+  Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has an
+  "Autoscalers" row: the VPA's mode and its biggest gap, amber when an HPA
+  fights it, opening the VPA. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
@@ -592,7 +611,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
+  cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler and Flux, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
   the screen that knows it, from Search, Events or a link: an Argo CD
   Application on its app, an ApplicationSet or AppProject on the apps, a

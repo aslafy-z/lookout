@@ -174,6 +174,7 @@ ones that add screens can be turned off per cluster.
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
 | Routing | Gateway API |
+| Autoscaling | Vertical Pod Autoscaler (`autoscaling.k8s.io/v1`) |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
 
@@ -281,7 +282,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, Flux, Helm and Talos.
+  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Helm and Talos.
 - Helm releases, read-only: status, revisions, chart, the objects of the
   manifest, notes, and the values, hidden until asked for like a Secret's.
 - Argo CD apps, filtered by state, project or text: why one is not synced
