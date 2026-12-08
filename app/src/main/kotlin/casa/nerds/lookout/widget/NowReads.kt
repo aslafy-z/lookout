@@ -91,8 +91,6 @@ data class NowReads(
       NowSummary(
         nodesReady = nodes.count { it.isReady },
         nodes = nodes.size,
-        podsRunning = pods.count { it.status.phase == "Running" || it.status.phase == "Succeeded" },
-        pods = pods.size,
         warningsLastHour = EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size,
         firingAlerts = alerts?.count { it.counted },
         appsSynced = argo?.synced,
@@ -110,6 +108,7 @@ data class NowReads(
         autoscalerGroups = autoscaler?.groups,
         autoscalerGroupsOk = autoscaler?.groupsOk,
       )
+        .withPods(pods)
     return NowSnapshot(
       core = core,
       gitOps = gitOps,

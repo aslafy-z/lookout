@@ -224,7 +224,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   "until it changes" one holds while its item is not listed. An alert is
   snoozed by its name, every instance with it, and an alert told on an
   object's card is set aside with that card. Tiles for nodes, pods and firing alerts (or
-  warnings when no Alertmanager is found), then one per integration in use,
+  warnings when no Alertmanager is found; the pods tile counts the pods
+  running of those that are to run, a Completed pod in neither), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
   them. While nothing needs a person ("Nothing needs you"), the room under

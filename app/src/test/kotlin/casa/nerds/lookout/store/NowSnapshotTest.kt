@@ -4,12 +4,23 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.PodStatus
 import casa.nerds.lookout.kube.WorkloadRef
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NowSnapshotTest {
+
+  @Test
+  fun thePodsTileLeavesFinishedPodsOutOfBothNumbers() {
+    fun pod(phase: String) = KubePod(status = PodStatus(phase = phase))
+    val summary = NowSummary().withPods(listOf(pod("Running"), pod("Running"), pod("Succeeded"), pod("Succeeded"), pod("Pending"), pod("Failed")))
+    // "2/4 pods running": the Completed pods are not to run, the pending and failed ones are.
+    assertEquals(2, summary.podsRunning)
+    assertEquals(4, summary.pods)
+    assertEquals(NowSummary(podsRunning = 0, pods = 0), NowSummary().withPods(listOf(pod("Succeeded"))))
+  }
 
   @Test
   fun survivesARoundTrip() {
