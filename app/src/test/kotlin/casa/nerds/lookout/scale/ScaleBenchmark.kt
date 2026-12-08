@@ -48,15 +48,14 @@ class ScaleBenchmark {
   private class Row(val case: Case, val median: Double, val worst: Double, val allocatedKib: Long)
 
   /**
-   * Bytes this thread allocated so far. Asked through reflection: the JVM that runs the tests
-   * has the counter, the Android classes the tests compile against do not name it.
+   * Bytes the calling thread allocated so far. Asked through reflection: the JVM that runs the
+   * tests has the counter, the Android classes the tests compile against do not name it.
    */
   private val allocatedBytes: () -> Long =
     runCatching {
         val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
-        val read = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
-        val thread = Thread.currentThread().id
-        val counter: () -> Long = { read.invoke(bean, thread) as Long }
+        val read = Class.forName("com.sun.management.ThreadMXBean").getMethod("getCurrentThreadAllocatedBytes")
+        val counter: () -> Long = { read.invoke(bean) as Long }
         counter().let { counter }
       }
       .getOrDefault { 0L }
@@ -99,7 +98,7 @@ class ScaleBenchmark {
       rows.forEach { r -> appendLine("| ${r.case.name} | ${"%.2f".format(r.median)} | ${"%.2f".format(r.worst)} | ${"%.0f".format(r.case.budgetMs)}${if (r.median > r.case.budgetMs) " OVER" else ""} | ${r.allocatedKib} |") }
     }
     println(table)
-    System.getProperty("lookout.scale.out")?.let { File(it).apply { parentFile.mkdirs() }.writeText(table) }
+    System.getProperty("lookout.scale.out")?.let { File(it).apply { parentFile?.mkdirs() }.writeText(table) }
   }
 
   private fun cases(cluster: ScaleCluster): List<Case> {
@@ -130,10 +129,10 @@ class ScaleBenchmark {
     val machines = cluster.nodes.map { Fleet.machine(it, cluster.now) }
     val counted = Fleet.withPods(machines, pods)
     // The Machines tab of a cluster of hundreds of nodes, as the demo makes them up.
-    val fleet = DemoFleet.nodes(FLEET, cluster.now).map { Json { ignoreUnknownKeys = true }.decodeFromJsonElement(KubeNode.serializer(), it) }
+    val snapshots = Json { ignoreUnknownKeys = true }
+    val fleet = DemoFleet.nodes(FLEET, cluster.now).map { snapshots.decodeFromJsonElement(KubeNode.serializer(), it) }
     val fleetNames = fleet.map { it.metadata.name }
     val fleetMachines = Fleet.machines(fleet, cluster.now)
-    val snapshots = Json { ignoreUnknownKeys = true }
     val eventRows = EventFold.rows(cluster.events, warningsOnly = false, foldRepeats = false)
     val eventIndex = EventIndex(eventRows)
     val eventNamespace = eventIndex.chips.namespaces.first().value

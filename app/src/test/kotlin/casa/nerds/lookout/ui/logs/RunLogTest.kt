@@ -2,11 +2,13 @@ package casa.nerds.lookout.ui.logs
 
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RunLogTest {
   private val missing = "unable to retrieve container logs for containerd://4f1c"
 

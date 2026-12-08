@@ -222,8 +222,10 @@ class LookoutApplication : Application() {
     val cluster = clusters.clusters.value.firstOrNull { it.key == clusterKey } ?: return
     appScope.launch {
       val data = data(cluster)
-      runCatching { data.refresh(data.nodes, data.pods) }
-      if (clusters.selected.value?.key == clusterKey) runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+      val _ = runCatching { data.refresh(data.nodes, data.pods) }
+      if (clusters.selected.value?.key == clusterKey) {
+        val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+      }
     }
   }
 
@@ -256,7 +258,7 @@ class LookoutApplication : Application() {
         integrations.use(id)
         // On its own, and dropped on a switch: a discovery still waiting on the cluster just left must not hold back the next one.
         discovery?.cancel()
-        discovery = selected?.let { launch { screenShown.first { shown -> shown }; runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
+        discovery = selected?.let { launch { screenShown.first { shown -> shown }; val _ = runCatching { data(it).call(Priority.BACKGROUND) { client -> integrations.discover(client) } } } }
       }
     }
     appScope.launch {
@@ -301,7 +303,9 @@ class LookoutApplication : Application() {
     integrations.forgetFound(cluster.key)
     val data = data(cluster)
     data.clearCache()
-    if (clusters.selected.value?.key == cluster.key) runCatching { data.call(Priority.USER) { integrations.discover(it) } }
+    if (clusters.selected.value?.key == cluster.key) {
+      val _ = runCatching { data.call(Priority.USER) { integrations.discover(it) } }
+    }
   }
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */

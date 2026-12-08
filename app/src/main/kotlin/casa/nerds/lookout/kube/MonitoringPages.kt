@@ -445,7 +445,7 @@ object MonitoringPages {
     val rows =
       listOfNotNull(
         spec?.at("retentionSize")?.text()?.let { row(R.string.mon_label_retention, listOfNotNull(retention?.let(::raw), txt(R.string.mon_at_most, it)).joined(" · ")) },
-        row(R.string.label_storage, storage).takeIf { size == null || claim?.at("spec", "storageClassName") != null },
+        row(R.string.label_storage, storage).takeIf { size == null || claim.at("spec", "storageClassName") != null },
         spec?.at("externalUrl")?.text()?.let { row(R.string.mon_label_external_url, it) },
         spec?.at("scrapeInterval")?.text()?.let { row(R.string.label_scrape_interval, it) },
         spec?.at("evaluationInterval")?.text()?.let { row(R.string.mon_label_evaluation_interval, it) },
@@ -640,7 +640,7 @@ object MonitoringPages {
       )
     val rows =
       listOfNotNull(
-        row(R.string.label_storage, storage).takeIf { size == null || claim?.at("spec", "storageClassName") != null },
+        row(R.string.label_storage, storage).takeIf { size == null || claim.at("spec", "storageClassName") != null },
         external?.let { row(R.string.mon_label_external_url, it) },
       )
     val (state, failed) = vmState(obj)

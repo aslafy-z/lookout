@@ -279,7 +279,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
             line?.let { at ->
               Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
                 draft.goTo(at)
-                runCatching { focus.requestFocus() }
+                val _ = runCatching { focus.requestFocus() }
               }
             } ?: Modifier
           Text(
@@ -301,7 +301,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
             listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
             Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
             Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
-            Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+            Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
           }
         }
       }

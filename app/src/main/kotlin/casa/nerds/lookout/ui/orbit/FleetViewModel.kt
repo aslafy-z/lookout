@@ -22,6 +22,11 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
 import casa.nerds.lookout.talos.MachineHealth
+import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.talos.FleetSubject
+import casa.nerds.lookout.talos.FindingLevel
+import casa.nerds.lookout.talos.LoadLevel
+import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
@@ -35,6 +40,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -74,6 +80,8 @@ sealed interface FleetUiState {
     val folds: Map<String, Fold> = emptyMap(),
     /** What the Talos API told about each machine, by name: it may answer before the node list made the rows. */
     val talosByMachine: Map<String, FleetTalos> = emptyMap(),
+    /** The machines from the Talos API alone, while the node list cannot be read and a talosconfig is paired; null otherwise. */
+    val alone: List<TalosAlone>? = null,
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
@@ -83,6 +91,15 @@ sealed interface FleetUiState {
       val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usageByNode[m.name]) }
       return copy(machines = podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
     }
+
+    /** The machines of [roster], each keeping what its Talos API told so far. */
+    fun withRoster(roster: List<RosterMachine>): Ready {
+      val before = alone.orEmpty().associateBy { it.machine.address }
+      return copy(alone = roster.map { m -> before[m.address]?.copy(machine = m) ?: TalosAlone(m) })
+    }
+
+    /** What the Talos API told about the machine at [address] of [alone], changed by [change]. */
+    fun withAlone(address: String, change: (FleetTalos) -> FleetTalos): Ready = copy(alone = alone?.map { if (it.machine.address == address) it.copy(talos = change(it.talos)) else it })
 
     /** What the Talos API told about the machine [name], changed by [change]: on its row, and kept for the rows made later. */
     fun withTalos(name: String, change: (FleetTalos) -> FleetTalos): Ready {
@@ -94,6 +111,9 @@ sealed interface FleetUiState {
 
 /** What the Talos API told about one machine: its version, services, load and health, and its KubeSpan link. */
 data class FleetTalos(
+  val hostname: String? = null,
+  /** Whether it runs etcd, which Talos does on control planes only; null until read. */
+  val runsEtcd: Boolean? = null,
   val version: String? = null,
   val unhealthyServices: List<String> = emptyList(),
   /** Why the Talos API did not answer; null while it answers. */
@@ -104,6 +124,22 @@ data class FleetTalos(
   val link: String? = null,
   val linkHandshake: Instant? = null,
 )
+
+/** A machine known from the Talos API alone: what the roster tells of it, what its own API told, and what the fleet's health rules found. */
+data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetTalos(), val findings: List<FleetFinding> = emptyList()) {
+  val name: String
+    get() = machine.hostname ?: talos.hostname ?: machine.address
+
+  val controlPlane: Boolean?
+    get() = machine.controlPlane ?: talos.runsEtcd
+
+  /** Whether it needs a look: silent, or with something the Talos API or the health rules flag. */
+  val trouble: Boolean
+    get() = talos.error != null || talos.unhealthyServices.isNotEmpty() || (machine.etcdMember == false && controlPlane == true) || findings.any { it.level == FindingLevel.WARN } || LoadLevel.of(talos.load1, talos.cpus) != LoadLevel.OK
+
+  /** As the fleet's health rules read a machine; it has no kubelet to tell of. */
+  fun subject() = FleetSubject(name, machine.address, talos.version, "", talos.health)
+}
 
 private fun FleetMachine.told(t: FleetTalos) =
   copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
@@ -161,6 +197,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             // Parts run on the main thread between suspensions, so updates never race.
             fun update(change: (FleetUiState.Ready) -> FleetUiState.Ready) {
               current = change(current).let { s ->
+                if (s.alone != null && s.machines.isNullOrEmpty()) return@let withAloneFindings(s, s.alone)
                 val machines = s.machines ?: return@let s
                 val (rows, fleet) = Fleet.withFindings(machines, s.apiServer)
                 s.copy(machines = rows, findings = fleet)
@@ -181,7 +218,10 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             val talos = data.hasTalos()
             update { it.copy(talos = talos) }
-            if (talos) followTalos(data, followed, ::update)
+            if (talos) {
+              followTalos(data, followed, ::update)
+              followAlone(data, followed, ::update)
+            }
             while (true) {
               refreshRequests.receive()
               try {
@@ -226,6 +266,45 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
+   * Where the node list cannot be read (the API server silent, or refusing these credentials)
+   * or is out of these credentials' reach, the machines from the Talos API alone: the roster,
+   * then each machine's own read and health, the reads [followTalos] makes for a Node's row.
+   * Adds what it follows to [followed].
+   */
+  private fun CoroutineScope.followAlone(data: ClusterData, followed: MutableList<Resource<*>>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
+    launch {
+      combine(data.nodes.state.map { it.value == null && it.error != null }, data.access.state.map { it.value?.nodes == false }) { unread, refused -> unread || refused }
+        .distinctUntilChanged()
+        .collectLatest { alone ->
+          if (!alone) return@collectLatest update { it.copy(alone = null) }
+          if (data.talosRoster !in followed) followed += data.talosRoster
+          val started = mutableSetOf<String>()
+          data.talosRoster.state.mapNotNull { it.value }.distinctUntilChanged().collect { roster ->
+            update { it.withRoster(roster) }
+            roster.filter { started.add(it.address) }.forEach { m ->
+              val node = data.talosNode(m.address)
+              val health = data.talosHealth(m.address)
+              if (node !in followed) followed += listOf(node, health)
+              launch { health.state.mapNotNull { it.value }.distinctUntilChanged().collect { h -> update { s -> s.withAlone(m.address) { it.copy(health = h) } } } }
+              launch {
+                node.state.collect { l ->
+                  val info = l.value
+                  when {
+                    l.error != null -> update { s -> s.withAlone(m.address) { it.copy(error = if (l.error.kind in SILENT) txt(R.string.fleet_talos_silent) else l.error.sentence) } }
+                    info != null ->
+                      update { s ->
+                        s.withAlone(m.address) { it.copy(hostname = info.hostname, runsEtcd = info.runsEtcd, version = info.version, unhealthyServices = info.unhealthyServices, error = null, load1 = info.load1, cpus = info.cpus) }
+                      }
+                  }
+                }
+              }
+            }
+          }
+        }
+    }
+  }
+
+  /**
    * The Talos API fills the rows: KubeSpan links in one call, then one call per machine. Each is
    * read again every few minutes while shown, and on a pull, as they cost a call per machine.
    * Adds what it follows to [followed].
@@ -266,6 +345,12 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       }
     }
   }
+}
+
+/** [s] with the health rules' findings on its machines from the Talos API alone, and those about them all as the fleet's. */
+private fun withAloneFindings(s: FleetUiState.Ready, alone: List<TalosAlone>): FleetUiState.Ready {
+  val byMachine = FleetHealth.findings(alone.map { it.subject() }, null).groupBy { it.machine }
+  return s.copy(alone = alone.map { a -> byMachine[a.name].orEmpty().let { if (it == a.findings) a else a.copy(findings = it) } }, findings = byMachine[null].orEmpty())
 }
 
 /** The kinds of failure where the Talos API is silent, as a machine's row says it; in the others it answered and refused. */

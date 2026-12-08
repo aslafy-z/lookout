@@ -126,6 +126,18 @@ class ArgoTest {
     assertEquals("exceeded its progress deadline", groups[0].resources[0].health?.message)
   }
 
+  @Test
+  fun resourcesComeOutOfSyncThenMissingDegradedProgressingThenTheRest() {
+    fun r(name: String, status: String, health: String? = null) = ArgoResource(kind = "ConfigMap", namespace = "shop", name = name, status = status, health = health?.let { ArgoHealth(it) })
+    val resources = listOf(r("a-fine", "Synced", "Healthy"), r("b-rolling", "Synced", "Progressing"), r("c-broken", "Synced", "Degraded"), r("d-gone", "Synced", "Missing"), r("e-edited", "OutOfSync"), r("f-untold", "Synced"))
+    val group = Argo.resourceGroups(resources).single()
+    assertEquals(listOf("e-edited", "d-gone", "c-broken", "b-rolling", "a-fine", "f-untold"), group.resources.map { it.name })
+    assertEquals(4, group.troubled)
+    // A kind with a resource out of sync comes before a kind whose worst one is only degraded.
+    val kinds = Argo.resourceGroups(listOf(ArgoResource(group = "apps", kind = "Deployment", name = "web", status = "Synced", health = ArgoHealth("Degraded")), ArgoResource(kind = "Secret", name = "db", status = "OutOfSync")))
+    assertEquals(listOf("Secret", "Deployment"), kinds.map { it.kind })
+  }
+
   /** Argo CD 3: no health on the resources, the ones behind the app's health named in its message. */
   private val logs =
     app(

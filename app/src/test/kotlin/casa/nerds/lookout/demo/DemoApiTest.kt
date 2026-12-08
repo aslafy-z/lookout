@@ -227,10 +227,10 @@ class DemoApiTest {
 
   @Test
   fun neverReachesTheNetworkWhateverIsAsked() = runBlocking {
-    runCatching { kube.raw("/api/v1/namespaces/default/services/kubernetes:443/proxy/") }
-    runCatching { kube.text("/healthz") }
-    runCatching { kube.discoverKinds() }
-    runCatching { kube.listEvents() }
+    val _ = runCatching { kube.raw("/api/v1/namespaces/default/services/kubernetes:443/proxy/") }
+    val _ = runCatching { kube.text("/healthz") }
+    val _ = runCatching { kube.discoverKinds() }
+    val _ = runCatching { kube.listEvents() }
     assertTrue(network.toString(), network.isEmpty())
     // Even a client that forgot the canned answers has no way out: no name resolves, no socket opens.
     val bare = DemoHttp.client(base) { error("no data") }

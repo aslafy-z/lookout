@@ -11,6 +11,7 @@
     <string name="now_saved_at">As of %1$s · refreshing…</string>
     <string name="now_checking">Checking…</string>
     <string name="now_not_read">Cluster not read</string>
+    <string name="now_talos_answers">Talos answers: Machines and etcd are still available.</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -542,6 +543,9 @@
     <string name="health_fail">Failing</string>
     <string name="health_pending">Waiting</string>
     <string name="object_gitops_owner">Owned by %1$s. Live edits get reverted.</string>
+    <string name="object_gitops_owner_next_sync">Owned by %1$s. Live edits show as drift until the next sync.</string>
+    <string name="object_gitops_owner_manual">Owned by %1$s. Live edits show as drift until someone syncs.</string>
+    <string name="object_gitops_owner_unknown">Owned by %1$s.</string>
     <string name="gitops_argo">Argo CD app %1$s</string>
     <string name="gitops_flux">Flux %1$s %2$s</string>
     <string name="object_overview">Overview</string>
@@ -1749,6 +1753,9 @@
     <string name="fleet_worker">worker</string>
     <string name="fleet_link">link %1$s, handshake %2$s</string>
     <string name="fleet_talos_silent">Talos API not answering</string>
+    <string name="fleet_talos_alone">Kubernetes is not read: these machines are from the Talos API alone.</string>
+    <string name="fleet_etcd_member">etcd member</string>
+    <string name="fleet_not_etcd_member">Not in etcd\'s member list</string>
     <string name="fleet_failing">%1$d failing</string>
     <string name="fleet_pending">%1$d pending</string>
     <plurals name="fleet_pods"><item quantity="one">%1$d pod</item><item quantity="other">%1$d pods</item></plurals>
@@ -1865,6 +1872,7 @@
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
     <string name="link_alerts">alerts</string>
+    <string name="link_member_of">member of</string>
     <string name="link_app">app</string>
     <string name="link_pod">pod</string>
     <string name="link_on">on</string>
@@ -2455,6 +2463,7 @@
     <string name="etcd_fragmented">%1$s: %2$s of the database is free pages; a defragment would give the space back.</string>
     <string name="etcd_even_voters">%1$d voting members tolerate no more failures than %2$d; an odd count is the usual choice.</string>
     <string name="etcd_member_no_answer">no answer in %1$d s</string>
+    <string name="etcd_unlisted">Without a leader etcd lists no member: each control plane below tells of its own.</string>
 
     <!-- Talos: calls, their answers and their failures -->
     <string name="talos_op_no_field">(no field)</string>

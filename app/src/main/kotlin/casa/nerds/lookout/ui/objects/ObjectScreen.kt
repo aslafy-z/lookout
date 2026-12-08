@@ -98,6 +98,7 @@ import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoDrift
 import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
@@ -313,7 +314,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           banners = {
             if (owner != null) {
               Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.object_gitops_owner, owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                Text(stringResource(gitOpsLine(d), owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
               }
             }
             d.managedBy?.let { OwnedBanner(it) }
@@ -353,7 +354,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             else {
               {
                 when {
-                  claim -> ClaimMetrics(key.namespace!!, key.name)
+                  claim -> ClaimMetrics(key.namespace, key.name)
                   else -> PodMetrics(key.namespace!!, shellPods)
                 }
               }
@@ -676,3 +677,17 @@ private fun madeNotice(made: ObjectKey): Int =
     "Restore" -> R.string.write_velero_restore_created
     else -> R.string.write_job_created
   }
+
+/**
+ * The banner of an object Argo CD or Flux manages: what becomes of a live edit. Argo CD reverts
+ * one only with self-heal; Flux applies its source again at each reconcile.
+ */
+internal fun gitOpsLine(d: ObjectDetail): Int =
+  if (d.gitOpsOwner == null) R.string.object_gitops_owner
+  else
+    when (d.gitOpsDrift) {
+      ArgoDrift.REVERTED -> R.string.object_gitops_owner
+      ArgoDrift.NEXT_SYNC -> R.string.object_gitops_owner_next_sync
+      ArgoDrift.MANUAL -> R.string.object_gitops_owner_manual
+      null -> R.string.object_gitops_owner_unknown
+    }

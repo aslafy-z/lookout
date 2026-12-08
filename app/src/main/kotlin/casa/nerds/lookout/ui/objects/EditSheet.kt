@@ -28,7 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,7 +109,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
     revealed = false
   }
 
-  ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  ModalBottomSheet(onDismissRequest = onCancel, sheetState = rememberSheetState()) {
     // The buttons stay in view under the part that scrolls, on top of the keyboard.
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       val form = kind
@@ -166,7 +166,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
           }
           // The one field of a form takes the keyboard when the form opens.
           val first = remember { FocusRequester() }
-          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES || form == ObjectEdits.Kind.SIZE) LaunchedEffect(form, slot, container, remove) { if (!remove) runCatching { first.requestFocus() } }
+          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES || form == ObjectEdits.Kind.SIZE) LaunchedEffect(form, slot, container, remove) { if (!remove) { val _ = runCatching { first.requestFocus() } } }
           when (form) {
             ObjectEdits.Kind.SIZE -> {
               Field(R.string.edit_field_size, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; touched = true }

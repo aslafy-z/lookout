@@ -96,6 +96,8 @@ sealed interface NowUiState {
     val argo: Boolean = false,
     val ceph: Boolean = false,
     val etcd: EtcdKey? = null,
+    /** With a talosconfig paired and the nodes unread, whether the Talos API still answers: Machines and etcd still open. */
+    val talosAnswers: Boolean = false,
     val certificates: List<AttentionItem> = emptyList(),
     val databases: List<AttentionItem> = emptyList(),
     /** Workloads with a container killed for memory below the target of their VerticalPodAutoscaler. */
@@ -228,6 +230,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             integrations(data, { followed = it }, ::update)
             launch { followEtcd(data, { etcd = it }, ::update) }
             launch { followTalosServices(data, ::update) }
+            launch { followTalosAnswers(data, ::update) }
             launch { followFleetHealth(data, ::update) }
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.
             while (true) {
@@ -383,7 +386,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
    */
   private fun CoroutineScope.integrations(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     // Without integrations the rest of Now still shows.
-    launch { runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
+    launch { val _ = runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
     launch {
       combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread } }
         .filterNotNull()
@@ -548,11 +551,12 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   /**
    * etcd's member count and what is wrong with it, with a talosconfig paired and a control plane
-   * among the nodes: the member list the Machines tab shows too, and the alarms, both asked of
-   * that one control plane. [followed] is told those reads, for a pull to make them again.
+   * among the nodes, or the talosconfig's endpoint when the nodes cannot be read: the member list
+   * the Machines tab shows too, and the alarms, both asked of that one control plane. [followed]
+   * is told those reads, for a pull to make them again.
    */
   private suspend fun followEtcd(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    val key = if (data.hasTalos()) Views.etcdKey(true, data.nodes.state.mapNotNull { it.value }.first()) else null
+    val key = if (data.hasTalos()) data.nodes.state.first { it.value != null || it.error != null }.let { Views.etcdKey(true, it.value, unread = it.error != null) } else null
     update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
     if (key == null) return
     val members = data.etcdMembers(key.node)
@@ -569,6 +573,21 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           .collect { items -> update { it.copy(etcdTrouble = items) } }
       }
     }
+  }
+
+  /**
+   * Whether the Talos API answers while the nodes cannot be read, with a talosconfig paired:
+   * the read Machines lists them from then, shared with it.
+   */
+  private suspend fun followTalosAnswers(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+    if (!data.hasTalos()) return update { it.copy(talosAnswers = false) }
+    data.nodes.state
+      .map { it.value == null && it.error != null }
+      .distinctUntilChanged()
+      .collectLatest { unread ->
+        if (!unread) return@collectLatest update { it.copy(talosAnswers = false) }
+        data.talosRoster.state.map { it.value != null && it.error == null }.distinctUntilChanged().collect { answers -> update { it.copy(talosAnswers = answers) } }
+      }
   }
 
   /**

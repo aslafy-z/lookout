@@ -411,6 +411,13 @@ object Helm {
     return parts.mapNotNull { pair(it.trim()) }.toMap()
   }
 
+  /**
+   * Whether [list] holds the release [name] of [namespace]. The annotations of what Helm
+   * installed outlive its release: Argo CD adopts such objects, renders the chart itself and
+   * stores no release.
+   */
+  fun stores(list: HelmList?, namespace: String, name: String): Boolean = list?.releases.orEmpty().any { it.namespace == namespace && it.name == name }
+
   /** The namespace and name of the release that manages an object, from the annotations Helm puts on what it installs. */
   fun managing(annotations: Map<String, String>): Pair<String, String>? {
     val name = annotations["meta.helm.sh/release-name"]?.takeIf { it.isNotEmpty() } ?: return null

@@ -173,7 +173,7 @@ class PolicyPagesTest {
     )
     assertEquals("Pods covered", page.listTitle)
     assertEquals(2, page.entries.size)
-    assertTrue(page.entries.all { it.ok == true && it.detail == "Running" && it.target?.kind == "Pod" && it.target?.namespace == "hp-lab" })
+    assertTrue(page.entries.all { it.ok == true && it.detail == "Running" && it.target?.kind == "Pod" && it.target.namespace == "hp-lab" })
   }
 
   @Test

@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AttentionClaimsTest {
+  private val json = Json { ignoreUnknownKeys = true }
 
   @Test
   fun aVolumeIsNamedByTheClaimBoundToIt() {
@@ -69,11 +70,10 @@ class AttentionClaimsTest {
   @Test
   fun aClaimListReadsFromTheApi() {
     val list =
-      Json { ignoreUnknownKeys = true }
-        .decodeFromString(
-          ClaimList.serializer(),
-          """{"items":[{"metadata":{"name":"data","namespace":"media","creationTimestamp":"$old","annotations":{"volume.kubernetes.io/selected-node":"n1"}},"spec":{"storageClassName":"local","resources":{}},"status":{"phase":"Pending"}}]}""",
-        )
+      json.decodeFromString(
+        ClaimList.serializer(),
+        """{"items":[{"metadata":{"name":"data","namespace":"media","creationTimestamp":"$old","annotations":{"volume.kubernetes.io/selected-node":"n1"}},"spec":{"storageClassName":"local","resources":{}},"status":{"phase":"Pending"}}]}""",
+      )
     assertEquals(listOf("data"), names(list.items))
   }
 }

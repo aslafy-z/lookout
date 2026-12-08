@@ -104,13 +104,13 @@ object YamlCreate {
             ResourceTypes.forKind(kind)?.takeIf { it.group == group } ?: catalog?.find(kind, group)?.type
               ?: return@parse CreateRead.Bad(line("kind") + at, document, CreateProblem.UnknownKind(apiVersion, kind))
           val type = served.copy(version = version)
-          val ns = if (type.namespaced) metadata?.text("namespace") ?: namespace else null
+          val ns = if (type.namespaced) metadata.text("namespace") ?: namespace else null
           if (name != null) {
             val key = listOf(group, kind, ns, name)
             seen[key]?.let { first -> return@parse CreateRead.Bad(line("metadata.name") + at, document, CreateProblem.Twice(first)) }
             seen[key] = document
           }
-          val meta = JsonObject(if (ns == null) metadata!! - "namespace" else metadata!! + ("namespace" to JsonPrimitive(ns)))
+          val meta = JsonObject(if (ns == null) metadata - "namespace" else metadata + ("namespace" to JsonPrimitive(ns)))
           made += NewObject(document, doc.line, type, ns, name ?: generateName!!, name == null, collection(type, ns), JsonObject(obj + ("metadata" to meta)))
           null
         }

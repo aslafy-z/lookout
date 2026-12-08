@@ -224,19 +224,24 @@ object Argo {
       .toSet()
   }
 
-  /** Whether [resource] needs a look: 0 when its health is bad, 1 when it only differs from its source, 2 when all is well. */
+  /** Whether [resource] needs a look, the most pressing first: out of sync, missing, degraded, progressing, then [FINE]. */
   fun rank(resource: ArgoResource): Int =
     when {
-      resource.health?.status in setOf("Degraded", "Missing") -> 0
-      resource.status == "OutOfSync" || resource.health?.status in setOf("Progressing", "Suspended") -> 1
-      else -> 2
+      resource.status == "OutOfSync" -> 0
+      resource.health?.status == "Missing" -> 1
+      resource.health?.status == "Degraded" -> 2
+      resource.health?.status in setOf("Progressing", "Suspended") -> 3
+      else -> FINE
     }
 
-  /** The managed resources by kind: kinds holding a degraded or out-of-sync one first, and those first within a kind. */
+  /** The [rank] of a resource that is synced and healthy, or whose health is not told. */
+  const val FINE = 4
+
+  /** The managed resources by kind: kinds holding one that needs a look first, by the worst [rank], and those first within a kind. */
   fun resourceGroups(resources: List<ArgoResource>): List<ArgoResourceGroup> =
     resources
       .groupBy { it.group to it.kind }
-      .map { (key, rows) -> ArgoResourceGroup(key.first, key.second, rows.sortedWith(compareBy<ArgoResource> { rank(it) }.thenBy { it.namespace.orEmpty() }.thenBy { it.name }), rows.count { rank(it) < 2 }) }
+      .map { (key, rows) -> ArgoResourceGroup(key.first, key.second, rows.sortedWith(compareBy<ArgoResource> { rank(it) }.thenBy { it.namespace.orEmpty() }.thenBy { it.name }), rows.count { rank(it) < FINE }) }
       .sortedWith(compareBy<ArgoResourceGroup> { g -> g.resources.minOf { rank(it) } }.thenBy { it.kind }.thenBy { it.group })
 
   /** The history, the latest sync first. */

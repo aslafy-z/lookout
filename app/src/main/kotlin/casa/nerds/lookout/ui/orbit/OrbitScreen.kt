@@ -98,7 +98,10 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
           if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = gap) } }
           if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
-          if (machines == null) {
+          val alone = s.alone?.takeIf { machines.isNullOrEmpty() }
+          if (alone != null) {
+            aloneFleet(alone, navigate)
+          } else if (machines == null) {
             // The problem line above already says why nothing is shown; "reading" only while it is.
             if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
           } else if (compact) {
@@ -202,16 +205,21 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       // A machine that is not ready already says so in red: one status sentence a row.
       m.talosError?.let { TalosSilent(it, standsAlone = m.ready) }
       FindingLines(m.findings)
-      if (m.unhealthyServices.isNotEmpty()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          m.unhealthyServices.forEach { svc ->
-            Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-              Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HealthGlyph(Health.WARN, size = 10.dp)
-                Text(svc, fontFamily = Mono, style = MaterialTheme.typography.labelMedium)
-              }
-            }
-          }
+      ServiceChips(m.unhealthyServices)
+    }
+  }
+}
+
+/** The Talos services of a machine that are not healthy, a chip each by its id. */
+@Composable
+internal fun ServiceChips(services: List<String>) {
+  if (services.isEmpty()) return
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    services.forEach { svc ->
+      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          HealthGlyph(Health.WARN, size = 10.dp)
+          Text(svc, fontFamily = Mono, style = MaterialTheme.typography.labelMedium)
         }
       }
     }
@@ -224,7 +232,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
  * row when it [standsAlone], on a machine whose Node is still ready.
  */
 @Composable
-private fun TalosSilent(why: Txt, standsAlone: Boolean) {
+internal fun TalosSilent(why: Txt, standsAlone: Boolean) {
   Text(why.text(), style = MaterialTheme.typography.bodySmall, color = if (standsAlone) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
 }
 

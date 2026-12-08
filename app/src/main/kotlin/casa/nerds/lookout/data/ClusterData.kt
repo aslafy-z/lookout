@@ -91,6 +91,10 @@ import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.ResolvedTalosContext
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosClient
+import casa.nerds.lookout.talos.TalosRoster
+import casa.nerds.lookout.talos.RosterMachine
+import casa.nerds.lookout.talos.CosiType
+import casa.nerds.lookout.talos.MemberSpec
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosFileGate
 import casa.nerds.lookout.talos.TalosGate
@@ -249,7 +253,7 @@ class ClusterData(
         if (i == 0) throw e
       } finally {
         made?.let { name ->
-          runCatching {
+          val _ = runCatching {
             gate.send(confirmed)
             kube.writes.apply(WriteAction.Delete("$collection/$name", "DownloadRequest", VeleroPages.GROUP, action.namespace, name, null), dryRun = false, ::versionOf)
           }
@@ -294,7 +298,7 @@ class ClusterData(
       }
     direct.getOrNull()?.let { return it }
     val first = direct.exceptionOrNull()
-    if (first is CancellationException || first is TxtException) throw first!!
+    if (first is CancellationException || first is TxtException) throw first
     val host = VeleroFiles.host(url)
     val proxy = VeleroFiles.proxyPath(url) ?: throw TxtException(txt(R.string.velero_file_unreachable, host, VeleroFiles.command(file)))
     val proxied =
@@ -444,12 +448,12 @@ class ClusterData(
     talosCall {
       val talos = talos()
       try {
-        talos.etcdViews(node)
+        talos.etcdViews(node).views
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         if (node == null) throw e
-        talos.etcdViews(null)
+        talos.etcdViews(null).views
       }
     }
 
@@ -496,8 +500,8 @@ class ClusterData(
    * changed them.
    */
   suspend fun namespacesChanged() {
-    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads, volumeUse) }
-    runCatching { events.refresh() }
+    val _ = runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads, volumeUse) }
+    val _ = runCatching { events.refresh() }
   }
 
   /** The nodes, or none when the credentials may not list them. */
@@ -1045,6 +1049,24 @@ class ClusterData(
       stream = { node, after -> talos().events(node, TalosEventsFeed.TAIL, after) },
     )
 
+  /**
+   * The machines of the cluster from the Talos API alone ([TalosRoster]): the members the
+   * endpoint discovered, etcd's members and the talosconfig's nodes. Read where the node list
+   * cannot be. Fails when the endpoint does not answer; etcd's list may not (no leader), and
+   * the machines are then told without their membership.
+   */
+  val talosRoster: Resource<List<RosterMachine>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      talosCall {
+        val talos = talos()
+        coroutineScope {
+          val etcd = async { runCatching { talos.etcdMembers(null, ROSTER_ETCD_DEADLINE) }.getOrNull() }
+          val members = talos.list(CosiType.MEMBERS, null).map { it.spec(MemberSpec.serializer()) }
+          TalosRoster.of(members, etcd.await(), talosContext()?.nodes.orEmpty())
+        }
+      }
+    }
+
   /** etcd's members as the control plane at [node] lists them, through the Talos API. */
   fun etcdMembers(node: String?): Resource<List<TalosEtcdMember>> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdMembers(node) } }
 
@@ -1114,6 +1136,9 @@ class ClusterData(
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** How long etcd's member list is waited for by [talosRoster]: without a leader it answers only with a failure, late. */
+    private const val ROSTER_ETCD_DEADLINE = 4_000L
 
     /** How long a DownloadRequest is waited for, as the velero command line waits, and how often it is asked. */
     private const val VELERO_LINK_WAIT = 60_000L

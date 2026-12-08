@@ -985,10 +985,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   conditions in full (ComparisonError, SyncError, InvalidSpecError,
   OrphanedResourceWarning...), errors first, the health message, every
   source with the revision last compared (an app with several sources has
-  one per source), how the last operation ended, and what the last sync did
-  to each object, hooks included: the failed ones first, the others behind
-  a row. The resources it manages are grouped by kind, the kinds holding a
-  degraded or out-of-sync one first, each row with its sync and health
+  one per source), how the last operation ended, the resources it manages,
+  and what the last sync did to each object, hooks included: the failed ones
+  first, the others behind a row. That last list comes before the resources
+  only when the sync failed on some; otherwise the resources lead, so an
+  out-of-sync app shows what differs before what was synced. The resources
+  are grouped by kind, the kinds holding one that needs a look first, and
+  within a kind out of sync, missing, degraded, progressing, then the rest,
+  each row with its sync and health
   state and what its health check said (where Argo CD keeps resource health
   out of the Application, the resources its health message names, "Caused
   by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds
@@ -1095,7 +1099,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     links to its release (the storage namespace and release name of its
     status, else as helm-controller names them from the spec). An object
     Helm installed (the `meta.helm.sh/release-name` annotation) links to its
-    release, and the release links to the Secret or ConfigMap that stores it.
+    release while Helm stores that release: an object Argo CD adopted from a
+    Helm install keeps the annotation, not the release, and links to its
+    Argo CD app only. The release links to the Secret or ConfigMap that
+    stores it.
   - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its
@@ -1154,6 +1161,24 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
+  When the node list cannot be read (the API server silent, or refusing the
+  credentials) or the credentials may not list nodes, Machines lists the
+  machines from the Talos API alone under "Kubernetes is not read"
+  (`TalosRoster`, `ClusterData.talosRoster`): the cluster members the
+  endpoint discovered, etcd's members and the talosconfig's nodes, each
+  once, control planes first. A row has the machine's role and etcd
+  membership (a control plane etcd does not list is flagged), its Talos
+  version and address, its load, unhealthy services and the fleet's health
+  findings, and opens the machine's page on its Talos address, which stands
+  on Talos alone. Now says "Talos answers: Machines and etcd are still
+  available." under the failure while the Talos API answers, which opens
+  Machines, and its etcd tile opens through the talosconfig's endpoint.
+  etcd's member list answers only with a leader: without one (quorum lost)
+  it fails with "no leader" after several seconds, so it is given 4 s, and
+  each control plane the cluster discovered is then asked for its own
+  member's status (`TalosClient.etcdViews`). The etcd screen says so above
+  the cards; a member that does not answer keeps its card. A control
+  plane's page links to etcd by name.
   The page of the cluster in use has a Talos section of its own when a
   node reports Talos or a talosconfig is paired (none while discovery has
   not answered), right after how the cluster is reached and signed in to and
@@ -2145,6 +2170,11 @@ An object that Argo CD manages (its tracking annotation or instance label)
 or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
 `helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
 confirmation sheet of a change to it warns that the change may be undone.
+For Argo CD the banner follows the app's sync policy: live edits get
+reverted with self-heal on, show as drift until the next sync with
+auto-sync alone, and until someone syncs without auto-sync (or with
+`automated.enabled: false`). When the app cannot be read, it names the
+owner only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the

@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TopTest {
+  private val json = Json { ignoreUnknownKeys = true }
 
   @Test
   fun podsSumTheirContainersInTheOrderAsked() {
@@ -14,7 +15,7 @@ class TopTest {
         """{"metadata":{"name":"web-0","namespace":"media"},"containers":[{"name":"app","usage":{"cpu":"1","memory":"1Gi"}}]},""" +
         """{"metadata":{"name":"other","namespace":"media"},"containers":[{"name":"app","usage":{"cpu":"5","memory":"5Gi"}}]}""" +
         """]}"""
-    val list = Json { ignoreUnknownKeys = true }.decodeFromString(PodMetricsList.serializer(), body)
+    val list = json.decodeFromString(PodMetricsList.serializer(), body)
     val pods = Top.pods(list, listOf("web-0", "web-1", "web-2"))
     assertEquals(listOf("web-0", "web-1"), pods.map { it.first })
     assertEquals(NodeUsage(1.0, 1024.0 * 1024 * 1024), pods[0].second)

@@ -90,6 +90,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             }
           }
         }
+        // Without a leader etcd lists no member: the cards are the control planes, each as its own member says.
+        if (!r.listed) item { Text(stringResource(R.string.etcd_unlisted), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 4.dp)) }
         if (r.findings.isEmpty()) {
           item { Text(stringResource(R.string.etcd_healthy), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
@@ -101,7 +103,8 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             }
           }
         }
-        items(r.members, key = { it.member.id }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
+        // A member that did not say its id has none: its address tells it apart.
+        items(r.members, key = { "${it.member.id}|${it.member.address}|${it.member.hostname}" }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
       }
     } }
     ActionBar(
@@ -158,7 +161,7 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Un
       Selectable {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
-            listOfNotNull(v.member.address, "id %x".format(v.member.id), s?.protocolVersion?.takeIf { it.isNotEmpty() }?.let { "etcd $it" }).joinToString(" · "),
+            listOfNotNull(v.member.address, v.member.id.takeIf { it != 0L }?.let { "id %x".format(it) }, s?.protocolVersion?.takeIf { it.isNotEmpty() }?.let { "etcd $it" }).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

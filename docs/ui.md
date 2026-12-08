@@ -386,7 +386,8 @@ person who taps its words.
 ### Sheets
 
 - A sheet has the 16 dp gutter of a page, its title in the Title slot, and
-  the corners of a card at its top.
+  the corners of a card at its top. Its state comes from `rememberSheetState`
+  (`ui/components/SheetState.kt`): it opens expanded, with no half-open stop.
 - It says what its action does in one line, with what a person has to know
   before confirming (what changes, what it reaches, whether it can be
   undone). The rest goes under a `Details` fold, so the button is in
@@ -647,7 +648,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The state of a Helm release, its chart, objects, notes and values | The release's page | Its row on Helm releases carries a status only when it is not deployed; the page of a Flux HelmRelease or of an installed object links to it by name |
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
-| etcd members and quorum | etcd | Now tile; a chip on the Talos page, by name |
+| etcd members and quorum | etcd | Now tile; a chip on the Talos page and on a control plane's page, by name; a machine from the Talos API alone says whether etcd lists it |
 | Talos resources of every machine | Its screen | "On every machine" in the bar of a type's screen on one machine; a chip on the Talos page, by name; in Search, a row per type (the type and its group only), opening that screen |
 | The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
 | The events of the Talos machines | Events, merged with the cluster's, behind the "Talos machines" chip | Nowhere |

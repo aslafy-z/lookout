@@ -60,8 +60,8 @@ object Autoscalers {
       val current = (read.getOrNull(i)?.takeIf { same(it, type, field, name) } ?: read.firstOrNull { same(it, type, field, name) })?.at(field, "current")
       val (want, now) =
         when (kind) {
-          "Utilization" -> target?.at("averageUtilization")?.text()?.let { "$it %" } to current?.at("averageUtilization")?.text()?.let { "$it %" }
-          "AverageValue" -> target?.at("averageValue")?.text() to current?.at("averageValue")?.text()
+          "Utilization" -> target.at("averageUtilization")?.text()?.let { "$it %" } to current?.at("averageUtilization")?.text()?.let { "$it %" }
+          "AverageValue" -> target.at("averageValue")?.text() to current?.at("averageValue")?.text()
           else -> target?.at("value")?.text() to current?.at("value")?.text()
         }
       val of =
@@ -154,7 +154,7 @@ object Autoscalers {
       when {
         able != null -> txt(R.string.hpa_cannot_scale)
         unread != null -> plural(R.plurals.hpa_metrics_unread, current, current)
-        atMaxOver -> txt(R.string.hpa_at_max_over, current, max, shortName(over!!.name), over.current.orEmpty(), over.target)
+        atMaxOver -> txt(R.string.hpa_at_max_over, current, max, shortName(over.name), over.current.orEmpty(), over.target)
         current >= max -> txt(R.string.hpa_at_max, current, max)
         desired != current && desired > 0 -> txt(R.string.hpa_scaling, current, desired)
         shown != null -> plural(R.plurals.hpa_steady_metric, current, current, shortName(shown.name), shown.current.orEmpty(), shown.target)

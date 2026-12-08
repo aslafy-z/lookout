@@ -93,6 +93,11 @@ android {
       // Bouncy Castle jars each ship the same license and version files.
       excludes += "/META-INF/{LICENSE.md,NOTICE.md,versions/9/OSGI-INF/MANIFEST.MF}"
     }
+    // These libraries come stripped from their AARs; the build has no NDK to strip them again.
+    jniLibs {
+      keepDebugSymbols +=
+        listOf("libandroidx.graphics.path.so", "libimage_processing_util_jni.so", "libjni_cb_term.so", "libsurface_util_jni.so").map { "**/$it" }
+    }
   }
 }
 
