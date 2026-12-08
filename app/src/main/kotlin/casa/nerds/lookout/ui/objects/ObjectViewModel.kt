@@ -6,7 +6,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
@@ -77,6 +77,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -178,9 +179,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   suspend fun schemaFields(source: ObjectEdits.Source): List<SchemaField> =
     source.type?.let { (data ?: throw TxtException(txt(R.string.error_no_cluster))).schemaFields(it) }.orEmpty()
 
-  /** Sends [action] to the cluster this object was read from, or checks it with a dry run; a delete takes [unlocked]. */
-  suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent {
-    val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, unlocked)
+  /** Sends [action] to the cluster this object was read from with [proof] of the device unlock, or checks it with a dry run. */
+  suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent {
+    val sent = (data ?: throw TxtException(txt(R.string.error_no_cluster))).write(action, dryRun, proof)
     if (!dryRun && action is WriteAction.Delete) deleted = true
     return sent
   }
@@ -329,6 +330,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
+    // Whether a claim may grow is its StorageClass's to say, named on the claim.
+    val expansion =
+      async {
+        if (key.kind != "PersistentVolumeClaim" || type.group.isNotEmpty()) return@async null
+        val name = objectRead.await().path("spec", "storageClassName")?.str()
+        val storageClass = if (name.isNullOrEmpty()) null else runCatching { client.raw("/apis/storage.k8s.io/v1/storageclasses/" + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull()
+        ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
+      }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
     val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull() else null }
     val endpointSlices =
@@ -507,7 +516,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       actions = actions,
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
-          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind))
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
     )
   }

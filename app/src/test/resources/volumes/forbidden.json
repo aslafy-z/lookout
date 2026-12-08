@@ -1,0 +1,13 @@
+{
+  "kind": "Status",
+  "apiVersion": "v1",
+  "metadata": {},
+  "status": "Failure",
+  "message": "nodes \"lookout-control-plane\" is forbidden: User \"system:serviceaccount:vf-volume-fill:vf-limited\" cannot get resource \"nodes/proxy\" in API group \"\" at the cluster scope",
+  "reason": "Forbidden",
+  "details": {
+    "name": "lookout-control-plane",
+    "kind": "nodes"
+  },
+  "code": 403
+}

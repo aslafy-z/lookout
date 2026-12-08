@@ -79,6 +79,11 @@
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
+    <string name="now_volume_detail">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
+    <string name="now_volume_inodes">inodes %1$d %% used</string>
+    <string name="now_volume_pods">Mounted by %1$s</string>
+    <string name="now_group_volumes">%1$d claims filling up</string>
+    <string name="now_group_volumes_full">%1$d claims nearly full</string>
     <string name="now_flux_detail">Flux %1$s · %2$s · %3$s</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>
@@ -910,11 +915,20 @@
         <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
     </plurals>
-    <string name="error_not_unlocked">Not sent: a delete needs the screen lock confirmed right before it.</string>
+    <string name="error_not_unlocked">Not sent: a change needs the screen lock confirmed right before it.</string>
     <string name="edit">Edit</string>
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>
     <string name="edit_resources">Requests and limits</string>
+    <string name="edit_size">Size</string>
+    <string name="edit_field_size">Storage</string>
+    <string name="edit_size_note">A claim grows and never shrinks back.</string>
+    <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
+    <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
+    <string name="edit_refused_size_unbound">Only a bound claim can grow.</string>
+    <string name="edit_refused_size_quantity">%1$s is not a size. Write it as 20Gi or 500Gi.</string>
+    <string name="edit_refused_size_same">The claim asks for %1$s already.</string>
+    <string name="edit_refused_size_smaller">A claim never shrinks: give more than %1$s.</string>
     <string name="edit_data">Data key</string>
     <string name="edit_field">Spec field</string>
     <string name="edit_field_reading">Reading the schema of this kind.</string>
@@ -1031,6 +1045,8 @@
     <string name="write_edit_field_title">Change this field?</string>
     <string name="write_edit_field_remove_title">Remove this field?</string>
     <string name="write_edit_field_effect">Changes one field of the spec. What reconciles this kind acts on it.</string>
+    <string name="write_edit_size_title">Give this claim more room?</string>
+    <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
@@ -1305,7 +1321,7 @@
     <string name="drain_unlock">Unlock and drain</string>
     <string name="drain_stop">Stop</string>
     <string name="drain_stop_note">Stop sends no further eviction. The node stays cordoned, and pods already evicted go on stopping.</string>
-    <string name="drain_continue">Continue</string>
+    <string name="drain_continue">Unlock and continue</string>
     <string name="drain_close">Close</string>
     <string name="drain_retry">Retry</string>
     <string name="drain_step_waiting">Waiting its turn</string>
@@ -1602,6 +1618,15 @@
     </plurals>
     <string name="object_ready_of">%1$d of %2$d ready</string>
     <string name="object_claim_not_bound">Not bound: no volume holds this claim yet.</string>
+    <string name="claim_use">Used</string>
+    <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
+    <string name="claim_use_full">Nearly full: writes will soon fail</string>
+    <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
+    <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>
+    <string name="claim_use_refused">Not known: these credentials may not read the kubelets (nodes/proxy).</string>
+    <string name="claim_use_unread">Not measured: %1$s did not answer.</string>
+    <string name="claim_use_none">The kubelet measures nothing for this volume type.</string>
+    <string name="claim_use_failed">Not read: %1$s</string>
     <string name="object_no_endpoint">No endpoint</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>

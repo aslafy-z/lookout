@@ -16,23 +16,23 @@ class ShellWindowTest {
   @Test
   fun startsLockedAndOpensForTheContainerConfirmed() {
     assertFalse(window.covers(app))
-    window.unlock(app)
+    window.open(app, Confirmed())
     assertTrue(window.covers(app))
     assertEquals(app, window.open.value)
   }
 
   @Test
   fun anotherContainerOrClusterIsNotCovered() {
-    window.unlock(app)
+    window.open(app, Confirmed())
     assertFalse(window.covers(sidecar))
     assertFalse(window.covers(app.copy(cluster = "file/prod")))
-    window.unlock(sidecar)
+    window.open(sidecar, Confirmed())
     assertFalse(window.covers(app))
   }
 
   @Test
   fun endsAfterTenMinutesIdle() {
-    window.unlock(app)
+    window.open(app, Confirmed())
     now += ShellWindow.IDLE_MS - 1
     assertTrue(window.covers(app))
     now += 1
@@ -42,7 +42,7 @@ class ShellWindowTest {
 
   @Test
   fun activityStartsTheIdleTimeAgain() {
-    window.unlock(app)
+    window.open(app, Confirmed())
     now += ShellWindow.IDLE_MS - 1
     window.active()
     now += ShellWindow.IDLE_MS - 1
@@ -52,7 +52,7 @@ class ShellWindowTest {
 
   @Test
   fun endsAfterMoreThanAMinuteInTheBackground() {
-    window.unlock(app)
+    window.open(app, Confirmed())
     window.onLeave()
     now += ShellWindow.AWAY_MS
     window.onReturn()
@@ -66,7 +66,7 @@ class ShellWindowTest {
 
   @Test
   fun endsWhileStillInTheBackgroundOnceAskedAfterAMinute() {
-    window.unlock(app)
+    window.open(app, Confirmed())
     window.onLeave()
     now += ShellWindow.AWAY_MS
     window.expire()
@@ -78,8 +78,15 @@ class ShellWindowTest {
 
   @Test
   fun endsWhenClosed() {
-    window.unlock(app)
+    window.open(app, Confirmed())
     window.close()
+    assertFalse(window.covers(app))
+  }
+
+  @Test
+  fun anOperationThatEndedOpensNoWindow() {
+    val ended = Confirmed().apply { close() }
+    assertTrue(runCatching { window.open(app, ended) }.exceptionOrNull() is NotUnlockedException)
     assertFalse(window.covers(app))
   }
 }

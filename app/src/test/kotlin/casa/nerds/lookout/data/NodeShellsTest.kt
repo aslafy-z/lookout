@@ -24,7 +24,9 @@ class NodeShellsTest {
 
   private fun base() = server.url("").toString().trimEnd('/')
 
-  private fun shells() = NodeShells(WriteGate { readOnly }) { KubeNodeShell(base(), OkHttpClient()) }
+  private val opened = mutableListOf<ExecTarget>()
+
+  private fun shells() = NodeShells(WriteGate { readOnly }, { target, _ -> opened += target }) { KubeNodeShell(base(), OkHttpClient()) }
 
   private fun writes() = KubeWrites(base(), OkHttpClient())
 
@@ -35,7 +37,7 @@ class NodeShellsTest {
   @Test
   fun creatingSendsThePodOfTheNode() = runTest {
     server.enqueue(MockResponse(body = "{}"))
-    val sent = shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = false)
+    val sent = shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = false, proof = freshProof())
     assertEquals("/api/v1/namespaces/default/pods?fieldManager=lookout", server.takeRequest().target)
     assertEquals(KubeNodeShell.pod("lookout-node-worker-1-ab12c", "default", "worker-1", "busybox:stable"), sent.body)
   }
@@ -43,8 +45,8 @@ class NodeShellsTest {
   @Test
   fun aReadOnlyClusterRefusesThePodAndItsDryRunBeforeAnythingIsSent() = runTest {
     readOnly = true
-    assertTrue(runCatching { shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = true) }.exceptionOrNull() is ReadOnlyException)
-    assertTrue(runCatching { shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = false) }.exceptionOrNull() is ReadOnlyException)
+    assertTrue(runCatching { shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = true, proof = null) }.exceptionOrNull() is ReadOnlyException)
+    assertTrue(runCatching { shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = false, proof = freshProof()) }.exceptionOrNull() is ReadOnlyException)
     assertEquals(0, server.requestCount)
   }
 
@@ -80,5 +82,23 @@ class NodeShellsTest {
     assertTrue(error is IllegalStateException)
     assertEquals(1, server.requestCount)
     assertEquals("GET", server.takeRequest().method)
+  }
+
+  @Test
+  fun aPodIsCreatedOnlyWithAFreshProofAndOpensItsShellWindow() = runTest {
+    assertTrue(runCatching { shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = false, proof = null) }.exceptionOrNull() is NotUnlockedException)
+    val used = freshProof()
+    server.enqueue(MockResponse(body = "{}"))
+    shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = false, proof = used)
+    assertEquals(listOf(ExecTarget("default", "lookout-node-worker-1-ab12c", KubeNodeShell.CONTAINER)), opened)
+    assertTrue(runCatching { shells().create("default", "lookout-node-worker-1-ab12d", "worker-1", "busybox:stable", dryRun = false, proof = used) }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(1, server.requestCount)
+  }
+
+  @Test
+  fun aRefusedPodOpensNoShellWindow() = runTest {
+    server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"forbidden"}"""))
+    assertTrue(runCatching { shells().create("default", "lookout-node-worker-1-ab12c", "worker-1", "busybox:stable", dryRun = false, proof = freshProof()) }.isFailure)
+    assertTrue(opened.isEmpty())
   }
 }

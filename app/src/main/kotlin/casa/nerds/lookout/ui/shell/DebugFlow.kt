@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
-import casa.nerds.lookout.data.ShellPlace
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.FlatRows
@@ -47,7 +46,7 @@ fun debugLabel(pod: KubePod): Int = if (ShellChoice.debugContainers(pod).isNotEm
 @Composable
 fun DebugContainerFlow(pod: KubePod, container: String?, onDone: (ShellKey?) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val cluster = remember { app.clusters.selected.value } ?: return
+  remember { app.clusters.selected.value } ?: return
   val running = pod.runningContainers
   var picked by remember { mutableStateOf(container ?: running.singleOrNull()) }
   val namespace = pod.metadata.namespace.orEmpty()
@@ -60,8 +59,7 @@ fun DebugContainerFlow(pod: KubePod, container: String?, onDone: (ShellKey?) -> 
     if (name == null) {
       onDone(null)
     } else {
-      // The sheet asked for the unlock before adding the container, or before opening the one that runs.
-      app.shell.unlock(ShellPlace(cluster.key, ExecTarget(namespace, pod.metadata.name, name)))
+      // The sheet opened the shell window of the container, with the unlock it asked for.
       onDone(ShellKey(namespace, pod.metadata.name, name, ShellChoice.command(ShellChoice.SHELLS.first(), Terminals.available), Terminals.available))
     }
   }

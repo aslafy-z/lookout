@@ -63,7 +63,8 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
-  val debug = remember { app.data(cluster).debug }
+  val data = remember { app.data(cluster) }
+  val debug = data.debug
   // A name serves once: a container that was added keeps it, whether or not it then starts.
   var name by remember { mutableStateOf(KubeDebug.newName()) }
   var image by remember { mutableStateOf(app.shellSettings.debugImage(cluster.key) ?: KubeDebug.DEFAULT_IMAGE) }
@@ -84,7 +85,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
     if (running == null || reuse != null || image.isBlank()) return@LaunchedEffect
     // The image is being typed: the API server is asked once it stands still.
     delay(CHECK_AFTER_MS)
-    runCatching { debug.add(target, name, image.trim(), dryRun = true) }
+    runCatching { debug.add(target, name, image.trim(), dryRun = true, proof = null) }
       .onSuccess {
         request = it
         check = context.getString(R.string.write_dry_run_ok)
@@ -163,13 +164,14 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
           scope.launch {
             try {
               if (reuse != null) {
-                if (!app.shell.covers(ShellPlace(cluster.key, target.copy(container = reuse)))) requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse · ${cluster.context}")
+                val place = target.copy(container = reuse)
+                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse · ${cluster.context}"))
                 onDone(reuse)
               } else {
                 val chosen = image.trim()
                 val added = name
-                requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container} · ${cluster.context}")
-                debug.add(target, added, chosen, dryRun = false)
+                // The addition opens the new container's shell window too: its shell opens without a second prompt.
+                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container} · ${cluster.context}"))
                 name = KubeDebug.newName()
                 app.shellSettings.setDebugImage(cluster.key, chosen)
                 starting = added

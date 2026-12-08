@@ -110,9 +110,10 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
     job =
       scope.launch {
         try {
-          if (!started) requireUnlock(context, title, "$node · ${cluster.context}")
+          // Each run is an operation of its own: going on after Stop asks for the unlock again.
+          val proof = requireUnlock(context, title, "$node · ${cluster.context}")
           started = true
-          drain.run(withBare)
+          drain.run(withBare, proof)
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {

@@ -26,7 +26,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.rememberUpdatedState
-import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.data.Proof
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,7 +68,7 @@ import casa.nerds.lookout.ui.theme.Corners
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean, Unlocked?) -> Sent, onDone: (String?) -> Unit) {
+fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent, onDone: (String?) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var action by remember { mutableStateOf(initial) }
@@ -291,6 +291,7 @@ internal fun titleOf(a: WriteAction) =
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Image -> R.string.write_edit_image_title
+        is ObjectEdit.Size -> R.string.write_edit_size_title
         is ObjectEdit.Env -> if (e.value == null) R.string.write_edit_env_remove_title else R.string.write_edit_env_title
         is ObjectEdit.Resources -> if (e.quantity == null) R.string.write_edit_resources_remove_title else R.string.write_edit_resources_title
         is ObjectEdit.Data -> if (e.value == null) R.string.write_edit_data_remove_title else R.string.write_edit_data_title
@@ -341,6 +342,7 @@ internal fun effectOf(a: WriteAction) =
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect
         is ObjectEdit.Data -> R.string.write_edit_data_effect
         is ObjectEdit.Field -> R.string.write_edit_field_effect
+        is ObjectEdit.Size -> R.string.write_edit_size_effect
         is ObjectEdit.Image, is ObjectEdit.Env, is ObjectEdit.Resources -> R.string.write_edit_template_effect
       }
   }

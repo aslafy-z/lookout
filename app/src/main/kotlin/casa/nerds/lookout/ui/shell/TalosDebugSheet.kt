@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.ShellPlace
 import casa.nerds.lookout.data.TalosDebugShells
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.TalosDebugTarget
@@ -134,17 +133,16 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
           scope.launch {
             try {
               val asked = run
-              requireUnlock(context, title, "$machine · ${cluster.context}")
+              val proof = requireUnlock(context, title, "$machine · ${cluster.context}")
               var last = PullState()
-              data.talosDebug.pull(asked).conflate().collect {
+              // The pull opens the machine's shell window too: its shell opens without a second prompt.
+              data.talosDebug.pull(asked, machine, proof).conflate().collect {
                 last = it
                 pull = it
               }
               val stored = last.name?.takeIf { it.isNotEmpty() } ?: asked.image
               // Kept once the machine has the image: a mistyped one is not offered again.
               app.shellSettings.setTalosDebugImage(cluster.key, asked.profile.name, asked.image)
-              // The owner has just confirmed for this machine: its shell opens without a second prompt.
-              app.shell.unlock(ShellPlace(cluster.key, TalosDebugShells.target(machine)))
               onOpen(ShellKey(namespace = "", pod = machine, container = TalosDebugShells.CONTAINER, shell = asked.args, terminal = true, talos = TalosDebugTarget(machine, asked, stored)))
             } catch (e: Exception) {
               error = e.message
