@@ -101,6 +101,9 @@ class VpaPagesTest {
       page.rows,
     )
     assertTrue(page.entries.isEmpty())
+    // The generic list of conditions reads the recommender's troubles as troubles.
+    assertEquals(mapOf("NoPodsMatched" to false, "RecommendationProvided" to false, "ConfigUnsupported" to false), ObjectFacts.conditions(json("vpa-orphan.json")).associate { it.type to it.healthy })
+    assertFalse(ObjectFacts.conditions(json("vpa-cache.json")).first { it.type == "LowConfidence" }.healthy)
     assertEquals("Auto · no recommendation yet", Vpas.row(json("vpa-orphan.json"), emptyList(), hpas).en().detail)
   }
 
