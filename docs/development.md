@@ -289,7 +289,20 @@ stats) and a kube-state-metrics that watches pods, and in the namespace
 `logging` a single-node VictoriaLogs fed by a vlagent that reads the
 container logs of each node (seven days kept, on a 1 Gi claim), so every
 integration screen, kind page, chart, Now item and log history has data. No operator runs: the objects carry
-the status a real one would write, with dates set relative to the load. It
+the status a real one would write, with dates set relative to the load.
+`autoscalers.yaml` and `autoscaling.yaml` hold the node autoscalers:
+Karpenter's NodePools (`default` at its limits, `gpu` whose EC2NodeClass
+finds no subnet), NodeClaims ready, drifted and being replaced, failing to
+launch and never registered, a ProvisioningRequest, a batch in the
+namespace `autoscaling` that no node can take, and a stand-in of Cluster
+Autoscaler in kube-system (a Deployment and a Service named as its chart
+names them, and the status it publishes, with a node group in backoff).
+`autoscalers.sh` writes Cluster Autoscaler's events on the batch's pods;
+events last an hour, so run it again to see them. The status reads as
+silent 10 min after a load, as a Cluster Autoscaler that stopped would:
+load the fixtures again to see it healthy. The pages were checked against
+the upstream CRDs (Karpenter v1.15.2, its AWS provider v1.15.4) on a
+throwaway kind cluster; the fixtures' CRDs are schemaless. It
 also creates namespaces to try the shell in. `shell` has a busybox Deployment
 with two replicas and a `pause` pod, whose image has no shell.
 `shell-restricted` enforces the restricted Pod Security Standard on its `pause`

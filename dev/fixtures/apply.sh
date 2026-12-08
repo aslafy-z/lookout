@@ -15,6 +15,12 @@ dated "$dir/integrations.yaml" | kubectl apply -f -
 # Certificates and CloudNativePG clusters keep their status behind the status subresource.
 dated "$dir/integrations-status.yaml" | kubectl apply -f -
 dated "$dir/integrations-status.yaml" | kubectl apply --server-side --force-conflicts --field-manager=lookout-fixtures --subresource=status -f -
+# A batch that waits for nodes and Cluster Autoscaler's status, Karpenter and a ProvisioningRequest
+# with their status, then the autoscaler's events on the pods that wait.
+dated "$dir/autoscaling.yaml" | kubectl apply -f -
+dated "$dir/autoscalers.yaml" | kubectl apply -f -
+dated "$dir/autoscalers.yaml" | kubectl apply --server-side --force-conflicts --field-manager=lookout-fixtures --subresource=status -f -
+"$dir/autoscalers.sh"
 # The Helm fixtures need the helm CLI; the rest loads without it.
 if command -v helm >/dev/null; then "$dir/helm.sh"; else echo "helm not found: skipping the Helm fixtures" >&2; fi
 kubectl apply -f "$dir/metrics.yaml"
