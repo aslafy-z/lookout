@@ -1,0 +1,8 @@
+region = before-any-section
+[profile ok]
+region = us-east-2
+this line has no delimiter
+
+[profile ok]
+sso_start_url = https://example.awsapps.com/start
+=nameless

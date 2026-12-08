@@ -25,7 +25,8 @@ sealed interface CloudInput {
     override fun toString() = "AwsKeys(<redacted>)"
   }
 
-  data class AwsSso(val startUrl: String, val ssoRegion: String, val accountId: String, val roleName: String, val region: String) : CloudInput
+  /** IAM Identity Center, then [roleArn] assumed with its credentials when there is one. */
+  data class AwsSso(val startUrl: String, val ssoRegion: String, val accountId: String, val roleName: String, val region: String, val roleArn: String? = null) : CloudInput
 
   data class Google(val clientId: String, val clientSecret: String) : CloudInput {
     override fun toString() = "Google(<redacted>)"
@@ -115,6 +116,7 @@ class CloudSignIn(
         accountId = input.accountId,
         roleName = input.roleName,
         region = input.region,
+        roleArn = input.roleArn,
         clientId = client.clientId,
         clientSecret = client.clientSecret,
         clientExpiresAt = client.expiresAt,

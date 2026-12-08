@@ -373,7 +373,10 @@ Each line opens on its detail. The full description of every screen is in
   Identity Center, a Google account through your OAuth client, an Entra ID
   account or service principal, an API token or key), checked with the
   cloud, stored encrypted and never shown again; the token is made on the
-  phone (SigV4 for EKS) and renewed before it expires.
+  phone (SigV4 for EKS) and renewed before it expires. An EKS cluster whose
+  kubeconfig names an AWS profile starts from the laptop's `~/.aws/config`,
+  imported like a kubeconfig (access keys only with `~/.aws/credentials`,
+  when you choose to send it).
 - Optional app lock: fingerprint or screen lock when Lookout opens and when
   it comes back after a chosen time away.
 - A per-cluster read-only switch that refuses every write, every shell and

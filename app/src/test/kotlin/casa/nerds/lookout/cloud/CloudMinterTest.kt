@@ -72,6 +72,23 @@ class CloudMinterTest {
   }
 
   @Test
+  fun assumesTheRoleOfAProfileWithTheIdentityCenterCredentials() {
+    server.enqueue(MockResponse(body = """{"roleCredentials":{"accessKeyId":"ASIASSO","secretAccessKey":"s","sessionToken":"st","expiration":${(now + 3600) * 1000}}}"""))
+    server.enqueue(MockResponse(body = assumed("ASIAROLE", now + 3600)))
+    val sso = CloudCredentials.AwsSso("https://example.awsapps.com/start", "eu-west-1", "123456789012", "ReadOnly", "us-west-2", "cid", "csecret", now + 86400, "at1", now + 3600, "rt1", roleArn = "arn:aws:iam::210987654321:role/eks-admin")
+    val minter = CloudMinter(eks, clients())
+    assertTrue(url(minter.mint(sso, now).token.token).contains("X-Amz-Credential=ASIAROLE%2F"))
+    assertEquals("at1", take().headers["x-amz-sso_bearer_token"])
+    val assume = take()
+    assertTrue(assume.body!!.utf8().contains("RoleArn=arn%3Aaws%3Aiam%3A%3A210987654321%3Arole%2Feks-admin"))
+    // The SSO role's own keys sign the AssumeRole call.
+    assertTrue(assume.headers["Authorization"]!!.contains("Credential=ASIASSO/"))
+    // Kept until near their end, as for an access key.
+    minter.mint(sso, now + 840)
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
   fun anIdentityCenterSignInWithNothingLeftToRenewEnds() {
     val sso = CloudCredentials.AwsSso("https://x.awsapps.com/start", "eu-west-1", "1", "r", "us-west-2", "cid", "csecret", now + 86400, "at1", now - 1, null)
     assertThrows(CredentialsRefused::class.java) { CloudMinter(eks, clients()).mint(sso, now) }
