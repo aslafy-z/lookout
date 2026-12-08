@@ -15,6 +15,7 @@ import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogStore
@@ -35,6 +36,7 @@ import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.Listed
@@ -119,6 +121,13 @@ interface Clients {
 
   /** Fails when no talosconfig is paired with the cluster. */
   suspend fun talos(): TalosClient
+
+  /**
+   * The version of [kind] in [group] Lookout's designed code reads on this cluster: the newest
+   * of [casa.nerds.lookout.kube.KnownVersions] it serves, or null. Takes no turn of the queue,
+   * so a read may ask it.
+   */
+  suspend fun versionOf(group: String, kind: String): String?
 }
 
 /** The resource a read asked for by id, or null when the machine has none under that id. */
@@ -167,7 +176,7 @@ class ClusterData(
    */
   suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent =
     try {
-      gate.write(dryRun, proof) { kube().writes.apply(action, dryRun) }
+      gate.write(dryRun, proof) { kube().writes.apply(action, dryRun, ::versionOf) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -342,21 +351,31 @@ class ClusterData(
 
   val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
 
-  val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed("argoproj.io", "applications")) { Integrations.argoApps(kube, it) } } }
+  /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */
+  val argoApps: Resource<List<ArgoApp>> =
+    Resource(scope, queue) {
+      val version = versionOf(KnownVersions.ARGO, "Application") ?: return@Resource emptyList()
+      kube().let { kube -> kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) } }
+    }
 
-  val cephClusters: Resource<List<CephCluster>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed("ceph.rook.io", "cephclusters")) { Integrations.cephClusters(kube, it) } } }
+  /** The Rook CephClusters; none where the cluster serves them at no version Lookout knows. */
+  val cephClusters: Resource<List<CephCluster>> =
+    Resource(scope, queue) {
+      val version = versionOf(KnownVersions.CEPH, "CephCluster") ?: return@Resource emptyList()
+      kube().let { kube -> kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) } }
+    }
 
   /** The cert-manager Certificates that need a person. Certificates change slowly, so they are read seldom. */
   val certificateTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue, poll = SLOW_POLL) {
-      val list = listed(kube(), IntegrationPages.CERT_MANAGER, "v1", "certificates")
+      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CERT_MANAGER, "Certificate", "certificates")
       withContext(Dispatchers.Default) { Attention.certificates(list, Instant.now()) }
     }
 
   /** The CloudNativePG clusters that need a person. */
   val databaseTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
-      val list = listed(kube(), IntegrationPages.CNPG, "v1", "clusters")
+      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CNPG, "Cluster", "clusters")
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
     }
 
@@ -368,30 +387,17 @@ class ClusterData(
   val vpaTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      val vpas = listed(kube, Vpas.GROUP, Vpas.VERSIONS.first(), Vpas.PLURAL)
+      val vpas = IntegrationReads.listed(kube, ::versionOf, Vpas.GROUP, Vpas.KIND, Vpas.PLURAL)
       val restarted = pods.state.value.value?.filter { it.restarts > 0 }?.mapTo(HashSet()) { it.namespace }
       val namespaces = vpas.mapNotNull { ((it["metadata"] as? JsonObject)?.get("namespace") as? JsonPrimitive)?.contentOrNull }.distinct().filter { restarted == null || it in restarted }
       val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
       withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
     }
 
-  /**
-   * The Flux Kustomizations and HelmReleases that need a person. A cluster may run Flux without
-   * its helm-controller, or serve HelmReleases at their earlier version.
-   */
+  /** The Flux Kustomizations and HelmReleases that need a person. */
   val fluxTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
-      val kube = kube()
-      val kustomizations = listed(kube, IntegrationPages.FLUX_KUSTOMIZE, "v1", "kustomizations")
-      var releases = emptyList<JsonObject>()
-      for (version in listOf("v2", "v2beta2")) {
-        try {
-          releases = listed(kube, IntegrationPages.FLUX_HELM, version, "helmreleases")
-          break
-        } catch (e: KubeApiException) {
-          if (e.code != 404) throw e
-        }
-      }
+      val (kustomizations, releases) = IntegrationReads.flux(kube(), ::versionOf)
       withContext(Dispatchers.Default) {
         val now = Instant.now()
         (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
@@ -423,10 +429,6 @@ class ClusterData(
     HelmHistory(queue, load = { helmSnapshots.read(key)?.charts }, save = { helmSnapshots.write(key, HelmSnapshot(it)) }, read = { HelmReads.payload(kube(), it) })
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-
-  /** Every object of the namespaced kind [plural] of [group] the credentials may read, as JSON. */
-  private suspend fun listed(kube: KubeClient, group: String, version: String, plural: String): List<JsonObject> =
-    kube.access.list(Listed(group, plural)) { namespace -> items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, namespace))) }
 
   /**
    * The PersistentVolumeClaims that wait for a volume nothing will bring. The StorageClasses,
@@ -571,7 +573,11 @@ class ClusterData(
   val metadata: Resource<MetadataIndex> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet"))
+      // A built-in kind of an integration (HTTPRoute) is read at the version Lookout knows that the cluster serves, and left out where it serves none.
+      val kinds =
+        (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet"))).mapNotNull { t ->
+          if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
+        }
       val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
       val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
       // Kinds the cluster does not serve (no Gateway API, say) are skipped; all refused is a failure.
@@ -581,6 +587,16 @@ class ClusterData(
 
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
   val catalog: Resource<ApiCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
+
+  private val readingCatalog = Mutex()
+
+  /** The catalog read without a turn, once, for [versionOf] before [catalog] was ever read. */
+  @Volatile private var firstCatalog: ApiCatalog? = null
+
+  override suspend fun versionOf(group: String, kind: String): String? {
+    val known = catalog.last.value.value ?: firstCatalog ?: readingCatalog.withLock { firstCatalog ?: ApiCatalog(kube().discoverKinds()).also { firstCatalog = it } }
+    return known.version(group, kind)
+  }
 
   private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
 
@@ -603,7 +619,8 @@ class ClusterData(
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
   suspend fun kindOf(kind: String, group: String?): ApiKind? {
-    ResourceTypes.forKind(kind)?.takeIf { group == null || it.group == group }?.let { return ApiKind(it, kind.lowercase(), emptyList()) }
+    // A built-in kind of an integration (HTTPRoute) is served at versions only the catalog knows.
+    ResourceTypes.forKind(kind)?.takeIf { (group == null || it.group == group) && KnownVersions.of(it.group, it.kind) == null }?.let { return ApiKind(it, kind.lowercase(), emptyList()) }
     val known = catalog.state.value.value ?: run {
       catalog.refresh(Priority.USER).await()
       catalog.state.value.value

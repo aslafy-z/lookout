@@ -26,17 +26,14 @@ data class VpaGap(val container: String, val resource: String, val request: Doub
 /**
  * The VerticalPodAutoscaler (autoscaling.k8s.io): its designed page, the row it gets on the page
  * of the workload it targets, whether it fights an HPA, and the containers it would have spared
- * an OOM kill. Written for the versions in [VERSIONS]: an object of another version opens on the
- * generic page, so a field a new version adds or renames cannot break it. Fields this code does
- * not know are left alone and a value it does not know (an update mode) is shown as written.
+ * an OOM kill. Written for the versions [KnownVersions] gives it: an object of another version
+ * gets no page here, so a field a new version adds or renames cannot break it. Fields this code
+ * does not know are left alone and a value it does not know (an update mode) is shown as written.
  */
 object Vpas {
   const val GROUP = "autoscaling.k8s.io"
   const val KIND = "VerticalPodAutoscaler"
   const val PLURAL = "verticalpodautoscalers"
-
-  /** The versions the designed page knows, the preferred first. */
-  val VERSIONS = listOf("v1")
 
   /** An OOM kill older than this says nothing of the requests the pod runs with now. */
   val OOM_WINDOW: Duration = Duration.ofHours(1)
@@ -47,14 +44,14 @@ object Vpas {
   /** What a container policy controls when it does not say. */
   private val DEFAULT_RESOURCES = listOf("cpu", "memory")
 
-  /** The known version to read among the [served] ones, null when the cluster serves none of them. */
-  fun version(served: List<String>): String? = VERSIONS.firstOrNull { it in served }
-
   /** Whether [obj] is in a version the designed page knows, by its apiVersion. */
-  fun known(obj: JsonObject): Boolean = obj.at("apiVersion")?.text() in VERSIONS.map { "$GROUP/$it" }
+  fun known(obj: JsonObject): Boolean {
+    val apiVersion = obj.at("apiVersion")?.text() ?: return false
+    return apiVersion.substringBefore('/') == GROUP && KnownVersions.pick(GROUP, KIND, listOf(apiVersion.substringAfter('/'))) != null
+  }
 
-  /** The path that lists the VPAs of [namespace], or of every namespace, in the preferred known version. */
-  fun listPath(namespace: String?): String = "/apis/$GROUP/${VERSIONS.first()}" + namespace?.let { "/namespaces/$it" }.orEmpty() + "/$PLURAL"
+  /** The path that lists the VPAs of [namespace] at [version]. */
+  fun listPath(namespace: String, version: String): String = "/apis/$GROUP/$version/namespaces/$namespace/$PLURAL"
 
   /** The update mode as written; a VPA that does not say updates as Auto. */
   fun mode(vpa: JsonObject): String = vpa.at("spec", "updatePolicy", "updateMode")?.text() ?: "Auto"
@@ -393,8 +390,11 @@ object Vpas {
 
   private fun memory(bytes: Double): String = KindPages.bytes(bytes.toLong().toString())
 
+  /** The CPU and memory of a map of quantities: the only resources a VPA sizes. */
   private fun JsonElement.quantities(key: String): Map<String, String> =
-    (at(key) as? JsonObject).orEmpty().mapNotNull { (k, v) -> v.text()?.let { k to it } }.toMap()
+    (at(key) as? JsonObject).orEmpty().filterKeys { it in SIZED }.mapNotNull { (k, v) -> v.text()?.let { k to it } }.toMap()
+
+  private val SIZED = setOf("cpu", "memory")
 
   private fun why(condition: JsonElement): String? =
     listOfNotNull(condition.at("reason")?.text(), condition.at("message")?.text()).filter { it.isNotEmpty() }.distinct().joinToString(": ").ifEmpty { null }

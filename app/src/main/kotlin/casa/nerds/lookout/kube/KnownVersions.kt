@@ -1,0 +1,88 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.txt
+
+/** The version of a kind in a group Lookout's designed code reads on a cluster ([KnownVersions.pick] on what it serves), or null. */
+typealias VersionOf = suspend (group: String, kind: String) -> String?
+
+/** A kind Lookout has designed code for (a page, a screen, a read for Now, a write), with the [versions] that code reads, newest first. */
+data class Known(val group: String, val kind: String, val versions: List<String>)
+
+/**
+ * The one place that says which versions of an integration's kinds Lookout's designed code
+ * knows. A kind is read, written and shown on its designed page or screen only at one of these
+ * versions, the newest the cluster serves ([pick]); a cluster that serves it at none of them
+ * gets the generic page, and the integration's reads for Now are skipped. A new version of a
+ * CRD is added here once its page has been checked against it.
+ */
+object KnownVersions {
+  const val ARGO = "argoproj.io"
+  const val CEPH = "ceph.rook.io"
+
+  val all: List<Known> =
+    listOf(
+      Known(ARGO, "Application", listOf("v1alpha1")),
+      Known(ARGO, "ApplicationSet", listOf("v1alpha1")),
+      Known(ARGO, "AppProject", listOf("v1alpha1")),
+      Known(CEPH, "CephCluster", listOf("v1")),
+      Known(CEPH, "CephBlockPool", listOf("v1")),
+      Known(CEPH, "CephFilesystem", listOf("v1")),
+      Known(CEPH, "CephObjectStore", listOf("v1")),
+      Known(IntegrationPages.CERT_MANAGER, "Certificate", listOf("v1")),
+      Known(IntegrationPages.CERT_MANAGER, "Issuer", listOf("v1")),
+      Known(IntegrationPages.CERT_MANAGER, "ClusterIssuer", listOf("v1")),
+      Known(IntegrationPages.CERT_MANAGER, "CertificateRequest", listOf("v1")),
+      Known(IntegrationPages.CNPG, "Cluster", listOf("v1")),
+      Known(IntegrationPages.CNPG, "Backup", listOf("v1")),
+      // v1 is v1beta1 promoted without a change of shape.
+      Known(IntegrationPages.GATEWAY, "Gateway", listOf("v1", "v1beta1")),
+      Known(IntegrationPages.GATEWAY, "GatewayClass", listOf("v1", "v1beta1")),
+      Known(IntegrationPages.GATEWAY, "HTTPRoute", listOf("v1", "v1beta1")),
+      Known(IntegrationPages.VICTORIA_METRICS, "VMSingle", listOf("v1beta1")),
+      Known(IntegrationPages.VICTORIA_METRICS, "VMCluster", listOf("v1beta1")),
+      Known(IntegrationPages.VICTORIA_METRICS, "VMAgent", listOf("v1beta1")),
+      Known(IntegrationPages.VICTORIA_METRICS, "VMAlert", listOf("v1beta1")),
+      Known(IntegrationPages.VICTORIA_METRICS, "VMRule", listOf("v1beta1")),
+      Known(IntegrationPages.PROMETHEUS, "PrometheusRule", listOf("v1")),
+      Known(IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", listOf("v1")),
+      // v2beta1 has no history: the page reads the last applied revision instead.
+      Known(IntegrationPages.FLUX_HELM, "HelmRelease", listOf("v2", "v2beta2", "v2beta1")),
+      Known(Vpas.GROUP, Vpas.KIND, listOf("v1")),
+    )
+
+  private val byKind = all.associateBy { it.group to it.kind }
+
+  /** What Lookout knows of [kind] in [group]; null when it has no designed code for it. */
+  fun of(group: String, kind: String): Known? = byKind[group to kind]
+
+  /** The newest version of [kind] in [group] Lookout knows among the [served] ones; null when it knows none of them, or has no designed code for the kind. */
+  fun pick(group: String, kind: String, served: Collection<String>): String? = of(group, kind)?.versions?.firstOrNull { it in served }
+
+  /** How an object page reads an object: at [type]; with its designed page and actions only when [designed]; [note] says why it is generic. */
+  data class PageRead(val type: ResourceType, val designed: Boolean, val note: Txt?)
+
+  /**
+   * How an object page reads an object of [served], the kind as the catalog serves it: at the
+   * version its designed page knows, or, where the cluster serves none of them, as served on the
+   * generic page, with a line that says so. A kind without designed code is read as served.
+   */
+  suspend fun pageRead(served: ResourceType, versionOf: VersionOf): PageRead {
+    if (of(served.group, served.kind) == null) return PageRead(served, designed = true, note = null)
+    val version = versionOf(served.group, served.kind) ?: return PageRead(served, designed = false, note = txt(R.string.object_version_unknown, served.kind, served.version))
+    return PageRead(served.copy(version = version), designed = true, note = null)
+  }
+
+  /** [version], as [versionOf][VersionOf] gave it for [kind], for a read or a write that cannot go without; refused in words when it is null. */
+  fun needed(kind: String, version: String?): String = version ?: throw TxtException(txt(R.string.error_kind_version_unknown, kind))
+
+  /**
+   * Whether the cluster serves a kind of [groups] at a version Lookout knows, from the versions
+   * each group serves ([served]): by group, as discovery reads them. A group whose versions are
+   * not known counts as served.
+   */
+  fun servesAny(groups: Collection<String>, served: Map<String, List<String>>): Boolean =
+    groups.any { g -> served[g]?.let { versions -> all.any { it.group == g && it.versions.any(versions::contains) } } ?: true }
+}

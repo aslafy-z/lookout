@@ -23,6 +23,8 @@ import casa.nerds.lookout.kube.Namespaces
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Vpas
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
@@ -164,7 +166,7 @@ data class ObjectDetail(
   val failing: List<KubePod> = emptyList(),
   /** What a namespace's ResourceQuotas let it use, and how much of it is used. */
   val quotas: List<QuotaUse> = emptyList(),
-  /** Why a kind with a designed page opens on the generic one: the version it was read in is not one the page knows. */
+  /** Lookout has a designed page for the kind, but not at the version the cluster serves: the page is the generic one, and says so. */
   val versionNote: Txt? = null,
 )
 
@@ -327,13 +329,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
-          val type = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+          val served = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+          val at = KnownVersions.pageRead(served, data::versionOf)
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
-          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type, index) } }
-          val detail = read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) })
+          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index) } }
+          val detail =
+            read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
@@ -360,8 +364,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** The shared read of the Services of the object's namespace, for the kinds whose page links those in front of their pods. */
   private fun services(data: ClusterData?) = key.namespace?.takeIf { key.kind in WITH_SERVICES }?.let { data?.serviceSelectors(it) }
 
-  private suspend fun load(client: KubeClient, found: ResourceType, index: MetadataIndex?): Read = coroutineScope {
-    val type = knownVersion(client, found)
+  /** [designed] is false for a kind of an integration served at no version its designed page knows: it gets the generic page and no action. */
+  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?): Read = coroutineScope {
     val ns = key.namespace
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
@@ -393,7 +397,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val limitRangeList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/limitranges") }.getOrNull()) else emptyList() }
     // The VerticalPodAutoscaler of a workload; a cluster without one, or that does not let them be listed, has none.
     val sizedByVpa = ns != null && type.group == "apps" && key.kind in VPA_TARGETS
-    val vpaList = async { if (sizedByVpa) items(runCatching { client.raw(Vpas.listPath(ns)) }.getOrNull()) else emptyList() }
+    val vpaList = async { if (sizedByVpa) versionOf(Vpas.GROUP, Vpas.KIND)?.let { v -> items(runCatching { client.raw(Vpas.listPath(ns, v)) }.getOrNull()) }.orEmpty() else emptyList() }
     // A VPA's page compares its targets with the pods of its workload, and looks for an HPA that fights it.
     val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
     val namespacePodsOfVpa = async { if (vpaPage) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
@@ -435,7 +439,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
     var guards: List<Entry> = emptyList()
-    var versionNote: Txt? = null
     var autoscaler: AutoscalerHold? = null
     var failing: List<KubePod> = emptyList()
     var quotas: List<QuotaUse> = emptyList()
@@ -579,13 +582,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        val designed =
-          if (vpaPage) {
-            val target = Vpas.target(raw)
-            val targetPods = namespacePodsOfVpa.await().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }
-            Vpas.page(raw, targetPods, hpaList.await()).also { if (it == null) versionNote = txt(R.string.object_version_unknown, raw.path("apiVersion")?.str().orEmpty()) }
-          } else IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))
-        designed?.let {
+        val gateways = if (designed) gateways(client, type, raw, versionOf) else Gateways(emptyList(), emptyList())
+        val designedPage =
+          when {
+            !designed -> null
+            vpaPage -> {
+              val target = Vpas.target(raw)
+              Vpas.page(raw, namespacePodsOfVpa.await().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }, hpaList.await())
+            }
+            else -> IntegrationPages.of(type.group, key.kind, raw, gateways = gateways.read)?.let { it.copy(rows = it.rows + gateways.unread) }
+          }
+        designedPage?.let {
           page = it
           it.headline?.let { h ->
             headline = h
@@ -612,7 +619,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
     if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
 
-    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name))
+    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val detail = ObjectDetail(
       key = key,
       headline = headline,
@@ -643,7 +650,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       autoscaler = autoscaler,
       failing = failing,
       quotas = quotas,
-      versionNote = versionNote,
       managedBy = managedBy,
       actions = actions,
       edits =
@@ -669,31 +675,33 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
   }
 
-  /**
-   * [type] in a version its designed page knows: a kind whose page is written for some versions
-   * only is read in one of them when the cluster serves it, even where it prefers a newer one.
-   */
-  private suspend fun knownVersion(client: KubeClient, type: ResourceType): ResourceType {
-    if (type.group != Vpas.GROUP || type.kind != Vpas.KIND || type.version in Vpas.VERSIONS) return type
-    val served = runCatching { (client.raw("/apis/${type.group}")["versions"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.path("version")?.str() } }.getOrDefault(emptyList())
-    return Vpas.version(served)?.let { type.copy(version = it) } ?: type
-  }
-
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */
   private suspend fun hpas(client: KubeClient, namespace: String): List<JsonObject> = items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$namespace/horizontalpodautoscalers") }.getOrNull())
 
-  /** The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on. One that cannot be read is left out. */
-  private suspend fun gateways(client: KubeClient, type: ResourceType, route: JsonObject): List<JsonObject> = coroutineScope {
-    if (type.group != IntegrationPages.GATEWAY || key.kind != "HTTPRoute") return@coroutineScope emptyList()
-    // A Gateway is served in the version its routes are.
-    val gateway = type.copy(kind = "Gateway", plural = "gateways")
-    (route.path("spec", "parentRefs") as? kotlinx.serialization.json.JsonArray).orEmpty()
-      .mapNotNull { it as? JsonObject }
-      .filter { (it.path("kind")?.str() ?: "Gateway") == "Gateway" && (it.path("group")?.str() ?: IntegrationPages.GATEWAY) == IntegrationPages.GATEWAY }
-      .mapNotNull { ref -> ref.path("name")?.str()?.let { (ref.path("namespace")?.str() ?: key.namespace) to it } }
-      .distinct()
-      .map { (namespace, name) -> async { runCatching { client.raw(gateway.path(namespace, name)) }.getOrNull() } }
-      .mapNotNull { it.await() }
+  /** The Gateways an HTTPRoute names that were [read], and a row for each that could not be, with why. */
+  private class Gateways(val read: List<JsonObject>, val unread: List<Pair<Txt, Txt>>)
+
+  /**
+   * The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on, at
+   * the version Lookout knows that the cluster serves. One that cannot be read is told in a row of
+   * the page: the route's own status still says whether its parents took it.
+   */
+  private suspend fun gateways(client: KubeClient, type: ResourceType, route: JsonObject, versionOf: VersionOf): Gateways = coroutineScope {
+    if (type.group != IntegrationPages.GATEWAY || key.kind != "HTTPRoute") return@coroutineScope Gateways(emptyList(), emptyList())
+    val version = versionOf(IntegrationPages.GATEWAY, "Gateway") ?: return@coroutineScope Gateways(emptyList(), emptyList())
+    val gateway = ResourceType("Gateway", IntegrationPages.GATEWAY, version, "gateways", namespaced = true)
+    val reads =
+      (route.path("spec", "parentRefs") as? kotlinx.serialization.json.JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .filter { (it.path("kind")?.str() ?: "Gateway") == "Gateway" && (it.path("group")?.str() ?: IntegrationPages.GATEWAY) == IntegrationPages.GATEWAY }
+        .mapNotNull { ref -> ref.path("name")?.str()?.let { (ref.path("namespace")?.str() ?: key.namespace) to it } }
+        .distinct()
+        .map { (namespace, name) -> async { "$namespace/$name" to runCatching { client.raw(gateway.path(namespace, name)) } } }
+        .awaitAll()
+    Gateways(
+      reads.mapNotNull { it.second.getOrNull() },
+      reads.mapNotNull { (name, read) -> read.exceptionOrNull()?.let { txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(it).sentence) } },
+    )
   }
 
   companion object {

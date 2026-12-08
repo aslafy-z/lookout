@@ -25,7 +25,8 @@ import kotlinx.serialization.json.putJsonObject
  */
 object IntegrationWrites {
 
-  fun argoPath(namespace: String, name: String) = "/apis/argoproj.io/v1alpha1/namespaces/$namespace/applications/$name"
+  /** An Argo CD Application at [version], the one [KnownVersions] picks for the cluster. */
+  fun argoPath(version: String, namespace: String, name: String) = "/apis/${KnownVersions.ARGO}/$version/namespaces/$namespace/applications/$name"
 
   /** What a person can do to the object of [kind] in [group] served at [path], given its state. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<WriteAction> {

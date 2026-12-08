@@ -153,8 +153,8 @@ class VpaPagesTest {
     assertNull(Vpas.page(v2, podsOf("Deployment", "api"), hpas))
     assertNull(Vpas.targeting(listOf(v2), "Deployment", "api"))
     assertNotNull(Vpas.targeting(listOf(api), "Deployment", "api"))
-    assertEquals("v1", Vpas.version(listOf("v2", "v1")))
-    assertNull(Vpas.version(listOf("v2")))
+    assertEquals("v1", KnownVersions.pick(Vpas.GROUP, Vpas.KIND, listOf("v2", "v1")))
+    assertNull(KnownVersions.pick(Vpas.GROUP, Vpas.KIND, listOf("v2")))
   }
 
   private fun JsonObject.obj(key: String) = this[key] as JsonObject
