@@ -145,7 +145,7 @@ class LinksTest {
 
   @Test
   fun objectsOfAnIntegrationOpenItsScreen() {
-    assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Object("Alertmanager", "monitoring", "main", "monitoring.coreos.com")))
+    assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Object("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
   }
 
   @Test

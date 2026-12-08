@@ -37,6 +37,7 @@ object ReasonClass {
   const val OOM_BELOW_TARGET = "oom-below-target"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
+  const val SCRAPE = "scrape"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -57,6 +58,8 @@ object Reason {
   const val PROGRESSING = "progressing"
   const val FILLING = "filling"
   const val FULL = "full"
+  const val DOWN = "down"
+  const val SELECTS_NOTHING = "selects-nothing"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -100,6 +103,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.OomBelowTarget -> ItemId(kind, namespace, workload, ReasonClass.OOM_BELOW_TARGET)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
+      is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
     }
 
 /**
@@ -155,6 +159,8 @@ val AttentionItem.trouble: String
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
+      // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
+      is AttentionItem.Scrape -> if (empty) Reason.SELECTS_NOTHING else if (failing) Reason.FAILING else Reason.DOWN
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

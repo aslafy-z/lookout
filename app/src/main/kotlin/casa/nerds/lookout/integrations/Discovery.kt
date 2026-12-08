@@ -25,6 +25,8 @@ enum class IntegrationKind(val title: String) {
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
   VERTICAL_POD_AUTOSCALER("Vertical Pod Autoscaler"),
+  PROMETHEUS_OPERATOR("Prometheus operator"),
+  VM_OPERATOR("VictoriaMetrics operator"),
   TALOS("Talos Linux");
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
@@ -73,6 +75,8 @@ object Discovery {
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
       "autoscaling.k8s.io" to IntegrationKind.VERTICAL_POD_AUTOSCALER,
+      "monitoring.coreos.com" to IntegrationKind.PROMETHEUS_OPERATOR,
+      "operator.victoriametrics.com" to IntegrationKind.VM_OPERATOR,
     )
 
   /** Talos, when the kubelets report it as their OS image (`Talos (v1.14.7)`). */

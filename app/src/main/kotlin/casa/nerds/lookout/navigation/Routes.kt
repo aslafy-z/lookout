@@ -23,8 +23,12 @@ private fun unknownVersion(key: ObjectKey, catalog: ApiCatalog): Boolean {
  */
 private val ARGO_LIST_KINDS = setOf("ApplicationSet")
 
-/** The Alertmanager objects of the Prometheus and VictoriaMetrics operators, each with its group. */
-private val ALERTMANAGERS = mapOf("Alertmanager" to "monitoring.coreos.com", "VMAlertmanager" to "operator.victoriametrics.com")
+/**
+ * The Alertmanager objects that open the alerts, each with its group: the VictoriaMetrics
+ * operator's. The Prometheus operator's Alertmanager has a page of its own (replicas, version,
+ * the AlertmanagerConfigs it selects).
+ */
+private val ALERTMANAGERS = mapOf("VMAlertmanager" to "operator.victoriametrics.com")
 
 /** The machine page a Node opens on: a Node and its machine are one page. */
 fun machineScreen(key: ObjectKey): MachineKey? = if (key.kind == "Node" && key.group.isNullOrEmpty()) MachineKey(null, key.name) else null
@@ -41,7 +45,8 @@ fun helmObjectKey(obj: HelmObject, releaseNamespace: String, catalog: ApiCatalog
 
 /**
  * The integration screen an object has in place of the object page, when Lookout has one: an
- * ApplicationSet opens the list of Argo CD apps, an Alertmanager its alerts, a Helm release its
+ * ApplicationSet opens the list of Argo CD apps, a VMAlertmanager its alerts (an Alertmanager of the
+ * Prometheus operator has a page of its own), a Helm release its
  * page, whichever way it was reached (Search, Events, a link). A null group (an event names
  * kinds without their group) counts as the integration's, except for a Helm release: it is no
  * API kind, so no event names one and only Lookout's own group for it tells it from a custom

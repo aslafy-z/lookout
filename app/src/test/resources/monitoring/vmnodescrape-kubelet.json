@@ -1,0 +1,40 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMNodeScrape",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMNodeScrape\",\"metadata\":{\"annotations\":{},\"name\":\"kubelet\",\"namespace\":\"mon-demo\"},\"spec\":{\"bearerTokenFile\":\"/var/run/secrets/kubernetes.io/serviceaccount/token\",\"interval\":\"30s\",\"path\":\"/metrics/cadvisor\",\"port\":\"10250\",\"scheme\":\"https\",\"tlsConfig\":{\"caFile\":\"/var/run/secrets/kubernetes.io/serviceaccount/ca.crt\",\"insecureSkipVerify\":true}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:00:32Z",
+  "generation": 1,
+  "name": "kubelet",
+  "namespace": "mon-demo",
+  "resourceVersion": "1376",
+  "uid": "1908c2df-2e62-43fb-97b9-686aa4e7854d"
+ },
+ "spec": {
+  "bearerTokenFile": "/var/run/secrets/kubernetes.io/serviceaccount/token",
+  "interval": "30s",
+  "path": "/metrics/cadvisor",
+  "port": "10250",
+  "scheme": "https",
+  "tlsConfig": {
+   "caFile": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
+   "insecureSkipVerify": true
+  }
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:24Z",
+    "lastUpdateTime": "2026-12-08T01:01:24Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmagent.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}
