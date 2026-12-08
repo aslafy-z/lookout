@@ -21,7 +21,9 @@ data class Trouble(val message: Txt, val failing: Boolean)
 
 /**
  * Designed pages for the kinds of integrations that have no screen of their own: cert-manager,
- * CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus operators, Flux. Each reads one
+ * CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus operators, Flux, Karpenter's
+ * NodeClaims and NodeClasses ([Karpenter]), Cluster Autoscaler's ProvisioningRequests and
+ * CapacityBuffers. A NodePool reads its NodeClaims too: its page is [Karpenter.nodePool]. Each reads one
  * object's JSON; kinds are told apart by API group, since several operators name a kind Cluster,
  * Backup or Gateway.
  */
@@ -33,6 +35,8 @@ object IntegrationPages {
   const val PROMETHEUS = "monitoring.coreos.com"
   const val FLUX_KUSTOMIZE = "kustomize.toolkit.fluxcd.io"
   const val FLUX_HELM = "helm.toolkit.fluxcd.io"
+  /** Cluster Autoscaler's kinds: ProvisioningRequest, CapacityBuffer. */
+  const val AUTOSCALING = "autoscaling.x-k8s.io"
   private const val FLUX_SOURCE = "source.toolkit.fluxcd.io"
 
   /** A certificate this close to its end should have been renewed already. */
@@ -76,6 +80,15 @@ object IntegrationPages {
       PROMETHEUS -> if (kind == "PrometheusRule") rules(obj) else null
       FLUX_KUSTOMIZE -> if (kind == "Kustomization") kustomization(obj) else null
       FLUX_HELM -> if (kind == "HelmRelease") helmRelease(obj) else null
+      Karpenter.GROUP -> if (kind == "NodeClaim") Karpenter.nodeClaim(obj, now) else null
+      Karpenter.AWS -> if (kind == "EC2NodeClass") Karpenter.nodeClass(group, obj) else null
+      Karpenter.AZURE -> if (kind == "AKSNodeClass") Karpenter.nodeClass(group, obj) else null
+      AUTOSCALING ->
+        when (kind) {
+          "ProvisioningRequest" -> provisioningRequest(obj)
+          "CapacityBuffer" -> capacityBuffer(obj)
+          else -> null
+        }
       else -> null
     }
 
@@ -791,6 +804,68 @@ object IntegrationPages {
   private fun fluxSource(ref: JsonElement?, ns: String?): Ref? {
     val name = ref?.at("name")?.text() ?: return null
     return Ref(ref.at("kind")?.text() ?: return null, ref.at("namespace")?.text() ?: ns, name, FLUX_SOURCE)
+  }
+
+  // Cluster Autoscaler's kinds
+
+  /**
+   * A ProvisioningRequest: whether Cluster Autoscaler took it and made room for its pods, and
+   * the pod sets it asks room for, each with its PodTemplate.
+   */
+  fun provisioningRequest(obj: JsonObject): KindPage {
+    val ns = obj.namespace()
+    val failed = obj.condition("Failed").isTrue()
+    val provisioned = obj.condition("Provisioned").isTrue()
+    val accepted = obj.condition("Accepted").isTrue()
+    val expired = obj.condition("BookingExpired").isTrue()
+    val revoked = obj.condition("CapacityRevoked").isTrue()
+    val sets = obj.list("spec", "podSets")
+    val pods = sets.sumOf { it.int("count") ?: 0 }
+    val headline =
+      when {
+        failed -> R.string.state_failed
+        revoked -> R.string.pr_state_revoked
+        expired -> R.string.pr_state_expired
+        provisioned -> R.string.pr_state_provisioned
+        accepted -> R.string.state_accepted
+        else -> R.string.state_pending
+      }
+    return KindPage(
+      listOf(stat("$pods", R.string.stat_pods), stat(txt(headline), R.string.stat_status, failed || revoked)),
+      listOfNotNull(obj.at("spec", "provisioningClassName")?.text()?.let { row(R.string.label_class, it) }),
+      txt(R.string.list_pod_sets),
+      sets.mapNotNull { set ->
+        val template = set.at("podTemplateRef", "name")?.text() ?: return@mapNotNull null
+        Entry(template, plural(R.plurals.intg_pods, set.int("count") ?: 0, set.int("count") ?: 0), target = Ref("PodTemplate", ns, template))
+      },
+      headline = txt(headline),
+      problem = when {
+        failed -> why(obj.condition("Failed"))?.let(::raw) ?: txt(R.string.state_failed)
+        revoked -> why(obj.condition("CapacityRevoked"))?.let(::raw)
+        else -> null
+      },
+    )
+  }
+
+  /** A CapacityBuffer: how many spare pods' worth of room it keeps against how many it holds, and what it sizes them on. */
+  fun capacityBuffer(obj: JsonObject): KindPage {
+    val ns = obj.namespace()
+    val spec = obj.at("spec")
+    val want = spec.int("replicas")
+    val held = obj.at("status").int("replicas")
+    val unmet = obj.list("status", "conditions").firstOrNull { it.at("status")?.text() == "False" }
+    val template = (obj.at("status", "podTemplateRef", "name") ?: spec?.at("podTemplateRef", "name"))?.text()
+    val scalable = spec?.at("scalableRef")?.let { r -> r.at("name")?.text()?.let { Ref(r.at("kind")?.text() ?: return@let null, ns, it, r.at("apiGroup")?.text()?.ifEmpty { null }?.takeIf { g -> g != "apps" }) } }
+    return KindPage(
+      listOfNotNull(held?.let { h -> stat(if (want != null) "$h/$want" else "$h", R.string.stat_replicas, want != null && h < want) }),
+      listOfNotNull(
+        spec?.at("percentage")?.text()?.let { row(R.string.label_percentage, "$it %") },
+        (obj.at("status", "provisioningStrategy") ?: spec?.at("provisioningStrategy"))?.text()?.let { row(R.string.label_strategy, it) },
+      ),
+      headline = txt(if (unmet == null) R.string.state_ready else R.string.state_not_ready),
+      problem = unmet?.let { c -> raw(listOfNotNull(c.at("type")?.text(), why(c)).joinToString(": ")) },
+      links = listOfNotNull(template?.let { txt(R.string.link_pod_template) to Ref("PodTemplate", ns, it) }, scalable?.let { raw(it.kind.lowercase()) to it }),
+    )
   }
 
   /** `main@sha1:4be1a7f0c2d9` as `main@4be1a7f`; a version or a tag stays as it is. */

@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.ui.integrations.Views
@@ -40,6 +41,8 @@ data class NowReads(
   val certificates: List<AttentionItem>? = null,
   val databases: List<AttentionItem>? = null,
   val flux: List<AttentionItem>? = null,
+  val karpenter: List<AttentionItem>? = null,
+  val autoscaler: List<AttentionItem>? = null,
   val helm: List<HelmRelease>? = null,
   val failed: Set<IntegrationKind> = emptySet(),
 ) {
@@ -61,12 +64,14 @@ data class NowReads(
     if (IntegrationKind.CERT_MANAGER in failed) s = s.copy(certificates = previous.certificates)
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
+    if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter)
+    if (IntegrationKind.CLUSTER_AUTOSCALER in failed) s = s.copy(autoscaler = previous.autoscaler)
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
 
   private fun fresh(previous: NowSnapshot?, now: Instant): NowSnapshot {
-    val core = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings))
+    val core = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings))
     val argo = apps?.let { Views.apps(it) }
     val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
     val cephLine = ceph?.let { Views.ceph(it) }
@@ -105,6 +110,8 @@ data class NowReads(
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
+      karpenter = karpenter.orEmpty(),
+      autoscaler = autoscaler.orEmpty(),
     )
   }
 }

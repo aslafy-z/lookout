@@ -64,5 +64,6 @@ fun AttentionItem.en(): AttentionItem =
     is AttentionItem.Certificate -> copy(message = raw(message.en()))
     is AttentionItem.Database -> copy(message = raw(message.en()))
     is AttentionItem.Flux -> copy(message = raw(message.en()))
+    is AttentionItem.NodePool -> copy(blocked = blocked?.let { raw(it.en()) })
     else -> this
   }

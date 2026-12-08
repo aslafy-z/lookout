@@ -76,8 +76,9 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val pulling by vm.pulling.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
-  // What runs on the machines themselves has its own screen: etcd on the control planes, Ceph on the disks.
-  val links = rememberViews().filter { it.kind == IntegrationKind.TALOS || it.kind == IntegrationKind.ROOK_CEPH }
+  // What runs on the machines themselves has its own screen: etcd on the control planes, Ceph on
+  // the disks; and what adds and removes machines: Karpenter's NodePools, Cluster Autoscaler.
+  val links = rememberViews().filter { it.kind in MACHINE_VIEWS }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Text(stringResource(R.string.tab_orbit), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
@@ -285,3 +286,5 @@ private fun Counts(m: FleetMachine) {
   }
 }
 
+/** The integrations whose views Machines links: what runs on the machines, and what adds and removes them. */
+private val MACHINE_VIEWS = setOf(IntegrationKind.TALOS, IntegrationKind.ROOK_CEPH, IntegrationKind.KARPENTER, IntegrationKind.CLUSTER_AUTOSCALER)

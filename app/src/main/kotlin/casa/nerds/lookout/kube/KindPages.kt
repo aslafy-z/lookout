@@ -77,6 +77,7 @@ val Entry.tap: RowTap
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
  * [listTitle]. [needsLook] marks the headline amber: the state answers but asks for a look.
+ * [limits] are the caps of the object against what it uses (a Karpenter NodePool's), as bars.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -89,6 +90,7 @@ data class KindPage(
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
   val needsLook: Boolean = false,
+  val limits: List<QuotaUse> = emptyList(),
 )
 
 object KindPages {

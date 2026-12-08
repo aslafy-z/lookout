@@ -34,6 +34,8 @@ import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
@@ -378,6 +380,36 @@ class ClusterData(
     Resource(scope, queue) {
       val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CNPG, "Cluster", "clusters")
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
+    }
+
+  /**
+   * Karpenter's NodePools that launch nothing (at their limits, or blocked) and NodeClaims stuck
+   * before they are ready. Both are cluster-wide; none where the cluster serves them at no
+   * version Lookout knows.
+   */
+  val karpenterTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue) {
+      val kube = kube()
+      coroutineScope {
+        val pools = async { versionOf(Karpenter.GROUP, "NodePool")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodepools")) }.orEmpty() }
+        val claims = async { versionOf(Karpenter.GROUP, "NodeClaim")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodeclaims")) }.orEmpty() }
+        val p = pools.await()
+        val c = claims.await()
+        withContext(Dispatchers.Default) { Karpenter.poolItems(p) + Karpenter.claimItems(c, Instant.now()) }
+      }
+    }
+
+  /** Cluster Autoscaler silent or unhealthy, and its node groups in backoff, from the status it publishes where discovery found it. */
+  val autoscalerTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue) {
+      val kube = kube()
+      integrations.ready(kube)
+      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource emptyList()
+      val cm = kube.raw("/api/v1/namespaces/$ns/configmaps/${ClusterAutoscaler.STATUS}")
+      withContext(Dispatchers.Default) {
+        val status = ClusterAutoscaler.status(cm)
+        ClusterAutoscaler.items(ns, status, ClusterAutoscaler.written(cm, status), Instant.now())
+      }
     }
 
   /** The Flux Kustomizations and HelmReleases that need a person. */
