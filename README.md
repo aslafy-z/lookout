@@ -206,6 +206,9 @@ Each line opens on its detail. The full description of every screen is in
 - Snooze a card or a group for 1 h, 8 h, 24 h or until it changes: it
   leaves the list and the count, and "N snoozed" at the end brings it back.
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
+- While nothing needs a person, what comes next: the CronJobs that run
+  within the hour, certificates and volumes close to their limit, and what
+  Argo CD and Helm changed in the last week.
 - The last state is kept encrypted on disk, so a cold start shows it at once
   with the time it was read.
 - A home-screen widget shows what needs you in one or several clusters
