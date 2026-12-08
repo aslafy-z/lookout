@@ -5,14 +5,21 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** One kind the cluster serves and lists, with what people type for it. */
-data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>) {
+/**
+ * One kind the cluster serves and lists, with what people type for it. [type] is in the preferred
+ * version of its group; [served] holds every version the cluster serves it in.
+ */
+data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val served: List<String> = listOf(type.version)) {
   val kind: String
     get() = type.kind
 
   /** Built in to Lookout's index; every other kind is read on demand. */
   val builtIn: Boolean
     get() = ResourceTypes.forKind(type.kind)?.group == type.group
+
+  /** In a group of Kubernetes itself, which wins over a CRD's kind of the same name (Calico's NetworkPolicy). */
+  val kubernetes: Boolean
+    get() = type.group.isEmpty() || type.group.endsWith(".k8s.io")
 
   /** `certificates.cert-manager.io`, as kubectl names it. */
   val fullName: String
@@ -34,7 +41,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
    * The kind a word names: a kind, plural, singular or short name, or `plural.group`. A word that
    * names kinds of several groups prefers the built-in one, then the shortest group.
    */
-  fun resolve(word: String): ApiKind? = byWord[word.lowercase()]?.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenBy { it.type.group.length })?.firstOrNull()
+  fun resolve(word: String): ApiKind? = byWord[word.lowercase()]?.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenByDescending { it.kubernetes }.thenBy { it.type.group.length })?.firstOrNull()
 
   /** The kind [word] names (kind, plural, singular or short name, any case) in [group] when given. */
   fun resolve(word: String, group: String?): ApiKind? =
@@ -42,7 +49,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
 
   /** The kind of an object, by its group when known. */
   fun find(kind: String, group: String?): ApiKind? =
-    kinds.filter { it.kind == kind && (group == null || it.type.group == group) }.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenBy { it.type.group.length }).firstOrNull()
+    kinds.filter { it.kind == kind && (group == null || it.type.group == group) }.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenByDescending { it.kubernetes }.thenBy { it.type.group.length }).firstOrNull()
 
   /** Kinds whose names start with [typed], for completion: built-in first, then by name. */
   fun matching(typed: String): List<ApiKind> {
@@ -71,8 +78,12 @@ class ApiCatalog(val kinds: List<ApiKind>) {
       if (doc.str("kind") != "APIGroupDiscoveryList") return null
       return doc.arr("items").mapNotNull { it as? JsonObject }.flatMap { group ->
         val name = (group["metadata"] as? JsonObject)?.str("name").orEmpty()
+        val versions = group.arr("versions").mapNotNull { it as? JsonObject }
+        // The versions that serve each resource, the preferred first.
+        val servedIn = HashMap<String, MutableList<String>>()
+        versions.forEach { ver -> ver.str("version")?.let { v -> ver.arr("resources").mapNotNull { (it as? JsonObject)?.str("resource") }.forEach { servedIn.getOrPut(it) { mutableListOf() } += v } } }
         // The first version is the preferred one.
-        val version = group.arr("versions").firstOrNull() as? JsonObject ?: return@flatMap emptyList()
+        val version = versions.firstOrNull() ?: return@flatMap emptyList()
         val v = version.str("version") ?: return@flatMap emptyList()
         version.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
           val plural = r.str("resource") ?: return@mapNotNull null
@@ -82,13 +93,18 @@ class ApiCatalog(val kinds: List<ApiKind>) {
             ResourceType(kind, name, v, plural, namespaced = r.str("scope") == "Namespaced"),
             singular = r.str("singularResource") ?: kind.lowercase(),
             shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+            served = servedIn[plural] ?: listOf(v),
           )
         }
       }
     }
 
-    /** Kinds of one APIResourceList (`/apis/<group>/<version>`), skipping subresources. */
-    fun fromResourceList(group: String, version: String, doc: JsonObject): List<ApiKind> =
+    /**
+     * Kinds of one APIResourceList (`/apis/<group>/<version>`), skipping subresources. [served]
+     * are the versions of the group, which the list of groups gives without telling which kind
+     * each serves.
+     */
+    fun fromResourceList(group: String, version: String, doc: JsonObject, served: List<String> = listOf(version)): List<ApiKind> =
       doc.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
         val plural = r.str("name")?.takeIf { '/' !in it } ?: return@mapNotNull null
         val kind = r.str("kind") ?: return@mapNotNull null
@@ -97,6 +113,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
           ResourceType(kind, group, version, plural, namespaced = (r["namespaced"] as? JsonPrimitive)?.contentOrNull == "true"),
           singular = r.str("singularName")?.ifEmpty { null } ?: kind.lowercase(),
           shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+          served = served,
         )
       }
 

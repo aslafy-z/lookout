@@ -69,4 +69,27 @@ class ApiCatalogTest {
     val list = json("""{"resources":[{"name":"widgets","singularName":"widget","namespaced":true,"kind":"Widget","verbs":["list"]},{"name":"widgets/status","kind":"Widget","verbs":["get"]}]}""")
     assertEquals(listOf("widgets"), ApiCatalog.fromResourceList("example.com", "v1", list).map { it.type.plural })
   }
+
+  @Test
+  fun aKindKnowsEveryVersionItIsServedIn() {
+    val doc =
+      json(
+        """
+        {"kind":"APIGroupDiscoveryList","items":[
+          {"metadata":{"name":"cilium.io"},"versions":[
+            {"version":"v3","resources":[{"resource":"ciliumnetworkpolicies","responseKind":{"kind":"CiliumNetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]},
+            {"version":"v2","resources":[{"resource":"ciliumnetworkpolicies","responseKind":{"kind":"CiliumNetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]}
+          ]},
+          {"metadata":{"name":"projectcalico.org"},"versions":[{"version":"v3","resources":[{"resource":"networkpolicies","responseKind":{"kind":"NetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]}]},
+          {"metadata":{"name":"networking.k8s.io"},"versions":[{"version":"v1","resources":[{"resource":"networkpolicies","responseKind":{"kind":"NetworkPolicy"},"scope":"Namespaced","verbs":["list"]}]}]}
+        ]}
+        """
+      )
+    val kinds = ApiCatalog(ApiCatalog.fromAggregated(doc)!!)
+    val cilium = kinds.find("CiliumNetworkPolicy", "cilium.io")!!
+    assertEquals("v3", cilium.type.version)
+    assertEquals(listOf("v3", "v2"), cilium.served)
+    // Calico's NetworkPolicy has a group as long as Kubernetes's: the kind without a group is Kubernetes's.
+    assertEquals("networking.k8s.io", kinds.find("NetworkPolicy", null)!!.type.group)
+  }
 }
