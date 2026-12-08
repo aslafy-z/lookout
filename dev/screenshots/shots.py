@@ -157,6 +157,8 @@ def gateway_pages(theme):
     gw = "gateway.networking.k8s.io"
     link(f"object/Gateway.{gw}/gateway/main", "Programmed", "Listeners")
     scroll_to("Routes")
+    adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
+    time.sleep(1)
     shot("gateway", theme)
     link(f"object/GRPCRoute.{gw}/home/frigate-detector", "Backends not resolved", "Refused")
     shot("route-refused", theme)
