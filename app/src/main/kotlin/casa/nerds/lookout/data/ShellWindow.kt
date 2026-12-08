@@ -8,8 +8,9 @@ import kotlinx.coroutines.flow.asStateFlow
 data class ShellPlace(val cluster: String, val target: ExecTarget)
 
 /**
- * The stretch during which one container's shell stays unlocked: the owner confirms once, then
- * runs commands there until the window ends, after [IDLE_MS] without a command or output, after
+ * The stretch during which one container's shell stays unlocked: the owner confirms once (an
+ * operation [WriteGate.confirmed] opens the window), then runs commands there until the window
+ * ends, after [IDLE_MS] without a command or output, after
  * more than [AWAY_MS] with the app in the background, or when the app lock engages. Another
  * container opens a window of its own, which ends this one. [clock] counts milliseconds and
  * never goes back.
@@ -23,8 +24,9 @@ class ShellWindow(private val clock: () -> Long) {
   private var activeAt = 0L
   private var leftAt: Long? = null
 
-  /** The owner just confirmed for [place]. */
-  fun unlock(place: ShellPlace) {
+  /** The owner just confirmed for [place], in the operation [confirmed]; nothing opens once it ended. */
+  internal fun open(place: ShellPlace, confirmed: Confirmed) {
+    if (!confirmed.open) throw NotUnlockedException()
     activeAt = clock()
     _open.value = place
   }

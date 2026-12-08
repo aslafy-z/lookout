@@ -23,6 +23,7 @@ class ExecSessionTest {
 
   private val server = MockWebServer()
   private var readOnly = false
+  private var covered = true
   private val target = ExecTarget("media", "web-1", "app")
 
   @Before fun start() = server.start()
@@ -30,7 +31,7 @@ class ExecSessionTest {
   @After fun stop() = server.close()
 
   private fun sessions() =
-    ExecSessions(WriteGate { readOnly }) { KubeExec(server.url("").toString().trimEnd('/'), OkHttpClient()) }
+    ExecSessions(WriteGate { readOnly }, { covered }) { KubeExec(server.url("").toString().trimEnd('/'), OkHttpClient()) }
 
   /** A command that prints [frames] and, with [end], closes; without, it keeps running. */
   private fun command(vararg frames: ByteArray, end: Boolean = true): MockResponse =
@@ -100,5 +101,17 @@ class ExecSessionTest {
     assertEquals(listOf("héllo", "wörld"), buffer.feed(bytes.copyOfRange(2, bytes.size)))
     assertEquals("rest", buffer.rest())
     assertNull(buffer.rest())
+  }
+
+  @Test
+  fun aSessionOpensAndRunsOnlyInAnOpenShellWindow() = runTest {
+    covered = false
+    assertTrue(runCatching { sessions().open(target, listOf("sh", "-c")) }.exceptionOrNull() is NotUnlockedException)
+    covered = true
+    val session = sessions().open(target, listOf("sh", "-c"))
+    // The window ended (idle, app lock) while the screen kept the session: the next line is refused.
+    covered = false
+    assertTrue(runCatching { session.run("rm -rf /data").toList() }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(0, server.requestCount)
   }
 }

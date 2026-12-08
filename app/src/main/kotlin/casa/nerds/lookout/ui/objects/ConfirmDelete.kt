@@ -36,7 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Sent
@@ -68,7 +68,7 @@ fun ConfirmDelete(
   gitOpsOwner: String?,
   finalizers: List<String>,
   scope: suspend () -> DeleteScope,
-  write: suspend (WriteAction, dryRun: Boolean, Unlocked?) -> Sent,
+  write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current

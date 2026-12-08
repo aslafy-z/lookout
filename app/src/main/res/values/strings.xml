@@ -909,7 +909,7 @@
         <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
     </plurals>
-    <string name="error_not_unlocked">Not sent: a delete needs the screen lock confirmed right before it.</string>
+    <string name="error_not_unlocked">Not sent: a change needs the screen lock confirmed right before it.</string>
     <string name="edit">Edit</string>
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>
@@ -1304,7 +1304,7 @@
     <string name="drain_unlock">Unlock and drain</string>
     <string name="drain_stop">Stop</string>
     <string name="drain_stop_note">Stop sends no further eviction. The node stays cordoned, and pods already evicted go on stopping.</string>
-    <string name="drain_continue">Continue</string>
+    <string name="drain_continue">Unlock and continue</string>
     <string name="drain_close">Close</string>
     <string name="drain_retry">Retry</string>
     <string name="drain_step_waiting">Waiting its turn</string>

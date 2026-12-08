@@ -115,7 +115,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     onReview = { review = objects },
   ) {}
   review?.let { list ->
-    ConfirmCreate(list, cluster, d::write, onBack = { review = null }, onOpen = { key ->
+    ConfirmCreate(list, cluster, d::write, d::confirmed, onBack = { review = null }, onOpen = { key ->
       close()
       navigate(key)
     }, onDone = close)

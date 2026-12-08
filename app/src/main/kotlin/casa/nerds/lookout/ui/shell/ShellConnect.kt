@@ -178,10 +178,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           error = null
           scope.launch {
             try {
-              if (!app.shell.covers(place)) {
-                requireUnlock(context, title, "$namespace/${target.metadata.name} · $name · ${cluster.context}")
-                app.shell.unlock(place)
-              }
+              if (!app.shell.covers(place)) app.data(cluster).unlockShell(place.target, requireUnlock(context, title, "$namespace/${target.metadata.name} · $name · ${cluster.context}"))
               onDone(ShellKey(namespace, target.metadata.name, name, argv, terminal))
             } catch (e: Exception) {
               error = e.message

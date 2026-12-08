@@ -19,19 +19,28 @@ sealed interface ShellEvent {
   data class End(val exit: Int?, val problem: String? = null) : ShellEvent
 }
 
-/** Opens the shell sessions of one cluster: each passes the [gate]. Nothing of a session is stored. */
-class ExecSessions(private val gate: WriteGate, private val exec: suspend () -> KubeExec) {
-  /** A line-mode session in [target], where every line runs as `shell + line`. Refused on a read-only cluster. */
+/**
+ * Opens the shell sessions of one cluster: each passes the [gate], and only in a container
+ * whose shell window the device unlock opened ([covers]). Nothing of a session is stored.
+ */
+class ExecSessions(private val gate: WriteGate, private val covers: (ExecTarget) -> Boolean, private val exec: suspend () -> KubeExec) {
+  /** A line-mode session in [target], where every line runs as `shell + line`. Refused on a read-only cluster or outside an open shell window. */
   fun open(target: ExecTarget, shell: List<String>): ExecSession {
-    gate.check()
-    return ExecSession(target, shell, gate, exec)
+    pass(gate, covers, target)
+    return ExecSession(target, shell, gate, covers, exec)
   }
 
-  /** A terminal session in [target] running [argv], which connects when its events are collected. Refused on a read-only cluster. */
+  /** A terminal session in [target] running [argv], which connects when its events are collected. Refused on a read-only cluster or outside an open shell window. */
   suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession {
-    gate.check()
-    return TerminalSession(gate, exec().tty(target.namespace, target.pod, target.container, argv))
+    pass(gate, covers, target)
+    return TerminalSession(gate, { covers(target) }, exec().tty(target.namespace, target.pod, target.container, argv))
   }
+}
+
+/** Refuses a shell in [target] on a read-only cluster, then outside an open shell window. */
+internal fun pass(gate: WriteGate, covers: (ExecTarget) -> Boolean, target: ExecTarget) {
+  gate.check()
+  if (!covers(target)) throw NotUnlockedException()
 }
 
 /**
@@ -42,15 +51,16 @@ class ExecSession internal constructor(
   private val target: ExecTarget,
   private val shell: List<String>,
   private val gate: WriteGate,
+  private val covers: (ExecTarget) -> Boolean,
   private val exec: suspend () -> KubeExec,
 ) {
   /**
    * Runs [line] and gives its output line by line, then how it ended. A refused upgrade or a
-   * dropped connection ends it with a problem; only the read-only gate throws, before anything
-   * is sent. Cancelling the collection closes the connection.
+   * dropped connection ends it with a problem; only the read-only gate and a closed shell
+   * window throw, before anything is sent. Cancelling the collection closes the connection.
    */
   fun run(line: String): Flow<ShellEvent> = flow {
-    gate.check()
+    pass(gate, covers, target)
     val out = LineBuffer()
     val err = LineBuffer()
     var end: ShellEvent.End? = null

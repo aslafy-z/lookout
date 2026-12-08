@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.Sent
@@ -60,7 +60,7 @@ fun EditFlow(
   key: ObjectKey,
   cluster: String,
   gitOpsOwner: String?,
-  write: suspend (WriteAction, dryRun: Boolean, Unlocked?) -> Sent,
+  write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   fields: suspend () -> List<SchemaField>,
   refresh: () -> Unit,
   onDone: (String?) -> Unit,

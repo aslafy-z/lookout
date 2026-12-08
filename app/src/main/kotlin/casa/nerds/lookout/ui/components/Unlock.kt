@@ -61,9 +61,9 @@ private suspend fun showPrompt(activity: FragmentActivity, title: String, subtit
   }
 
 /**
- * Asks for a fingerprint or the screen lock before a write, and gives the proof a delete is sent
- * with. A phone without a screen lock cannot write at all: anyone holding it would otherwise
- * hold the cluster.
+ * Asks for a fingerprint or the screen lock before a write, and gives the proof every change,
+ * shell window and forward is opened with. A phone without a screen lock cannot write at all:
+ * anyone holding it would otherwise hold the cluster.
  */
 suspend fun requireUnlock(context: Context, title: String, subtitle: String): Unlocked {
   if (!canUnlock(context)) throw UnlockException(txt(R.string.unlock_no_screen_lock))

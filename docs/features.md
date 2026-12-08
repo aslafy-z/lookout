@@ -1527,9 +1527,12 @@ own tool does:
 Each one names its target, shows the exact request, is checked with a
 server-side dry run, needs the phone's screen lock or a fingerprint, and
 carries the field manager `lookout`. A phone without a screen lock cannot
-write. A delete is sent only with the proof the unlock hands over, taken
-once and within a minute of the prompt: the data layer refuses a delete
-without it, so the unlock is not left to each sheet. While a confirmation's
+write. Every change (a write, a silence, a drain, a call to a Talos
+machine), every shell and every port-forward is sent only with the proof
+the unlock hands over, taken once and within a minute of the prompt: the
+data layer refuses one without it, so the unlock is not left to each sheet.
+A change made of several requests (a drain, a drain before a reboot, the
+objects of one YAML text) takes one unlock; going on after Stop asks again. While a confirmation's
 request is out, its sheet closes with its button only, not with a swipe.
 A write or its dry run that cannot reach the server, or whose credentials
 are refused, says so in the same plain sentence a read would; what the API

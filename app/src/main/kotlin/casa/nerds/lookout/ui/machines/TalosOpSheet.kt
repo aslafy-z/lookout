@@ -84,8 +84,6 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val drainState by (drain?.state ?: remember { MutableStateFlow(DrainState()) }).collectAsState()
   var job by remember { mutableStateOf<Job?>(null) }
   val running = job?.isActive == true
-  // The unlock covers one attempt: a call the machine refused is unlocked again before it is sent again.
-  var confirmed by remember { mutableStateOf(false) }
   var drainStarted by remember { mutableStateOf(false) }
   var sending by remember { mutableStateOf(false) }
   var result by remember { mutableStateOf<String?>(null) }
@@ -109,30 +107,27 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     job =
       scope.launch {
         try {
-          if (!confirmed) requireUnlock(context, title, "$machine · ${cluster.context}")
-          confirmed = true
-          if (drain != null && drainFirst) {
-            drainStarted = true
-            drain.run(withBare)
-            if (!drain.state.value.complete(withBare)) {
-              error = context.getString(R.string.talos_op_drain_incomplete)
-              return@launch
+          // One unlock covers one attempt, the drain and the call together: another attempt asks again.
+          data.confirmed(requireUnlock(context, title, "$machine · ${cluster.context}")) { confirmed ->
+            if (drain != null && drainFirst) {
+              drainStarted = true
+              drain.run(withBare, confirmed)
+              if (!drain.state.value.complete(withBare)) {
+                error = context.getString(R.string.talos_op_drain_incomplete)
+                return@confirmed
+              }
             }
-          }
-          if (guarded) {
-            // The drain may have taken minutes: etcd is counted again right before the call.
-            val now = quorum(data, op, machine)
-            verdict = now
-            if (now is QuorumVerdict.Refused || (now is QuorumVerdict.WholeCluster && !allDown)) {
-              error = context.getString(R.string.talos_op_quorum_changed)
-              return@launch
+            if (guarded) {
+              // The drain may have taken minutes: etcd is counted again right before the call.
+              val now = quorum(data, op, machine)
+              verdict = now
+              if (now is QuorumVerdict.Refused || (now is QuorumVerdict.WholeCluster && !allDown)) {
+                error = context.getString(R.string.talos_op_quorum_changed)
+                return@confirmed
+              }
             }
-          }
-          sending = true
-          try {
-            result = data.talosWrites.send(op).resolve(context.resources)
-          } finally {
-            confirmed = false
+            sending = true
+            result = data.talosWrites.send(op, confirmed).resolve(context.resources)
           }
         } catch (e: CancellationException) {
           throw e
@@ -223,7 +218,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         }
         else -> {
           Button(enabled = !running && quorumOk && drainOk, onClick = go, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Text(stringResource(if (confirmed) R.string.drain_continue else unlockOf(op)))
+            Text(stringResource(if (drainStarted) R.string.drain_continue else unlockOf(op)))
           }
           TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (drainStarted) R.string.drain_close else R.string.write_cancel)) }
         }

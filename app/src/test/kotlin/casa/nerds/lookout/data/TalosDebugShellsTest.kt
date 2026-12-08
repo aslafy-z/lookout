@@ -21,6 +21,8 @@ import org.junit.Test
 class TalosDebugShellsTest {
 
   private var readOnly = false
+  private var covered = true
+  private val opened = mutableListOf<ExecTarget>()
   private var pulled = 0
   private var ran = 0
   private var hungUp = false
@@ -43,6 +45,8 @@ class TalosDebugShellsTest {
   private fun shells(pulls: Flow<Image.ImageServicePullResponse> = flowOf(Image.ImageServicePullResponse.newBuilder().setName("docker.io/library/busybox:stable").build())) =
     TalosDebugShells(
       WriteGate { readOnly },
+      { covered },
+      { target, _ -> opened += target },
       {
         pulled++
         pulls
@@ -56,42 +60,42 @@ class TalosDebugShellsTest {
   @Test
   fun aReadOnlyClusterPullsNothingAndRunsNothing() = runTest {
     readOnly = true
-    assertTrue(runCatching { shells().pull(run).toList() }.exceptionOrNull() is ReadOnlyException)
-    assertTrue(runCatching { shells().terminal(run, "busybox:stable") }.exceptionOrNull() is ReadOnlyException)
+    assertTrue(runCatching { shells().pull(run, "worker-1", freshProof()).toList() }.exceptionOrNull() is ReadOnlyException)
+    assertTrue(runCatching { shells().terminal(run, "worker-1", "busybox:stable") }.exceptionOrNull() is ReadOnlyException)
     assertEquals(0, pulled)
     assertEquals(0, ran)
   }
 
   @Test
   fun aPullEndsOnTheNameTheMachineStoredTheImageUnder() = runTest {
-    val states = shells().pull(run).toList()
+    val states = shells().pull(run, "worker-1", freshProof()).toList()
     assertNull(states.first().name)
     assertEquals("docker.io/library/busybox:stable", states.last().name)
   }
 
   @Test
   fun aRefusedPullSaysWhichRoleItTakes() = runTest {
-    val error = runCatching { shells(flow { throw GrpcException(7, "not authorized") }).pull(run).toList() }.exceptionOrNull()
+    val error = runCatching { shells(flow { throw GrpcException(7, "not authorized") }).pull(run, "worker-1", freshProof()).toList() }.exceptionOrNull()
     assertTrue(error is IllegalStateException)
     assertTrue(error!!.en().contains("os:admin"))
   }
 
   @Test
   fun aSessionRunsTheContainerWhenCollectedAndEndsOnItsExitCode() = runTest {
-    val session = shells().terminal(run, "docker.io/library/busybox:stable")
+    val session = shells().terminal(run, "worker-1", "docker.io/library/busybox:stable")
     assertEquals(1, ran)
     assertEquals(TerminalEvent.End(0), session.events.toList().last())
   }
 
   @Test
   fun aSessionLeftIsHungUp() = runTest {
-    shells().terminal(run, "busybox:stable").close()
+    shells().terminal(run, "worker-1", "busybox:stable").close()
     assertTrue(hungUp)
   }
 
   @Test
   fun aClusterTurnedReadOnlyRefusesWhatIsTypedNext() = runTest {
-    val session = shells().terminal(run, "busybox:stable")
+    val session = shells().terminal(run, "worker-1", "busybox:stable")
     readOnly = true
     assertTrue(runCatching { session.write("reboot\n".toByteArray()) }.exceptionOrNull() is ReadOnlyException)
   }
@@ -99,5 +103,34 @@ class TalosDebugShellsTest {
   @Test
   fun theShellOfAMachineIsUnlockedForAPlaceNoPodCanHave() {
     assertEquals(ExecTarget("", "cp-1", "talos-debug"), TalosDebugShells.target("cp-1"))
+  }
+
+  @Test
+  fun aPullTakesAFreshProofAndOpensTheMachinesShellWindow() = runTest {
+    assertTrue(runCatching { shells().pull(run, "worker-1", null).toList() }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(0, pulled)
+    assertTrue(opened.isEmpty())
+    val used = freshProof()
+    shells().pull(run, "worker-1", used).toList()
+    assertEquals(listOf(TalosDebugShells.target("worker-1")), opened)
+    assertTrue(runCatching { shells().pull(run, "worker-1", used).toList() }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(1, pulled)
+  }
+
+  @Test
+  fun aRefusedPullOpensNoShellWindow() = runTest {
+    assertTrue(runCatching { shells(flow { throw GrpcException(7, "not authorized") }).pull(run, "worker-1", freshProof()).toList() }.isFailure)
+    assertTrue(opened.isEmpty())
+  }
+
+  @Test
+  fun theContainerRunsOnlyInAnOpenShellWindowAndTypingStopsWhenItCloses() = runTest {
+    covered = false
+    assertTrue(runCatching { shells().terminal(run, "worker-1", "busybox:stable") }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(0, ran)
+    covered = true
+    val session = shells().terminal(run, "worker-1", "busybox:stable")
+    covered = false
+    assertTrue(runCatching { session.write("reboot\n".toByteArray()) }.exceptionOrNull() is NotUnlockedException)
   }
 }

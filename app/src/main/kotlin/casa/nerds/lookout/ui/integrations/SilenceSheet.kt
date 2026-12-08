@@ -63,6 +63,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
@@ -71,7 +72,7 @@ import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
-typealias AlertSend = suspend (AlertWrite, send: Boolean) -> Sent
+typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
 
 private val DURATIONS = listOf(R.string.silence_1h to Duration.ofHours(1), R.string.silence_4h to Duration.ofHours(4), R.string.silence_24h to Duration.ofHours(24))
 
@@ -229,7 +230,7 @@ private fun AlertWriteSheet(
 
   LaunchedEffect(action) {
     error = null
-    if (action != null) runCatching { write(action, false) }.onSuccess { request = action to it }.onFailure { error = it.message }
+    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { error = it.message }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
@@ -270,8 +271,7 @@ private fun AlertWriteSheet(
           error = null
           scope.launch {
             try {
-              requireUnlock(context, title, "$alertmanager · $cluster")
-              write(confirmed, true)
+              write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
               onDone(done)
             } catch (e: Exception) {
               error = e.message

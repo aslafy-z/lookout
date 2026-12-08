@@ -196,15 +196,16 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
           error = null
           scope.launch {
             try {
-              requireUnlock(context, title, "$namespace/${to.pod}:${to.port} · ${cluster.context}")
               // The notification is how a forward is seen and stopped from outside the app; refused, the forward still runs and shows in the list.
+              // Asked before the unlock: the proof is good for a minute, and a person may take longer to answer.
               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 val answer = CompletableDeferred<Boolean>()
                 notificationsAnswer = answer
                 askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 answer.await()
               }
-              withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to) }
+              val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port} · ${cluster.context}")
+              withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to, proof) }
               PortForwardService.start(context)
               ForwardsList.open.value = true
               onDone()
