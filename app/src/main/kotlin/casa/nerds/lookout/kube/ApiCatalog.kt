@@ -5,8 +5,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** One kind the cluster serves and lists, with what people type for it. */
-data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>) {
+/**
+ * One kind the cluster serves and lists, with what people type for it. [type] is in the version
+ * the cluster prefers; [versions] are all those it serves the kind in, that one first.
+ */
+data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version)) {
   val kind: String
     get() = type.kind
 
@@ -63,29 +66,37 @@ class ApiCatalog(val kinds: List<ApiKind>) {
     const val AGGREGATED = "application/json;g=apidiscovery.k8s.io;v=v2;as=APIGroupDiscoveryList,application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList,application/json"
 
     /**
-     * Kinds from an aggregated discovery answer (APIGroupDiscoveryList) of `/api` or `/apis`, in
-     * the preferred version of each group. Returns null for any other answer, so the caller can
-     * fall back to per-group discovery.
+     * Kinds from an aggregated discovery answer (APIGroupDiscoveryList) of `/api` or `/apis`. A
+     * group lists its versions preferred first: a kind takes the first version that serves it and
+     * keeps the others in [ApiKind.versions], so a kind served only in an older version (an
+     * operator's v1alpha1 next to its v1) is listed too. Returns null for any other answer, so
+     * the caller can fall back to per-group discovery.
      */
     fun fromAggregated(doc: JsonObject): List<ApiKind>? {
       if (doc.str("kind") != "APIGroupDiscoveryList") return null
       return doc.arr("items").mapNotNull { it as? JsonObject }.flatMap { group ->
         val name = (group["metadata"] as? JsonObject)?.str("name").orEmpty()
-        // The first version is the preferred one.
-        val version = group.arr("versions").firstOrNull() as? JsonObject ?: return@flatMap emptyList()
-        val v = version.str("version") ?: return@flatMap emptyList()
-        version.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
-          val plural = r.str("resource") ?: return@mapNotNull null
-          val kind = (r["responseKind"] as? JsonObject)?.str("kind") ?: return@mapNotNull null
-          if ("list" !in r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }) return@mapNotNull null
-          ApiKind(
-            ResourceType(kind, name, v, plural, namespaced = r.str("scope") == "Namespaced"),
-            singular = r.str("singularResource") ?: kind.lowercase(),
-            shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
-          )
-        }
+        merged(
+          group.arr("versions").mapNotNull { it as? JsonObject }.flatMap { version ->
+            val v = version.str("version") ?: return@flatMap emptyList()
+            version.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
+              val plural = r.str("resource") ?: return@mapNotNull null
+              val kind = (r["responseKind"] as? JsonObject)?.str("kind") ?: return@mapNotNull null
+              if ("list" !in r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }) return@mapNotNull null
+              ApiKind(
+                ResourceType(kind, name, v, plural, namespaced = r.str("scope") == "Namespaced"),
+                singular = r.str("singularResource") ?: kind.lowercase(),
+                shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+              )
+            }
+          }
+        )
       }
     }
+
+    /** One [ApiKind] per kind from its kinds in each version of a group, the preferred version first. */
+    fun merged(kinds: List<ApiKind>): List<ApiKind> =
+      kinds.groupBy { it.type.group to it.kind }.values.map { same -> same.first().copy(versions = same.map { it.type.version }.distinct()) }
 
     /** Kinds of one APIResourceList (`/apis/<group>/<version>`), skipping subresources. */
     fun fromResourceList(group: String, version: String, doc: JsonObject): List<ApiKind> =

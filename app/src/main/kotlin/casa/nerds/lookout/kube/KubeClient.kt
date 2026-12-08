@@ -212,14 +212,19 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     if (a != null && b != null) return@coroutineScope a + b
     val coreKinds = async { ApiCatalog.fromResourceList("", "v1", raw("/api/v1")) }
     val list = raw("/apis")["groups"] as? kotlinx.serialization.json.JsonArray
-    val versions: List<Pair<String, String>> =
+    // Every version a group serves, the preferred one first, so a kind served only in an older one is listed too.
+    val versions: List<Pair<String, List<String>>> =
       list.orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { g ->
         val name = (g["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-        val version = ((g["preferredVersion"] as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content
-        if (name == null || version == null) null else name to version
+        val preferred = ((g["preferredVersion"] as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val served = (g["versions"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        if (name == null || preferred == null) null else name to (listOf(preferred) + served).distinct()
       }
     // A group whose server is down (a broken aggregated API) is skipped, not fatal.
-    val perGroup = versions.map { (name, version) -> async { runCatching { ApiCatalog.fromResourceList(name, version, raw("/apis/$name/$version")) }.getOrDefault(emptyList()) } }
+    val perGroup =
+      versions.map { (name, served) ->
+        async { ApiCatalog.merged(served.map { version -> async { runCatching { ApiCatalog.fromResourceList(name, version, raw("/apis/$name/$version")) }.getOrDefault(emptyList()) } }.awaitAll().flatten()) }
+      }
     coreKinds.await() + perGroup.awaitAll().flatten()
   }
 
