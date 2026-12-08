@@ -26,7 +26,8 @@ object ScaleUpEvents {
   private const val KARPENTER_FAILED = "Failed to schedule pod, "
 
   /** A group of a scale-up as Cluster Autoscaler prints it: `{ng-1 3->4 (max: 10)}`. */
-  private val GROUP = Regex("""\{(\S+) (\d+)->(\d+) \(max: (\d+)\)}""")
+  // Android's ICU regex wants a closing brace escaped too.
+  private val GROUP = Regex("""\{(\S+) (\d+)->(\d+) \(max: (\d+)\)\}""")
 
   /** One reason of a NotTriggerScaleUp: `2 max node group size reached`. */
   private val COUNTED = Regex("""^(\d+) (.+)$""")
