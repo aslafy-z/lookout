@@ -110,13 +110,16 @@ internal fun LazyListScope.compactFleet(
   grid: Boolean,
   columns: Int,
   talos: Boolean,
-  onFold: (String, Fold) -> Unit,
+  onFold: (String, Fold?) -> Unit,
   navigate: (NavKey) -> Unit,
 ) {
   groups.forEach { group ->
-    val fold = folds[group.key] ?: FleetLayout.fold(group, machines, grid)
+    val byItself = FleetLayout.fold(group, machines, grid)
+    val fold = folds[group.key] ?: byItself
     if (group.kind != GroupKind.ALL) {
-      item(key = "g-" + group.key, contentType = "group") { GroupHeader(group, fold) { onFold(group.key, if (fold == Fold.FOLDED) Fold.OPEN else Fold.FOLDED) } }
+      // A group folded by hand goes back to what it shows by itself; one that folds by itself opens.
+      val next = if (fold != Fold.FOLDED) Fold.FOLDED else if (byItself == Fold.FOLDED) Fold.OPEN else null
+      item(key = "g-" + group.key, contentType = "group") { GroupHeader(group, fold) { onFold(group.key, next) } }
     }
     val open: (FleetMachine) -> Unit = { m -> navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }
     val shown = FleetLayout.shown(group, if (grid && fold == Fold.TROUBLE) Fold.OPEN else fold)

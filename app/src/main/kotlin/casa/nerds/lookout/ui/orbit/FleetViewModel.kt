@@ -109,9 +109,9 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
     app.machinesViews.change(cluster) { it.copy(grid = on) }
   }
 
-  /** Shows [fold] of the group [key] until the grouping changes. */
-  fun fold(key: String, fold: Fold) {
-    folds.value += key to fold
+  /** Shows [fold] of the group [key] until the grouping changes; null lets it fold by itself again. */
+  fun fold(key: String, fold: Fold?) {
+    folds.value = if (fold == null) folds.value - key else folds.value + (key to fold)
   }
 
   fun refresh() {
