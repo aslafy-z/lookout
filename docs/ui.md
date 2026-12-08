@@ -447,7 +447,7 @@ it a list of `PageAction` and never lays out action buttons itself.
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
   Switch primary, Silence, Debug shell, Reboot, Hand off leadership,
-  Use this cluster), then removals (Delete pod or Force delete, Delete,
+  Use this cluster, Create), then removals (Delete pod or Force delete, Delete,
   Remove kubeconfig). Delete pod keeps its button on a pod's page and
   becomes Force delete once the pod is being deleted; Delete, on the page
   of any other object, is seldom needed and stays in the menu
@@ -460,10 +460,14 @@ it a list of `PageAction` and never lays out action buttons itself.
   (`PageAction.menu`); Restart keeps its button.
   Create in this namespace (on a Namespace) and Duplicate as new (on any
   other object but a Secret) are changes, seldom needed: they stay in the
-  menu (`PageAction.menu`). Search has no action bar: it starts a creation
-  from a row, at the end of its browse page and over a list of one kind or
-  one namespace (`CreateRow` in `ui/objects/CreateFlow.kt`), dimmed with the
-  read-only reason on a read-only cluster.
+  menu (`PageAction.menu`). Search has a bar only over a list of one kind,
+  one namespace or both (`kind:cm`, `ns:media`), with one change: Create
+  ConfigMap, or Create in media, which starts the object there. A query
+  that filters further (a name, a label, `on:`, `is:failing`, `of:`,
+  `uses:`) lists what exists and has no bar, like the browse page, whose
+  rows and chips are all things to open. The bar leaves while the keyboard
+  is up: the suggestions sit there. Create from YAML, with nothing filled
+  in, is a change of the page of the cluster in use.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
@@ -637,6 +641,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
+| Where an object is created | Where its like is listed: the bar of Search over a list of one kind or one namespace, Create in this namespace on a Namespace's page, Duplicate as new on an object's page | The page of the cluster in use, for a text that starts empty. Search's browse page and its rows offer none |
 
 A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
