@@ -115,7 +115,10 @@ The grammar, in the order a screen is checked against it:
    with a red glyph next to it that the room is about to refuse more (a
    claim's volume from 95 %); a chart line turns amber past its level. A
    second line of a chart is the softer gray, never a second hue. A bar of
-   progress (a download, a rollout) is gray too.
+   progress (a download, a rollout) is gray too. A chart reads against a
+   value axis on its left (`ValueAxis.kt`): two or three gridlines at nice
+   steps of the chart's unit, hairlines of `outlineVariant`, labelled in
+   `labelSmall` and `textTertiary`.
 
 Not colors of the interface:
 

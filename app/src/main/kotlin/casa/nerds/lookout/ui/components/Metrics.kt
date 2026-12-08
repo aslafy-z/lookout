@@ -52,8 +52,8 @@ import kotlinx.coroutines.coroutineScope
 @Composable
 fun NodeMetrics(node: String) {
   MetricsPanel { window ->
-    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, coresFormat())
-    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes)
+    UsageChart("node-$node|cpu", stringResource(R.string.metrics_cpu), Prom.nodeCpu(node), window, coresFormat(), ChartUnit.CORES)
+    UsageChart("node-$node|memory", stringResource(R.string.metrics_memory), Prom.nodeMemory(node), window, ::bytes, ChartUnit.BYTES)
   }
 }
 
@@ -70,8 +70,8 @@ fun PodMetrics(namespace: String, pods: List<KubePod>) {
   val memory = levels(remember(pods) { PodResources.memory(pods) }, ::bytes)
   val claims = remember(pods) { pods.flatMap { pod -> pod.spec.volumes.mapNotNull { it.persistentVolumeClaim?.claimName } }.distinct() }
   MetricsPanel { window ->
-    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, coresFormat(), cpu)
-    UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, memory)
+    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, coresFormat(), ChartUnit.CORES, cpu)
+    UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, ChartUnit.BYTES, memory)
     RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
     NetworkChart(namespace, matcher, window)
     if (claims.isNotEmpty()) VolumeCharts(namespace, claims, window)
@@ -146,14 +146,14 @@ private fun MetricsPanel(charts: @Composable (MetricWindow) -> Unit) {
 
 /** [query] as one line over [window], read against [levels]; its rate covers the step on long windows. */
 @Composable
-private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String, levels: List<ChartLevel> = emptyList()) {
+private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList()) {
   MetricRead(
     "$key|${window.name}|$query",
     title,
     fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT).firstOrNull()?.points.orEmpty() },
     value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
   ) { points ->
-    LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window.label, format, levels)
+    LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window.label, format, unit, levels)
   }
 }
 
@@ -183,6 +183,7 @@ private fun NetworkChart(namespace: String, matcher: String, window: MetricWindo
       ),
       window.label,
       ::bytesPerSecond,
+      ChartUnit.BYTES_PER_SECOND,
     )
   }
 }
@@ -258,6 +259,7 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
           listOf(ChartLine(fill.percent, if (fill.warn) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)),
           window.label,
           ::percent,
+          ChartUnit.PERCENT,
           levels = listOf(ChartLevel(stringResource(R.string.metrics_volume_warn, percent(VolumeFill.WARN_PERCENT)), VolumeFill.WARN_PERCENT, dashed = false)),
           summary = listOfNotNull(sizes, trend).joinToString(" · "),
           ceiling = 100.0,

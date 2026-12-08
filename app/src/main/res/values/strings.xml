@@ -664,6 +664,10 @@
     <string name="metrics_cpu">CPU</string>
     <string name="metrics_memory">Memory</string>
     <string name="metrics_cores">%1$s cores</string>
+    <plurals name="metrics_axis_cores">
+        <item quantity="one">%1$s core</item>
+        <item quantity="other">%1$s cores</item>
+    </plurals>
     <string name="metrics_requests">requests %1$s</string>
     <string name="metrics_no_request">no request</string>
     <string name="metrics_limit">limit %1$s</string>
