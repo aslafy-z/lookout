@@ -78,6 +78,12 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
  * step, and [said], the failure in its own words, kept for the page of the thing that failed.
  */
 data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) {
+  /**
+   * The one plain sentence a person reads: its kind's, with the next step. A failure of no known
+   * kind is told in its own words, after [other] when given ("Not downloaded: …").
+   */
+  fun told(@StringRes other: Int? = null): Txt = if (kind == FailureKind.OTHER && other != null) txt(other, said) else sentence
+
   companion object {
     private const val GRPC_DEADLINE_EXCEEDED = 4
     private const val GRPC_PERMISSION_DENIED = 7

@@ -1,24 +1,19 @@
 package casa.nerds.lookout.ui.objects
 
-import casa.nerds.lookout.text.en
+import casa.nerds.lookout.kube.ServiceSelector
 import casa.nerds.lookout.navigation.ObjectKey
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
+import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ObjectServicesTest {
   private val list =
-    Json.parseToJsonElement(
-      """
-      {"items":[
-        {"metadata":{"name":"web"},"spec":{"selector":{"app":"web"}}},
-        {"metadata":{"name":"web-canary"},"spec":{"selector":{"app":"web","track":"canary"}}},
-        {"metadata":{"name":"db"},"spec":{"selector":{"app":"db"}}},
-        {"metadata":{"name":"external"},"spec":{}}
-      ]}
-      """
-    ) as JsonObject
+    listOf(
+      ServiceSelector("web", mapOf("app" to "web")),
+      ServiceSelector("web-canary", mapOf("app" to "web", "track" to "canary")),
+      ServiceSelector("db", mapOf("app" to "db")),
+      ServiceSelector("external", emptyMap()),
+    )
 
   @Test
   fun linksTheServicesWhoseSelectorThePodLabelsSatisfy() {

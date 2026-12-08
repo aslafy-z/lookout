@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Proof
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Sent
@@ -46,6 +47,7 @@ import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
@@ -77,7 +79,7 @@ fun ConfirmDelete(
   var checkFailed by remember { mutableStateOf(false) }
   var request by remember { mutableStateOf<Sent?>(null) }
   var goes by remember { mutableStateOf<DeleteScope?>(null) }
-  var goesFailed by remember { mutableStateOf<String?>(null) }
+  var goesFailed by remember { mutableStateOf<ReadFailure?>(null) }
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -89,7 +91,7 @@ fun ConfirmDelete(
       .onFailure { check = said(context, it); checkFailed = true }
   }
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
-  LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = it.message.orEmpty() } }
+  LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
 
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })
@@ -170,7 +172,7 @@ fun ConfirmDelete(
 
 /** What goes with the delete, as its lines, or that it is being counted. */
 @Composable
-private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: String?) {
+private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text(stringResource(R.string.delete_goes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -180,7 +182,7 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: String
           // A CRD's objects are counted by listing them; what a namespace holds and what an object owns come from the index.
           if (!(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        failed != null -> Selectable { Text(stringResource(R.string.delete_count_failed, failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        failed != null -> Selectable { Text(failed.line(R.string.delete_count_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         else -> Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
