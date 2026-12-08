@@ -2333,6 +2333,19 @@ members and asks each one for its status, 4 s at most per member, then
 counts what would be left: a member is healthy when it answers, follows a
 leader and reports no error. The call is refused, with the count and the
 members to bring back first, when it would leave fewer healthy voting
+Once the machine took the call, what shows it is read again at once, on
+every screen: its row in Machines, its page and its System tab, and etcd
+(members, alarms, the etcd screen, the tile on Now) after a restart of
+`etcd`, a reboot or a leadership handed over. Then the machine is followed:
+read every 3 s, with what shows it, until the restarted service runs again
+without a failing health check (2 min at most), or until the rebooted
+machine went away and answers again with every service settled (10 min at
+most, the node and pod lists read once more at the end). The end of a debug
+shell has the machine's reads made again too. On the Kubernetes side, a
+cordon, an edit or a delete of a node, an eviction, a deleted pod or node
+shell has the node and pod lists that Machines, a machine's page and Now
+share read again a second later.
+
 members than quorum (one of two healthy of three, either of two), and when
 etcd cannot be read. It warns when quorum is kept with nothing to spare
 (one of three healthy). When the machine holds etcd's only member, the

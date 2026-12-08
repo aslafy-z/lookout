@@ -26,6 +26,7 @@ class TalosDebugShellsTest {
   private var pulled = 0
   private var ran = 0
   private var hungUp = false
+  private val ended = mutableListOf<TalosDebugRun>()
   private val run = TalosDebugRun("10.5.0.2", "busybox:stable", DebugProfile.PRIVILEGED, listOf("sh"))
 
   /** A container that prints a secret and exits with 0. */
@@ -55,6 +56,7 @@ class TalosDebugShellsTest {
         ran++
         tty
       },
+      { ended += it },
     )
 
   @Test
@@ -85,6 +87,14 @@ class TalosDebugShellsTest {
     val session = shells().terminal(run, "worker-1", "docker.io/library/busybox:stable")
     assertEquals(1, ran)
     assertEquals(TerminalEvent.End(0), session.events.toList().last())
+  }
+
+  @Test
+  fun theMachineIsToldChangedOnceTheContainerIsGone() = runTest {
+    val session = shells().terminal(run, "worker-1", "busybox:stable")
+    assertTrue(ended.isEmpty())
+    session.events.toList()
+    assertEquals(listOf(run), ended)
   }
 
   @Test

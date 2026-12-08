@@ -229,6 +229,42 @@ class ResourceTest {
     watcher.cancel()
   }
 
+  @Test
+  fun aStaleReadShownIsReadAgainAtOnceAndKeepsItsValueMeanwhile() = runTest {
+    var reads = 0
+    val gate = CompletableDeferred<Unit>()
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 60_000, clock = { START + testScheduler.currentTime }) { if (++reads > 1) gate.await(); reads }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    assertTrue(resource.shown)
+    resource.stale()
+    runCurrent()
+    assertEquals(2, reads)
+    assertEquals(1, resource.state.value.value)
+    gate.complete(Unit)
+    runCurrent()
+    assertEquals(2, resource.state.value.value)
+    watcher.cancel()
+  }
+
+  @Test
+  fun aStaleReadNotShownIsReadByTheNextScreenThatShowsIt() = runTest {
+    var reads = 0
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 60_000, clock = { START + testScheduler.currentTime }) { ++reads }
+    val first = launch { resource.state.collect {} }
+    runCurrent()
+    first.cancel()
+    runCurrent()
+    assertFalse(resource.shown)
+    resource.stale()
+    runCurrent()
+    assertEquals(1, reads)
+    val second = launch { resource.state.collect {} }
+    runCurrent()
+    assertEquals(2, reads)
+    second.cancel()
+  }
+
   private companion object {
     const val START = 1_000_000L
   }

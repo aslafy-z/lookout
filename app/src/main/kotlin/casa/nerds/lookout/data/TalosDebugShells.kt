@@ -24,6 +24,8 @@ class TalosDebugShells(
   private val opened: (ExecTarget, Confirmed) -> Unit,
   private val pulls: suspend (TalosDebugRun) -> Flow<Image.ImageServicePullResponse>,
   private val ttys: suspend (TalosDebugRun, image: String) -> Tty,
+  /** Told when the container of a run is gone: what the machine runs changed. */
+  private val ended: (TalosDebugRun) -> Unit = {},
 ) {
   /**
    * Pulls the image of [run] onto [machine] with [proof]: how far the pull is, each time the
@@ -49,11 +51,12 @@ class TalosDebugShells(
   /**
    * A terminal session in the debug container of [run] on [machine], made from [image] as the
    * pull named it. It connects, and the container is created, when its events are collected.
-   * Refused outside the machine's open shell window.
+   * Refused outside the machine's open shell window. The container is removed once the session
+   * ends, which [ended] is told.
    */
   suspend fun terminal(run: TalosDebugRun, machine: String, image: String): TerminalSession {
     pass(gate, covers, target(machine))
-    return TerminalSession(gate, { covers(target(machine)) }, ttys(run, image))
+    return TerminalSession(gate, { covers(target(machine)) }, ttys(run, image)) { ended(run) }
   }
 
   companion object {

@@ -13,6 +13,12 @@ package `casa.nerds.lookout`).
   the polling takes over when it fails. Screens
   never create Kubernetes or Talos clients; logs, watches and exec get theirs
   from `ClusterData`.
+- A change makes stale what it touched (`Resource.stale`: read again now
+  where shown, else by the next screen that shows it), in `ClusterData`, so
+  every screen that shows it gets it, not only the one that sent it.
+  `data/AfterWrite.kt` names the shared lists a Kubernetes change touches
+  (nodes, pods); `data/TalosAfter.kt` the keyed reads a Talos change touches
+  (its machine's, etcd's), and follows the machine until it settled.
 - A shared list is read as far as the credentials allow (`kube/Access.kt`,
   `KubeClient.access`). When a connection opens, one
   `SelfSubjectAccessReview` each asks whether pods, events, nodes and

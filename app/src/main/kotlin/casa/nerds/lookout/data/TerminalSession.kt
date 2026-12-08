@@ -23,28 +23,33 @@ sealed interface TerminalEvent {
  * A shell in a terminal of its own: one command that lives as long as the session, fed what the
  * person types. Nothing of it is stored.
  */
-class TerminalSession internal constructor(private val gate: WriteGate, private val covered: () -> Boolean, private val tty: Tty) {
+class TerminalSession internal constructor(private val gate: WriteGate, private val covered: () -> Boolean, private val tty: Tty, private val ended: () -> Unit = {}) {
   /**
    * Connects when collected, once, and gives what the terminal prints, then how the command
    * ended. A refused upgrade or a dropped connection ends it with a problem. Cancelling the
-   * collection closes the connection.
+   * collection closes the connection. Once the connection is over, however it ended, the
+   * session tells its owner.
    */
   val events: Flow<TerminalEvent> = flow {
     var end = TerminalEvent.End(null, CLOSED)
-    tty.events
-      .catch { end = TerminalEvent.End(null, it.message ?: it::class.simpleName) }
-      .collect { event ->
-        when (event) {
-          is ExecEvent.Output -> emit(TerminalEvent.Output(event.bytes))
-          is ExecEvent.Exit ->
-            end =
-              when (val status = event.status) {
-                ExecStatus.Success -> TerminalEvent.End(0)
-                is ExecStatus.Exit -> TerminalEvent.End(status.code)
-                is ExecStatus.Failure -> TerminalEvent.End(null, status.message)
-              }
+    try {
+      tty.events
+        .catch { end = TerminalEvent.End(null, it.message ?: it::class.simpleName) }
+        .collect { event ->
+          when (event) {
+            is ExecEvent.Output -> emit(TerminalEvent.Output(event.bytes))
+            is ExecEvent.Exit ->
+              end =
+                when (val status = event.status) {
+                  ExecStatus.Success -> TerminalEvent.End(0)
+                  is ExecStatus.Exit -> TerminalEvent.End(status.code)
+                  is ExecStatus.Failure -> TerminalEvent.End(null, status.message)
+                }
+          }
         }
-      }
+    } finally {
+      ended()
+    }
     emit(end)
   }
 

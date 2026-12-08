@@ -104,6 +104,7 @@ import casa.nerds.lookout.talos.TalosReads
 import casa.nerds.lookout.talos.TalosMachine
 import casa.nerds.lookout.talos.TalosMount
 import casa.nerds.lookout.talos.TalosNodeInfo
+import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.talos.TalosProcess
 import casa.nerds.lookout.talos.TalosRefused
@@ -121,6 +122,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
@@ -207,12 +209,29 @@ class ClusterData(
   suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent =
     try {
       if (action is WriteAction.VeleroDownload && !dryRun) gate.confirmed(proof) { veleroDownload(action, it) }
-      else gate.write(dryRun, proof) { kube().writes.apply(action, dryRun, ::versionOf) }
+      else gate.write(dryRun, proof) { kube().writes.apply(action, dryRun, ::versionOf) }.also { if (!dryRun) wrote(action) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       throw writeFailure(e, failure(e))
     }
+
+  private val staling: MutableSet<Resource<*>> = ConcurrentHashMap.newKeySet()
+
+  /**
+   * Makes the shared lists [action] changed stale ([AfterWrite]), a moment later: the API server
+   * takes that moment to show a change, and the evictions of a drain come one after the other.
+   */
+  private fun wrote(action: WriteAction) {
+    AfterWrite.of(action).map { if (it == AfterWrite.Shared.NODES) nodes else pods }.forEach { list ->
+      if (staling.add(list))
+        scope.launch {
+          delay(WRITE_SETTLE)
+          staling.remove(list)
+          list.stale()
+        }
+    }
+  }
 
   /** The files of Velero read lately, by file: what [write] of a [WriteAction.VeleroDownload] read, for the screen that shows them. */
   val veleroFiles = MutableStateFlow<Map<VeleroFile, VeleroFetched>>(emptyMap())
@@ -435,10 +454,26 @@ class ClusterData(
   val forwards = ClusterForwards(key, gate) { kube().portForward }
 
   /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling passes the same gate as [write] and opens the machine's shell window, running needs it open. */
-  val talosDebug = TalosDebugShells(gate, ::covers, ::opened, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
+  val talosDebug = TalosDebugShells(gate, ::covers, ::opened, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) }) { run -> machineChanged(run.node) }
 
-  /** A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes the same gate as [write]. */
-  val talosWrites = TalosWrites(gate) { talos().send(it) }
+  /** The machines followed after a change sent to them, so what shows them is read again until they settle. */
+  private val talosFollows = TalosFollows(scope, { afterTalos(it) }, { talosNode(it) })
+
+  /**
+   * A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes
+   * the same gate as [write], and the machine is followed once it took the call.
+   */
+  val talosWrites = TalosWrites(gate, { talos().send(it) }) { talosFollows.after(it) }
+
+  /**
+   * What may tell something else once [op] is done: the reads of its machine, etcd's when it
+   * touches etcd, and for a reboot the fleet's links and the Kubernetes lists of its node.
+   */
+  private fun afterTalos(op: TalosOp): List<Resource<*>> =
+    reads.matching { TalosAfter.touches(it, op) } + listOfNotNull(talosRoster.takeIf { TalosAfter.touchesEtcd(op) }) + if (op is TalosOp.Reboot) listOf(nodes, pods, nodeUsage) else emptyList()
+
+  /** What the machine at [node] runs changed: its reads are stale. */
+  private fun machineChanged(node: String?) = reads.matching { TalosAfter.ofMachine(it, node) }.forEach { it.stale() }
 
   /**
    * etcd's members with what each reports of itself, asked of the machine at [node] and, when it
@@ -1148,6 +1183,9 @@ class ClusterData(
   fun close() = scope.cancel()
 
   companion object {
+    /** How long after a change the lists it touched are read again. */
+    private const val WRITE_SETTLE = 1_000L
+
     /** For numbers that move while they are watched. */
     const val LIVE_POLL = 10_000L
 
