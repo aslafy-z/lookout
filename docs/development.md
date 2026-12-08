@@ -320,6 +320,19 @@ the host: `docker pull <image>`, then
 `kind load docker-image <image> --name lookout`. The log store's are
 `victoriametrics/victoria-logs:v1.55.0` and `victoriametrics/vlagent:v1.55.0`.
 
+### Create skeletons on kind
+
+`SchemaSkeletonTest` builds the text the create editor opens on from
+OpenAPI documents captured on kind (`app/src/test/resources/openapi/`).
+`mise run dev:skeleton` fills each empty value of those skeletons and
+creates them in a server-side dry run on the kind cluster of `KUBECONFIG`:
+every one must be accepted. The fixtures' Gateway API CRDs have no schema,
+so run it on a throwaway kind cluster with the real ones
+(`GATEWAY_API_CRDS=<dir of the standard CRDs>`); the script adds
+`dev/skeleton/crd.yaml` (a CRD with `oneOf`) and a namespace, and deletes
+both after. `dev/skeleton/capture.py` writes the fixtures again from such a
+cluster.
+
 ### OIDC sign-in against a local Dex
 
 A kind cluster whose API server trusts a local [Dex](https://dexidp.io)

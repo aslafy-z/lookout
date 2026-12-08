@@ -384,7 +384,6 @@
     <string name="about_license_unknown">license not stated</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="tab_search">Search</string>
-    <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
     <string name="talos_paired">Paired</string>
     <string name="talos_not_paired">Not paired</string>
     <string name="talos_none_reported">No node of this cluster reports Talos.</string>
@@ -1004,6 +1003,14 @@
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>
     <string name="create_bad_kind">Line %1$d: this cluster serves no %2$s in %3$s.</string>
     <string name="create_bad_twice">Line %1$d: document %2$d creates this object already.</string>
+    <string name="create_empty_hint">Line %1$d: fill the values shown in gray, then Review.</string>
+    <string name="create_bad_empty">Line %1$d: %2$s needs a value.</string>
+    <string name="create_reading_schema">Reading the schema of %1$s…</string>
+    <string name="create_schema_unread">The schema of %1$s could not be read: fill its fields yourself.</string>
+    <string name="skeleton_optional">optional: %1$s</string>
+    <string name="skeleton_choices">one of: %1$s</string>
+    <string name="skeleton_one_of">exactly one of: %1$s</string>
+    <string name="skeleton_any_of">at least one of: %1$s</string>
     <string name="create_title">Create this object?</string>
     <plurals name="create_title_many">
         <item quantity="one">Create this object?</item>
@@ -2675,9 +2682,13 @@
 
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
     <string name="object_guards">Autoscalers and budgets</string>
-    <string name="guard_autoscaler">autoscaler, sets the replica count</string>
+    <string name="guard_autoscaler">autoscaler</string>
     <string name="guard_budget">disruption budget</string>
-    <string name="guard_budget_blocked">disruption budget, evictions wait now</string>
+    <string name="guard_row">%1$s · %2$s</string>
+    <plurals name="hpa_row_sets">
+        <item quantity="one">sets %1$d replica, %2$d to %3$d</item>
+        <item quantity="other">sets %1$d replicas, %2$d to %3$d</item>
+    </plurals>
     <string name="write_scale_autoscaled">The autoscaler %1$s sets the replicas, between %2$d and %3$d: a count set here is undone at its next sync.</string>
     <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
     <string name="write_scale_effect_autoscaled">Changes how many pods run until the autoscaler sets them again.</string>

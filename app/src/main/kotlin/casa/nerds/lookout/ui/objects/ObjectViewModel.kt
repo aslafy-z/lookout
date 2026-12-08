@@ -334,7 +334,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
-          val index = if (key.kind == "Namespace" && served.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
+          val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
           val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index) } }
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
@@ -364,7 +364,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** The shared read of the Services of the object's namespace, for the kinds whose page links those in front of their pods. */
   private fun services(data: ClusterData?) = key.namespace?.takeIf { key.kind in WITH_SERVICES }?.let { data?.serviceSelectors(it) }
 
-  /** [designed] is false for a kind of an integration served at no version its designed page knows: it gets the generic page and no action. */
+  /**
+   * [designed] is false for a kind of an integration served at no version its designed page
+   * knows: it gets the generic page and no action. [index] is Search's, for a namespace's counts.
+   */
   private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?): Read = coroutineScope {
     val ns = key.namespace
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
@@ -493,20 +496,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         links += templateLinks(raw, key.kind, ns)
         if (type.group == "apps") {
-          val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)?.let(Autoscalers::hold)
-          autoscaler = hpa
+          val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
+          autoscaler = hpa?.let(Autoscalers::hold)
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
           // The VPA sits next to the HPA it may fight, before the budgets.
           val vpa = Vpas.targeting(vpaList.await(), key.kind, key.name)
-          guards =
-            listOfNotNull(
-              hpa?.let { Entry(it.name, txt(R.string.guard_autoscaler), target = Ref("HorizontalPodAutoscaler", ns, it.name)) },
-              vpa?.let { Vpas.row(it, pods, autoscalerList.await()) },
-            ) +
-              Budgets.covering(budgetList.await(), templateLabels).map { b ->
-                val name = b.path("metadata", "name")?.str().orEmpty()
-                Entry(name, txt(if (Budgets.blocks(b)) R.string.guard_budget_blocked else R.string.guard_budget), target = Ref("PodDisruptionBudget", ns, name))
-              }
+          guards = listOfNotNull(hpa?.let(Autoscalers::row), vpa?.let { Vpas.row(it, pods, autoscalerList.await()) }) + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
         }
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
@@ -529,7 +524,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
       }
       "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
-        val designed =
+        val own =
           when {
             key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw).also { autoscaler = Autoscalers.hold(raw) }
             key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
@@ -547,7 +542,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             }
             else -> null
           }
-        designed?.let {
+        own?.let {
           page = it
           it.headline?.let { h -> headline = h }
           problem = it.problem
