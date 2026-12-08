@@ -31,11 +31,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Unit tests
-        run: ./gradlew testDebugUnitTest
-
-      - name: Release build
-        run: ./gradlew assembleRelease
+      # One Gradle call for the tests and both builds: one configuration, and the
+      # debug packaging can run while R8 works on the release build.
+      - name: Unit tests and builds
+        run: ./gradlew testDebugUnitTest assembleRelease assembleDebug
 
       - uses: actions/upload-artifact@v7
         with:
@@ -43,9 +42,6 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
-
-      - name: Debug build
-        run: ./gradlew assembleDebug
 
       - uses: actions/upload-artifact@v7
         with:
