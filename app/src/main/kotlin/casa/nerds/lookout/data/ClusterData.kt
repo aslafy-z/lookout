@@ -179,6 +179,8 @@ class ClusterData(
   private val shells: ShellWindow,
   /** The in-app demo cluster: canned answers, no writes, and no types that hold secrets. */
   val demo: Boolean = false,
+  /** Whether the demo is on the day of a story, which plays one change (`DemoStory`). */
+  demoPlays: () -> Boolean = { false },
   /** Makes the Talos client of a context: over TLS to its endpoint, or the demo's canned machines. */
   private val makeTalos: (ResolvedTalosContext) -> TalosClient = { TalosClient(it) },
   /** The client of the links Velero signs to its storage location, which are no API server's: the phone's own trust, short waits. */
@@ -193,7 +195,7 @@ class ClusterData(
   /** The API server's client, for streams; reads go through [call] or [read], changes through [write]. */
   override suspend fun kube(): KubeClient = connecting.withLock { client ?: connect().also { client = it } }
 
-  private val gate = WriteGate(demo, readOnly)
+  private val gate = WriteGate(demo, demoPlays, readOnly)
 
   /**
    * Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a

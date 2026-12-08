@@ -23,7 +23,7 @@ kind: AppProject
 metadata: {name: homelab, namespace: argocd}
 spec:
   description: Everything this cluster runs
-  sourceRepos: ["https://github.com/example/homelab.git"]
+  sourceRepos: ["https://forge.example/homelab/gitops.git"]
   destinations: [{namespace: "*", server: "https://kubernetes.default.svc"}]
   clusterResourceWhitelist: [{group: "*", kind: "*"}]
   namespaceResourceBlacklist: [{group: "", kind: ResourceQuota}]
@@ -44,12 +44,12 @@ apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata: {name: homelab, namespace: argocd}
 spec:
-  generators: [{git: {repoURL: "https://github.com/example/homelab.git", revision: main, directories: [{path: "apps/*"}]}}]
+  generators: [{git: {repoURL: "https://forge.example/homelab/gitops.git", revision: main, directories: [{path: "apps/*"}]}}]
   template:
     metadata: {name: "{{path.basename}}"}
     spec:
       project: homelab
-      source: {repoURL: "https://github.com/example/homelab.git", targetRevision: main, path: "{{path}}"}
+      source: {repoURL: "https://forge.example/homelab/gitops.git", targetRevision: main, path: "{{path}}"}
       destination: {server: "https://kubernetes.default.svc", namespace: "{{path.basename}}"}
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -58,7 +58,7 @@ metadata: {name: media, namespace: argocd}
 spec:
   project: homelab
   destination: {server: "https://kubernetes.default.svc", namespace: media}
-  source: {repoURL: "https://github.com/example/homelab.git", path: apps/media, targetRevision: main}
+  source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/media, targetRevision: main}
   syncPolicy: {automated: {prune: true, selfHeal: true}}
 status:
   sync: {status: Synced, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}
@@ -83,12 +83,12 @@ status:
   - id: 86
     revision: 77d02b1aa5c3e9f0011223344be1a7f0c2d9e1aa
     deployedAt: "@-6d@"
-    source: {repoURL: "https://github.com/example/homelab.git", path: apps/media, targetRevision: main}
+    source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/media, targetRevision: main}
     initiatedBy: {automated: true}
   - id: 87
     revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334
     deployedAt: "@-26h@"
-    source: {repoURL: "https://github.com/example/homelab.git", path: apps/media, targetRevision: main}
+    source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/media, targetRevision: main}
     initiatedBy: {automated: true}
   operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-26h@", finishedAt: "@-26h@"}
 ---
@@ -99,7 +99,7 @@ metadata: {name: home, namespace: argocd, finalizers: [resources-finalizer.argoc
 spec:
   project: homelab
   destination: {server: "https://kubernetes.default.svc", namespace: home}
-  source: {repoURL: "https://github.com/example/homelab.git", path: apps/home, targetRevision: main}
+  source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/home, targetRevision: main}
 status:
   sync: {status: OutOfSync, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}
   health: {status: Healthy}
@@ -117,12 +117,12 @@ status:
   - id: 41
     revision: 0d93b61e7a25c48f9b300d93b61e7a25c48f9b30
     deployedAt: "@-19d@"
-    source: {repoURL: "https://github.com/example/homelab.git", path: apps/home, targetRevision: main}
+    source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/home, targetRevision: main}
     initiatedBy: {username: admin}
   - id: 42
     revision: 77d02b1aa5c3e9f0011223344be1a7f0c2d9e1aa
     deployedAt: "@-6d@"
-    source: {repoURL: "https://github.com/example/homelab.git", path: apps/home, targetRevision: main}
+    source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/home, targetRevision: main}
     initiatedBy: {username: admin}
   operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-6d@", finishedAt: "@-6d@"}
 ---
@@ -134,7 +134,7 @@ spec:
   destination: {server: "https://kubernetes.default.svc", namespace: monitoring}
   sources:
   - {repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, targetRevision: 0.63.2, helm: {valueFiles: ["$values/apps/monitoring/values.yaml"]}}
-  - {repoURL: "https://github.com/example/homelab.git", targetRevision: main, ref: values}
+  - {repoURL: "https://forge.example/homelab/gitops.git", targetRevision: main, ref: values}
   syncPolicy: {automated: {prune: true, selfHeal: true}}
 status:
   sync: {status: Synced, revisions: [0.63.2, 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334]}
@@ -153,7 +153,7 @@ status:
     deployedAt: "@-3d@"
     sources:
     - {repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, targetRevision: 0.63.2, helm: {valueFiles: ["$values/apps/monitoring/values.yaml"]}}
-    - {repoURL: "https://github.com/example/homelab.git", targetRevision: main, ref: values}
+    - {repoURL: "https://forge.example/homelab/gitops.git", targetRevision: main, ref: values}
     initiatedBy: {automated: true}
   operationState: {phase: Succeeded, message: successfully synced (all tasks run), startedAt: "@-3d@", finishedAt: "@-3d@"}
 ---
@@ -163,7 +163,7 @@ metadata: {name: databases, namespace: argocd}
 spec:
   project: homelab
   destination: {server: "https://kubernetes.default.svc", namespace: databases}
-  source: {repoURL: "https://github.com/example/homelab.git", path: apps/databases, targetRevision: main}
+  source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/databases, targetRevision: main}
   syncPolicy: {automated: {prune: false, selfHeal: true}}
 status:
   sync: {status: Synced, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}
@@ -196,7 +196,7 @@ metadata: {name: gateway, namespace: argocd}
 spec:
   project: homelab
   destination: {server: "https://kubernetes.default.svc", namespace: gateway}
-  source: {repoURL: "https://github.com/example/homelab.git", path: apps/gateway, targetRevision: main}
+  source: {repoURL: "https://forge.example/homelab/gitops.git", path: apps/gateway, targetRevision: main}
   syncPolicy: {automated: {prune: true, selfHeal: true}}
 status:
   sync: {status: Synced, revision: 4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334}

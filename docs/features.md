@@ -1012,7 +1012,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds
   without trouble start folded. Every row opens its object. The history
   lists the syncs the app kept; a row opens a sheet with what it deployed
-  (each source and its revision), when, who started it, and Roll back.
+  (each source and its revision), when, who started it, and Roll back. A
+  Git source has a button that opens it in the browser, on the app's page
+  and in that sheet: the commit on GitHub, GitLab and Codeberg, where the
+  address of one is known, the repository on any other forge; a Helm chart
+  and an OCI source have none.
   Messages and revisions copy, and so do the sync results and the resources
   as tab-separated lines. The app's page links its project by name, and
   says in a sentence when the project's sync windows keep it from syncing
@@ -1655,7 +1659,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   on it as on a cluster: discovery, Now, workloads, pods with a few log
   lines per container, events, search, the integrations' pages. It is read
   only and offline: every change, shell and port-forward is refused with
-  "The demo cluster is read-only", and nothing reaches the network. Its
+  "The demo cluster is read-only", and nothing reaches the network. A
+  change is refused after its dry run, which the demo answers: the sheet
+  shows the request and what it would change, asks for the screen lock, and
+  then says the demo took nothing. What an Argo CD app manages names it, as
+  on a cluster where Argo CD syncs. Its
   Secrets hold obvious fakes (`demo-fake-<key>`). Its six machines answer
   as Talos machines with their own talosconfig paired: Machines, each
   machine's page and tabs, its resources (every type that holds no secrets, all
@@ -1665,8 +1673,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   the Files screen shows its size and type; no machine in Docker holds an
   image). Reboots, restarts, etcd changes and the debug shell are refused
   like any change. The kernel log is empty (in Docker it is the host's),
-  and there is no metric or log store (their queries follow a time range a
-  canned answer cannot). A "Demo" tag follows
+  and there is no metric store (its queries follow a time range a canned
+  answer cannot). Its VictoriaLogs answers the history of a log from the
+  lines held: those of the current run and of the run before, and of each
+  earlier run of a container that restarted, so the history of the
+  crash-looping pod shows its error once a run. A "Demo" tag follows
   its name on Now, in the cluster sheet, in Settings and on its page, whose
   Remove takes it out of the list; importing a kubeconfig puts the new
   cluster in use in its place.

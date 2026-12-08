@@ -64,13 +64,15 @@ class Confirmed internal constructor() : Proof {
  * What stands between a person and everything that acts on a cluster: writes, commands run in
  * containers, forwards. [readOnly] is asked at every pass, so the switch applies to the next
  * action, and before a proof is taken. The [demo] cluster refuses them all, whatever the switch
- * says. A request that is no dry run passes only within an operation [confirmed] by the device
- * unlock.
+ * says, but the dry run of a change, which changes nothing and which [DemoApi] answers. While
+ * [plays] says so (the day of a `DemoStory`), the demo lets a confirmed operation through to
+ * [DemoApi], which plays the one change of the story and refuses the others. A request that is
+ * no dry run passes only within an operation [confirmed] by the device unlock.
  */
-class WriteGate(private val demo: Boolean = false, private val readOnly: () -> Boolean) {
+class WriteGate(private val demo: Boolean = false, private val plays: () -> Boolean = { false }, private val readOnly: () -> Boolean) {
 
   fun check() {
-    if (demo) throw ReadOnlyException(DemoApi.READ_ONLY)
+    if (demo && !plays()) throw ReadOnlyException(DemoApi.READ_ONLY)
     if (readOnly()) throw ReadOnlyException()
   }
 
@@ -104,11 +106,12 @@ class WriteGate(private val demo: Boolean = false, private val readOnly: () -> B
 
   /**
    * Passes one request: a dry run needs no proof, anything else is an operation [confirmed]
-   * with [proof]. Refused, dry run included, on a read-only cluster.
+   * with [proof]. Refused, dry run included, on a read-only cluster; the demo answers a dry run
+   * whatever its switch says, as it holds nothing a change could reach.
    */
   suspend fun <T> write(dryRun: Boolean, proof: Proof?, now: Long = Unlocked.now(), request: suspend () -> T): T {
     if (dryRun) {
-      check()
+      if (!demo) check()
       return request()
     }
     return confirmed(proof, now) {

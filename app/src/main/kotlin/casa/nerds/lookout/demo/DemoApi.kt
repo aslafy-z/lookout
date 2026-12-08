@@ -23,11 +23,21 @@ import okhttp3.HttpUrl
  * What the API server of the demo cluster answers, from [data]: reads of lists, of objects, of
  * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
- * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
- * even pretended. While [quiet] says so, the answers are those of [DemoQuiet]. With [machines]
- * above zero the node list holds that many made-up nodes more.
+ * A Service held answers the query of a log history as VictoriaLogs does, from the lines held.
+ * Every list is allowed. A change asked as a dry run is answered as the API server answers one,
+ * with the object as the change would leave it, and nothing is kept. Every other change is
+ * refused with [READ_ONLY]: nothing is ever written. While [quiet] says so, the answers are
+ * those of [DemoQuiet]. With [machines] above zero the node list holds that many made-up nodes
+ * more. With a [story], the answers are those of its day, and the one change of its journey is
+ * played: answered as sent, and the day moves to its after ([DemoStory]).
  */
-class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { false }, private val machines: () -> Int = { 0 }, private val clock: () -> Instant = Instant::now) {
+class DemoApi(
+  private val data: DemoData,
+  private val quiet: () -> Boolean = { false },
+  private val machines: () -> Int = { 0 },
+  private val clock: () -> Instant = Instant::now,
+  private val story: () -> DemoStory? = { null },
+) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
   private var fleet: Pair<Int, List<JsonObject>> = 0 to emptyList()
@@ -38,15 +48,29 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     return fleet.second
   }
 
-  /** One answer: [stays] keeps the stream open after [body], as a watch or a followed log does, until the call is left. */
-  data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false)
+  /** By how much each object was moved when it was last read by name: a dry run of a change to it moves it as much. */
+  private val readShifts = java.util.concurrent.ConcurrentHashMap<String, Duration>()
 
-  fun answer(method: String, url: HttpUrl, accept: String?, body: String?, upgrade: Boolean): Answer {
+  /**
+   * One answer: [stays] keeps the stream open after [body], as a watch or a followed log does,
+   * until the call is left. While it is open, [more] is asked now and then for what to write
+   * next, and writes nothing when it gives null.
+   */
+  data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false, val more: (() -> String?)? = null)
+
+  fun answer(method: String, url: HttpUrl, accept: String?, body: String?, upgrade: Boolean, contentType: String? = null): Answer {
     val path = url.pathSegments.filter { it.isNotEmpty() }
     if (method == "POST" && path == REVIEWS + "selfsubjectaccessreviews") return ok(review(body, allowed = true))
     if (method == "POST" && path == REVIEWS + "selfsubjectrulesreviews") return ok(rules(body))
-    if (method != "GET" || upgrade) return status(FORBIDDEN, Words.say(READ_ONLY), "Forbidden")
+    if (upgrade) return refused()
     val shift = Duration.ofSeconds(Duration.between(data.capturedAt, clock()).seconds)
+    if (method != "GET") {
+      return when {
+        path.firstOrNull() == "api" && path.size >= 2 -> change(method, path[1], path.drop(2), url, contentType, body, shift)
+        path.firstOrNull() == "apis" && path.size >= 3 -> change(method, "${path[1]}/${path[2]}", path.drop(3), url, contentType, body, shift)
+        else -> refused()
+      }
+    }
     return when {
       path == listOf("version") -> ok(data.version)
       path == listOf("api") || path == listOf("apis") -> discovery("/" + path.single(), accept)
@@ -61,25 +85,79 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     return doc?.let(::ok) ?: notFound()
   }
 
-  /** A path under one group version: a list, an object, or a subresource of one. */
-  private fun resource(groupVersion: String, rest: List<String>, url: HttpUrl, accept: String?, shift: Duration): Answer {
+  /** What a path under one group version names: a list, an object of it, or a subresource of one. */
+  private class Target(val namespace: String?, val plural: String, val name: String?, val sub: List<String>)
+
+  private fun target(rest: List<String>): Target? {
     // `namespaces/x/pods` is the pods of x; `namespaces/x` alone is the namespace x.
     val namespaced = rest.size >= 3 && rest[0] == "namespaces"
-    val namespace = if (namespaced) rest[1] else null
     val parts = if (namespaced) rest.drop(2) else rest
-    val plural = parts.firstOrNull() ?: return notFound()
-    val name = parts.getOrNull(1)
-    val sub = parts.drop(2)
-    val listed = data.list("$groupVersion/$plural")?.let { if (quiet()) DemoQuiet.list("$groupVersion/$plural", it, data.capturedAt) else it } ?: return notFound()
-    val objects = if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
+    return parts.firstOrNull()?.let { Target(if (namespaced) rest[1] else null, it, parts.getOrNull(1), parts.drop(2)) }
+  }
+
+  /** The objects of a list as the day has them: the story's, the quiet day's, or the capture's. */
+  private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
+    val key = "$groupVersion/$plural"
+    val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet()) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
+    return if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
+  }
+
+  /** Whether the answers are those of a day when nothing else is wrong: the quiet day, or a story's. */
+  private fun calm(): Boolean = quiet() || story() != null
+
+  /**
+   * A change: a dry run is answered with the object as the change would leave it, the change a
+   * story plays is answered the same way and moves its day on, and any other is refused.
+   */
+  private fun change(method: String, groupVersion: String, rest: List<String>, url: HttpUrl, contentType: String?, body: String?, shift: Duration): Answer {
+    val target = target(rest) ?: return refused()
+    val told = story()
+    val dryRun = url.queryParameter("dryRun") == "All"
+    val played = !dryRun && told?.plays(method, "$groupVersion/${target.plural}", target.namespace, target.name, body) == true
+    if (!dryRun && !played) return refused()
+    val objects = objects(groupVersion, target.plural, shift) ?: return notFound()
+    val held = target.name?.let { name -> objects.firstOrNull { meta(it, "name") == name && (target.namespace == null || meta(it, "namespace") == target.namespace) } }
+    // Moved as the last read of the object was, so a diff of the two shows the change alone.
+    val now = held?.let { DemoData.shifted(it, readShifts["$groupVersion/${target.plural}/${target.namespace}/${target.name}"] ?: shift) as JsonObject }
+    val sent = body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+    val left =
+      when {
+        method == "POST" && target.name == null -> {
+          val name = sent?.let { meta(it, "name") }
+          if (name != null && objects.any { meta(it, "name") == name && meta(it, "namespace") == target.namespace }) return status(CONFLICT, "${target.plural} \"$name\" already exists", "AlreadyExists")
+          sent ?: return status(BAD_REQUEST, "the body of the request is not an object", "BadRequest")
+        }
+        now == null -> return status(NOT_FOUND, "${target.plural} \"${target.name}\" not found", "NotFound")
+        // An eviction, a binding: the pod they name is all the answer says.
+        method == "POST" || method == "DELETE" -> now
+        method == "PUT" -> sent ?: return status(BAD_REQUEST, "the body of the request is not an object", "BadRequest")
+        method == "PATCH" -> DemoPatch.apply(contentType, now, body.orEmpty()) ?: return status(UNPROCESSABLE, "the patch does not apply to ${target.plural} \"${target.name}\"", "Invalid")
+        else -> return refused()
+      }
+    if (played) told.played(clock())
+    return Answer(if (method == "POST") CREATED else OK, left.toString())
+  }
+
+  /** A path under one group version: a list, an object, or a subresource of one. */
+  private fun resource(groupVersion: String, rest: List<String>, url: HttpUrl, accept: String?, shift: Duration): Answer {
+    val target = target(rest) ?: return notFound()
+    val namespace = target.namespace
+    val plural = target.plural
+    val name = target.name
+    val sub = target.sub
+    val objects = objects(groupVersion, plural, shift) ?: return notFound()
     if (name == null) return list(groupVersion, plural, objects, namespace, url, accept, shift)
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
-    if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) return proxied("$namespace/$name", sub.drop(1), shift)
+    if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) {
+      val held = objects.any { meta(it, "namespace") == namespace && meta(it, "name") == name.substringBefore(':') }
+      return if (held && sub.drop(1) == LOGSQL) stored(url, shift) else proxied("$namespace/$name", sub.drop(1), shift)
+    }
     obj ?: return status(NOT_FOUND, "$plural \"$name\" not found", "NotFound")
+    if (sub.isEmpty()) readShifts["$groupVersion/$plural/$namespace/$name"] = shift
     return when {
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
-      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (quiet()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
+      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (calm()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
       else -> notFound()
     }
   }
@@ -88,8 +166,22 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     val labels = url.queryParameter("labelSelector")?.let(Selector::labels)
     val fields = url.queryParameter("fieldSelector")?.let(Selector::fields)
     val picked = objects.filter { (namespace == null || meta(it, "namespace") == namespace) && (labels == null || labels(it)) && (fields == null || fields(it)) }
-    // Nothing changes in the demo: a watch sends nothing and is not closed.
-    if (url.queryParameter("watch").let { it == "1" || it == "true" }) return Answer(OK, "", stays = true)
+    // Nothing changes in the demo: a watch sends nothing and is not closed. On a story's day its app does change, a step at a time.
+    if (url.queryParameter("watch").let { it == "1" || it == "true" }) {
+      val told = story()?.takeIf { "$groupVersion/$plural" == DemoStory.APPS } ?: return Answer(OK, "", stays = true)
+      var seen = told.step()
+      return Answer(OK, "", stays = true) {
+        val step = told.step()
+        if (step == seen) null
+        else {
+          seen = step
+          val moved = Duration.ofSeconds(Duration.between(data.capturedAt, clock()).seconds)
+          objects(groupVersion, plural, moved).orEmpty().filter { (namespace == null || meta(it, "namespace") == namespace) && (labels == null || labels(it)) && (fields == null || fields(it)) }.joinToString("") { changed ->
+            buildJsonObject { put("type", "MODIFIED"); put("object", DemoData.shifted(changed, moved)) }.toString() + "\n"
+          }
+        }
+      }
+    }
     val wanted = accept.orEmpty()
     if (plural == "pods" && wanted.contains("as=Table")) return ok(table(picked), shift)
     if (wanted.contains("as=PartialObjectMetadataList")) return ok(listDoc("PartialObjectMetadataList", "meta.k8s.io/v1", picked.map(::partial)), shift)
@@ -120,7 +212,7 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
       put("columnDefinitions", data.podTable["columnDefinitions"] ?: JsonArray(emptyList()))
       putJsonArray("rows") {
         pods.forEach { pod ->
-          val row = rows["${meta(pod, "namespace")}/${meta(pod, "name")}"] ?: return@forEach
+          val row = rows["${meta(pod, "namespace")}/${meta(pod, "name")}"] ?: story()?.row(pod) ?: return@forEach
           add(buildJsonObject {
             put("cells", row["cells"] ?: JsonArray(emptyList()))
             put("object", partial(pod))
@@ -145,10 +237,52 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     return Answer(OK, body, contentType = "text/plain", stays = url.queryParameter("follow") == "true")
   }
 
+  /**
+   * What VictoriaLogs answers the query `LogQueries.victoriaPath` writes: the lines held of the
+   * pods it names, written in [start, end), the newest `limit` of them first, one JSON object a
+   * line with the fields vlagent sets.
+   */
+  private fun stored(url: HttpUrl, shift: Duration): Answer {
+    val query = url.queryParameter("query").orEmpty()
+    fun time(name: String) = url.queryParameter(name)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val namespace = NAMESPACE_IS.find(query)?.let { unquoted(it.groupValues[1]) }
+    val pod = POD_IS.find(query)
+    val refused = Answer(BAD_REQUEST, "cannot parse query [$query]", contentType = "text/plain")
+    if (namespace == null || pod == null) return refused
+    val wanted = unquoted(pod.groupValues[2])
+    val named: (String) -> Boolean =
+      if (pod.groupValues[1] == "=") { name -> name == wanted } else (runCatching { Regex(wanted) }.getOrNull() ?: return refused).let { pattern -> { name -> pattern.containsMatchIn(name) } }
+    val container = CONTAINER_IS.find(query)?.let { unquoted(it.groupValues[1]) }
+    val start = time("start") ?: Instant.MIN
+    val end = time("end") ?: Instant.MAX
+    val lines =
+      data
+        .stored(namespace, { named(it) && (!(calm() && DemoQuiet.failing(it)) || story()?.stored(it) == true) }, container)
+        .mapNotNull { stored ->
+          val line = DemoData.shiftedLines(stored.line, shift)
+          val at = line.substringBefore(' ')
+          runCatching { Instant.parse(at) }.getOrNull()?.takeIf { !it.isBefore(start) && it.isBefore(end) }?.let { Triple(it, stored, line.substringAfter(' ', "")) }
+        }
+        .sortedByDescending { it.first }
+        .take(url.queryParameter("limit")?.toIntOrNull() ?: Int.MAX_VALUE)
+    val body =
+      lines.joinToString("") { (at, stored, message) ->
+        buildJsonObject {
+            put("_time", at.toString())
+            put("_msg", message)
+            put("kubernetes.pod_namespace", namespace)
+            put("kubernetes.pod_name", stored.pod)
+            put("kubernetes.container_name", stored.container)
+          }
+          .toString() + "\n"
+      }
+    return Answer(OK, body, contentType = "application/stream+json")
+  }
+
   /** What a service answered at the capture; anything else it was never asked for is not there. */
   private fun proxied(service: String, path: List<String>, shift: Duration): Answer {
     val at = "/" + path.joinToString("/")
-    return data.service(service, at)?.let { ok(if (quiet()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
+    return data.service(service, at)?.let { ok(if (calm()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
   }
 
   private fun firstContainer(pod: JsonObject): String? = (((pod["spec"] as? JsonObject)?.get("containers") as? JsonArray)?.firstOrNull() as? JsonObject)?.str("name")
@@ -178,6 +312,8 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
 
   private fun ok(element: JsonElement, shift: Duration = Duration.ZERO): Answer = Answer(OK, DemoData.shifted(element, shift).toString())
 
+  private fun refused(): Answer = status(FORBIDDEN, Words.say(READ_ONLY), "Forbidden")
+
   private fun notFound(): Answer = status(NOT_FOUND, "the server could not find the requested resource", "NotFound")
 
   private fun status(code: Int, message: String, reason: String): Answer =
@@ -195,16 +331,29 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     )
 
   companion object {
-    /** What every change asked of the demo cluster gets. */
+    /** What a change asked of the demo cluster gets, unless it is a dry run. */
     val READ_ONLY: Txt = txt(R.string.demo_read_only)
 
     private const val JSON = "application/json"
     private const val OK = 200
+    private const val CREATED = 201
     private const val BAD_REQUEST = 400
     private const val FORBIDDEN = 403
     private const val NOT_FOUND = 404
+    private const val CONFLICT = 409
+    private const val UNPROCESSABLE = 422
     private const val RESOURCE_VERSION = "1"
     private val REVIEWS = listOf("apis", "authorization.k8s.io", "v1")
+    private val LOGSQL = listOf("select", "logsql", "query")
+
+    /** The filters of a LogsQL query on the fields vlagent sets, the value of each as a quoted string. */
+    private const val QUOTED = """"((?:[^"\\]|\\.)*)""""
+    private val NAMESPACE_IS = Regex("""kubernetes\.pod_namespace:=$QUOTED""")
+    private val POD_IS = Regex("""kubernetes\.pod_name:([=~])$QUOTED""")
+    private val CONTAINER_IS = Regex("""kubernetes\.container_name:=$QUOTED""")
+    private val ESCAPED = Regex("""\\(.)""")
+
+    private fun unquoted(value: String): String = ESCAPED.replace(value) { it.groupValues[1] }
 
     private fun meta(obj: JsonObject, field: String): String? = (obj["metadata"] as? JsonObject)?.str(field)
 

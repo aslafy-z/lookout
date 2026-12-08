@@ -19,7 +19,8 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * The demo cluster as `dev/demo/capture.py` captured lookout-demo: discovery, every listable
  * kind keyed by `group/version/plural` (`v1/pods` for the core group), the pod table, log lines
- * by `namespace/pod/container` (`/previous` for the run before), the answers of the services
+ * by `namespace/pod/container` (`/previous` for the run before), the lines the log store kept
+ * of earlier runs under the same keys, the answers of the services
  * reached through the API server's proxy, by `namespace/name:port` and path, and those of the
  * kubelets reached through it, by node and path. Every time in it is
  * as of [capturedAt]; [shifted] moves them to a later moment.
@@ -39,6 +40,7 @@ class DemoData(private val root: JsonObject) {
 
   private val lists: JsonObject = root.obj("lists")
   private val logs: JsonObject = root.obj("logs")
+  private val history: JsonObject = root.obj("history")
   private val services: JsonObject = root.obj("services")
   private val kubelets: JsonObject = root.obj("kubelets")
 
@@ -50,6 +52,24 @@ class DemoData(private val root: JsonObject) {
     get() = lists.keys
 
   fun log(namespace: String, pod: String, container: String, previous: Boolean): String? = string(logs[listOfNotNull(namespace, pod, container, "previous".takeIf { previous }).joinToString("/")])
+
+  /** A line the log store holds, as `timestamps=true` writes one. */
+  data class Stored(val pod: String, val container: String, val line: String)
+
+  /**
+   * What the log store holds of the pods of [namespace] whose name [pod] takes, of their
+   * container [container] or of all: the runs the kubelet no longer has, the run before and the
+   * current one, each line once.
+   */
+  fun stored(namespace: String, pod: (String) -> Boolean, container: String?): List<Stored> =
+    logs.keys
+      .map { it.removeSuffix("/previous").split("/") }
+      .distinct()
+      .filter { it.size == KEY_PARTS && it[0] == namespace && pod(it[1]) && (container == null || it[2] == container) }
+      .flatMap { (_, name, of) ->
+        val key = "$namespace/$name/$of"
+        listOf(history[key], logs["$key/previous"], logs[key]).flatMap { string(it).orEmpty().lines() }.filter { it.isNotEmpty() }.distinct().map { Stored(name, of, it) }
+      }
 
   /** What the service [service] (`namespace/name:port`) answered at [path], without its query. */
   fun service(service: String, path: String): JsonElement? = (services[service] as? JsonObject)?.get(path)
@@ -118,6 +138,7 @@ class DemoData(private val root: JsonObject) {
 
     private val SECONDS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC)
     private const val SECONDS_LENGTH = 19
+    private const val KEY_PARTS = 3
 
     private fun string(element: JsonElement?): String? = (element as? JsonPrimitive)?.contentOrNull
 

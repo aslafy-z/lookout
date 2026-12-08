@@ -325,4 +325,20 @@ class ArgoTest {
   fun appsOfOneProjectGetNoProjectChip() {
     assertEquals(emptyList<Pair<String, Int>>(), Argo.counts(apps.filter { it.spec.project == "tenants" }, ArgoAppFilter()).projects)
   }
+
+  @Test
+  fun aGitSourceHasAPageForABrowser() {
+    val commit = "4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"
+    fun web(repo: String, revision: String? = commit, chart: String? = null) = Argo.web(ArgoSource(repoURL = repo, chart = chart), revision)
+    assertEquals("https://github.com/acme/homelab/commit/$commit", web("https://github.com/acme/homelab.git"))
+    assertEquals("https://github.com/acme/homelab/commit/$commit", web("git@github.com:acme/homelab.git"))
+    assertEquals("https://gitlab.com/acme/infra/homelab/-/commit/$commit", web("ssh://git@gitlab.com:22/acme/infra/homelab.git"))
+    // A tag or a branch is no commit, and a forge Lookout does not know has no address of one it can tell: the repository.
+    assertEquals("https://github.com/acme/homelab", web("https://github.com/acme/homelab/", revision = "main"))
+    assertEquals("https://forge.example/homelab/gitops", web("https://user:secret@forge.example/homelab/gitops.git"))
+    // A chart repository and an OCI registry are no pages of a forge.
+    assertEquals(null, web("https://charts.example.com", chart = "grafana"))
+    assertEquals(null, web("oci://ghcr.io/acme/charts/web"))
+    assertEquals(null, web("https://forge.example/"))
+  }
 }

@@ -4,6 +4,8 @@ import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.integrations.LogStore
+import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
@@ -179,8 +181,33 @@ class DemoApiTest {
   }
 
   @Test
-  fun refusesEveryWriteWithAPlainSentence() = runBlocking {
-    val refused = runCatching { kube.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = true) }.exceptionOrNull() as KubeApiException
+  fun answersTheHistoryOfALogAsVictoriaLogsDoes() = runBlocking {
+    now = captured.plus(Duration.ofHours(2))
+    val store = LogStore(kube, Integration(IntegrationKind.VICTORIA_LOGS, casa.nerds.lookout.text.raw(""), ServiceRef("logging", "vlsingle-lookout", 9428)))
+    val day = now.minus(Duration.ofDays(1))
+    // The runs the kubelet no longer has, the run before and the current one, newest first, as old as when captured.
+    val lines = store.page(LogSubject("Pod", "media", "jellyfin-1"), day, now)
+    assertEquals(listOf("jellyfin is ready", "jellyfin is starting", "jellyfin was killed", "jellyfin was killed"), lines.map { it.text })
+    assertEquals(listOf("2026-12-07T11:59:30.123456789Z", "2026-12-07T11:50:00.000000001Z"), listOf(lines.first(), lines.last()).map { it.time.toString() })
+    assertEquals(setOf("jellyfin-1" to "jellyfin"), lines.map { it.pod to it.container }.toSet())
+    // A workload is asked for by the names its pods take, a page for what was written before its end, the newest lines of it.
+    assertEquals(4, store.page(LogSubject("StatefulSet", "media", "jellyfin"), day, now).size)
+    assertTrue(store.page(LogSubject("StatefulSet", "media", "jelly"), day, now).isEmpty())
+    assertEquals(listOf("jellyfin was killed"), store.page(LogSubject("Pod", "media", "jellyfin-1", "jellyfin"), day, Instant.parse("2026-12-07T11:59:00Z"), limit = 1).map { it.text })
+    assertTrue(store.page(LogSubject("Pod", "media", "jellyfin-1", "sidecar"), day, now).isEmpty())
+    // A Service the cluster does not hold is no log store.
+    val none = LogStore(kube, Integration(IntegrationKind.VICTORIA_LOGS, casa.nerds.lookout.text.raw(""), ServiceRef("logging", "vlselect", 9471)))
+    assertTrue(runCatching { none.page(LogSubject("Pod", "media", "jellyfin-1"), day, now) }.isFailure)
+  }
+
+  @Test
+  fun answersADryRunAndRefusesEveryOtherWriteWithAPlainSentence() = runBlocking {
+    // A dry run is answered as the API server answers one, and leaves the object as it was.
+    val before = kube.raw("/apis/apps/v1/namespaces/media/deployments/jellyfin").toString()
+    assertEquals("PATCH", kube.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = true).method)
+    assertEquals(before, kube.raw("/apis/apps/v1/namespaces/media/deployments/jellyfin").toString())
+    assertEquals(404, (runCatching { kube.writes.apply(WriteAction.Restart("Deployment", "media", "sonarr"), dryRun = true) }.exceptionOrNull() as KubeApiException).code)
+    val refused = runCatching { kube.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = false) }.exceptionOrNull() as KubeApiException
     assertEquals(403, refused.code)
     // Worded in the app's language, as the gate words it: the gate refuses first, this stands behind it.
     assertEquals(Words.say(DemoApi.READ_ONLY), refused.message)
@@ -256,7 +283,8 @@ class DemoApiTest {
                "labels": {"name": "homepage", "owner": "helm", "status": "deployed", "version": "2", "createdAt": "1796636998", "modifiedAt": "1796637000"}}}
           ],
           "v1/events": [],
-          "v1/services": [{"apiVersion": "v1", "kind": "Service", "metadata": {"name": "alertmanager", "namespace": "monitoring"}, "spec": {"ports": [{"port": 9093}]}}],
+          "v1/services": [{"apiVersion": "v1", "kind": "Service", "metadata": {"name": "alertmanager", "namespace": "monitoring"}, "spec": {"ports": [{"port": 9093}]}},
+            {"apiVersion": "v1", "kind": "Service", "metadata": {"name": "vlsingle-lookout", "namespace": "logging"}, "spec": {"ports": [{"port": 9428}]}}],
           "apps/v1/deployments": [{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "jellyfin", "namespace": "media"}}]
         },
         "podTable": {
@@ -270,6 +298,7 @@ class DemoApiTest {
           "media/jellyfin-1/jellyfin": "2026-12-07T09:59:00.123456789Z jellyfin is starting\n2026-12-07T09:59:30.123456789Z jellyfin is ready\n",
           "media/jellyfin-1/jellyfin/previous": "2026-12-07T09:54:00.000000001Z jellyfin was killed\n"
         },
+        "history": {"media/jellyfin-1/jellyfin": "2026-12-07T09:50:00.000000001Z jellyfin was killed\n"},
         "kubelets": {"worker-1": {"/stats/summary": {"node": {"nodeName": "worker-1"}, "pods": [{"podRef": {"name": "jellyfin-1", "namespace": "media"}, "volume": [{"time": "2026-12-07T09:59:00Z", "usedBytes": 9, "capacityBytes": 10, "name": "config", "pvcRef": {"name": "jellyfin-config", "namespace": "media"}}]}]}}},
         "services": {"monitoring/alertmanager:9093": {"/api/v2/alerts": [{"labels": {"alertname": "KubePodCrashLooping"}, "startsAt": "2026-12-07T07:00:00.000Z", "fingerprint": "f1", "status": {"state": "active"}}]}}
       }

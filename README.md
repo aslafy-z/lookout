@@ -75,18 +75,35 @@
   </tr>
 </table>
 
+## Paged at night, fixed through Git and Argo CD
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-dark.gif">
+    <img src="docs/assets/journey-light.gif" width="300" alt="At 02:14 the home-screen widget says two things need you. Now shows a pod in CrashLoopBackOff under an Argo CD app that is Degraded. Its log ends on a CUDA error. The Deployment's page says it is owned by the Argo CD app media and that live edits get reverted. The app's page opens its Git repository in the browser, on a mock forge: the pull request behind sync 87 is reverted and the revert merged. Back in Lookout, Refresh shows its request, the API server accepts the dry run, and the screen lock confirms. Argo CD syncs the revert as 88, the app is healthy, and Now says nothing needs you.">
+  </picture>
+</p>
+
+<p align="center">
+  The widget, <b>Now</b>, the log, the Deployment that names its Argo CD
+  app, the app's Git repository in the browser, then <b>Refresh</b> behind a
+  dry run and the screen lock, and the sync. Filmed on the demo cluster with
+  a mock forge; the demo plays the refresh and the sync for the film, and
+  the one you explore refuses every change.
+</p>
+
 ## From Now to the logs in one tap
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.gif">
-    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a pod in CrashLoopBackOff with its last log line. A tap on Logs opens the log of its previous run, and History reads the last 24 hours back from VictoriaLogs.">
+    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a pod in CrashLoopBackOff with its last log line. A tap on Logs opens the log of its previous run, which ends on a CUDA error. History reads the last 24 hours back from VictoriaLogs, and Errors only shows that error at every run.">
   </picture>
 </p>
 
 <p align="center">
   A failing pod on Now, <b>Logs</b> for its previous run, <b>History</b> for
-  the last 24 hours from VictoriaLogs.
+  every run of the last 24 hours, from VictoriaLogs.
 </p>
 
 ## More screens
@@ -341,7 +358,8 @@ Each line opens on its detail. The full description of every screen is in
   and the manifest in a YAML tab, hidden the same way.
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
-  source), its resources by kind, each opening its object, and its history,
+  source, which opens in the browser), its resources by kind, each opening
+  its object, and its history,
   with a refresh or a sync under way followed live (hooks, waves, what
   waits or fails, how it ended), on its object page with Events and YAML, as a CephCluster and a Ceph
   pool have.
