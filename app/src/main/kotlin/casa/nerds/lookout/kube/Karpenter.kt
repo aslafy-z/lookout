@@ -118,8 +118,9 @@ object Karpenter {
       listOfNotNull(
         nodes?.let { n -> static?.let { stat("$n/$it", R.string.stat_nodes, n < it) } ?: stat("$n", R.string.stat_nodes) },
         stat("${claims.size}", R.string.stat_node_claims),
-        status?.at("resources", "cpu")?.text()?.let { Stat(KindPages.cores(it), txt(R.string.stat_cpu)) },
-        status?.at("resources", "memory")?.text()?.let { stat(KindPages.bytes(it), R.string.stat_memory) },
+        // What a limit caps shows on its bar, not on a tile too.
+        status?.at("resources", "cpu")?.text()?.takeIf { limits.none { q -> q.resource == "cpu" } }?.let { Stat(KindPages.cores(it), txt(R.string.stat_cpu)) },
+        status?.at("resources", "memory")?.text()?.takeIf { limits.none { q -> q.resource == "memory" } }?.let { stat(KindPages.bytes(it), R.string.stat_memory) },
       )
     val disruption = spec?.at("disruption")
     val rows =
@@ -321,7 +322,9 @@ object Karpenter {
     val conditions = claim.list("status", "conditions").associateBy { it.at("type")?.text() }
     fun flagged(type: String, label: Int, words: Int): Pair<Txt, Txt>? =
       conditions[type]?.takeIf { it.at("status")?.text() == "True" }?.let { c ->
-        row(label, listOfNotNull(txt(words), time(c.at("lastTransitionTime"))?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }, why(c)?.let(::raw)).joined(" · "))
+        // A reason that repeats the type (Consolidatable) says nothing more.
+        val said = why(c)?.takeIf { it != type }?.let(::raw)
+        row(label, listOfNotNull(txt(words), time(c.at("lastTransitionTime"))?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }, said).joined(" · "))
       }
     val rows =
       listOfNotNull(

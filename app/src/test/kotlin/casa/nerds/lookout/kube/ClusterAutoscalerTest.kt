@@ -66,7 +66,7 @@ class ClusterAutoscalerTest {
     assertEquals("CandidatesPresent · since 13 min ago · 1 node to remove", page.rows.toMap()["Scale down"])
     assertEquals("3 of 4 ready · 1 starting · size 5, 2 to 10 · growing", page.entries[0].detail)
     assertEquals("3 of 3 ready · size 3, 2 to 3 · at its maximum · 1 node to remove", page.entries[1].detail)
-    assertTrue(page.entries[2].detail!!.contains("In backoff: InsufficientInstanceCapacity"))
+    assertTrue(page.entries[2].detail!!.startsWith("no node · size 0, 0 to 2 · In backoff: InsufficientInstanceCapacity"))
     assertEquals(listOf("deployment" to Ref("Deployment", "kube-system", "cluster-autoscaler")), page.links)
     assertTrue(ClusterAutoscaler.page(structured, ClusterAutoscaler.status(structured)!!, null, now).needsLook)
   }

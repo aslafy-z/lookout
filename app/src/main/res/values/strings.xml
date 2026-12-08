@@ -2761,6 +2761,7 @@
     <string name="ca_silent">No status written for %1$s: Cluster Autoscaler does not run</string>
     <string name="ca_unhealthy">Too many nodes not ready, it stops scaling: %1$s</string>
     <string name="ca_ready_of">%1$d of %2$d ready</string>
+    <string name="ca_no_node">no node</string>
     <string name="ca_unready">%1$d not ready</string>
     <string name="ca_resource_unready">%1$d waiting for a device</string>
     <string name="ca_not_started">%1$d starting</string>

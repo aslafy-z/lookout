@@ -243,7 +243,7 @@ object ClusterAutoscaler {
         written?.let { row(R.string.label_last_update, ObjectFacts.ago(it, now)) },
         status.state?.let { row(R.string.label_autoscaler, it) },
         wide.health?.let { row(R.string.label_health, state(it, wide.healthSince, now)) },
-        nodes(c)?.let { row(R.string.label_nodes, it) },
+        row(R.string.label_nodes, nodes(c)),
         wide.scaleUp?.let { row(R.string.label_scale_up, state(it, wide.scaleUpSince, now)) },
         wide.scaleDown?.let { row(R.string.label_scale_down, listOfNotNull(state(it, wide.scaleDownSince, now), plural(R.plurals.ca_candidates, wide.candidates, wide.candidates).takeIf { wide.candidates > 0 }).joined(" · ")) },
         status.message?.let { row(R.string.label_message, it) },
@@ -260,7 +260,7 @@ object ClusterAutoscaler {
     val problem =
       when {
         silent -> txt(R.string.ca_silent, ObjectFacts.age(Duration.between(written, now)))
-        wide.health == "Unhealthy" -> txt(R.string.ca_unhealthy, nodes(c) ?: raw(""))
+        wide.health == "Unhealthy" -> txt(R.string.ca_unhealthy, nodes(c))
         backoff.isNotEmpty() -> backoff.map { g -> raw(g.name + ": ") + backoffSaid(g) }.joined("\n")
         else -> null
       }
@@ -280,8 +280,9 @@ object ClusterAutoscaler {
   private fun state(state: String, since: Instant?, now: Instant): Txt = listOfNotNull(raw(state), since?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }).joined(" · ")
 
   /** The nodes of [c] in words, the ready first and the other states only when there are some. */
-  private fun nodes(c: CaCounts): Txt? =
-    listOfNotNull(
+  private fun nodes(c: CaCounts): Txt {
+    if (c == CaCounts()) return txt(R.string.ca_no_node)
+    return listOfNotNull(
       txt(R.string.ca_ready_of, c.ready, c.registered),
       c.unready.takeIf { it > 0 }?.let { txt(R.string.ca_unready, it) },
       c.resourceUnready.takeIf { it > 0 }?.let { txt(R.string.ca_resource_unready, it) },
@@ -289,6 +290,7 @@ object ClusterAutoscaler {
       c.longUnregistered.takeIf { it > 0 }?.let { txt(R.string.ca_long_unregistered, it) },
       c.beingDeleted.takeIf { it > 0 }?.let { txt(R.string.ca_being_deleted, it) },
     ).joined(" · ")
+  }
 
   private fun backoffSaid(g: CaGroup): Txt =
     listOfNotNull(txt(R.string.ca_backoff), listOfNotNull(g.backoffCode, g.backoffMessage).joinToString(": ").ifEmpty { null }?.let(::raw)).joined(": ")

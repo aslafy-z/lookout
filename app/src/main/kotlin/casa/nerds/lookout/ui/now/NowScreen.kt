@@ -645,7 +645,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.Unschedulable -> {
       // What a node autoscaler said of it: a node on its way, or why none comes.
       val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()
-      SimpleRow(health, nested, item.workload.name, listOfNotNull("${item.workload.kind} · ${item.workload.namespace} · ${item.message ?: stringResource(R.string.now_unschedulable)}", scaleUp).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      // The autoscaler's words come before the scheduler's, which run long and are cut.
+      val said = listOfNotNull(scaleUp, item.message ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
+      SimpleRow(health, nested, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · $said", note = note, onSnooze = onSnooze) {
         navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
     }

@@ -33,7 +33,7 @@ class KarpenterTest {
     val page = Karpenter.nodePool(named(pools, "default"), claims, now).en()
     assertEquals("At its limits", page.headline)
     assertEquals("At its limits, it launches no node: cpu 96/100, memory 384Gi/400Gi", page.problem)
-    assertEquals(listOf(Stat("4", "nodes"), Stat("4", "NodeClaims"), Stat("96 cores", "CPU"), Stat("384.0 GiB", "memory")), page.stats)
+    assertEquals(listOf(Stat("4", "nodes"), Stat("4", "NodeClaims")), page.stats)
     val rows = page.rows.toMap()
     assertEquals("c, m, r", rows["Instance categories"])
     assertEquals("> 5", rows["Instance generations"])
@@ -87,7 +87,8 @@ class KarpenterTest {
     assertEquals(listOf(Stat("m6i.2xlarge", "instance"), Stat("spot", "capacity"), Stat("eu-west-1a", "zone"), Stat("1 min", "age")), ready.stats)
     val rows = ready.rows.toMap()
     assertEquals("in 29 d (after 720h)", rows["Expires"])
-    assertTrue(rows["Consolidatable"]!!.startsWith("Its pods fit elsewhere, it may be removed · since 41 min ago"))
+    assertEquals("Its pods fit elsewhere, it may be removed · since 41 min ago", rows["Consolidatable"])
+    assertEquals("No longer matches its NodePool or NodeClass, to be replaced · since 1 h ago · NodeClassDrift", Karpenter.nodeClaim(named(claims, "default-k9w4m"), now).en().rows.toMap()["Drifted"])
     assertEquals("8 cores · 32.0 GiB · 58 pods", rows["Capacity"])
     assertEquals("aws:///eu-west-1a/i-0123456789abcdef0", rows["Provider ID"])
     assertEquals(
