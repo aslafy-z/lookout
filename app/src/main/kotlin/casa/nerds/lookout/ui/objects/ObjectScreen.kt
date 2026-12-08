@@ -82,6 +82,7 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -199,8 +200,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
         val rollout = watched ?: d.rollout?.takeIf { it.running }
         val shellPods = d.pod?.let(::listOf) ?: d.pods
-        // Who puts the object back as Git has it, named for the banner and for the warning of a change.
-        val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
+        // Who puts the object back as Git has it, named for the warning of a change.
+        val owner = d.owner?.takeIf { it.gitOps }?.label?.text()
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
@@ -312,12 +313,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           },
           overview = list,
           banners = {
-            if (owner != null) {
-              Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(gitOpsLine(d), owner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
-              }
+            // The banner is the way to the owner: a tap opens it.
+            d.owner?.let { o ->
+              val name = o.label.text()
+              OwnerBanner(stringResource(gitOpsLine(d), name), stringResource(R.string.owner_open, name), o.target?.let { t -> { navigate(t) } })
             }
-            d.managedBy?.let { OwnedBanner(it) }
+            d.managedBy?.let { m ->
+              val name = stringResource(R.string.owner_object, m.kind, m.name)
+              OwnerBanner(stringResource(R.string.object_owned_by, m.kind, m.name), stringResource(R.string.owner_open, name)) { navigate(ObjectKey(m.kind, m.namespace, m.name)) }
+            }
             d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
@@ -679,11 +683,13 @@ private fun madeNotice(made: ObjectKey): Int =
   }
 
 /**
- * The banner of an object Argo CD or Flux manages: what becomes of a live edit. Argo CD reverts
- * one only with self-heal; Flux applies its source again at each reconcile.
+ * The banner of an object Argo CD, Flux or Helm manages: what becomes of a live edit. Argo CD
+ * reverts one only with self-heal; Flux applies its source again at each reconcile; Helm only
+ * says who installed it.
  */
 internal fun gitOpsLine(d: ObjectDetail): Int =
-  if (d.gitOpsOwner == null) R.string.object_gitops_owner
+  if (d.owner?.kind == OwnerKind.HELM_RELEASE) R.string.object_gitops_owner_unknown
+  else if (d.gitOpsOwner == null) R.string.object_gitops_owner
   else
     when (d.gitOpsDrift) {
       ArgoDrift.REVERTED -> R.string.object_gitops_owner

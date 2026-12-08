@@ -1095,7 +1095,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     links to its release (the storage namespace and release name of its
     status, else as helm-controller names them from the spec). An object
     Helm installed (the `meta.helm.sh/release-name` annotation) links to its
-    release while Helm stores that release: an object Argo CD adopted from a
+    release while Helm stores that release, from its owner banner when
+    neither Argo CD nor Flux owns it: an object Argo CD adopted from a
     Helm install keeps the annotation, not the release, and links to its
     Argo CD app only. The release links to the Secret or ConfigMap that
     stores it.
@@ -1815,8 +1816,8 @@ own tool does:
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
   template until it is resumed; its page says Paused in the rollout block.
-- ReplicaSets: one a Deployment owns says so at the top of its page, links
-  to the Deployment and offers no change, Edit included: the Deployment
+- ReplicaSets: one a Deployment owns says so at the top of its page, in a
+  banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
   for an owned one is refused before it reaches the cluster.
 - Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
@@ -2159,6 +2160,9 @@ An object that Argo CD manages (its tracking annotation or instance label)
 or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
 `helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
 confirmation sheet of a change to it warns that the change may be undone.
+That banner opens the owner on a tap (a chevron at its end): the app's
+page, the Flux object's page, or the list of apps while the app is not read
+yet. An object only Helm installed names its release there the same way.
 For Argo CD the banner follows the app's sync policy: live edits get
 reverted with self-heal on, show as drift until the next sync with
 auto-sync alone, and until someone syncs without auto-sync (or with
