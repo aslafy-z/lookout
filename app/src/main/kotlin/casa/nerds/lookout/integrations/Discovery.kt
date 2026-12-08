@@ -187,9 +187,15 @@ object Discovery {
   private val MIMIR_READ = listOf("gateway" to listOf(80, 8080), "nginx" to listOf(80, 8080), "query-frontend" to listOf(8080))
 
   /**
+   * The ports of a Mimir single binary: the server's default, then the one Mimir's own examples
+   * and tutorials listen on.
+   */
+  private val MIMIR_SINGLE = listOf(8080, 9009)
+
+  /**
    * Mimir, by its name or its chart's label: the gateway when there is one, else the query
-   * frontend of a distributed install, else the single binary on 8080. All answer the
-   * Prometheus API under [Mimir.PATH_PREFIX].
+   * frontend of a distributed install, else the single binary on one of [MIMIR_SINGLE]. All
+   * answer the Prometheus API under [Mimir.PATH_PREFIX].
    */
   private fun mimir(s: ServiceInfo): Pair<Int, Integration>? {
     val component = s.labels[COMPONENT].orEmpty()
@@ -198,7 +204,7 @@ object Discovery {
     MIMIR_READ.forEachIndexed { rank, (part, ports) ->
       if (part in s.name || part == component) return ports.firstOrNull { it in s.ports }?.let { rank to Integration(IntegrationKind.MIMIR, raw(part), ServiceRef(s.namespace, s.name, it), Mimir.PATH_PREFIX) }
     }
-    return if (8080 in s.ports) MIMIR_READ.size to Integration(IntegrationKind.MIMIR, txt(R.string.integration_single_binary), ServiceRef(s.namespace, s.name, 8080), Mimir.PATH_PREFIX) else null
+    return MIMIR_SINGLE.firstOrNull { it in s.ports }?.let { MIMIR_READ.size to Integration(IntegrationKind.MIMIR, txt(R.string.integration_single_binary), ServiceRef(s.namespace, s.name, it), Mimir.PATH_PREFIX) }
   }
 
   /** The parts of VictoriaLogs that store or collect, and answer no query. */

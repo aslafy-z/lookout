@@ -922,7 +922,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
   (a Prometheus found next to one of the other two starts off; Mimir at the
   gateway of its chart, nginx in older versions, else its query frontend,
-  else the single binary, always under `/prometheus`; its row on the cluster
+  else the single binary on 8080 or 9009, always under `/prometheus`; its row on the cluster
   page has the tenant sent as `X-Scope-OrgID`, `anonymous` until changed,
   kept per cluster),
   VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
