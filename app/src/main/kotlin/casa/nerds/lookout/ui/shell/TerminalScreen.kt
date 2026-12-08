@@ -57,7 +57,6 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
   val terminal = viewModel.terminal
   var unlockError by remember { mutableStateOf<String?>(null) }
   var debugSheet by remember { mutableStateOf(false) }
-  ResizeForKeyboard()
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     ShellHeader(key, state.cluster, state.container, state.shell, onBack) {

@@ -2,9 +2,7 @@ package casa.nerds.lookout.ui.shell
 
 import android.content.Context
 import android.text.InputType
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -139,7 +136,6 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   var debugSheet by remember { mutableStateOf(false) }
   val list = rememberLazyListState()
   val focus = remember { FocusRequester() }
-  ResizeForKeyboard()
   // The keyboard comes up with the input: with the screen, after an unlock, and once a debug container gives a shell.
   LaunchedEffect(state.unlocked, state.noShell) { if (state.unlocked && !state.noShell) focus.requestFocus() }
   val rows = remember(state.blocks) { rowsOf(state.blocks).asReversed() }
@@ -273,21 +269,6 @@ internal fun NoShellNotice(onAdd: () -> Unit) {
   Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.shell_no_shell), style = MaterialTheme.typography.bodyMedium)
     Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.debug_title)) }
-  }
-}
-
-/**
- * While this is shown the window keeps its place when the keyboard opens and reports the
- * keyboard as an inset, so the header stays on screen and the input sits above the keyboard.
- * Left alone, the window pans up to show a field at its bottom.
- */
-@Composable
-internal fun ResizeForKeyboard() {
-  val window = LocalActivity.current?.window ?: return
-  DisposableEffect(window) {
-    val before = window.attributes.softInputMode
-    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-    onDispose { window.setSoftInputMode(before) }
   }
 }
 
