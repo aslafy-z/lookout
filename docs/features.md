@@ -690,7 +690,12 @@ opens on it, marked with the time it was read, while fresh data loads.
     deployment, description (the reason, in red, for a failed release), the
     objects the manifest names, the notes and the values. An object opens
     its page where the cluster serves its kind, and is plain text where it
-    does not.
+    does not. The page has the Overview and YAML tabs of an object page:
+    the status is the headline, and the YAML tab is the manifest of the
+    latest revision, with the find and copy of any YAML tab. It holds the
+    Secrets the chart renders, so it is masked like the values until Show,
+    and its copy is marked sensitive. A release is no Kubernetes object: no
+    Events tab.
   - **The history** fills in by itself with the chart and chart version each
     revision ran. Once the latest revision is read, the older ones are read
     one at a time from the newest, behind every read a screen or a person

@@ -76,6 +76,13 @@ class HelmTest {
   }
 
   @Test
+  fun keepsTheManifestForTheYamlTab() {
+    val manifest = Helm.decode(secret, HelmStorage.SECRET).manifest
+    assertEquals(Helm.decode(secret, HelmStorage.SECRET).objects.map { it.name }, Helm.objects(manifest).map { it.first.name })
+    assertFalse("no line end at either end", manifest.startsWith("\n") || manifest.endsWith("\n"))
+  }
+
+  @Test
   fun findsTheFluxHelmReleaseItsObjectsAreLabelledWith() {
     assertEquals("helm-demo" to "shop", Helm.decode(secret, HelmStorage.SECRET).flux)
   }
