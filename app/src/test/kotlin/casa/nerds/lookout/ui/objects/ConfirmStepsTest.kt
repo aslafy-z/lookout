@@ -116,6 +116,9 @@ class ConfirmStepsTest {
     // A scale to the count it has changes nothing.
     assertFalse(canSend(WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 3), passed = true, busy = false))
     assertTrue(canSend(WriteAction.Scale("Deployment", "shop", "web", from = 3, to = 2), passed = true, busy = false))
+    // Nor does a range left as it is.
+    assertFalse(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 4), passed = true, busy = false))
+    assertTrue(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 6), passed = true, busy = false))
   }
 
   private companion object {

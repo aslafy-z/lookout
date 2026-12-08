@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.talos.FleetHealth
@@ -91,6 +92,13 @@ class DemoDataSetTest {
     for (key in listOf("apps/v1/deployments", "apps/v1/statefulsets", "apps/v1/daemonsets", "batch/v1/jobs", "batch/v1/cronjobs", "v1/configmaps", "v1/persistentvolumeclaims", "v1/events")) {
       assertTrue(key, data.list(key).orEmpty().isNotEmpty())
     }
+  }
+
+  @Test
+  fun linksTheServiceInFrontOfAWorkloadsPods() = runBlocking {
+    val deployment = data.list("apps/v1/deployments").orEmpty().single { it["metadata"]!!.jsonObject["name"]!!.jsonPrimitive.content == "immich-server" }
+    val labels = deployment["spec"]!!.jsonObject["template"]!!.jsonObject["metadata"]!!.jsonObject["labels"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
+    assertEquals(listOf("immich-server"), ServiceSelectors.matching(kube.serviceSelectors("media"), labels))
   }
 
   @Test
