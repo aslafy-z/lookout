@@ -1,0 +1,324 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.kube.GatewayPages.Obj
+import casa.nerds.lookout.text.en
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The pages of the Gateway API. `src/test/resources/gateway/` holds objects read from a kind
+ * cluster with the CRDs of the experimental channel v1.7.0: a Gateway `edge` (gwfx-edge) with a
+ * listener per protocol and its certificate in gwfx-certs, one route of each kind in gwfx-apps,
+ * ReferenceGrants that let HTTPRoutes and TCPRoutes of gwfx-apps reach the Services of
+ * gwfx-backend and the Gateway its certificate, and a GRPCRoute to gwfx-other that no grant
+ * allows. Their status is what a controller writes, set by hand: kind runs none.
+ */
+class GatewayPagesTest {
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private fun fixture(name: String) = json(javaClass.getResource("/gateway/$name.json")!!.readText())
+
+  private fun items(name: String, kind: String) = (fixture(name)["items"] as JsonArray).map { Obj(kind, it.jsonObject) }
+
+  private val group = GatewayPages.GROUP
+  private val backendGrant = fixture("referencegrant")
+  private val certGrant = fixture("referencegrant-certs")
+  private val routes = items("httproutes", "HTTPRoute") + items("grpcroutes", "GRPCRoute") + items("tlsroutes", "TLSRoute") + items("tcproutes", "TCPRoute") + items("udproutes", "UDPRoute")
+
+  @Test
+  fun anHttpRouteToAServiceOfAnotherNamespaceAGrantAllows() {
+    val page = GatewayPages.route("HTTPRoute", fixture("httproute"), grants = mapOf("gwfx-backend" to listOf(backendGrant))).en()
+    assertEquals("Accepted", page.headline)
+    assertNull(page.problem)
+    assertEquals(
+      listOf(
+        EntryEn("/api", "→ web:80 · weight 90", target = Ref("Service", "gwfx-apps", "web")),
+        EntryEn("/api", "→ gwfx-backend/api:8080 · weight 10", target = Ref("Service", "gwfx-backend", "api")),
+        EntryEn("/", "→ web:80", target = Ref("Service", "gwfx-apps", "web")),
+      ),
+      page.entries,
+    )
+    assertEquals(listOf("Hostname" to "web.lab.example", "Gateway" to "edge/https: accepted · backends resolved"), page.rows)
+    assertEquals(mapOf("web.lab.example" to "https://web.lab.example"), page.urls)
+  }
+
+  @Test
+  fun aBackendNoGrantAllowsIsRefusedOnItsRow() {
+    val page = GatewayPages.route("HTTPRoute", fixture("httproute"), grants = mapOf("gwfx-backend" to emptyList())).en()
+    val refused = page.entries.single { it.look }
+    assertEquals("gwfx-backend", refused.target?.namespace)
+    assertEquals("→ gwfx-backend/api:8080 · weight 10\nRefused: no ReferenceGrant in gwfx-backend allows HTTPRoutes of gwfx-apps", refused.detail)
+    // The grant of another kind or namespace opens nothing for this route.
+    assertTrue(GatewayPages.route("HTTPRoute", fixture("httproute"), grants = mapOf("gwfx-backend" to listOf(certGrant))).en().entries[1].look)
+  }
+
+  @Test
+  fun aGrpcRouteTheGatewayRefusesSaysWhy() {
+    val expected =
+      EntryEn(
+        "helloworld.Greeter/SayHello, helloworld.Greeter/* x-canary=true",
+        "→ gwfx-other/grpc:50051\nRefused: no ReferenceGrant in gwfx-other allows GRPCRoutes of gwfx-apps (RefNotPermitted)",
+        target = Ref("Service", "gwfx-other", "grpc"),
+        look = true,
+      )
+    // Whether the grants of gwfx-other were read or not, the route says it is refused.
+    for (grants in listOf(mapOf("gwfx-other" to emptyList()), emptyMap<String, List<JsonObject>?>(), mapOf("gwfx-other" to null))) {
+      val page = GatewayPages.route("GRPCRoute", fixture("grpcroute"), grants = grants).en()
+      assertEquals(expected, page.entries.single())
+      assertEquals("Backends not resolved", page.headline)
+      assertEquals("edge/http: accepted, backends not resolved (RefNotPermitted: Backend ref to Service gwfx-other/grpc not permitted by any ReferenceGrant)", page.problem)
+      assertEquals(listOf(Stat("1", "backends"), Stat("0/1", "gateways ok", true)), page.stats)
+      assertTrue(page.urls.isEmpty())
+    }
+  }
+
+  @Test
+  fun tcpUdpAndTlsRoutesListTheirBackends() {
+    val tcp = GatewayPages.route("TCPRoute", fixture("tcproute"), grants = mapOf("gwfx-backend" to listOf(backendGrant))).en()
+    assertEquals(EntryEn("gwfx-backend/postgres:5432", target = Ref("Service", "gwfx-backend", "postgres")), tcp.entries.single())
+    assertEquals("Accepted", tcp.headline)
+    assertEquals(listOf("gateway" to Ref("Gateway", "gwfx-edge", "edge", group)), tcp.links)
+    assertEquals(EntryEn("dns:53", target = Ref("Service", "gwfx-apps", "dns")), GatewayPages.route("UDPRoute", fixture("udproute")).en().entries.single())
+    // No controller wrote the status of the TLSRoute.
+    val tls = GatewayPages.route("TLSRoute", fixture("tlsroute")).en()
+    assertEquals("No gateway", tls.headline)
+    assertEquals(listOf("Hostname" to "secure.lab.example"), tls.rows)
+    assertEquals(EntryEn("web:443", target = Ref("Service", "gwfx-apps", "web")), tls.entries.single())
+    assertTrue(tls.urls.isEmpty())
+  }
+
+  @Test
+  fun anOlderVersionOfARouteReadsTheSame() {
+    val grants = mapOf("gwfx-backend" to listOf(backendGrant))
+    assertEquals(GatewayPages.route("TCPRoute", fixture("tcproute"), grants = grants).en(), GatewayPages.route("TCPRoute", fixture("tcproute-v1alpha2"), grants = grants).en())
+    assertEquals(GatewayPages.route("TLSRoute", fixture("tlsroute")).en(), GatewayPages.route("TLSRoute", fixture("tlsroute-v1alpha3")).en())
+  }
+
+  @Test
+  fun fieldsLookoutDoesNotKnowChangeNothing() {
+    val route = fixture("httproute")
+    val spec = route["spec"]!!.jsonObject
+    val rule = (spec["rules"] as JsonArray)[0].jsonObject
+    val grown =
+      JsonObject(
+        route +
+          ("spec" to JsonObject(spec + ("futureField" to JsonPrimitive("x")) + ("rules" to JsonArray(listOf(JsonObject(rule + ("sessionPersistence" to json("""{"type":"Cookie"}""")))) + (spec["rules"] as JsonArray).drop(1))))) +
+          ("extra" to JsonPrimitive(1))
+      )
+    val grants = mapOf("gwfx-backend" to listOf(backendGrant))
+    assertEquals(GatewayPages.route("HTTPRoute", route, grants = grants).en(), GatewayPages.route("HTTPRoute", grown, grants = grants).en())
+    val gateway = fixture("gateway")
+    assertEquals(GatewayPages.gateway(gateway, routes).en(), GatewayPages.gateway(JsonObject(gateway + ("spec" to JsonObject(gateway["spec"]!!.jsonObject + ("infrastructure" to json("""{"labels":{"a":"b"}}"""))))), routes).en())
+  }
+
+  @Test
+  fun aGatewayListsTheRoutesOfEveryKindAttachedToIt() {
+    val page = GatewayPages.gateway(fixture("gateway"), routes, mapOf("gwfx-certs" to listOf(certGrant))).en()
+    assertEquals("Programmed", page.headline)
+    assertEquals(listOf(Stat("yes", "programmed"), Stat("5/5", "listeners ready"), Stat("5", "routes attached")), page.stats)
+    val (title, rows) = page.lists.single()
+    assertEquals("Routes", title)
+    assertEquals(listOf("web", "greeter", "secure", "db", "dns"), rows.map { it.title })
+    assertEquals(EntryEn("web", "HTTPRoute · gwfx-apps · web.lab.example", ok = true, target = Ref("HTTPRoute", "gwfx-apps", "web", group)), rows[0])
+    assertEquals(false, rows[1].ok)
+    assertEquals(
+      "GRPCRoute · gwfx-apps · grpc.lab.example\naccepted, backends not resolved (RefNotPermitted: Backend ref to Service gwfx-other/grpc not permitted by any ReferenceGrant)",
+      rows[1].detail,
+    )
+    assertEquals(EntryEn("secure", "TLSRoute · gwfx-apps · secure.lab.example · no status", target = Ref("TLSRoute", "gwfx-apps", "secure", group)), rows[2])
+    assertEquals("TCPRoute · gwfx-apps", rows[3].detail)
+    assertFalse(page.entries.any { it.look })
+    assertTrue(page.links.contains("tls" to Ref("Secret", "gwfx-certs", "wildcard")))
+  }
+
+  @Test
+  fun aGatewayWhoseCertificateNoGrantOpensNeedsALook() {
+    val page = GatewayPages.gateway(fixture("gateway"), routes, mapOf("gwfx-certs" to emptyList())).en()
+    val https = page.entries.single { it.title.startsWith("https") }
+    assertTrue(https.look)
+    assertEquals("*.lab.example · 1 route\nRefused: no ReferenceGrant in gwfx-certs allows Gateways of gwfx-edge", https.detail)
+    // A Gateway of another namespace or name lists none of these routes.
+    val other = GatewayPages.gateway(JsonObject(fixture("gateway") + ("metadata" to json("""{"name":"edge","namespace":"elsewhere"}"""))), routes).en()
+    assertEquals("Routes" to emptyList<EntryEn>(), other.lists.single())
+  }
+
+  @Test
+  fun aReferenceGrantSaysWhatItAllowsAndWhoUsesIt() {
+    val page = GatewayPages.referenceGrant(backendGrant, routes).en()
+    assertEquals(listOf("Allows" to "HTTPRoutes of gwfx-apps may point at Services here", "Allows" to "TCPRoutes of gwfx-apps may point at Services here"), page.rows)
+    assertEquals("Used by 2 objects", page.headline)
+    assertEquals(listOf(Stat("2", "used by"), Stat("2", "from")), page.stats)
+    assertEquals(
+      "Used by" to
+        listOf(
+          EntryEn("web", "HTTPRoute · gwfx-apps · → api:8080", target = Ref("HTTPRoute", "gwfx-apps", "web", group)),
+          EntryEn("db", "TCPRoute · gwfx-apps · → postgres:5432", target = Ref("TCPRoute", "gwfx-apps", "db", group)),
+        ),
+      page.lists.single(),
+    )
+    // The GRPCRoute to gwfx-other is not let in by it.
+    val certs = GatewayPages.referenceGrant(certGrant, routes + Obj("Gateway", fixture("gateway"))).en()
+    assertEquals(listOf("Allows" to "Gateways of gwfx-edge may point at Secret wildcard here"), certs.rows)
+    assertEquals(listOf(EntryEn("edge", "Gateway · gwfx-edge · → wildcard", target = Ref("Gateway", "gwfx-edge", "edge", group))), certs.lists.single().second)
+    assertEquals("Not used", GatewayPages.referenceGrant(certGrant, routes).en().headline)
+    // Nothing could be read: the page says what it allows only.
+    val unread = GatewayPages.referenceGrant(backendGrant, null).en()
+    assertNull(unread.headline)
+    assertTrue(unread.lists.isEmpty())
+  }
+
+  @Test
+  fun aGrantMatchesItsNamespaceKindAndName() {
+    val ref = GatewayPages.CrossRef("Gateway", "gwfx-edge", "", "Secret", "gwfx-certs", "wildcard")
+    assertTrue(GatewayPages.allows(certGrant, ref))
+    assertFalse(GatewayPages.allows(certGrant, ref.copy(toName = "other")))
+    assertFalse(GatewayPages.allows(certGrant, ref.copy(fromNamespace = "gwfx-apps")))
+    assertFalse(GatewayPages.allows(certGrant, ref.copy(fromKind = "HTTPRoute")))
+    assertFalse(GatewayPages.allows(certGrant, ref.copy(toNamespace = "gwfx-edge")))
+    assertEquals(listOf(ref.copy(port = null)), GatewayPages.crossRefs("Gateway", fixture("gateway")))
+  }
+
+  @Test
+  fun thePagesKnowTheVersionsTheyWereBuiltFor() {
+    val catalog = ApiCatalog(ApiCatalog.fromAggregated(fixture("discovery"))!!)
+    assertEquals(listOf("v1", "v1alpha2"), catalog.find("TCPRoute", group)!!.versions)
+    assertEquals(listOf("v1", "v1beta1"), catalog.find("ReferenceGrant", group)!!.versions)
+    for (kind in GatewayPages.ROUTE_KINDS + "Gateway" + "GatewayClass" + "ReferenceGrant") assertEquals(kind, "v1", catalog.version(group, kind))
+    assertEquals("v1", catalog.version("discovery.k8s.io", "EndpointSlice"))
+    // A known version is read even when a newer one is served first; one served only at versions the page does not know gets the plain page.
+    assertEquals("v1alpha2", KnownVersions.pick(group, "TCPRoute", listOf("v2", "v1alpha2")))
+    assertNull(KnownVersions.pick(group, "TCPRoute", listOf("v2")))
+    assertEquals("v1alpha3", KnownVersions.pick(group, "TLSRoute", listOf("v1alpha3", "v1alpha2")))
+    assertNull(KnownVersions.pick(group, "GRPCRoute", listOf("v1alpha2")))
+  }
+
+  @Test
+  fun aKindOnlyAnOlderVersionServesIsInTheCatalog() {
+    // As a Gateway API release before v1.5 serves TCPRoute: in v1alpha2 only.
+    val doc = fixture("discovery")
+    val gateway = (doc["items"] as JsonArray).map { it.jsonObject }.single { it["metadata"]!!.jsonObject["name"] == JsonPrimitive(group) }
+    val versions = (gateway["versions"] as JsonArray).map { v ->
+      val o = v.jsonObject
+      if (o["version"] != JsonPrimitive("v1")) o
+      else JsonObject(o + ("resources" to JsonArray((o["resources"] as JsonArray).filter { it.jsonObject["resource"] != JsonPrimitive("tcproutes") })))
+    }
+    val older = JsonObject(doc + ("items" to JsonArray(listOf(JsonObject(gateway + ("versions" to JsonArray(versions)))))))
+    val tcp = ApiCatalog(ApiCatalog.fromAggregated(older)!!).find("TCPRoute", group)!!
+    assertEquals("v1alpha2", tcp.type.version)
+    assertEquals(listOf("v1alpha2"), tcp.versions)
+    assertEquals("v1alpha2", ApiCatalog(ApiCatalog.fromAggregated(older)!!).version(group, "TCPRoute"))
+  }
+
+  @Test
+  fun aGatewayWithAListenerWhoseCertificateIsMissing() {
+    val page =
+      GatewayPages.gateway(
+        json(
+          """{"metadata":{"namespace":"edge"},"spec":{"gatewayClassName":"cilium","listeners":[
+          {"name":"http","port":80,"protocol":"HTTP"},
+          {"name":"https","port":443,"protocol":"HTTPS","hostname":"*.lab","tls":{"certificateRefs":[{"name":"lab-tls"}]}}]},
+          "status":{"addresses":[{"type":"IPAddress","value":"192.168.0.240"}],
+          "conditions":[{"type":"Accepted","status":"True"},{"type":"Programmed","status":"True"}],
+          "listeners":[{"name":"http","attachedRoutes":3,"conditions":[{"type":"Accepted","status":"True"},{"type":"Programmed","status":"True"},{"type":"Conflicted","status":"False"}]},
+          {"name":"https","attachedRoutes":1,"conditions":[{"type":"ResolvedRefs","status":"False","reason":"InvalidCertificateRef","message":"Secret lab-tls not found"},{"type":"Programmed","status":"False","reason":"Invalid"}]}]}}"""
+        )
+      ).en()
+    assertEquals("Programmed", page.headline)
+    assertEquals("Listener https: ResolvedRefs False · InvalidCertificateRef: Secret lab-tls not found\nProgrammed False · Invalid", page.problem)
+    assertEquals(listOf(Stat("yes", "programmed"), Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
+    assertEquals(Entry("http · HTTP :80", "any host · 3 routes", ok = true), page.entries[0])
+    assertEquals(false, page.entries[1].ok)
+    assertEquals(listOf("class" to Ref("GatewayClass", null, "cilium", "gateway.networking.k8s.io"), "tls" to Ref("Secret", "edge", "lab-tls")), page.links)
+    assertEquals("192.168.0.240", page.rows.first { it.first == "Address" }.second)
+  }
+
+  @Test
+  fun aGatewayNoControllerPickedUp() {
+    val page = GatewayPages.gateway(json("""{"metadata":{"namespace":"edge"},"spec":{"gatewayClassName":"none","listeners":[{"name":"http","port":80,"protocol":"HTTP"}]}}""")).en()
+    assertEquals("No status", page.headline)
+    assertEquals(Stat("none", "status", true), page.stats[0])
+    assertNull(page.entries.single().ok)
+    assertTrue(page.problem!!.startsWith("No controller"))
+  }
+
+  @Test
+  fun gatewayClassesAcceptedOrNot() {
+    val ok = GatewayPages.gatewayClass(json("""{"spec":{"controllerName":"io.cilium/gateway-controller"},"status":{"conditions":[{"type":"Accepted","status":"True"}]}}""")).en()
+    assertEquals("Accepted", ok.headline)
+    assertEquals("io.cilium/gateway-controller", ok.rows.single().second)
+    val waiting = GatewayPages.gatewayClass(json("""{"spec":{"controllerName":"example.com/none"},"status":{"conditions":[{"type":"Accepted","status":"Unknown","reason":"Pending","message":"Waiting for controller"}]}}""")).en()
+    assertEquals("Not accepted", waiting.headline)
+    assertEquals("Pending: Waiting for controller", waiting.problem)
+  }
+
+  @Test
+  fun anHttpRouteTellsWhatEachGatewaySaid() {
+    val page =
+      GatewayPages.route(
+        "HTTPRoute",
+        json(
+          """{"metadata":{"namespace":"media"},"spec":{"hostnames":["tv.lab"],"parentRefs":[{"name":"main","namespace":"edge","sectionName":"https"},{"name":"internal"}],
+          "rules":[{"matches":[{"path":{"value":"/"}}],"backendRefs":[{"name":"jellyfin","port":8096}]}]},
+          "status":{"parents":[
+          {"parentRef":{"name":"main","namespace":"edge","sectionName":"https"},"conditions":[{"type":"Accepted","status":"True"},{"type":"ResolvedRefs","status":"True"}]},
+          {"parentRef":{"name":"internal"},"conditions":[{"type":"Accepted","status":"True"},{"type":"ResolvedRefs","status":"False","reason":"BackendNotFound","message":"service jellyfin not found"}]}]}}"""
+        )
+      ).en()
+    assertEquals("Backends not resolved", page.headline)
+    assertEquals("internal: accepted, backends not resolved (BackendNotFound: service jellyfin not found)", page.problem)
+    assertEquals(Stat("1/2", "gateways ok", true), page.stats[1])
+    assertEquals("main/https: accepted · backends resolved", page.rows.first { it.first == "Gateway" }.second)
+    assertEquals(
+      listOf("gateway" to Ref("Gateway", "edge", "main", "gateway.networking.k8s.io"), "gateway" to Ref("Gateway", "media", "internal", "gateway.networking.k8s.io")),
+      page.links,
+    )
+    assertEquals(Entry("/", "→ jellyfin:8096", target = Ref("Service", "media", "jellyfin")), page.entries.single())
+    // No Gateway was read: the hostname opens on https.
+    assertEquals(mapOf("tv.lab" to "https://tv.lab"), page.urls)
+  }
+
+  @Test
+  fun anHttpRouteHostnameOpensOnTheSchemeOfItsListener() {
+    val gateway =
+      json(
+        """{"metadata":{"namespace":"edge","name":"main"},"spec":{"listeners":[
+        {"name":"http","port":80,"protocol":"HTTP"},
+        {"name":"https","port":443,"protocol":"HTTPS","hostname":"*.lab.example.com"},
+        {"name":"admin","port":8443,"protocol":"HTTPS","hostname":"admin.lab.example.com"},
+        {"name":"tcp","port":5432,"protocol":"TCP"}]}}"""
+      )
+    fun route(parent: String) =
+      GatewayPages.route(
+        "HTTPRoute",
+        json("""{"metadata":{"namespace":"media"},"spec":{"hostnames":["tv.lab.example.com","admin.lab.example.com","*.lab.example.com","tv.example.org"],"parentRefs":[$parent]}}"""),
+        listOf(gateway),
+      ).en()
+    val any = route("""{"name":"main","namespace":"edge"}""")
+    assertEquals(listOf("Hostname" to "tv.lab.example.com", "Hostname" to "admin.lab.example.com", "Hostname" to "*.lab.example.com", "Hostname" to "tv.example.org"), any.rows)
+    assertEquals(
+      mapOf("tv.lab.example.com" to "https://tv.lab.example.com", "admin.lab.example.com" to "https://admin.lab.example.com", "tv.example.org" to "http://tv.example.org"),
+      any.urls,
+    )
+    assertEquals("http://tv.lab.example.com", route("""{"name":"main","namespace":"edge","sectionName":"http"}""").urls["tv.lab.example.com"])
+    assertEquals("https://admin.lab.example.com:8443", route("""{"name":"main","namespace":"edge","port":8443}""").urls["admin.lab.example.com"])
+    // A Gateway of the route's own namespace is another one: nothing is known of the parent.
+    assertEquals("https://tv.example.org", route("""{"name":"main"}""").urls["tv.example.org"])
+  }
+
+  @Test
+  fun anHttpRouteNoGatewayReportedOn() {
+    val page = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"parentRefs":[{"name":"gone"}]}}""")).en()
+    assertEquals("No gateway", page.headline)
+    assertEquals(Stat("0/1", "gateways ok", true), page.stats[1])
+    assertTrue(page.problem!!.startsWith("No gateway reported"))
+  }
+}

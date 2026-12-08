@@ -6,9 +6,14 @@ import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.ServiceRef
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.GatewayReads
+import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ServiceSelectors
@@ -130,6 +135,22 @@ class DemoDataSetTest {
     }
     val am = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "alertmanager-operated", 9093))
     assertTrue(Integrations.alerts(kube, am).isNotEmpty())
+  }
+
+  @Test
+  fun holdsRoutesOfEveryKindAndABackendNoGrantLetsIn() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
+    suspend fun page(kind: String, namespace: String, name: String): KindPage {
+      val type = catalog.find(kind, GatewayPages.GROUP)!!.type.let { it.copy(version = versionOf(it.group, kind)!!) }
+      val obj = kube.raw(type.path(namespace, name))
+      return GatewayPages.of(kind, obj, GatewayReads.related(kube, kind, obj, versionOf))!!
+    }
+    val routes = page("Gateway", "gateway", "main").lists.single().entries
+    assertEquals(mapOf("HTTPRoute" to 10, "GRPCRoute" to 1, "TLSRoute" to 1, "TCPRoute" to 2), routes.groupingBy { it.target!!.kind }.eachCount())
+    assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().look)
+    assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.look })
+    assertEquals(listOf("postgres"), page("ReferenceGrant", "databases", "gateway-routes").lists.single().entries.map { it.title })
   }
 
   @Test
