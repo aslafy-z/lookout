@@ -291,7 +291,7 @@ day of the demo that is made up for it, the story day:
 
 ```bash
 ANDROID_SERIAL=emulator-5554 LOOKOUT_PIN=<the emulator's PIN> mise run screenshots:journey   # docs/assets/journey-light.gif and journey-dark.gif
-ANDROID_SERIAL=emulator-5554 LOOKOUT_PIN=<the emulator's PIN> dev/screenshots/journey.py --road revert   # build/journey/journey-revert-*.gif
+ANDROID_SERIAL=emulator-5554 LOOKOUT_PIN=<the emulator's PIN> dev/screenshots/journey.py --road rollback   # build/journey/journey-rollback-*.gif
 ```
 
 The app started with the `demo_story` extra (`--es demo_story rollback` or
@@ -310,16 +310,16 @@ day on: for 20 s the app has an operation running and the workload rolls
 out, then the day is at its after. Nothing is sent anywhere, and every
 other change is refused as ever. The two roads:
 
-- `rollback`, the README's: `media` syncs by hand, and the change is its
-  rollback to deployment #86. The workload runs again and the app stays
-  OutOfSync, which Now keeps telling.
-- `revert`: `media` syncs by itself, so the fix belongs in Git. The app's
-  page opens its repository in the browser, on the **mock forge** of
-  `dev/demo/forge/`: a made-up forge (one page, its style and its script,
-  no request to anywhere else) with the pull request behind #87, a Revert
-  button and a Merge button. The change Lookout plays is then a Refresh:
-  the app syncs the revert as #88 and is healthy. The forge's commits are
-  those of the demo's app, and `DemoStoryTest` holds that too.
+- `revert`, the README's: `media` syncs by itself, so the fix belongs in
+  Git. The app's page opens its repository in the browser, on the **mock
+  forge** of `dev/demo/forge/`: a made-up forge (one page, its style and
+  its script, no request to anywhere else) with the pull request behind
+  #87, a Revert button and a Merge button. The change Lookout plays is then
+  a Refresh: the app syncs the revert as #88 and is healthy. The forge's
+  commits are those of the demo's app, and `DemoStoryTest` holds that too.
+- `rollback`: `media` syncs by hand, and the change is its rollback to
+  deployment #86. The workload runs again and the app stays OutOfSync,
+  which Now keeps telling.
 
 `dev/screenshots/journey.py` works as the loop's recorder below (the shared
 parts are in `dev/screenshots/film.py`): stills of the emulator, with the
@@ -335,7 +335,7 @@ bounds. It needs, besides what the loop needs:
   of screenshots, so the film has no frame of it;
 - the Now widget on the first home screen, for the first beat; without it
   the film starts on Now;
-- for `--road revert`, Chrome on the emulator and `openssl` on the PC. The
+- for the revert road, Chrome on the emulator and `openssl` on the PC. The
   recorder starts `dev/demo/forge/serve.py` (HTTPS on `127.0.0.1:18443`,
   with a certificate made for the run), brings that port into the emulator
   with `adb reverse`, and leads Chrome to it under the demo's name: it sets

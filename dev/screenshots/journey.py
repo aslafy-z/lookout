@@ -6,13 +6,13 @@ under an Argo CD app that is Degraded, the log tells why, the Deployment names t
 it, the app shows the sync that broke it, and the fix goes through Argo CD. It has two roads,
 --road:
 
-- rollback (the README's): the app syncs by hand, and is rolled back to the deployment before.
-  It runs again and stays out of sync: Git still holds the commit.
-- revert: the app syncs by itself, so the fix belongs in Git. The app's page opens its
-  repository in the browser, on the mock forge of the demo (dev/demo/forge, a made-up forge
-  served from here): the pull request behind the sync is reverted there and the revert merged.
-  Back in Lookout the app is refreshed, syncs the revert and is healthy. Written to
-  build/journey/journey-revert-<theme>.gif.
+- revert (the README's): the app syncs by itself, so the fix belongs in Git. The app's page
+  opens its repository in the browser, on the mock forge of the demo (dev/demo/forge, a
+  made-up forge served from here): the pull request behind the sync is reverted there and the
+  revert merged. Back in Lookout the app is refreshed, syncs the revert and is healthy.
+- rollback: the app syncs by hand, and is rolled back to the deployment before. It runs again
+  and stays out of sync: Git still holds the commit. Written to
+  build/journey/journey-rollback-<theme>.gif.
 
 It is filmed on the story day of the demo (the `demo_story` extra, `demo/DemoStory.kt`): a day
 made up from the demo's data, on which the demo plays the one change of the road. The demo a
@@ -55,7 +55,7 @@ BAD, GOOD = HISTORY[-1], HISTORY[-2]
 DRY_RUN = "The API server accepts this change (dry run)."
 CONFIRM = "Confirm with screen lock"
 # The road the README shows.
-README = "rollback"
+README = "revert"
 FORGE = "https://forge.example/homelab/gitops"
 FORGE_PORT = 18443
 CHROME = "com.android.chrome"

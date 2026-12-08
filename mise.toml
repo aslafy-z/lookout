@@ -44,7 +44,7 @@ description = "Retake docs/screenshots and the README images of docs/assets from
 run = ["./gradlew :app:assembleDebug", "dev/screenshots/shots.py --readme"]
 
 [tasks."screenshots:journey"]
-description = "Draw the README's on-call journey (docs/assets/journey-*.gif) from the story day of the demo cluster, on the emulator named by ANDROID_SERIAL, whose PIN is LOOKOUT_PIN; --road revert for the other road"
+description = "Draw the README's on-call journey (docs/assets/journey-*.gif) from the story day of the demo cluster, on the emulator named by ANDROID_SERIAL, whose PIN is LOOKOUT_PIN; --road rollback for the other road"
 run = ["./gradlew :app:assembleDebug", "dev/screenshots/journey.py"]
 
 [tasks."screenshots:loop"]
