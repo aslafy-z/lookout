@@ -33,6 +33,9 @@ sealed interface CreateProblem {
 
   /** The document names the same object as [document], an earlier one. */
   data class Twice(val document: Int) : CreateProblem
+
+  /** A field still holds [placeholder] (`<image>`), what a skeleton puts in a field to fill. */
+  data class Placeholder(val placeholder: String) : CreateProblem
 }
 
 /** What a YAML text to create gave: every object, in order, or the first document that is not one, and the line where. */
@@ -98,6 +101,7 @@ object YamlCreate {
           val name = metadata?.text("name")
           val generateName = metadata?.text("generateName")
           if (name == null && generateName == null) return@parse CreateRead.Bad(line("metadata.name") + at, document, CreateProblem.Missing("metadata.name"))
+          placeholder(obj)?.let { (path, value) -> return@parse CreateRead.Bad(line(path) + at, document, CreateProblem.Placeholder(value)) }
           val group = apiVersion.substringBeforeLast('/', "")
           val version = apiVersion.substringAfterLast('/')
           val served =
@@ -118,6 +122,18 @@ object YamlCreate {
     }
     return CreateRead.Ok(made)
   }
+
+  /**
+   * The first field of [element] that still holds a skeleton's placeholder, by its path
+   * (`spec.containers.0.image`), and the placeholder: a string that is the name of its field
+   * in angle brackets ([SchemaSkeleton.placeholder]), or, in a list, the name of the list.
+   */
+  fun placeholder(element: JsonElement, field: String = "", path: String = ""): Pair<String, String>? =
+    when (element) {
+      is JsonObject -> element.entries.firstNotNullOfOrNull { (key, value) -> placeholder(value, key, if (path.isEmpty()) key else "$path.$key") }
+      is JsonArray -> element.withIndex().firstNotNullOfOrNull { (i, value) -> placeholder(value, field, "$path.$i") }
+      is JsonPrimitive -> element.takeIf { it.isString && field.isNotEmpty() && it.content == SchemaSkeleton.placeholder(field) }?.let { path to it.content }
+    }
 
   /** Where objects of [type] are created: its collection, in [namespace] for a namespaced kind. */
   fun collection(type: ResourceType, namespace: String?): String {

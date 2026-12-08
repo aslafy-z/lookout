@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,11 +38,14 @@ import casa.nerds.lookout.kube.CreateRead
 import casa.nerds.lookout.kube.NewObject
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.YamlCreate
 import casa.nerds.lookout.kube.YamlEdit
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -83,10 +87,31 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $cluster", null, stringResource(R.string.create_reading), canReview = false, onClose = onDone, onReview = {}) {}
     return
   }
+  val type = remember(catalog.value) { start.kind?.let { typeOf(it, start.group, catalog.value) } }
+  // A new object of a kind starts from its schema, read once, unless its text was started already.
+  val schema by
+    produceState(if (start.from == null && type != null && !YamlDrafts.has(id)) SkeletonRead.Reading else SkeletonRead.Skipped, type) {
+      if (value != SkeletonRead.Reading || type == null) return@produceState
+      value =
+        try {
+          d.skeleton(type)?.let(SkeletonRead::Ready) ?: SkeletonRead.Failed
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          SkeletonRead.Failed
+        }
+    }
+  if (schema == SkeletonRead.Reading) {
+    YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $cluster", null, stringResource(R.string.create_reading_schema, type?.kind.orEmpty()), canReview = false, onClose = onDone, onReview = {}) {}
+    return
+  }
+  val resources = LocalContext.current.resources
   val draft =
     remember(id) {
       YamlDrafts.of(id) {
-        start.from?.let { YamlCreate.duplicate(it) }?.let(YamlEdit::write) ?: YamlCreate.skeleton(start.kind?.let { typeOf(it, start.group, catalog.value) }, start.namespace)
+        val body = (schema as? SkeletonRead.Ready)?.fields
+        start.from?.let { YamlCreate.duplicate(it) }?.let(YamlEdit::write)
+          ?: if (type != null && body != null) SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } else YamlCreate.skeleton(type, start.namespace)
       }
     }
   var read by remember { mutableStateOf<Pair<String, CreateRead>?>(null) }
@@ -113,7 +138,16 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     canReview = objects != null,
     onClose = close,
     onReview = { review = objects },
-  ) {}
+  ) {
+    if (schema == SkeletonRead.Failed) {
+      Text(
+        stringResource(R.string.create_schema_unread, type?.kind.orEmpty()),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
+      )
+    }
+  }
   review?.let { list ->
     ConfirmCreate(list, cluster, d::write, d::confirmed, onBack = { review = null }, onOpen = { key ->
       close()
@@ -129,7 +163,19 @@ private fun said(b: CreateRead.Bad): String =
     is CreateProblem.Missing -> stringResource(R.string.create_bad_missing, b.line ?: 1, p.field)
     is CreateProblem.UnknownKind -> stringResource(R.string.create_bad_kind, b.line ?: 1, p.kind, p.apiVersion)
     is CreateProblem.Twice -> stringResource(R.string.create_bad_twice, b.line ?: 1, p.document)
+    is CreateProblem.Placeholder -> stringResource(R.string.create_bad_placeholder, b.line ?: 1, p.placeholder)
   }
+
+/** The schema a new object of a kind starts from: not wanted (a copy, an empty text, a text already started), being read, read, or not readable. */
+private sealed interface SkeletonRead {
+  data object Skipped : SkeletonRead
+
+  data object Reading : SkeletonRead
+
+  data class Ready(val fields: SchemaSkeleton.Node.Fields) : SkeletonRead
+
+  data object Failed : SkeletonRead
+}
 
 /**
  * What the page of [key] offers to create: in a Namespace, new objects there; on any other

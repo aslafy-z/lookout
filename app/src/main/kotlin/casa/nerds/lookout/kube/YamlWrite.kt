@@ -16,9 +16,15 @@ object YamlWrite {
 
   fun text(obj: JsonObject): String = buildString { block(obj, 0) }.ifEmpty { "{}\n" }
 
+  /** [key] as a key of a block mapping. */
+  fun key(key: String): String = if (plain(key)) key else quoted(key)
+
+  /** [value] on one line, as it follows a key: plain where it reads back the same, else in double quotes. */
+  fun scalar(value: JsonPrimitive): String = if (!value.isString) value.content else if (plain(value.content)) value.content else quoted(value.content)
+
   private fun StringBuilder.block(element: JsonObject, indent: Int) {
     for ((key, value) in element) {
-      append(" ".repeat(indent)).append(if (plain(key)) key else quoted(key)).append(':')
+      append(" ".repeat(indent)).append(YamlWrite.key(key)).append(':')
       value(value, indent)
     }
   }
