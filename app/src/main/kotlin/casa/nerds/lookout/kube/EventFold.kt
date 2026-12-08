@@ -74,7 +74,8 @@ object EventFold {
       isWarning = newest.isWarning,
       objectKind = o.kind,
       objectName = o.name,
-      namespace = o.namespace ?: newest.metadata.namespace,
+      // The object's own: an event of a cluster-wide object (a Node, a PersistentVolume) lives in "default" and names none.
+      namespace = o.namespace?.ifEmpty { null },
       occurrences = group.sumOf { it.occurrences },
       firstSeen = group.mapNotNull { it.firstSeen }.minOrNull(),
       lastSeen = newest.lastSeen,
