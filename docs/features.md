@@ -756,8 +756,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   not answered), right after how the cluster is reached and signed in to and
   before access, versions and integrations: one row, "Paired · lookout-demo,
   os:admin" (the context and the roles of its certificate) or "Not paired",
-  which opens the Talos page. A talosconfig for a cluster without that
-  section is added with Paste or Scan in Settings. That page has three parts:
+  which opens the Talos page. A talosconfig for a cluster that shows no
+  such section is added from Settings while that cluster is in use: File,
+  Paste or Scan under the clusters, and the import sheet pairs it with the
+  cluster in use, which then shows the section. The "Talos resources,
+  every machine" chip of Search and Machines, and the Talos lines of
+  Machines, show only once a talosconfig is paired. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds

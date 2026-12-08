@@ -137,6 +137,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       return@Column
     }
     val now = System.currentTimeMillis() / 1000
+    // Talos is told by the nodes or by a pairing: nothing shows while discovery has not answered.
     val talos = talosPaired(app, cluster.key) != null || (integrations as? ClusterIntegrations.Found)?.all.orEmpty().any { it.kind == IntegrationKind.TALOS }
     val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now, talos = talos, demo = cluster.demo)
     val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
@@ -498,6 +499,7 @@ private fun TalosRow(app: LookoutApplication, clusterKey: String, onClick: () ->
   NavRow(
     // The state in one line: the context in use and the roles of its certificate, as the Talos page tells them.
     if (paired != null) stringResource(R.string.cluster_talos_paired, (listOf(paired.context) + paired.certificate?.roles.orEmpty()).joinToString()) else stringResource(R.string.talos_not_paired),
+    // The row shows unpaired only where the nodes report Talos.
     if (paired != null) "" else stringResource(R.string.settings_talos_unpaired),
     onClick = onClick,
   )
