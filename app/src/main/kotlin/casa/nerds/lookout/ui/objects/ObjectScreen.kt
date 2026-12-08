@@ -261,6 +261,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             d.managedBy?.let { OwnedBanner(it) }
+            d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
@@ -410,7 +411,6 @@ private fun LazyListScope.kindOverview(
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
-  d.note?.let { note -> item(key = "note") { Text(note.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
   rollout?.let { item(key = "rollout") { RolloutSection(it, navigate) } }
   d.page?.let { page ->
     // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".

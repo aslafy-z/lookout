@@ -1,0 +1,145 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.CephCluster
+import casa.nerds.lookout.integrations.CephPoolKind
+import casa.nerds.lookout.integrations.CephPools
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+/**
+ * A CRD that gains fields within a version Lookout knows: every designed page and model reads
+ * the object as it did before. Each object gets an unknown field in every map it holds, a
+ * scalar and an object, so a page that walks a map's entries would show them.
+ */
+class UnknownFieldsTest {
+
+  private val now = Instant.parse("2026-12-05T12:00:00Z")
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  /** Maps whose entries are data, which a page lists as they are: a new field of the CRD never lands in them. */
+  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus")
+
+  private fun withExtras(e: JsonElement): JsonElement =
+    when (e) {
+      is JsonObject ->
+        JsonObject(e.mapValues { (k, v) -> if (k in dataMaps) v else withExtras(v) } + mapOf("lookoutNewField" to JsonPrimitive("x"), "lookoutNewBlock" to JsonObject(mapOf("a" to JsonPrimitive(1)))))
+      is JsonArray -> JsonArray(e.map(::withExtras))
+      else -> e
+    }
+
+  private fun extended(obj: JsonObject): JsonObject = withExtras(obj).jsonObject
+
+  private fun samePage(group: String, kind: String, text: String) {
+    val obj = json(text)
+    val extra = extended(obj)
+    assertNotEquals(obj, extra)
+    val page = IntegrationPages.of(group, kind, obj, now)
+    assertEquals("$group $kind", page, IntegrationPages.of(group, kind, extra, now))
+  }
+
+  @Test
+  fun certManagerPages() {
+    samePage(
+      IntegrationPages.CERT_MANAGER,
+      "Certificate",
+      """{"metadata":{"namespace":"media","name":"tv","creationTimestamp":"2026-01-01T00:00:00Z"},
+      "spec":{"secretName":"tv-tls","dnsNames":["tv.lab"],"issuerRef":{"name":"le","kind":"ClusterIssuer"}},
+      "status":{"notAfter":"2027-02-05T12:00:00Z","renewalTime":"2027-01-06T12:00:00Z","conditions":[{"type":"Ready","status":"True"}]}}""",
+    )
+    samePage(IntegrationPages.CERT_MANAGER, "ClusterIssuer", """{"metadata":{"name":"le"},"spec":{"acme":{"server":"https://acme","email":"a@b"}},"status":{"conditions":[{"type":"Ready","status":"True"}]}}""")
+  }
+
+  @Test
+  fun cloudNativePgPages() {
+    samePage(
+      IntegrationPages.CNPG,
+      "Cluster",
+      """{"metadata":{"namespace":"media","name":"pg","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"instances":2,"storage":{"size":"20Gi"}},
+      "status":{"phase":"Cluster in healthy state","instances":2,"readyInstances":2,"currentPrimary":"pg-1","targetPrimary":"pg-1","instancesStatus":{"healthy":["pg-1","pg-2"]}}}""",
+    )
+    samePage(IntegrationPages.CNPG, "Backup", """{"metadata":{"namespace":"media","name":"b1","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"cluster":{"name":"pg"}},"status":{"phase":"completed"}}""")
+  }
+
+  @Test
+  fun gatewayApiPages() {
+    samePage(
+      IntegrationPages.GATEWAY,
+      "Gateway",
+      """{"metadata":{"namespace":"edge","name":"main"},"spec":{"gatewayClassName":"cilium","listeners":[{"name":"https","port":443,"protocol":"HTTPS","hostname":"*.lab"}]},
+      "status":{"conditions":[{"type":"Programmed","status":"True"}],"listeners":[{"name":"https","attachedRoutes":2,"conditions":[{"type":"Programmed","status":"True"}]}]}}""",
+    )
+    samePage(
+      IntegrationPages.GATEWAY,
+      "HTTPRoute",
+      """{"metadata":{"namespace":"media"},"spec":{"hostnames":["tv.lab"],"parentRefs":[{"name":"main","namespace":"edge"}],"rules":[{"matches":[{"path":{"value":"/"}}],"backendRefs":[{"name":"jellyfin","port":8096}]}]},
+      "status":{"parents":[{"parentRef":{"name":"main","namespace":"edge"},"conditions":[{"type":"Accepted","status":"True"}]}]}}""",
+    )
+    // The objects read from kind with the experimental channel v1.7.0 (GatewayPagesTest).
+    for ((kind, file) in listOf("GRPCRoute" to "grpcroute", "TLSRoute" to "tlsroute", "TCPRoute" to "tcproute", "UDPRoute" to "udproute", "ReferenceGrant" to "referencegrant", "Gateway" to "gateway")) {
+      samePage(IntegrationPages.GATEWAY, kind, fixture(file))
+    }
+  }
+
+  @Test
+  fun endpointSlicePage() {
+    val slice = ((json(fixture("endpointslices-web"))["items"] as JsonArray)[0] as JsonObject)
+    assertEquals(EndpointSlices.page(slice), EndpointSlices.page(extended(slice)))
+  }
+
+  private fun fixture(name: String) = javaClass.getResource("/gateway/$name.json")!!.readText()
+
+  @Test
+  fun operatorPages() {
+    samePage(IntegrationPages.VICTORIA_METRICS, "VMSingle", """{"metadata":{"namespace":"monitoring","name":"main"},"spec":{"retentionPeriod":"6"},"status":{"updateStatus":"operational"}}""")
+    samePage(IntegrationPages.PROMETHEUS, "PrometheusRule", """{"spec":{"groups":[{"name":"apps","rules":[{"alert":"Down","expr":"up == 0","for":"5m"}]}]}}""")
+  }
+
+  @Test
+  fun fluxPages() {
+    samePage(
+      IntegrationPages.FLUX_KUSTOMIZE,
+      "Kustomization",
+      """{"metadata":{"namespace":"flux-system"},"spec":{"path":"./apps","interval":"10m","sourceRef":{"kind":"GitRepository","name":"homelab"}},
+      "status":{"lastAppliedRevision":"main@sha1:4be1a7f","conditions":[{"type":"Ready","status":"True"}]}}""",
+    )
+    samePage(
+      IntegrationPages.FLUX_HELM,
+      "HelmRelease",
+      """{"metadata":{"namespace":"media"},"spec":{"chart":{"spec":{"chart":"jellyfin","sourceRef":{"kind":"HelmRepository","name":"charts"}}}},
+      "status":{"history":[{"name":"jellyfin","version":7,"chartVersion":"2.3.1"}],"conditions":[{"type":"Ready","status":"True"}]}}""",
+    )
+  }
+
+  @Test
+  fun argoApplication() {
+    val text =
+      """{"metadata":{"name":"media","namespace":"argocd"},"spec":{"project":"default","source":{"repoURL":"https://git","path":"apps"}},
+      "status":{"sync":{"status":"Synced","revision":"abc"},"health":{"status":"Healthy"},"resources":[{"kind":"Deployment","name":"web","status":"Synced"}]}}"""
+    val decode = { o: JsonObject -> KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), o) }
+    assertEquals(decode(json(text)), decode(extended(json(text))))
+  }
+
+  @Test
+  fun rookCeph() {
+    val pool =
+      json(
+        """{"metadata":{"namespace":"rook-ceph","name":"fast"},"spec":{"failureDomain":"host","replicated":{"size":3}},
+        "status":{"phase":"Ready","conditions":[{"type":"Ready","status":"True"}]}}"""
+      )
+    assertEquals(CephPools.page(CephPoolKind.BLOCK, pool), CephPools.page(CephPoolKind.BLOCK, extended(pool)))
+    assertEquals(CephPools.row(CephPoolKind.BLOCK, pool), CephPools.row(CephPoolKind.BLOCK, extended(pool)))
+    val cluster = json("""{"metadata":{"name":"rook-ceph","namespace":"rook-ceph"},"status":{"phase":"Ready","ceph":{"health":"HEALTH_OK"}}}""")
+    val decode = { o: JsonObject -> KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), o) }
+    assertEquals(decode(cluster), decode(extended(cluster)))
+  }
+}

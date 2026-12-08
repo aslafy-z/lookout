@@ -188,20 +188,17 @@ class GatewayPagesTest {
   }
 
   @Test
-  fun theDesignedPagesKnowTheVersionsTheyWereBuiltFor() {
+  fun thePagesKnowTheVersionsTheyWereBuiltFor() {
     val catalog = ApiCatalog(ApiCatalog.fromAggregated(fixture("discovery"))!!)
-    val tcp = catalog.find("TCPRoute", group)!!
-    assertEquals(listOf("v1", "v1alpha2"), tcp.versions)
-    assertEquals("v1", DesignedVersions.typeFor(tcp)!!.version)
+    assertEquals(listOf("v1", "v1alpha2"), catalog.find("TCPRoute", group)!!.versions)
     assertEquals(listOf("v1", "v1beta1"), catalog.find("ReferenceGrant", group)!!.versions)
-    assertEquals("v1", catalog.find("EndpointSlice", "discovery.k8s.io")!!.type.version)
-    // A known version is read even when a newer one is served first.
-    assertEquals(DesignedVersions.Pick("v1alpha2", designed = true, listOf("v1", "v1alpha2")), DesignedVersions.pick(group, "TCPRoute", listOf("v2", "v1alpha2")))
-    // Served only in a version the page does not know: the plain page.
-    assertEquals(DesignedVersions.Pick("v2", designed = false, listOf("v1", "v1alpha2")), DesignedVersions.pick(group, "TCPRoute", listOf("v2")))
-    assertNull(DesignedVersions.typeFor(tcp.copy(type = tcp.type.copy(version = "v2"), versions = listOf("v2"))))
-    // A kind no designed page is tied to is read in the version the cluster prefers.
-    assertEquals(DesignedVersions.Pick("v2", designed = true), DesignedVersions.pick("example.com", "Widget", listOf("v2", "v1")))
+    for (kind in GatewayPages.ROUTE_KINDS + "Gateway" + "GatewayClass" + "ReferenceGrant") assertEquals(kind, "v1", catalog.version(group, kind))
+    assertEquals("v1", catalog.version("discovery.k8s.io", "EndpointSlice"))
+    // A known version is read even when a newer one is served first; one served only at versions the page does not know gets the plain page.
+    assertEquals("v1alpha2", KnownVersions.pick(group, "TCPRoute", listOf("v2", "v1alpha2")))
+    assertNull(KnownVersions.pick(group, "TCPRoute", listOf("v2")))
+    assertEquals("v1alpha3", KnownVersions.pick(group, "TLSRoute", listOf("v1alpha3", "v1alpha2")))
+    assertNull(KnownVersions.pick(group, "GRPCRoute", listOf("v1alpha2")))
   }
 
   @Test
@@ -218,7 +215,7 @@ class GatewayPagesTest {
     val tcp = ApiCatalog(ApiCatalog.fromAggregated(older)!!).find("TCPRoute", group)!!
     assertEquals("v1alpha2", tcp.type.version)
     assertEquals(listOf("v1alpha2"), tcp.versions)
-    assertEquals("v1alpha2", DesignedVersions.typeFor(tcp)!!.version)
+    assertEquals("v1alpha2", ApiCatalog(ApiCatalog.fromAggregated(older)!!).version(group, "TCPRoute"))
   }
 
   @Test

@@ -13,12 +13,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * EndpointSlices (discovery.k8s.io/v1): the page of one, which holds the table of its endpoints,
- * and the rows of a Service's slices on its page, which counts them.
+ * EndpointSlices, at the versions of [KnownVersions]: the page of one, which holds the table of
+ * its endpoints, and the rows of a Service's slices on its page, which counts them.
  */
 object EndpointSlices {
+  const val GROUP = "discovery.k8s.io"
   const val SERVICE_LABEL = "kubernetes.io/service-name"
   private const val MANAGED_BY = "endpointslice.kubernetes.io/managed-by"
+
+  /** Where the slices of the Service [service] of [namespace] are listed, at [version]. */
+  fun listPath(version: String, namespace: String, service: String): String =
+    KubeClient.collection("/apis/$GROUP/$version", "endpointslices", namespace) + "?labelSelector=" + java.net.URLEncoder.encode("$SERVICE_LABEL=$service", "UTF-8")
 
   /** One endpoint of a slice as the API defines its conditions: a missing ready or serving means true, a missing terminating false. */
   private data class Point(val json: JsonElement, val ready: Boolean, val serving: Boolean, val terminating: Boolean)
@@ -91,7 +96,7 @@ object EndpointSlices {
       val ready = points.count { it.ready }
       val name = s.at("metadata", "name")?.text().orEmpty()
       val detail: Txt = listOfNotNull(s.at("addressType")?.text()?.let(::raw), plural(R.plurals.endpoint_slice_ready, points.size, ready, points.size)).joined(" · ")
-      Entry(name, detail, ok = (ready == points.size).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, DesignedVersions.DISCOVERY), warn = ready < points.size)
+      Entry(name, detail, ok = (ready == points.size).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, GROUP), warn = ready < points.size)
     }
 
   private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()

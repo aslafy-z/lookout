@@ -10,12 +10,6 @@ data class ResourceType(val kind: String, val group: String, val version: String
     val prefix = if (group.isEmpty()) "/api/$version" else "/apis/$group/$version"
     return if (namespaced && namespace != null) "$prefix/namespaces/$namespace/$plural/$name" else "$prefix/$plural/$name"
   }
-
-  /** Where the objects of this kind are listed: in [namespace], or in all of them when null. */
-  fun listPath(namespace: String?): String {
-    val prefix = if (group.isEmpty()) "/api/$version" else "/apis/$group/$version"
-    return if (namespaced && namespace != null) "$prefix/namespaces/$namespace/$plural" else "$prefix/$plural"
-  }
 }
 
 object ResourceTypes {

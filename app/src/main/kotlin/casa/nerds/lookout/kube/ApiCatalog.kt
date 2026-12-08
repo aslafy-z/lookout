@@ -6,9 +6,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * One kind the cluster serves and lists, with what people type for it. [type] is in the most
- * preferred version that serves the kind; [versions] are all those that serve it, most preferred
- * first.
+ * One kind the cluster serves and lists, with what people type for it. [type] is at the
+ * preferred version of its group, or the first one that serves the kind when the preferred one
+ * does not; [versions] are every version that serves it, in the group's order of preference.
  */
 data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version)) {
   val kind: String
@@ -48,6 +48,12 @@ class ApiCatalog(val kinds: List<ApiKind>) {
   fun find(kind: String, group: String?): ApiKind? =
     kinds.filter { it.kind == kind && (group == null || it.type.group == group) }.sortedWith(compareByDescending<ApiKind> { it.builtIn }.thenBy { it.type.group.length }).firstOrNull()
 
+  /**
+   * The version of [kind] in [group] Lookout's designed code reads: the newest one it knows
+   * ([KnownVersions]) that the cluster serves, or null.
+   */
+  fun version(group: String, kind: String): String? = KnownVersions.pick(group, kind, kinds.firstOrNull { it.kind == kind && it.type.group == group }?.versions.orEmpty())
+
   /** Kinds whose names start with [typed], for completion: built-in first, then by name. */
   fun matching(typed: String): List<ApiKind> {
     val t = typed.lowercase()
@@ -67,21 +73,18 @@ class ApiCatalog(val kinds: List<ApiKind>) {
     const val AGGREGATED = "application/json;g=apidiscovery.k8s.io;v=v2;as=APIGroupDiscoveryList,application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList,application/json"
 
     /**
-     * Kinds from an aggregated discovery answer (APIGroupDiscoveryList) of `/api` or `/apis`.
-     * A kind served in several versions of its group is listed once, in the first of them (the
-     * group's preferred version when it serves the kind), with every version that serves it; a
-     * kind only an older version serves (a route of the Gateway API still in alpha) is listed
-     * too. Returns null for any other answer, so the caller can fall back to per-group
-     * discovery.
+     * Kinds from an aggregated discovery answer (APIGroupDiscoveryList) of `/api` or `/apis`,
+     * each with every version that serves it. Returns null for any other answer, so the caller
+     * can fall back to per-group discovery.
      */
     fun fromAggregated(doc: JsonObject): List<ApiKind>? {
       if (doc.str("kind") != "APIGroupDiscoveryList") return null
-      return merged(
-        doc.arr("items").mapNotNull { it as? JsonObject }.flatMap { group ->
-          val name = (group["metadata"] as? JsonObject)?.str("name").orEmpty()
-          // Versions come most preferred first.
-          group.arr("versions").mapNotNull { it as? JsonObject }.flatMap { version ->
-            val v = version.str("version") ?: return@flatMap emptyList()
+      return doc.arr("items").mapNotNull { it as? JsonObject }.flatMap { group ->
+        val name = (group["metadata"] as? JsonObject)?.str("name").orEmpty()
+        // Versions come in the group's order of preference.
+        merged(
+          group.arr("versions").mapNotNull { it as? JsonObject }.mapNotNull { version ->
+            val v = version.str("version") ?: return@mapNotNull null
             version.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
               val plural = r.str("resource") ?: return@mapNotNull null
               val kind = (r["responseKind"] as? JsonObject)?.str("kind") ?: return@mapNotNull null
@@ -93,13 +96,13 @@ class ApiCatalog(val kinds: List<ApiKind>) {
               )
             }
           }
-        }
-      )
+        )
+      }
     }
 
-    /** [kinds] read version by version, most preferred first, as one entry per kind of a group with every version that serves it. */
-    fun merged(kinds: List<ApiKind>): List<ApiKind> =
-      kinds.groupBy { it.type.group to it.kind }.values.map { same -> same.first().copy(versions = same.map { it.type.version }.distinct()) }
+    /** The kinds of one group from its versions, preferred first: one per kind, as the first version that serves it has it, with every version that does. */
+    fun merged(versions: List<List<ApiKind>>): List<ApiKind> =
+      versions.flatten().groupBy { it.kind }.values.map { same -> same.first().copy(versions = same.map { it.type.version }.distinct()) }
 
     /** Kinds of one APIResourceList (`/apis/<group>/<version>`), skipping subresources. */
     fun fromResourceList(group: String, version: String, doc: JsonObject): List<ApiKind> =

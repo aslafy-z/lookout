@@ -10,10 +10,10 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
-import casa.nerds.lookout.kube.DesignedVersions
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.Severity
@@ -132,10 +132,11 @@ class DemoDataSetTest {
   @Test
   fun holdsRoutesOfEveryKindAndABackendNoGrantLetsIn() = runBlocking {
     val catalog = ApiCatalog(kube.discoverKinds())
-    val types = (GatewayPages.ROUTE_KINDS + "Gateway" + "ReferenceGrant").mapNotNull { k -> catalog.find(k, GatewayPages.GROUP)?.let(DesignedVersions::typeFor)?.let { k to it } }.toMap()
+    val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
     suspend fun page(kind: String, namespace: String, name: String): KindPage {
-      val obj = kube.raw(types.getValue(kind).path(namespace, name))
-      return GatewayPages.of(kind, obj, GatewayReads.related(kube, kind, obj, types))!!
+      val type = catalog.find(kind, GatewayPages.GROUP)!!.type.let { it.copy(version = versionOf(it.group, kind)!!) }
+      val obj = kube.raw(type.path(namespace, name))
+      return GatewayPages.of(kind, obj, GatewayReads.related(kube, kind, obj, versionOf))!!
     }
     val routes = page("Gateway", "gateway", "main").lists.single().entries
     assertEquals(mapOf("HTTPRoute" to 10, "GRPCRoute" to 1, "TLSRoute" to 1, "TCPRoute" to 2), routes.groupingBy { it.target!!.kind }.eachCount())

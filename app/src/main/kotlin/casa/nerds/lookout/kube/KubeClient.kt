@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -212,7 +213,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   /**
    * Every listable kind of the cluster. Aggregated discovery answers in two calls however many
-   * CRDs there are; an older API server is asked group by group.
+   * CRDs there are; an older API server is asked group by group, each version of a group, the
+   * preferred one first.
    */
   suspend fun discoverKinds(): List<ApiKind> = coroutineScope {
     val core = async { raw("/api", ApiCatalog.AGGREGATED) }
@@ -221,18 +223,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     val b = ApiCatalog.fromAggregated(groups.await())
     if (a != null && b != null) return@coroutineScope a + b
     val coreKinds = async { ApiCatalog.fromResourceList("", "v1", raw("/api/v1")) }
-    val list = raw("/apis")["groups"] as? kotlinx.serialization.json.JsonArray
-    // Every version of each group, its preferred one first: a kind only an older version serves is listed too.
-    val versions: List<Pair<String, String>> =
-      list.orEmpty().mapNotNull { it as? JsonObject }.flatMap { g ->
-        val name = (g["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@flatMap emptyList()
-        val preferred = ((g["preferredVersion"] as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content
-        val all = (g["versions"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content }
-        (listOfNotNull(preferred) + all).distinct().map { name to it }
+    val list = get("/apis", ApiGroupList.serializer()).groups
+    // A version whose server is down (a broken aggregated API) is skipped, not fatal.
+    val perGroup =
+      list.map { g ->
+        async { ApiCatalog.merged(g.ordered().map { v -> async { runCatching { ApiCatalog.fromResourceList(g.name, v, raw("/apis/${g.name}/$v")) }.getOrDefault(emptyList()) } }.awaitAll()) }
       }
-    // A group whose server is down (a broken aggregated API) is skipped, not fatal.
-    val perGroup = versions.map { (name, version) -> async { runCatching { ApiCatalog.fromResourceList(name, version, raw("/apis/$name/$version")) }.getOrDefault(emptyList()) } }
-    coreKinds.await() + ApiCatalog.merged(perGroup.awaitAll().flatten())
+    coreKinds.await() + perGroup.awaitAll().flatten()
   }
 
   suspend fun logs(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int): String =

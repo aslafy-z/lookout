@@ -15,11 +15,11 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * The designed pages of the Gateway API: GatewayClass, Gateway, the five kinds of route and
- * ReferenceGrant, in the versions of [DesignedVersions]. Each reads only the fields it shows and
+ * ReferenceGrant, in the versions of [KnownVersions]. Each reads only the fields it shows and
  * leaves any other alone, so a field a new release adds changes nothing.
  */
 object GatewayPages {
-  const val GROUP = DesignedVersions.GATEWAY
+  const val GROUP = "gateway.networking.k8s.io"
 
   /** The kinds of route, in the order a Gateway lists them. */
   val ROUTE_KINDS = listOf("HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute")
@@ -32,9 +32,10 @@ object GatewayPages {
    * that could be read. [grants] are the ReferenceGrants of each namespace the object points
    * into, null for a namespace whose grants could not be read; a namespace missing was not read.
    * [routes] are, for a Gateway, the routes of every kind; for a ReferenceGrant, the routes and
-   * Gateways of the namespaces it lets in; null when none could be read.
+   * Gateways of the namespaces it lets in; null when none could be read. [unread] are the parents
+   * of a route that could not be read (namespace/name), with why.
    */
-  data class Related(val gateways: List<JsonObject> = emptyList(), val grants: Map<String, List<JsonObject>?> = emptyMap(), val routes: List<Obj>? = null)
+  data class Related(val gateways: List<JsonObject> = emptyList(), val grants: Map<String, List<JsonObject>?> = emptyMap(), val routes: List<Obj>? = null, val unread: List<Pair<String, Throwable>> = emptyList())
 
   /** The page of [kind], or null when it has none. */
   fun of(kind: String, obj: JsonObject, related: Related = Related()): KindPage? =

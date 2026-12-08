@@ -1,0 +1,44 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.VersionOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+
+/** The lists of integration kinds Now reads, each at the version Lookout knows that the cluster serves ([VersionOf]). */
+object IntegrationReads {
+
+  /**
+   * Every object of the namespaced [kind] of [group], served as [plural], the credentials may
+   * read, as JSON. None when the cluster serves the kind at no version Lookout knows: what the
+   * code cannot read is skipped, not failed.
+   */
+  suspend fun listed(kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String): List<JsonObject> {
+    val version = versionOf(group, kind) ?: return emptyList()
+    return kube.access.list(Listed(group, plural)) { namespace -> items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, namespace))) }
+  }
+
+  /**
+   * The Flux Kustomizations and HelmReleases, each read on its own: a cluster may run Flux
+   * without its helm-controller, and a kind gone since discovery (404) leaves the other.
+   */
+  suspend fun flux(kube: KubeClient, versionOf: VersionOf): Pair<List<JsonObject>, List<JsonObject>> = coroutineScope {
+    val kustomizations = async { gone404 { listed(kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") } }
+    val releases = async { gone404 { listed(kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") } }
+    kustomizations.await() to releases.await()
+  }
+
+  private suspend fun gone404(read: suspend () -> List<JsonObject>): List<JsonObject> =
+    try {
+      read()
+    } catch (e: KubeApiException) {
+      if (e.code == 404) emptyList() else throw e
+    }
+
+  private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+}
