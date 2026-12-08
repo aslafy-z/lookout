@@ -69,6 +69,7 @@ object KnownVersions {
       Known(IntegrationPages.VICTORIA_METRICS, "VMNodeScrape", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMProbe", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMScrapeConfig", listOf("v1beta1")),
+      Known(IntegrationPages.VICTORIA_METRICS, "VMAlertmanager", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMAlertmanagerConfig", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMAuth", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMUser", listOf("v1beta1")),

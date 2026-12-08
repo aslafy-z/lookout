@@ -181,7 +181,7 @@ class UnknownFieldsTest {
         Monitoring.PROMETHEUS to "servicemonitor-web", Monitoring.PROMETHEUS to "podmonitor-shop-pods", Monitoring.PROMETHEUS to "probe-homepage", Monitoring.PROMETHEUS to "scrapeconfig-static-nodes",
         Monitoring.PROMETHEUS to "prometheus-main", Monitoring.PROMETHEUS to "prometheusagent-edge", Monitoring.PROMETHEUS to "alertmanager-main", Monitoring.PROMETHEUS to "thanosruler-main",
         Monitoring.PROMETHEUS to "alertmanagerconfig-team-web", Monitoring.VM to "vmservicescrape-vm-web", Monitoring.VM to "vmpodscrape-vm-shop-pods", Monitoring.VM to "vmnodescrape-kubelet",
-        Monitoring.VM to "vmprobe-vm-homepage", Monitoring.VM to "vmscrapeconfig-vm-static-nodes", Monitoring.VM to "vmalertmanagerconfig-vm-team-web", Monitoring.VM to "vmauth-main", Monitoring.VM to "vmuser-grafana",
+        Monitoring.VM to "vmprobe-vm-homepage", Monitoring.VM to "vmscrapeconfig-vm-static-nodes", Monitoring.VM to "vmalertmanagerconfig-vm-team-web", Monitoring.VM to "vmauth-main", Monitoring.VM to "vmuser-grafana", Monitoring.VM to "vmalertmanager-main",
       )) {
       val obj = fixture(name)
       val kind = (obj["kind"] as JsonPrimitive).content

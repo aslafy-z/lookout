@@ -35,7 +35,7 @@ object MonitoringReads {
       "ServiceMonitor" to "servicemonitors", "PodMonitor" to "podmonitors", "Probe" to "probes", "ScrapeConfig" to "scrapeconfigs", "PrometheusRule" to "prometheusrules",
       "AlertmanagerConfig" to "alertmanagerconfigs", "Prometheus" to "prometheuses", "PrometheusAgent" to "prometheusagents",
       "VMServiceScrape" to "vmservicescrapes", "VMPodScrape" to "vmpodscrapes", "VMNodeScrape" to "vmnodescrapes", "VMProbe" to "vmprobes", "VMScrapeConfig" to "vmscrapeconfigs",
-      "VMAgent" to "vmagents", "VMUser" to "vmusers",
+      "VMAgent" to "vmagents", "VMUser" to "vmusers", "VMAlertmanagerConfig" to "vmalertmanagerconfigs",
     )
 
   /**

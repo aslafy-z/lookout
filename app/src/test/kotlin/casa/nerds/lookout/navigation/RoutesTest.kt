@@ -48,11 +48,10 @@ class RoutesTest {
   }
 
   @Test
-  fun alertmanagersOpenTheAlerts() {
-    assertEquals(AlertsKey, integrationScreen(ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
-    // The Prometheus operator's Alertmanager has its own page.
+  fun alertmanagersOpenTheirOwnPage() {
+    assertNull(integrationScreen(ObjectKey("VMAlertmanager", "monitoring", "main", "operator.victoriametrics.com")))
     assertNull(integrationScreen(ObjectKey("Alertmanager", "monitoring", "main", "monitoring.coreos.com")))
-    assertEquals(AlertsKey, integrationScreen(ObjectKey("VMAlertmanager", "monitoring", "main")))
+    assertNull(integrationScreen(ObjectKey("VMAlertmanager", "monitoring", "main")))
   }
 
   @Test
