@@ -375,7 +375,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val at = KnownVersions.pageRead(served, data::versionOf)
           val found = app.integrations.found.value.orEmpty()
           val monitoring = found.any { !it.unread && (it.kind == IntegrationKind.PROMETHEUS_OPERATOR || it.kind == IntegrationKind.VM_OPERATOR) }
-          val policyTypes = if (key.kind == "Pod" && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
+          val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
@@ -414,12 +414,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * knows: it gets the generic page and no action. [index] is Search's, for a namespace's counts.
    * [found] are the integrations of the cluster; [monitoring] says whether it runs the Prometheus
    * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
-   * [policyTypes] are the kinds of network policy a pod's page asks for.
+   * [policyTypes] are the kinds of network policy a pod's or a namespace's page asks for.
    */
   private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
-    // The policies that could pick a pod: of its namespace, and those of the whole cluster.
-    val policyLists = policyTypes.map { t -> async { runCatching { client.raw(listPath(t, ns)) }.getOrNull()?.let { list -> items(list).mapNotNull { NetworkPolicies.read(t.group, t.kind, it) } } } }
+    // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
+    val ofNamespace = key.kind == "Namespace" && type.group.isEmpty()
+    val policyLists =
+      policyTypes.filter { !ofNamespace || it.namespaced }.map { t ->
+        async { runCatching { client.raw(listPath(t, if (ofNamespace) key.name else ns)) }.getOrNull()?.let { list -> items(list).mapNotNull { NetworkPolicies.read(t.group, t.kind, it) } } }
+      }
     val podNamespace = async { if (ns != null && policyTypes.any { it.group != NetworkPolicies.KUBERNETES }) runCatching { client.raw("/api/v1/namespaces/$ns") }.getOrNull() else null }
     val scrapes =
       async {
@@ -638,7 +642,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               failing = ObjectLists.pods(nsPods.filter { it.problem != null })
               quotas = Namespaces.quotas(quotaList.await())
               val held = index?.objects.orEmpty().filter { it.namespace == key.name }.groupingBy { it.kind }.eachCount()
-              Namespaces.page(raw, nsPods, held, limitRangeList.await())
+              val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
+              Namespaces.page(raw, nsPods, held, limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
             }
             else -> null
           }
