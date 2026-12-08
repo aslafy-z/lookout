@@ -24,6 +24,7 @@ enum class IntegrationKind(val title: String) {
   CERT_MANAGER("cert-manager"),
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
+  VERTICAL_POD_AUTOSCALER("Vertical Pod Autoscaler"),
   TALOS("Talos Linux");
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
@@ -71,6 +72,7 @@ object Discovery {
       "cert-manager.io" to IntegrationKind.CERT_MANAGER,
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
+      "autoscaling.k8s.io" to IntegrationKind.VERTICAL_POD_AUTOSCALER,
     )
 
   /** Talos, when the kubelets report it as their OS image (`Talos (v1.14.7)`). */

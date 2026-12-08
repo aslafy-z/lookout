@@ -27,6 +27,7 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Namespaces
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VolumeFiles
@@ -162,7 +163,7 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
-  /** The autoscaler and the disruption budgets of a workload, one row each, opening their pages. */
+  /** The autoscalers and the disruption budgets of a workload, one row each, opening their pages. */
   val guards: List<Entry> = emptyList(),
   /**
    * The HorizontalPodAutoscaler that sets the replicas of a workload, which a scale fights; on
@@ -409,6 +410,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val namespacePodList = async { if (namespaced) runCatching { client.listPods(key.name).items }.getOrDefault(emptyList()) else emptyList() }
     val quotaList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/resourcequotas") }.getOrNull()) else emptyList() }
     val limitRangeList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/limitranges") }.getOrNull()) else emptyList() }
+    // The VerticalPodAutoscaler of a workload; a cluster without one, or that does not let them be listed, has none.
+    val sizedByVpa = ns != null && type.group == "apps" && key.kind in VPA_TARGETS
+    val vpaList = async { if (sizedByVpa) versionOf(Vpas.GROUP, Vpas.KIND)?.let { v -> items(runCatching { client.raw(Vpas.listPath(ns, v)) }.getOrNull()) }.orEmpty() else emptyList() }
+    // A VPA's page compares its targets with the pods of its workload, and looks for an HPA that fights it.
+    val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
+    val namespacePodsOfVpa = async { if (vpaPage) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
+    val hpaList = async { if (vpaPage) hpas(client, ns!!) else emptyList() }
     // Whether a claim may grow is its StorageClass's to say, named on the claim.
     val expansion =
       async {
@@ -504,7 +512,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
           autoscaler = hpa?.let(Autoscalers::hold)
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-          guards = listOfNotNull(hpa?.let(Autoscalers::row)) + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
+          // The VPA sits next to the HPA it may fight, before the budgets.
+          val vpa = Vpas.targeting(vpaList.await(), key.kind, key.name)
+          guards = listOfNotNull(hpa?.let(Autoscalers::row), vpa?.let { Vpas.row(it, pods, autoscalerList.await()) }) + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
         }
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
@@ -587,6 +597,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val designedPage =
           when {
             !designed -> null
+            vpaPage -> {
+              val target = Vpas.target(raw)
+              Vpas.page(raw, namespacePodsOfVpa.await().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }, hpaList.await())
+            }
             type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
             type.group == GatewayPages.GROUP -> {
               val related = GatewayReads.related(client, key.kind, raw, versionOf)
@@ -598,13 +612,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
         if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
-        designedPage?.let { designedPage ->
-          page = designedPage
-          designedPage.headline?.let {
-            headline = it
-            problem = designedPage.problem
+        designedPage?.let {
+          page = it
+          it.headline?.let { h ->
+            headline = h
+            problem = it.problem
           }
-          links += designedPage.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+          needsLook = it.needsLook
+          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
         if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
         designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
@@ -696,6 +711,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
   }
 
+  /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */
+  private suspend fun hpas(client: KubeClient, namespace: String): List<JsonObject> = items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$namespace/horizontalpodautoscalers") }.getOrNull())
+
   companion object {
     /** The least time between two reads of a page whose rollout moves. */
     private const val LIVE_GAP = 5_000L
@@ -708,6 +726,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose page names the disruption budgets over their pods. */
     private val GUARDED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
+
+    /** The kinds whose page names the VerticalPodAutoscaler that sizes their pods. */
+    private val VPA_TARGETS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
 
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")

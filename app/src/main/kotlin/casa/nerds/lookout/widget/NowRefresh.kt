@@ -112,6 +112,7 @@ object NowRefresh {
     val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
     val certificates = async { listed(IntegrationKind.CERT_MANAGER, data.certificates)?.trouble }
     val databases = async { listed(IntegrationKind.CLOUDNATIVE_PG, data.databaseTrouble) }
+    val vpas = async { listed(IntegrationKind.VERTICAL_POD_AUTOSCALER, data.vpaTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
@@ -127,6 +128,7 @@ object NowRefresh {
       ceph = ceph.await(),
       certificates = certificates.await(),
       databases = databases.await(),
+      vpas = vpas.await(),
       flux = flux.await(),
       helm = helm.await(),
       failed = failed,

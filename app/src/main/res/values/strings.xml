@@ -2152,6 +2152,60 @@
     <string name="link_job">job</string>
     <string name="link_node">node</string>
 
+    <!-- The page of a VerticalPodAutoscaler and its row on a workload's page (kube/VpaPages.kt) -->
+    <string name="label_updates">Updates</string>
+    <string name="label_recommendation">Recommendation</string>
+    <string name="label_confidence">Confidence</string>
+    <string name="label_pods_matched">Pods matched</string>
+    <string name="label_config">Config</string>
+    <string name="label_min_replicas">Min replicas</string>
+    <string name="label_recommenders">Recommenders</string>
+    <string name="label_hpa">HPA</string>
+    <string name="label_uncapped">Uncapped</string>
+    <string name="label_allowed">Allowed</string>
+    <string name="label_controls">Controls</string>
+    <string name="vpa_state_unsupported">Cannot work</string>
+    <string name="vpa_state_no_pods">No pods matched</string>
+    <string name="vpa_state_waiting">No recommendation yet</string>
+    <string name="vpa_row">%1$s · %2$s</string>
+    <string name="vpa_row_waiting">no recommendation yet</string>
+    <string name="vpa_state_off">Recommends only</string>
+    <string name="vpa_state_initial">Sets requests when pods start</string>
+    <string name="vpa_state_recreate">Applies by recreating pods</string>
+    <string name="vpa_state_in_place_or_recreate">Applies in place, else by recreating pods</string>
+    <string name="vpa_state_in_place">Applies in place</string>
+    <string name="vpa_mode_off">Off: recommends only, changes no pod</string>
+    <string name="vpa_mode_initial">Initial: sets requests when a pod is created, never after</string>
+    <string name="vpa_mode_recreate">Recreate: evicts pods to give them new requests</string>
+    <string name="vpa_mode_auto">Auto: evicts pods to give them new requests, as Recreate</string>
+    <string name="vpa_mode_in_place_or_recreate">InPlaceOrRecreate: resizes running pods, evicts them when it cannot</string>
+    <string name="vpa_mode_in_place">InPlace: resizes running pods, never evicts</string>
+    <string name="vpa_provided">provided</string>
+    <string name="vpa_not_yet">not yet</string>
+    <string name="vpa_low_confidence">low, too little history yet</string>
+    <string name="vpa_none_matched">none</string>
+    <string name="vpa_unsupported">not supported</string>
+    <string name="vpa_fights">%1$s scales on %2$s too: they fight</string>
+    <string name="vpa_cpu">CPU</string>
+    <string name="vpa_memory">memory</string>
+    <string name="vpa_gap">%1$s requests %2$s, VPA targets %3$s</string>
+    <string name="vpa_gap_unset">%1$s has no request, VPA targets %2$s</string>
+    <string name="vpa_range">target %1$s, from %2$s to %3$s</string>
+    <string name="vpa_requests">requests %1$s</string>
+    <string name="vpa_no_request">no request</string>
+    <string name="vpa_container_off">Off for this container</string>
+    <string name="vpa_every_container">Every container without a policy of its own</string>
+    <string name="vpa_every_container_off">Off for every container without a policy of its own</string>
+    <string name="vpa_allowed_between">%1$s %2$s to %3$s</string>
+    <string name="vpa_allowed_from">%1$s from %2$s</string>
+    <string name="vpa_allowed_up_to">%1$s up to %2$s</string>
+    <string name="vpa_requests_only">requests only</string>
+    <string name="vpa_requests_and_limits">requests and limits</string>
+    <string name="now_vpa_oom">%1$s · %2$s · %3$s OOMKilled %4$s</string>
+    <string name="now_vpa_oom_limit">Memory limit %1$s, VPA targets %2$s</string>
+    <string name="now_vpa_oom_request">Memory request %1$s, VPA targets %2$s</string>
+    <string name="now_group_oom_below_target">%1$d workloads killed for memory below their VPA target</string>
+
     <!-- Why an edit or a change is refused before anything is sent (kube/ObjectEdits.kt and the writes) -->
     <string name="edit_conflict">This object changed since the page read it, so nothing was sent. Close this, look at it again, then redo the edit.</string>
     <string name="edit_refused_no_change">Nothing differs from the object as it is now: there is nothing to send.</string>
@@ -2805,7 +2859,7 @@
     <string name="quota_from">quota %1$s</string>
 
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
-    <string name="object_guards">Autoscaler and budgets</string>
+    <string name="object_guards">Autoscalers and budgets</string>
     <string name="guard_autoscaler">autoscaler</string>
     <string name="guard_budget">disruption budget</string>
     <string name="guard_row">%1$s · %2$s</string>

@@ -113,3 +113,11 @@ metadata: {name: home-assistant, namespace: home}
 spec:
   minAvailable: 1
   selector: {matchLabels: {app.kubernetes.io/name: home-assistant}}
+---
+# Home Assistant's VPA only recommends: it asks for far less CPU than the pod requests.
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata: {name: home-assistant, namespace: home}
+spec:
+  targetRef: {apiVersion: apps/v1, kind: StatefulSet, name: home-assistant}
+  updatePolicy: {updateMode: "Off"}

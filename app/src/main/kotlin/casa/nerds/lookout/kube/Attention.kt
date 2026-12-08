@@ -259,6 +259,28 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
+
+  /**
+   * A container of a workload killed for memory within [Vpas.OOM_WINDOW] whose memory limit
+   * ([limit] true) or else request, [below], is under the [target] of the VerticalPodAutoscaler
+   * [vpa] that sizes the workload ([kind] [workload]): the VPA asks for more than it got.
+   * [killedAt] is when it was killed last.
+   */
+  @Serializable
+  data class OomBelowTarget(
+    val namespace: String,
+    val kind: String,
+    val workload: String,
+    val container: String,
+    val vpa: String,
+    val target: String,
+    val below: String,
+    val limit: Boolean,
+    val killedAt: String,
+  ) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
 }
 
 /** One firing instance of an alert: the fingerprint its page goes by, what it says, and the object it names. */

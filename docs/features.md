@@ -36,6 +36,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
   CloudNativePG clusters without a primary or short of ready instances.
+  With the Vertical Pod Autoscaler found, a workload with a container
+  OOMKilled in the last hour whose memory limit, or else request, is below
+  the target of the VPA that sizes it: one item per workload, naming the
+  container, what it had and the target, opening the VPA (a workload
+  without a VPA has no such item).
   With an Alertmanager in use it lists the alerts that page: firing with a
   severity of `critical` or `page`, neither silenced nor inhibited, one item
   per alert name with the count of its instances, opening the alert's page
@@ -346,12 +351,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
   kind, counted from Search's index, each kind opening Search on
   `ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
-  autoscaler and the disruption budgets that cover its pods, one row each
-  opening their page, in the words of that page: the autoscaler's headline
-  with the amber glyph when it cannot scale, its metrics are not read or it
-  is held at its maximum past its target, else what it sets and its range
-  ("sets 2 replicas, 1 to 2"); a budget's headline, amber when it lets no
-  pod go.
+  autoscalers and the disruption budgets that cover its pods under
+  "Autoscalers and budgets", one row each opening their page, in the words
+  of that page: the autoscaler's headline with the amber glyph when it
+  cannot scale, its metrics are not read or it is held at its maximum past
+  its target, else what it sets and its range ("sets 2 replicas, 1 to 2");
+  a budget's headline, amber when it lets no pod go.
   A published host opens in the browser from a control on its row: each host
   and path of an Ingress (https when a TLS section of the Ingress covers the
   host, else http; a path written as a pattern is left out), each hostname
@@ -385,7 +390,22 @@ opens on it, marked with the time it was read, while fresh data loads.
   only in a version it does not know opens on the plain page, with one gray
   line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source). A workload, a Job or a CronJob lists its containers, init containers and
+  (Ready, revision, source); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
+  (the workload they size, linked; the update mode in plain words, an unknown
+  one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
+  ConfigUnsupported in plain words; per container the target and its range
+  from lower to upper bound next to the requests of the running pods, the
+  biggest gap said as "memory requests 64 MiB, VPA targets 410 MiB", and
+  folded under it the uncapped target, the allowed range and what it
+  controls; an HPA on the same workload and resource while the VPA applies
+  its targets to running pods is said to fight it, amber).
+  A VPA served only in a version the page was not written for (any but
+  `v1`) opens on the generic page with one gray line saying so;
+  VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
+  Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
+  row under "Autoscalers and budgets", after the HPA's: the VPA's mode and
+  its biggest gap, amber when an HPA fights it, opening the VPA.
+  A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
@@ -656,8 +676,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
-  of their own, and vmalert detection. An Argo CD Application, an
+  cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler and
+  Flux, whose kinds have pages of their own, and vmalert detection. An Argo CD Application, an
   AppProject, a CephCluster and a Ceph pool, filesystem or object store
   open on the object page, from Search, Events or a link, like any
   object: their designed content is the Overview, with the Events and

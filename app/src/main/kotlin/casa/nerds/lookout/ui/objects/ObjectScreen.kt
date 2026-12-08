@@ -383,7 +383,7 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
   return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null) { ask(delete) }
 }
 
-/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscaler and budgets that open an object. */
+/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
   (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 

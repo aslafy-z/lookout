@@ -156,4 +156,18 @@ class UnknownFieldsTest {
     val decode = { o: JsonObject -> KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), o) }
     assertEquals(decode(cluster), decode(extended(cluster)))
   }
+
+  @Test
+  fun verticalPodAutoscaler() {
+    fun text(name: String) = javaClass.getResource("/vpa/$name")!!.readText()
+    val pods = KubeClient.json.decodeFromString(PodList.serializer(), text("pods.json")).items
+    val hpas = (json(text("hpas.json"))["items"] as JsonArray).map { it.jsonObject }
+    val api = json(text("vpa-api.json"))
+    val apiPods = pods.filter { it.workload.name == "api" }
+    assertEquals(Vpas.page(api, apiPods, hpas), Vpas.page(extended(api), apiPods, hpas))
+    assertEquals(Vpas.row(api, apiPods, hpas), Vpas.row(extended(api), apiPods, hpas))
+    val vpas = (json(text("vpa-list.json"))["items"] as JsonArray).map { it.jsonObject }
+    val now = Instant.parse("2026-12-08T01:10:00Z")
+    assertEquals(Vpas.oomKilled(vpas, pods, now), Vpas.oomKilled(vpas.map(::extended), pods, now))
+  }
 }
