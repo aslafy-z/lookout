@@ -6,6 +6,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.MetadataIndex
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
@@ -13,6 +14,13 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.AutoscalerHold
+import casa.nerds.lookout.kube.Autoscalers
+import casa.nerds.lookout.kube.Budgets
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.Namespaces
+import casa.nerds.lookout.kube.QuotaUse
+import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
@@ -139,6 +147,17 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
+  /** The autoscaler and the disruption budgets of a workload, one row each, opening their pages. */
+  val guards: List<Entry> = emptyList(),
+  /**
+   * The HorizontalPodAutoscaler that sets the replicas of a workload, which a scale fights; on
+   * the page of an autoscaler, the autoscaler itself, whose range the page offers to change.
+   */
+  val autoscaler: AutoscalerHold? = null,
+  /** The pods of a namespace that fail. */
+  val failing: List<KubePod> = emptyList(),
+  /** What a namespace's ResourceQuotas let it use, and how much of it is used. */
+  val quotas: List<QuotaUse> = emptyList(),
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -283,7 +302,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
           val type = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
-          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
+          // A namespace counts what it holds from Search's index, read first when no screen read it yet.
+          val index = if (key.kind == "Namespace" && type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
+          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type, index) } }
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
@@ -307,7 +328,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
   }
 
-  private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
+  private suspend fun load(client: KubeClient, type: ResourceType, index: MetadataIndex?): ObjectDetail = coroutineScope {
     val ns = key.namespace
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
@@ -330,6 +351,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
+    // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
+    val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
+    val budgetList = async { if (ns != null && key.kind in GUARDED && type.group == "apps") items(runCatching { client.raw("/apis/policy/v1/namespaces/$ns/poddisruptionbudgets") }.getOrNull()) else emptyList() }
+    // A namespace's own page reads its pods, quotas and limit ranges.
+    val namespaced = key.kind == "Namespace" && type.group.isEmpty()
+    val namespacePodList = async { if (namespaced) runCatching { client.listPods(key.name).items }.getOrDefault(emptyList()) else emptyList() }
+    val quotaList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/resourcequotas") }.getOrNull()) else emptyList() }
+    val limitRangeList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/limitranges") }.getOrNull()) else emptyList() }
     // Whether a claim may grow is its StorageClass's to say, named on the claim.
     val expansion =
       async {
@@ -366,6 +395,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var guards: List<Entry> = emptyList()
+    var autoscaler: AutoscalerHold? = null
+    var failing: List<KubePod> = emptyList()
+    var quotas: List<QuotaUse> = emptyList()
 
     when (key.kind) {
       "Pod" -> {
@@ -413,6 +446,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           else -> KindPages.workload(raw, key.kind)
         }
         links += templateLinks(raw, key.kind, ns)
+        if (type.group == "apps") {
+          val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)?.let(Autoscalers::hold)
+          autoscaler = hpa
+          val podLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+          guards =
+            listOfNotNull(hpa?.let { Entry(it.name, txt(R.string.guard_autoscaler), target = Ref("HorizontalPodAutoscaler", ns, it.name)) }) +
+              Budgets.covering(budgetList.await(), podLabels).map { b ->
+                val name = b.path("metadata", "name")?.str().orEmpty()
+                Entry(name, txt(if (Budgets.blocks(b)) R.string.guard_budget_blocked else R.string.guard_budget), target = Ref("PodDisruptionBudget", ns, name))
+              }
+        }
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
       }
@@ -432,6 +476,33 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users))
         headline = page.stats.first().value
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
+      }
+      "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
+        val designed =
+          when {
+            key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw).also { autoscaler = Autoscalers.hold(raw) }
+            key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
+              // An empty selector picks every pod of the namespace.
+              val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
+              val selected = workloadPods.await() ?: if (everyPod) runCatching { client.listPods(ns!!).items }.getOrDefault(emptyList()) else emptyList()
+              Budgets.page(raw, selected)
+            }
+            namespaced -> {
+              val nsPods = namespacePodList.await()
+              failing = ObjectLists.pods(nsPods.filter { it.problem != null })
+              quotas = Namespaces.quotas(quotaList.await())
+              val held = index?.objects.orEmpty().filter { it.namespace == key.name }.groupingBy { it.kind }.eachCount()
+              Namespaces.page(raw, nsPods, held, limitRangeList.await())
+            }
+            else -> null
+          }
+        designed?.let {
+          page = it
+          it.headline?.let { h -> headline = h }
+          problem = it.problem
+          needsLook = it.needsLook
+          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+        }
       }
       "ConfigMap" -> page = KindPages.configMap(raw)
       "Secret" -> page = KindPages.secret(raw)
@@ -476,7 +547,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
     val deleting = raw.path("metadata", "deletionTimestamp")?.str()
     // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
-    if (deleting != null && key.kind != "Pod") headline = ObjectFacts.deleting(deleting, (raw.path("metadata", "finalizers") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }, java.time.Instant.now())
+    // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
+    val finalizers = listOfNotNull(raw.path("metadata", "finalizers"), raw.path("spec", "finalizers").takeIf { namespaced }).flatMap { (it as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { f -> (f as? JsonPrimitive)?.contentOrNull } }
+    if (deleting != null && key.kind != "Pod") headline = ObjectFacts.deleting(deleting, finalizers, java.time.Instant.now())
     // A ReplicaSet of a Deployment is changed through it: its page links there and offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
     managedBy?.let { links.add(0, Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name))) }
@@ -512,6 +585,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
+      guards = guards,
+      autoscaler = autoscaler,
+      failing = failing,
+      quotas = quotas,
       managedBy = managedBy,
       actions = actions,
       edits =
@@ -542,8 +619,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
 
-    /** The kinds whose page lists the pods their label selector picks. */
-    private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+    /** The kinds whose page lists the pods their label selector picks; a budget lists them as its own entries. */
+    private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget")
+
+    /** The kinds whose page names the disruption budgets over their pods. */
+    private val GUARDED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
 
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
@@ -591,6 +671,9 @@ private fun JsonObject.path(vararg keys: String): JsonElement? {
 }
 
 private fun JsonElement.str(): String? = (this as? JsonPrimitive)?.contentOrNull
+
+/** The items of a list as the API server answers it; none when it was not read. */
+private fun items(list: JsonObject?): List<JsonObject> = (list?.get("items") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
 private fun JsonElement.int(): Int? = (this as? JsonPrimitive)?.intOrNull
 

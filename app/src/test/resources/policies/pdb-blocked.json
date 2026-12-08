@@ -1,0 +1,37 @@
+{
+ "apiVersion": "policy/v1",
+ "kind": "PodDisruptionBudget",
+ "metadata": {
+  "creationTimestamp": "2026-12-08T00:43:51Z",
+  "generation": 1,
+  "name": "web",
+  "namespace": "hp-lab",
+  "resourceVersion": "108116",
+  "uid": "4ea7a4b5-e778-4601-be25-426111076b74"
+ },
+ "spec": {
+  "minAvailable": 2,
+  "selector": {
+   "matchLabels": {
+    "app": "web"
+   }
+  }
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T00:43:51Z",
+    "message": "",
+    "observedGeneration": 1,
+    "reason": "InsufficientPods",
+    "status": "False",
+    "type": "DisruptionAllowed"
+   }
+  ],
+  "currentHealthy": 2,
+  "desiredHealthy": 2,
+  "disruptionsAllowed": 0,
+  "expectedPods": 2,
+  "observedGeneration": 1
+ }
+}

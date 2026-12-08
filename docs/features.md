@@ -303,7 +303,28 @@ opens on it, marked with the time it was read, while fresh data loads.
   copyable; a value longer than 3 lines folds to its size and lines until
   tapped), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
-  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs,
+  HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
+  each metric of any type, resource, pods, object or external, its current
+  value against its target, the conditions in plain words, can it scale,
+  are its metrics read, is it held at an end of its range, the last scale
+  and how its behavior lets the count move; the headline says what matters,
+  "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
+  maximum and a metric is past its target, its workload as a link),
+  PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
+  keeps and pods covered as tiles, its min available or max unavailable,
+  its selector, and the pods it covers, the failing first; when it lets
+  none go the headline says a drain waits, amber, and a row says why: too
+  few pods healthy, or a budget that keeps every pod it covers) and
+  Namespaces (Active, or Terminating with the amber glyph, for how long and
+  what holds it in the words of its conditions; pods running of how many
+  and failing as tiles, the failing pods, the limits of its LimitRanges,
+  its ResourceQuotas, each resource a gray bar of what is used of the cap,
+  amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
+  kind, counted from Search's index, each kind opening Search on
+  `ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
+  autoscaler and the disruption budgets that cover its pods, one row each
+  opening their page; their numbers stay there.
   A published host opens in the browser from a control on its row: each host
   and path of an Ingress (https when a TLS section of the Ingress covers the
   host, else http; a path written as a pattern is left out), each hostname
@@ -1262,6 +1283,14 @@ of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
 what changed), new objects created from YAML, and what each integration's
 own tool does:
 
+- Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
+  autoscaler sets the replicas, between its min and max, and that a count
+  set here is undone at its next sync. "Change the autoscaler's range
+  instead" turns the sheet to Edit range, the same change the autoscaler's
+  own page offers: its min and max stepped apart (the min at least 1, at
+  most the max), dry run, the exact request (a merge patch of
+  `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
+  sent anyway goes as any other.
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
 - Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from
