@@ -985,10 +985,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   conditions in full (ComparisonError, SyncError, InvalidSpecError,
   OrphanedResourceWarning...), errors first, the health message, every
   source with the revision last compared (an app with several sources has
-  one per source), how the last operation ended, and what the last sync did
-  to each object, hooks included: the failed ones first, the others behind
-  a row. The resources it manages are grouped by kind, the kinds holding a
-  degraded or out-of-sync one first, each row with its sync and health
+  one per source), how the last operation ended, the resources it manages,
+  and what the last sync did to each object, hooks included: the failed ones
+  first, the others behind a row. That last list comes before the resources
+  only when the sync failed on some; otherwise the resources lead, so an
+  out-of-sync app shows what differs before what was synced. The resources
+  are grouped by kind, the kinds holding one that needs a look first, and
+  within a kind out of sync, missing, degraded, progressing, then the rest,
+  each row with its sync and health
   state and what its health check said (where Argo CD keeps resource health
   out of the Application, the resources its health message names, "Caused
   by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds
@@ -1091,7 +1095,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     links to its release (the storage namespace and release name of its
     status, else as helm-controller names them from the spec). An object
     Helm installed (the `meta.helm.sh/release-name` annotation) links to its
-    release, and the release links to the Secret or ConfigMap that stores it.
+    release while Helm stores that release: an object Argo CD adopted from a
+    Helm install keeps the annotation, not the release, and links to its
+    Argo CD app only. The release links to the Secret or ConfigMap that
+    stores it.
   - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its
@@ -2152,6 +2159,11 @@ An object that Argo CD manages (its tracking annotation or instance label)
 or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
 `helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
 confirmation sheet of a change to it warns that the change may be undone.
+For Argo CD the banner follows the app's sync policy: live edits get
+reverted with self-heal on, show as drift until the next sync with
+auto-sync alone, and until someone syncs without auto-sync (or with
+`automated.enabled: false`). When the app cannot be read, it names the
+owner only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the

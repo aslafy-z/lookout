@@ -543,6 +543,9 @@
     <string name="health_fail">Failing</string>
     <string name="health_pending">Waiting</string>
     <string name="object_gitops_owner">Owned by %1$s. Live edits get reverted.</string>
+    <string name="object_gitops_owner_next_sync">Owned by %1$s. Live edits show as drift until the next sync.</string>
+    <string name="object_gitops_owner_manual">Owned by %1$s. Live edits show as drift until someone syncs.</string>
+    <string name="object_gitops_owner_unknown">Owned by %1$s.</string>
     <string name="gitops_argo">Argo CD app %1$s</string>
     <string name="gitops_flux">Flux %1$s %2$s</string>
     <string name="object_overview">Overview</string>

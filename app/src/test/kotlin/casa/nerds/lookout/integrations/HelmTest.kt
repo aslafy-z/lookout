@@ -292,6 +292,16 @@ class HelmTest {
     assertNull(Helm.managing(emptyMap()))
   }
 
+  @Test
+  fun anObjectLinksOnlyAReleaseHelmStillStores() {
+    val list = HelmList(releases(stored("shop", "2", "deployed")), secretsDenied = false)
+    assertTrue(Helm.stores(list, "apps", "shop"))
+    // Adopted by Argo CD: the annotations name a release whose Secrets are gone.
+    assertFalse(Helm.stores(list, "apps", "web"))
+    assertFalse(Helm.stores(list, "other", "shop"))
+    assertFalse(Helm.stores(null, "apps", "shop"))
+  }
+
   private fun revision(n: Int, uid: String = "uid-$n", storage: HelmStorage = HelmStorage.SECRET) = HelmRevision("apps", "shop", n, "superseded", null, storage, uid)
 
   private fun release(vararg revisions: HelmRevision) = Helm.fold(revisions.toList()).single()
