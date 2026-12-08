@@ -657,11 +657,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
   cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
-  of their own, and vmalert detection. An object of an integration opens on
-  the screen that knows it, from Search, Events or a link: an Argo CD
-  Application on its app, an ApplicationSet on the apps, a
-  CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
-  object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
+  of their own, and vmalert detection. An Argo CD Application, an
+  AppProject, a CephCluster and a Ceph pool, filesystem or object store
+  open on the object page, from Search, Events or a link, like any
+  object: their designed content is the Overview, with the Events and
+  YAML tabs, Edit and Delete of every object. An object of an integration
+  with a screen of its own opens on it: an ApplicationSet on the apps, an
+  Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found". Each designed page, screen, Now item and action of an
@@ -688,7 +690,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   state (out of sync, degraded or missing, with an error condition, health
   unknown, progressing) and by project when
   the apps span several; each chip carries the count it would show. An
-  app's page says why it is not synced or healthy: its
+  app opens on the object page: its sync state and health are the
+  headline ("OutOfSync · Degraded"), Sync, Refresh and Hard refresh lead
+  its actions, and its Overview says why it is not synced or healthy: its
   conditions in full (ComparisonError, SyncError, InvalidSpecError,
   OrphanedResourceWarning...), errors first, the health message, every
   source with the revision last compared (an app with several sources has
@@ -745,7 +749,12 @@ opens on it, marked with the time it was read, while fresh data loads.
     deployment, description (the reason, in red, for a failed release), the
     objects the manifest names, the notes and the values. An object opens
     its page where the cluster serves its kind, and is plain text where it
-    does not.
+    does not. The page has the Overview and YAML tabs of an object page:
+    the status is the headline, and the YAML tab is the manifest of the
+    latest revision, with the find and copy of any YAML tab. It holds the
+    Secrets the chart renders, so it is masked like the values until Show,
+    and its copy is marked sensitive. A release is no Kubernetes object: no
+    Events tab.
   - **The history** fills in by itself with the chart and chart version each
     revision ran. Once the latest revision is read, the older ones are read
     one at a time from the newest, behind every read a screen or a person
@@ -782,8 +791,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its
     HelmRelease.
-- **Rook Ceph**: one screen for every CephCluster. With several, a chip per
-  cluster (its namespace, a glyph when it is not healthy) chooses, and the
+- **Rook Ceph**: the Ceph view is the object page of a CephCluster, with
+  its Events and YAML tabs. With several, a chip per cluster under the
+  header (its namespace, a glyph when it is not healthy) chooses, and the
   one that needs a look first shows: errors, warnings, then the healthy.
   Now's tile reads that same cluster. A cluster shows its namespace and
   version, its health only when that is not `HEALTH_OK`, its phase and
@@ -816,8 +826,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   - **Block pools, filesystems, object stores**: a row each with its layout
     ("3 replicas · host · ssd", "Erasure coding 2+1"), what it stores when
     the metrics tell, and its phase as a pill only when it is not Ready.
-    A row opens the object's page: what Rook says is wrong (its message or
-    its failing condition), a chip back to its cluster, its spec
+    A row opens the object's page: its phase as the headline, what Rook
+    says is wrong under it (its message or its failing condition), a link
+    to its cluster, its spec
     (replication or erasure coding, failure domain, device class, CRUSH
     root, quota, compression, mirroring, other parameters; the metadata
     and data pools and the metadata servers of a filesystem; the pools,
@@ -825,8 +836,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     behind it (stored, free, how full, objects, and its placement groups
     when some are not active and clean), the StorageClasses that provision
     from it (RBD by `pool` or `dataPool`, CephFS by `fsName`, buckets by
-    `objectStoreName`), each opening its page, and its conditions. Each of
-    those parts is a read of its own with its own line of state.
+    `objectStoreName`), each opening its page, then the conditions,
+    labels and annotations of every object page. The usage and the
+    StorageClasses are each a read of their own with their own line of
+    state.
 - **Talos** (an integration): with a talosconfig paired to the cluster,
   the Machines tab fills in through the Talos API, and etcd per member: quorum and
   failures it survives, leader, database in use, raft progress, alarms, and
@@ -1482,8 +1495,16 @@ own tool does:
   its kind go too (listed in its stored version, "more than 500" past
   that); for a PersistentVolumeClaim the pods that still mount it (the claim
   then stays until they are gone) and what becomes of its volume by its
-  reclaim policy. A Namespace or a CRD asks for its name to be typed before
-  the button wakes. The request is `DELETE` on the object with
+  reclaim policy. For an Argo CD Application with the
+  `resources-finalizer.argocd.argoproj.io` finalizer (or its `/background`
+  or `/foreground` form), the sheet says first, in red, that Argo CD will
+  also delete the resources the app deployed, counted from its status with
+  the largest kinds named ("Argo CD will also delete the 8 resources this
+  app deployed: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds."), and
+  asks for the app's name to be typed; without the finalizer it says those
+  resources stay. A Namespace or a CRD asks for its name to be typed too
+  before the button wakes, and so does an Argo CD app until its read says
+  it has no such finalizer. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

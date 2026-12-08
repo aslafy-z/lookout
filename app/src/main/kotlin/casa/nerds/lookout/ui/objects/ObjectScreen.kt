@@ -92,6 +92,7 @@ import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.ui.integrations.argoProjectSections
+import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
 import casa.nerds.lookout.ui.integrations.rememberProjectApps
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
@@ -112,9 +113,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
 
+/** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
+fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
   val viewModel: ObjectViewModel = viewModel(key = key.toString()) { ObjectViewModel(app, key) }
@@ -159,6 +161,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         )
       }
     }
+    above()
     when (val s = state) {
       ObjectUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
       is ObjectUiState.Failed ->
@@ -189,6 +192,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
         val projectApps = d.argoProject?.scope?.let { rememberProjectApps(it) }
+        val designed = designedOverview(d.designed, readOnly, navigate) { pending = it }
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -199,7 +203,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
             }
           }
-        val actions =
+        // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
+        val integration = d.actions.map { ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate)) }
+        val general =
           listOfNotNull(
             logPod?.let { pod ->
               val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
@@ -227,9 +233,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.kind == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
             removal(d, ns, readOnly) { removing = it },
-          ) +
-            // On a page without logs, bringing a Flux object up to date is what it is opened for.
-            d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
+          )
+        // The actions of the integration a page is opened for come before the edits every object has.
+        val actions = if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
             volumeFiles?.reason != null -> volumeFiles.reason
@@ -296,6 +302,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
+            designed?.items?.invoke(this)
           },
           metrics =
             if (!metrics) null
@@ -309,6 +316,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
         ) {
           ActionBar(actions, reason = dimmed, notice = notice)
+          designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
               shell = null

@@ -95,7 +95,7 @@ status:
 # Auto-sync is off here, and the broker's configuration no longer matches the repository.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
-metadata: {name: home, namespace: argocd}
+metadata: {name: home, namespace: argocd, finalizers: [resources-finalizer.argocd.argoproj.io]}
 spec:
   project: homelab
   destination: {server: "https://kubernetes.default.svc", namespace: home}

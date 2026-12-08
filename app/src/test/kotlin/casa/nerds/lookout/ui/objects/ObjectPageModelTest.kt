@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.integrations.DesignedObject
+import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.navigation.ObjectKey
@@ -50,6 +52,30 @@ class ObjectPageModelTest {
     // A Kubernetes object has events, even none: the page keeps its Events tab.
     assertEquals(emptyList<Any>(), page.events)
     assertEquals(null, page.maskedYaml)
+  }
+
+  @Test
+  fun anArgoAppHasTheStandardTabsAndItsConditionsOnlyInItsOverview() {
+    val json = """{"metadata":{"namespace":"argocd","name":"shop"},"status":{"sync":{"status":"Synced"},"health":{"status":"Healthy"},"conditions":[{"type":"SyncError","message":"hook failed"}]}}"""
+    val designed = DesignedObjects.of("argoproj.io", "Application", Json.parseToJsonElement(json).jsonObject)
+    val key = ObjectKey("Application", "argocd", "shop", "argoproj.io")
+    val page = detail(key, "{}").copy(page = null, designed = designed, headline = DesignedObjects.argoHeadline((designed as DesignedObject.Application).app)).model(null)
+    assertEquals("Synced · Healthy", page.headline?.en())
+    assertEquals("Application · argocd", page.subtitle)
+    assertTrue(page.sections.filterIsInstance<PageSection.Conditions>().single().conditions.isEmpty())
+    assertEquals("kind: Application\n", page.yaml)
+    assertEquals(emptyList<Any>(), page.events)
+  }
+
+  @Test
+  fun aCephObjectKeepsTheStandardSections() {
+    for (kind in listOf("CephCluster", "CephBlockPool")) {
+      val obj = Json.parseToJsonElement("""{"metadata":{"namespace":"rook-ceph","name":"x"},"status":{"phase":"Ready"}}""").jsonObject
+      val page = detail(ObjectKey(kind, "rook-ceph", "x", "ceph.rook.io"), "{}").copy(page = null, designed = DesignedObjects.of("ceph.rook.io", kind, obj)).model(null)
+      assertEquals(kind, listOf("Details", "Conditions", "Labels", "Annotations"), page.sections.map { it.title.en() })
+      assertEquals(kind, 1, page.sections.filterIsInstance<PageSection.Conditions>().single().conditions.size)
+      assertEquals(kind, "kind: $kind\n", page.yaml)
+    }
   }
 
   @Test

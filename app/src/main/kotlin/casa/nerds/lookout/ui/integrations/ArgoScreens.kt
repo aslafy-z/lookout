@@ -53,7 +53,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.WriteAction
-import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.Hairline
@@ -114,7 +114,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               itemsIndexed(v.shown, key = { _, a -> a.metadata.namespace + "/" + a.metadata.name }) { i, a ->
                 Column {
                   if (i > 0) Hairline()
-                  AppRow(a) { navigate(ArgoAppKey(a.metadata.namespace, a.metadata.name)) }
+                  AppRow(a) { navigate(argoAppKey(a)) }
                 }
               }
             }
@@ -155,6 +155,9 @@ internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean 
     }
   }
 }
+
+/** The page of the app [a]. */
+internal fun argoAppKey(a: ArgoApp): ObjectKey = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)
 
 /** The sync and health states of an app with nothing to look at, as Argo CD names them. */
 private const val SYNCED = "Synced"
@@ -208,53 +211,4 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     label = { Text(label) },
     leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }) else null,
   )
-}
-
-@Composable
-fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  val argoApp =
-    rememberRead("argo-app|${key.namespace}/${key.name}") {
-      val version = KnownVersions.needed("Application", versionOf(KnownVersions.ARGO, "Application"))
-      kube().get(IntegrationWrites.argoPath(version, key.namespace, key.name), ArgoApp.serializer())
-    }
-  val current = argoApp?.let { it.state.collectAsStateWithLifecycle().value.value }
-  // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
-  val projectName = current?.spec?.project.orEmpty()
-  val projects =
-    rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else versionOf(ArgoProjects.GROUP, ArgoProjects.KIND)?.let { kube().raw(ArgoProjects.namedPath(it, projectName)) } }
-      ?.let { it.state.collectAsStateWithLifecycle().value.value }
-  var pending by remember { mutableStateOf<WriteAction?>(null) }
-  var notice by remember { mutableStateOf<String?>(null) }
-  val scope = rememberCoroutineScope()
-  val readOnly = cluster?.key in app.clusters.readOnly.collectAsStateWithLifecycle().value
-  Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.name, stringResource(R.string.argo_app_subtitle), onBack, titleIsData = true)
-    WhenOn(IntegrationKind.ARGO_CD) { Column(Modifier.fillMaxSize()) {
-    Box(Modifier.weight(1f)) { ArgoAppContent(argoApp, projects, readOnly, navigate) { entry -> pending = WriteAction.ArgoRollback(key.namespace, key.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }) } }
-    if (current != null) {
-      // An app with several sources has a revision per source: Argo CD takes each source's own.
-      val revision = if (current.spec.sources.isEmpty()) current.spec.source?.targetRevision else null
-      val main = if (current.busy) WriteAction.ArgoTerminate(key.namespace, key.name) else WriteAction.ArgoSync(key.namespace, key.name, revision, current.spec.syncPolicy?.syncOptions.orEmpty())
-      val actions =
-        listOf(main, WriteAction.ArgoRefresh(key.namespace, key.name, hard = false), WriteAction.ArgoRefresh(key.namespace, key.name, hard = true)).map { action ->
-          PageAction(stringResource(labelOf(action)), roleOf(action), primary = action == main, enabled = !readOnly) { pending = action }
-        }
-      ActionBar(actions, reason = if (readOnly) stringResource(R.string.read_only_reason) else null, notice = notice)
-    }
-    } }
-  }
-  val action = pending
-  // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-  val data = cluster?.let { app.data(it) }
-  if (action != null && data != null) {
-    ConfirmWrite(action, app.clusters.nameOf(cluster), null, data::write) { message ->
-      pending = null
-      if (message != null) {
-        notice = message
-        scope.launch { argoApp?.refresh(Priority.USER) }
-      }
-    }
-  }
 }

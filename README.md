@@ -292,10 +292,13 @@ Each line opens on its detail. The full description of every screen is in
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, Flux, Helm and Talos.
 - Helm releases, read-only: status, revisions, chart, the objects of the
-  manifest, notes, and the values, hidden until asked for like a Secret's.
+  manifest, notes, and the values, hidden until asked for like a Secret's,
+  and the manifest in a YAML tab, hidden the same way.
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
-  source), its resources by kind, each opening its object, and its history.
+  source), its resources by kind, each opening its object, and its history,
+  on its object page with Events and YAML, as a CephCluster and a Ceph
+  pool have.
   An AppProject's page says in words what its apps may deploy and where,
   which sync windows are open now, its roles and its apps.
 - Alerts grouped by name, filtered by severity, silenced or inhibited; an
