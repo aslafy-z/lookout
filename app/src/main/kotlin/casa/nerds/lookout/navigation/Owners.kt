@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 
@@ -78,3 +79,13 @@ object Owners {
       else -> null
     }
 }
+
+/** A link to what something belongs to: its words ("Deployment web", "Argo CD app media") and the page it opens. */
+data class OwnerLink(val label: Txt, val target: NavKey)
+
+/** What the logs of [workload] belong to: the workload (the pod itself when it has none), then its [owner] when that has a page. */
+fun ownerChain(workload: WorkloadRef, owner: Owner?): List<OwnerLink> =
+  listOfNotNull(
+    OwnerLink(txt(R.string.owner_object, workload.kind, workload.name), ObjectKey(workload.kind, workload.namespace, workload.name)),
+    owner?.target?.let { OwnerLink(owner.label, it) },
+  )

@@ -41,6 +41,13 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.navigation.LogsKey
+import androidx.compose.foundation.layout.offset
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.navigation.OwnerLink
+import androidx.navigation3.runtime.NavKey
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -61,7 +68,7 @@ private fun roleLabel(role: ContainerRole): Int? =
 private fun podColor(i: Int): Color = LookoutTheme.colors.series.let { it[i.coerceAtLeast(0) % it.size] }
 
 @Composable
-fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
+fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val viewModel: LogsViewModel = viewModel(key = key.toString()) { LogsViewModel(app, key) }
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -81,6 +88,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
           Text(stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
+        OwnerLinks(state.belongs, navigate)
       }
     }
     val pods = state.shownPods
@@ -161,5 +169,24 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit) {
         }
       },
     )
+  }
+}
+
+/**
+ * What a log belongs to, as links on one line under its header ("Deployment web · Argo CD app
+ * shop"), each opening that page: the way forward from a log, Back keeping the way back.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun OwnerLinks(links: List<OwnerLink>, navigate: (NavKey) -> Unit) {
+  if (links.isEmpty()) return
+  // The text of the first link lines up with the title above it, its button reaching into the gutter.
+  FlowRow(Modifier.offset(x = (-8).dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+    links.forEachIndexed { i, link ->
+      if (i > 0) Text("·", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      TextButton(onClick = { navigate(link.target) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(link.label.text(), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+      }
+    }
   }
 }

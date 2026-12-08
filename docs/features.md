@@ -712,7 +712,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
   the init container the pod waits on, else the one that restarted most,
   else the first regular one. Logs on a pod's page, on a failing workload
-  of Now and on a container row open on that container. When the kubelet answers that
+  of Now and on a container row open on that container. Under its header,
+  the log of a pod names its workload as a link ("Deployment web"; a pod of
+  none names itself), and the log of a workload names the workload: the way
+  to its page when the log was opened from Now. When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.

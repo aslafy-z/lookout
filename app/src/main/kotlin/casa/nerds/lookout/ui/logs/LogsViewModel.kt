@@ -24,6 +24,8 @@ import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.navigation.OwnerLink
+import casa.nerds.lookout.navigation.ownerChain
 import casa.nerds.lookout.kube.WorkloadRef
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -202,6 +204,8 @@ data class LogsUiState(
   /** The pods the history shown has lines of, past ones included. */
   val historyPods: List<String> = emptyList(),
   val older: Older = Older.MORE,
+  /** What the log belongs to, each a link: its workload (the pod itself when it has none), then who owns that. */
+  val belongs: List<OwnerLink> = emptyList(),
 ) {
   /** The lines of the pod picked, before the text filter. */
   val fromPod: List<LogLine>
@@ -260,7 +264,16 @@ private const val NO_RUN_LOG = "unable to retrieve container logs"
 class LogsViewModel(private val app: LookoutApplication, private val key: LogsKey) : ViewModel() {
 
   // The current run follows from the start; a previous run has nothing more to come.
-  private val _state = MutableStateFlow(LogsUiState(container = key.container, previous = key.previous, follow = !key.previous))
+  private val _state =
+    MutableStateFlow(
+      LogsUiState(
+        container = key.container,
+        previous = key.previous,
+        follow = !key.previous,
+        // The logs of a workload belong to it from the start; a pod's wait for the read that names its workload.
+        belongs = if (key.kind == "Pod") emptyList() else ownerChain(WorkloadRef(key.kind, key.namespace, key.name), null),
+      )
+    )
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
   private var followJob: Job? = null
   private var loadJob: Job? = null
@@ -296,6 +309,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           loadHistory()
           return@launch
         }
+        if (key.kind == "Pod") _state.update { it.copy(belongs = ownerChain(pods.first().workload, null)) }
         val containers = PodLogs.containers(pods)
         val pick = key.container ?: PodLogs.pick(pods) ?: containers.firstOrNull()?.name
         val restarted = PodLogs.restarted(pods)
