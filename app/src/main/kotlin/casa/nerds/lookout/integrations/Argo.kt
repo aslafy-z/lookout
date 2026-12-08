@@ -159,8 +159,12 @@ object Argo {
   /** Whether the sync could not apply [result], or its hook did not end well. */
   fun failed(result: ArgoSyncResource): Boolean = result.status == "SyncFailed" || result.hookPhase == "Failed" || result.hookPhase == "Error"
 
-  /** What the last sync did to each object, the failed ones first, in the order Argo CD gave otherwise. */
-  fun syncResults(operation: ArgoOperation?): List<ArgoSyncResource> = operation?.syncResult?.resources.orEmpty().sortedBy { if (failed(it)) 0 else 1 }
+  /**
+   * What the last sync did to each object, the failed ones first, in the order Argo CD gave
+   * otherwise. A cluster-wide object comes with an empty namespace, read as none.
+   */
+  fun syncResults(operation: ArgoOperation?): List<ArgoSyncResource> =
+    operation?.syncResult?.resources.orEmpty().map { if (it.namespace == "") it.copy(namespace = null) else it }.sortedBy { if (failed(it)) 0 else 1 }
 
   /**
    * The resources of [app], each with a health. Argo CD 3 keeps the health of resources out of

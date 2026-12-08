@@ -242,4 +242,28 @@ class ResourceTest {
     assertEquals("v2", resource.state.value.value)
     shown.cancel()
   }
+
+  @Test
+  fun aPageThatReadsOnceTakesAFreshValueAsItIsAndReadsAnOldOneAgain() = runTest {
+    var reads = 0
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { ++reads }
+    assertEquals(1, resource.current())
+    advanceTimeBy(500)
+    assertEquals(1, resource.current())
+    advanceTimeBy(600)
+    assertEquals(2, resource.current())
+    assertEquals(2, reads)
+  }
+
+  @Test
+  fun aPageThatReadsOnceKeepsTheLastValueWhenTheReadFails() = runTest {
+    var fail = false
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { if (fail) error("timeout") else "services" }
+    assertEquals("services", resource.current())
+    fail = true
+    advanceTimeBy(2_000)
+    assertEquals("services", resource.current())
+    val never = Resource<String>(backgroundScope, FetchQueue()) { error("timeout") }
+    assertNull(never.current())
+  }
 }

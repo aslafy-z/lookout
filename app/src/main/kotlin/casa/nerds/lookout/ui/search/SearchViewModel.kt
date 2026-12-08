@@ -279,12 +279,13 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
   val talosScope = parsed.talos != null
   val kindChoices =
     completing?.takeIf { it.first == "kind:" }?.let { (_, typed) -> cat?.matching(typed)?.take(KIND_CHOICES)?.map { KindChoice(cat.token(it), it.kind, it.type.group, it.type.namespaced) } }.orEmpty()
+  // Names and kinds are lower case; a phone keyboard may capitalize what is typed.
   val completions =
     completing?.let { (prefix, typed) ->
       when (prefix) {
         "kind:" ->
           if (kindChoices.isNotEmpty()) kindChoices.take(BAR).map { prefix + it.token }
-          else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed) }.sorted().map { prefix + it }
+          else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed, ignoreCase = true) }.sorted().map { prefix + it }
         "talos:" -> emptyList()
         "pool:" -> idx.orEmpty().mapNotNull { it.pool }.distinct().filter { it.startsWith(typed) }.sorted().take(30).map { prefix + it }
         "of:", "uses:" -> {
@@ -293,7 +294,7 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
           idx.orEmpty()
             .filter { o -> if (prefix == "of:") o.uid in owning else o.kind in USED_KINDS }
             .map(Search::token)
-            .filter { it.startsWith(typed) || it.substringAfter('/').startsWith(typed) }
+            .filter { it.startsWith(typed, ignoreCase = true) || it.substringAfter('/').startsWith(typed, ignoreCase = true) }
             .distinct()
             .sorted()
             .take(30)
@@ -301,7 +302,7 @@ internal fun searchUiState(cluster: String?, idx: List<IndexedObject>?, p: Txt?,
         }
         else -> {
           val target = if (prefix == "on:") "Node" else "Namespace"
-          idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed) }.map { prefix + it.name }.sorted().take(30)
+          idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed, ignoreCase = true) }.map { prefix + it.name }.sorted().take(30)
         }
       }
     }.orEmpty()

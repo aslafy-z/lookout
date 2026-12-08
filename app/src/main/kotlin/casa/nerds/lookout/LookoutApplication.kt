@@ -298,7 +298,8 @@ class LookoutApplication : Application() {
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {
-    val gone = clusters.remove(fileId)
+    // A file that cannot be opened names no context: its Talos pairings are found by its id.
+    val gone = (clusters.remove(fileId) + talos.pairs.value.keys.filter { it.startsWith("$fileId/") }).distinct()
     forwards.stopClusters(gone)
     gone.forEach { clusterData.remove(it)?.close() }
     recents.forget(gone)
