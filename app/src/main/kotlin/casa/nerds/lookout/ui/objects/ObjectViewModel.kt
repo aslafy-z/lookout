@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.deleteScope
@@ -29,7 +30,10 @@ import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.LabelSelectors
+import casa.nerds.lookout.kube.ServiceSelector
+import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
@@ -61,6 +65,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -190,8 +195,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return sent
   }
 
-  /** What a delete of this object takes with it, for its sheet. */
-  suspend fun deleteScope(d: ObjectDetail): DeleteScope = (data ?: throw TxtException(txt(R.string.error_no_cluster))).deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path)
+  /** What a delete of this object takes with it, for its sheet; a failed read throws it put in its kind. */
+  suspend fun deleteScope(d: ObjectDetail): DeleteScope {
+    val data = data ?: throw TxtException(txt(R.string.error_no_cluster))
+    return try {
+      data.deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      throw ReadFailedException(data.failure(e))
+    }
+  }
 
   /** A delete was sent from this page: once the object is gone, the page says it was deleted here. */
   private var deleted = false
@@ -214,6 +228,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /** A label selector as a query, null when it narrows nothing. */
   private data class Selector(val query: String?)
+
+  /** The owners of the Jobs of the CronJob's namespace as last listed, and when: listed again only when a run may have been added since. */
+  @Volatile private var knownRuns: Runs? = null
+
+  private class Runs(val owners: Map<Pair<String, String>, String>, val readAt: Long)
+
+  /** What [load] read, and where the Services in front of the pods go among its links: they come from a read shared by the namespace's pages. */
+  private class Read(val detail: ObjectDetail, val podLabels: Map<String, String>?, val servicesAt: Int)
 
   /** The last read found a rollout that runs. */
   private val rolling = MutableStateFlow(false)
@@ -263,6 +285,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     _pulling.value = true
     viewModelScope.launch {
       try {
+        services(data)?.refresh(Priority.USER)?.await()
         refresh().join()
       } finally {
         _pulling.value = false
@@ -287,7 +310,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
           val type = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
-          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
+          // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
+          val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
+          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
+          val detail = read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) })
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
@@ -311,7 +337,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
   }
 
-  private suspend fun load(client: KubeClient, resolved: ResourceType): ObjectDetail = coroutineScope {
+  /** The shared read of the Services of the object's namespace, for the kinds whose page links those in front of their pods. */
+  private fun services(data: ClusterData?) = key.namespace?.takeIf { key.kind in WITH_SERVICES }?.let { data?.serviceSelectors(it) }
+
+  private suspend fun load(client: KubeClient, resolved: ResourceType): Read = coroutineScope {
     val ns = key.namespace
     // An AppProject is read in the version its page knows whenever the cluster serves it, a newer one preferred or not.
     val type =
@@ -320,7 +349,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       else resolved
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
-    val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
     val objectRead = async { client.raw(type.path(key.namespace, key.name)) }
     // A workload's pods, ReplicaSets and revisions carry the labels its selector picks: asked by
     // it, the answers hold the workload's own, not the whole namespace's. Its first read waits
@@ -348,7 +376,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && ns != null) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
-    val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { client.raw("/apis/batch/v1/namespaces/$ns/jobs") }.getOrNull() else null }
+    val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
         if (key.kind == "Service" && ns != null)
@@ -376,6 +404,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
     var argoProject: ArgoProjectView? = null
+    var podLabels: Map<String, String>? = null
+    var servicesAt = 0
 
     when (key.kind) {
       "Pod" -> {
@@ -390,15 +420,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
         p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
         links += templateLinks(raw, key.kind, ns)
-        links += services(serviceList.await(), ns, p.metadata.labels)
+        podLabels = p.metadata.labels
+        servicesAt = links.size
       }
       "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> {
         val selected = workloadPods.await()
         if (selected != null && ns != null) {
           pods = ObjectLists.pods(selected)
           pods.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
-          val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-          links += services(serviceList.await(), ns, templateLabels)
+          podLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+          servicesAt = links.size
         }
         replicas = raw.path("spec", "replicas")?.int()
         val want = replicas ?: raw.path("status", "desiredNumberScheduled")?.int() ?: pods.size
@@ -447,11 +478,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       "Secret" -> page = KindPages.secret(raw)
       "Ingress" -> page = KindPages.ingress(raw)
       "CronJob" -> {
-        val jobs =
-          jobList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty()
-              .mapNotNull { it as? JsonObject }
-              .filter { j -> (j.path("metadata", "ownerReferences") as? kotlinx.serialization.json.JsonArray).orEmpty().any { (it as? JsonObject)?.path("name")?.str() == key.name } }
-              .sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
+        val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         page = KindPages.cronJob(raw, jobs)
         links += templateLinks(raw, key.kind, ns)
       }
@@ -490,14 +517,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (deleting != null && key.kind != "Pod") headline = ObjectFacts.deleting(deleting, (raw.path("metadata", "finalizers") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }, java.time.Instant.now())
     // A ReplicaSet of a Deployment is changed through it: its page links there and offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
-    managedBy?.let { links.add(0, Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name))) }
+    managedBy?.let {
+      links.add(0, Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name)))
+      servicesAt++
+    }
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     // The banner names the owner either way; the link needs the Argo CD screens.
     if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
     if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
 
     val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name))
-    ObjectDetail(
+    val detail = ObjectDetail(
       key = key,
       headline = headline,
       problem = problem,
@@ -531,6 +561,22 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
     )
+    Read(detail, podLabels, servicesAt)
+  }
+
+  /**
+   * The Jobs the CronJob [cronJob] of [namespace] started, each read by its name: their owners
+   * come from the cluster's shared list when it is recent enough, else from a metadata list of
+   * the namespace's Jobs, kept until a run may have been added ([CronJobRuns.holdsEveryRun]).
+   */
+  private suspend fun cronJobRuns(client: KubeClient, namespace: String, cronJob: JsonObject): List<JsonObject> = coroutineScope {
+    val shared = data?.cronJobsOfJobs?.last?.value?.takeIf { it.value != null }?.let { Runs(it.value!!, it.fetchedAt) }
+    val owners =
+      listOfNotNull(knownRuns, shared).firstOrNull { CronJobRuns.holdsEveryRun(it.owners, it.readAt, namespace, key.name, cronJob) }?.owners
+        ?: client.cronJobsOfJobs(namespace).also { knownRuns = Runs(it, System.currentTimeMillis()) }
+    val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
+    // A run the CronJob removed since its owners were listed is simply not found.
+    CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
   }
 
   /** The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on. One that cannot be read is left out. */
@@ -573,15 +619,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     private val APP_LINK = txt(R.string.link_app)
 
     /** The Services of [list], a namespace's, whose selector matches [podLabels], as links. */
-    fun services(list: JsonObject?, namespace: String?, podLabels: Map<String, String>): List<Link> {
+    fun services(list: List<ServiceSelector>?, namespace: String?, podLabels: Map<String, String>): List<Link> {
       if (list == null || namespace == null || podLabels.isEmpty()) return emptyList()
-      val items = (list["items"] as? kotlinx.serialization.json.JsonArray).orEmpty()
-      return items.mapNotNull { item ->
-        val obj = item as? JsonObject ?: return@mapNotNull null
-        val selector = obj.path("spec", "selector")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-        val name = obj.path("metadata", "name")?.str() ?: return@mapNotNull null
-        if (selector.isNotEmpty() && selector.all { podLabels[it.key] == it.value }) Link(txt(R.string.link_svc), name, ObjectKey("Service", namespace, name)) else null
-      }
+      return ServiceSelectors.matching(list, podLabels).map { Link(txt(R.string.link_svc), it, ObjectKey("Service", namespace, it)) }
     }
 
     /** Argo CD marks what it manages with a tracking annotation or the instance label. */
