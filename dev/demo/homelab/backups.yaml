@@ -71,7 +71,7 @@ status:
   phase: Completed
   formatVersion: 1.1.0
   startTimestamp: "@-2321m@"
-  completionTimestamp: "@-2321m@"
+  completionTimestamp: "@-2314m@"
   expiration: "@+28d@"
   progress: {itemsBackedUp: 387, totalItems: 387}
 ---
@@ -91,7 +91,7 @@ status:
   phase: Completed
   formatVersion: 1.1.0
   startTimestamp: "@-881m@"
-  completionTimestamp: "@-881m@"
+  completionTimestamp: "@-874m@"
   expiration: "@+29d@"
   progress: {itemsBackedUp: 391, totalItems: 391}
   warnings: 1
@@ -111,7 +111,7 @@ spec:
 status:
   phase: Completed
   startTimestamp: "@-881m@"
-  completionTimestamp: "@-881m@"
+  completionTimestamp: "@-876m@"
   progress: {bytesDone: 734003200, totalBytes: 734003200}
 ---
 apiVersion: velero.io/v1
@@ -129,7 +129,7 @@ spec:
 status:
   phase: Completed
   startTimestamp: "@-881m@"
-  completionTimestamp: "@-881m@"
+  completionTimestamp: "@-876m@"
   progress: {bytesDone: 2147483648, totalBytes: 2147483648}
 ---
 apiVersion: velero.io/v1
@@ -147,6 +147,6 @@ status:
   phase: Completed
   formatVersion: 1.1.0
   startTimestamp: "@-26m@"
-  completionTimestamp: "@-26m@"
+  completionTimestamp: "@-25m@"
   expiration: "@+7d@"
   progress: {itemsBackedUp: 41, totalItems: 41}
