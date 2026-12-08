@@ -659,7 +659,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
   the screen that knows it, from Search, Events or a link: an Argo CD
-  Application on its app, an ApplicationSet or AppProject on the apps, a
+  Application on its app, an ApplicationSet on the apps, a
   CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
   object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
@@ -703,7 +703,29 @@ opens on it, marked with the time it was read, while fresh data loads.
   lists the syncs the app kept; a row opens a sheet with what it deployed
   (each source and its revision), when, who started it, and Roll back.
   Messages and revisions copy, and so do the sync results and the resources
-  as tab-separated lines.
+  as tab-separated lines. The app's page links its project by name, and
+  says in a sentence when the project's sync windows keep it from syncing
+  now: an open deny window that applies to it, or allow windows that apply
+  to it all closed, and whether manual syncs still run (Argo CD's rule:
+  a deny window wins, manual syncs pass a deny only when every open deny
+  window allows them).
+  - **An AppProject** has its page, for argoproj.io/v1alpha1: its
+    description, source repositories and the namespaces its apps may live
+    in, its destinations, the kinds its apps may create in words ("May
+    create only Namespace", "May create any namespaced kind except
+    NetworkPolicy", as Argo CD reads its allow and deny lists: no
+    cluster-scoped kind without an allow list, any namespaced kind without
+    one), orphaned resources monitoring and how many signature keys its
+    commits need. Its sync windows each say whether they are open now and
+    for how long, or when they next open, computed on the phone's clock in
+    each window's time zone, with what they apply to and whether manual
+    syncs run; the headline says when a deny window is open or all its
+    allow windows are closed. Its apps follow, worst first (those naming
+    it, beside it or in its source namespaces), then its roles with their
+    description, policy count and groups; their tokens are never shown. The
+    page reads the project in v1alpha1 whenever the cluster serves it, a
+    newer version preferred or not; a project served only in a version
+    Lookout does not know opens on the generic page, with a line saying so.
 - **Helm**: the releases installed with the helm CLI or library, read from
   what Helm stores: Secrets of type `helm.sh/release.v1` labelled
   `owner=helm`, and ConfigMaps with the same label for `HELM_DRIVER=configmap`.

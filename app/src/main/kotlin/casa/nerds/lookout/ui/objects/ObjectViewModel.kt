@@ -13,6 +13,8 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.integrations.ArgoProjectView
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AutoscalerHold
@@ -170,6 +172,8 @@ data class ObjectDetail(
   val quotas: List<QuotaUse> = emptyList(),
   /** Lookout has a designed page for the kind, but not at the version the cluster serves: the page is the generic one, and says so. */
   val versionNote: Txt? = null,
+  /** The roles of an Argo CD AppProject, and which apps are in it. */
+  val argoProject: ArgoProjectView? = null,
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -435,6 +439,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var argoProject: ArgoProjectView? = null
     var guards: List<Entry> = emptyList()
     var autoscaler: AutoscalerHold? = null
     var failing: List<KubePod> = emptyList()
@@ -595,6 +600,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
           links += designedPage.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
+        if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
       }
     }
     val deleting = raw.path("metadata", "deletionTimestamp")?.str()
@@ -640,6 +646,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
+      argoProject = argoProject,
       guards = guards,
       autoscaler = autoscaler,
       failing = failing,

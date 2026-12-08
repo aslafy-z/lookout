@@ -21,8 +21,8 @@ private fun unknownVersion(key: ObjectKey, catalog: ApiCatalog): Boolean {
 /** The Rook kinds with a page of their own: block pools, filesystems and object stores. */
 private val CEPH_POOL_KINDS = setOf("CephBlockPool", "CephFilesystem", "CephObjectStore")
 
-/** What generates or scopes Argo CD applications: the list of apps is where their effect shows. */
-private val ARGO_LIST_KINDS = setOf("ApplicationSet", "AppProject")
+/** What generates Argo CD applications: the list of apps is where its effect shows. An AppProject has a page of its own. */
+private val ARGO_LIST_KINDS = setOf("ApplicationSet")
 
 /** The Alertmanager objects of the Prometheus and VictoriaMetrics operators, each with its group. */
 private val ALERTMANAGERS = mapOf("Alertmanager" to "monitoring.coreos.com", "VMAlertmanager" to "operator.victoriametrics.com")

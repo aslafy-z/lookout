@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -22,8 +23,8 @@ data class Trouble(val message: Txt, val failing: Boolean)
 /**
  * Designed pages for the kinds of integrations that have no screen of their own: cert-manager,
  * CloudNativePG, Gateway API (in [GatewayPages]), the VictoriaMetrics and Prometheus operators,
- * Flux. Each reads one object's JSON; kinds are told apart by API group, since several operators
- * name a kind Cluster, Backup or Gateway.
+ * Flux, the Argo CD AppProject. Each reads one object's JSON; kinds are told apart by API group,
+ * since several operators name a kind Cluster, Backup or Gateway.
  */
 object IntegrationPages {
   const val CERT_MANAGER = "cert-manager.io"
@@ -70,6 +71,7 @@ object IntegrationPages {
       PROMETHEUS -> if (kind == "PrometheusRule") rules(obj) else null
       FLUX_KUSTOMIZE -> if (kind == "Kustomization") kustomization(obj) else null
       FLUX_HELM -> if (kind == "HelmRelease") helmRelease(obj) else null
+      ArgoProjects.GROUP -> if (kind == ArgoProjects.KIND) ArgoProjects.page(obj, now) else null
       else -> null
     }
 

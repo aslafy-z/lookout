@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
@@ -127,6 +128,19 @@ class UnknownFieldsTest {
       "status":{"sync":{"status":"Synced","revision":"abc"},"health":{"status":"Healthy"},"resources":[{"kind":"Deployment","name":"web","status":"Synced"}]}}"""
     val decode = { o: JsonObject -> KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), o) }
     assertEquals(decode(json(text)), decode(extended(json(text))))
+  }
+
+  @Test
+  fun argoAppProject() {
+    val text =
+      """{"apiVersion":"argoproj.io/v1alpha1","kind":"AppProject","metadata":{"name":"tenants","namespace":"argocd"},
+      "spec":{"description":"Teams","sourceRepos":["*"],"sourceNamespaces":["team-*"],"destinations":[{"server":"*","namespace":"team-*"}],
+      "clusterResourceWhitelist":[{"group":"","kind":"Namespace"}],"namespaceResourceBlacklist":[{"group":"networking.k8s.io","kind":"NetworkPolicy"}],
+      "roles":[{"name":"ci","policies":["p, proj:tenants:ci, applications, sync, tenants/*, allow"],"groups":["ci"],"jwtTokens":[{"iat":1765000000}]}],
+      "syncWindows":[{"kind":"deny","schedule":"0 22 * * *","duration":"1h","applications":["*"],"manualSync":true}],
+      "orphanedResources":{"warn":true,"ignore":[{"kind":"ConfigMap"}]},"signatureKeys":[{"keyID":"4AEE18F83AFDEB23"}]}}"""
+    samePage(ArgoProjects.GROUP, ArgoProjects.KIND, text)
+    assertEquals(ArgoProjects.view(json(text), withApps = true), ArgoProjects.view(extended(json(text)), withApps = true))
   }
 
   @Test
