@@ -391,7 +391,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       .filter { it.value != null || it.error != null }
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
-        val firing = l.value?.second?.count { it.firing }
+        val firing = l.value?.second?.count { it.counted }
         // A read that failed keeps the alerts last listed, as it keeps the count.
         val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
         update { it.copy(summary = it.summary.copy(firingAlerts = firing), alerts = critical ?: it.alerts) }
