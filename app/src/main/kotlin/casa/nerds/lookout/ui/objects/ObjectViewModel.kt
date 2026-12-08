@@ -85,12 +85,14 @@ import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.YamlView
+import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -157,6 +159,8 @@ data class ObjectDetail(
   val replicas: Int?,
   val events: List<EventRow>,
   val yaml: String,
+  /** [yaml] with the credentials it holds in clear masked, shown until a person asks for [yaml]; null when it holds none. */
+  val maskedYaml: String? = null,
   /** Label and value rows of the overview: the kind's own first (a Service's ports), then age and owners. */
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val conditions: List<Condition> = emptyList(),
@@ -329,6 +333,24 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
+  /** The type the page was last read at: an Argo CD app is watched at it. */
+  @Volatile private var servedType: ResourceType? = null
+
+  /** What the page of an Argo CD app follows of it: a refresh asked here, an operation that runs. */
+  val argo =
+    ArgoFollower(
+      viewModelScope,
+      watch = {
+        val data = data
+        val type = servedType
+        val namespace = key.namespace
+        if (data == null || type == null || namespace == null) null else data.workloadWatch(type, namespace, key.name)
+      },
+      path = { servedType?.path(key.namespace, key.name) },
+      reread = { soon -> if (!soon) refresh().join() else if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() },
+      gap = LIVE_GAP,
+    )
+
   init {
     refresh()
   }
@@ -372,7 +394,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val at = KnownVersions.pageRead(served, data::versionOf)
           val found = app.integrations.found.value.orEmpty()
           val monitoring = found.any { !it.unread && (it.kind == IntegrationKind.PROMETHEUS_OPERATOR || it.kind == IntegrationKind.VM_OPERATOR) }
-          val policyTypes = if (key.kind == "Pod" && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
+          val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
@@ -383,6 +405,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
+          servedType = at.type
+          (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
           ObjectUiState.Ready(
             detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l })
           )
@@ -411,12 +435,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * knows: it gets the generic page and no action. [index] is Search's, for a namespace's counts.
    * [found] are the integrations of the cluster; [monitoring] says whether it runs the Prometheus
    * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
-   * [policyTypes] are the kinds of network policy a pod's page asks for.
+   * [policyTypes] are the kinds of network policy a pod's or a namespace's page asks for.
    */
   private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
-    // The policies that could pick a pod: of its namespace, and those of the whole cluster.
-    val policyLists = policyTypes.map { t -> async { runCatching { client.raw(listPath(t, ns)) }.getOrNull()?.let { list -> items(list).mapNotNull { NetworkPolicies.read(t.group, t.kind, it) } } } }
+    // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
+    val ofNamespace = key.kind == "Namespace" && type.group.isEmpty()
+    val policyLists =
+      policyTypes.filter { !ofNamespace || it.namespaced }.map { t ->
+        async { runCatching { client.raw(listPath(t, if (ofNamespace) key.name else ns)) }.getOrNull()?.let { list -> items(list).mapNotNull { NetworkPolicies.read(t.group, t.kind, it) } } }
+      }
     val podNamespace = async { if (ns != null && policyTypes.any { it.group != NetworkPolicies.KUBERNETES }) runCatching { client.raw("/api/v1/namespaces/$ns") }.getOrNull() else null }
     val scrapes =
       async {
@@ -635,7 +663,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               failing = ObjectLists.pods(nsPods.filter { it.problem != null })
               quotas = Namespaces.quotas(quotaList.await())
               val held = index?.objects.orEmpty().filter { it.namespace == key.name }.groupingBy { it.kind }.eachCount()
-              Namespaces.page(raw, nsPods, held, limitRangeList.await())
+              val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
+              Namespaces.page(raw, nsPods, held, limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
             }
             else -> null
           }
@@ -769,7 +798,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       replicas = replicas,
       volume = volume,
       events = EventFold.rows(EventFold.about(eventList.await(), uid), warningsOnly = false, foldRepeats = true),
-      yaml = YamlView.render(raw),
+      // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
+      yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
+      maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
       facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = containers.any { it.status != null }),
       conditions = ObjectFacts.conditions(raw),
       labels = ObjectFacts.labels(raw),
@@ -929,7 +960,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   companion object {
-    /** The least time between two reads of a page whose rollout moves. */
+    /** The least time between two reads of a page whose rollout or Argo CD operation moves. */
     private const val LIVE_GAP = 5_000L
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */

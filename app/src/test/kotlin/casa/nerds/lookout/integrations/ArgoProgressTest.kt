@@ -1,0 +1,212 @@
+package casa.nerds.lookout.integrations
+
+import java.time.Duration
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The states below are those Argo CD 3.6 wrote on a kind cluster while it synced an app with a PreSync hook and three waves. */
+class ArgoProgressTest {
+
+  private val json = Json { ignoreUnknownKeys = true }
+
+  private val asked = Instant.parse("2026-12-08T15:00:00Z")
+
+  private val old = "1111111111111111111111111111111111111111"
+  private val new = "2222222222222222222222222222222222222222"
+
+  private fun app(annotations: String = "", reconciledAt: String = "2026-12-08T14:59:00Z", sync: String = "Synced", revision: String = old, operation: String? = null, state: String? = null, resources: String = LIVE) =
+    json.decodeFromString(
+      ArgoApp.serializer(),
+      """{"metadata":{"name":"demo","namespace":"argocd","annotations":{$annotations}},
+        ${operation?.let { """"operation":$it,""" }.orEmpty()}
+        "status":{"reconciledAt":"$reconciledAt","sync":{"status":"$sync","revision":"$revision"},"health":{"status":"Healthy"},
+          "resources":[$resources]${state?.let { ""","operationState":$it""" }.orEmpty()}}}""",
+    )
+
+  private val before = app()
+
+  private fun ask(hard: Boolean = false) = ArgoProgress.ask(before, hard, asked)
+
+  private val refreshing = """"argocd.argoproj.io/refresh":"normal""""
+
+  @Test
+  fun aRefreshWaitsWhileItsRequestIsOnTheAppAndTheAppWasNotComparedSince() {
+    assertEquals(ArgoRefreshState.Waiting, ArgoProgress.refresh(app(annotations = refreshing), ask(), asked.plusSeconds(5)))
+    assertTrue(ArgoProgress.inFlight(app(annotations = refreshing), ask(), asked.plusSeconds(5)))
+  }
+
+  @Test
+  fun aRefreshIsDoneOnceItsRequestLeftTheApp() {
+    assertEquals(ArgoRefreshState.Done("Synced", old, changed = false), ArgoProgress.refresh(app(), ask(), asked.plusSeconds(1)))
+    assertFalse(ArgoProgress.inFlight(app(), ask(), asked.plusSeconds(1)))
+  }
+
+  @Test
+  fun aRefreshIsDoneOnceTheAppWasComparedAgainAndSaysWhatChanged() {
+    val compared = app(annotations = refreshing, reconciledAt = "2026-12-08T15:00:01Z", sync = "OutOfSync", revision = new)
+    assertEquals(ArgoRefreshState.Done("OutOfSync", new, changed = true), ArgoProgress.refresh(compared, ask(hard = true), asked.plusSeconds(2)))
+  }
+
+  @Test
+  fun aRefreshThatEndsOnAnErrorSaysWhich() {
+    val broken =
+      json.decodeFromString(
+        ArgoApp.serializer(),
+        """{"metadata":{"name":"demo","namespace":"argocd"},"status":{"reconciledAt":"2026-12-08T15:00:02Z","sync":{"status":"Unknown"},
+          "conditions":[{"type":"ComparisonError","message":"Failed to load target state"}]}}""",
+      )
+    assertEquals(ArgoRefreshState.Done("Unknown", null, changed = true, error = "ComparisonError"), ArgoProgress.refresh(broken, ask(), asked.plusSeconds(3)))
+  }
+
+  @Test
+  fun aRefreshNotDoneAfterTwoMinutesIsLate() {
+    assertEquals(ArgoRefreshState.Waiting, ArgoProgress.refresh(app(annotations = refreshing), ask(), asked.plus(ArgoProgress.REFRESH_WAIT).minusSeconds(1)))
+    assertEquals(ArgoRefreshState.Late, ArgoProgress.refresh(app(annotations = refreshing), ask(), asked.plus(ArgoProgress.REFRESH_WAIT)))
+    assertFalse(ArgoProgress.inFlight(app(annotations = refreshing), ask(), asked.plus(ArgoProgress.REFRESH_WAIT)))
+  }
+
+  @Test
+  fun anOperationAskedButNotTakenDoesNotTellThePreviousOne() {
+    val p = ArgoProgress.sync(app(operation = """{"initiatedBy":{"automated":true},"sync":{}}""", state = DONE))!!
+    assertEquals(ArgoOpStage.ASKED, p.stage)
+    assertTrue(p.automated)
+    assertTrue(p.tasks.isEmpty())
+    assertTrue(ArgoProgress.inFlight(app(operation = "{}", state = DONE), null, asked))
+  }
+
+  @Test
+  fun aPreSyncHookThatRunsIsTheStepAndEveryObjectWaitsByWave() {
+    val p = ArgoProgress.sync(app(operation = "{}", state = PRESYNC))!!
+    assertEquals(ArgoOpStage.RUNNING, p.stage)
+    // The three objects of the app, the namespace the sync created and the hook.
+    assertEquals(5, p.total)
+    assertEquals(1, p.synced)
+    assertEquals("PreSync", p.step)
+    assertNull(p.wave)
+    assertEquals("waiting for completion of hook batch/Job/migrate", p.message)
+    assertEquals(listOf("Job" to ArgoTaskState.RUNNING, "ConfigMap" to ArgoTaskState.WAITING, "Deployment" to ArgoTaskState.WAITING, "Service" to ArgoTaskState.WAITING), p.tasks.map { it.kind to it.state })
+    assertEquals(listOf(0L, 0L, 1L, 2L), p.tasks.map { it.wave })
+    assertEquals("PreSync", p.tasks.first().hook)
+  }
+
+  @Test
+  fun theWaveIsTheFurthestOneApplied() {
+    val p = ArgoProgress.sync(app(operation = "{}", state = WAVE_ONE))!!
+    assertEquals(4, p.synced)
+    assertEquals(5, p.total)
+    assertNull(p.step)
+    assertEquals(1L, p.wave)
+    assertEquals(listOf("Service"), p.tasks.map { it.kind })
+  }
+
+  @Test
+  fun aSyncThatEndedTellsItsRevisionAndNoWave() {
+    val p = ArgoProgress.sync(app(state = DONE))!!
+    assertEquals(ArgoOpStage.SUCCEEDED, p.stage)
+    assertEquals(listOf(new), p.revisions)
+    assertEquals(Instant.parse("2026-12-08T14:57:13Z"), p.finishedAt)
+    assertEquals(5, p.synced)
+    assertNull(p.wave)
+    assertFalse(ArgoProgress.inFlight(app(state = DONE), null, asked))
+  }
+
+  @Test
+  fun aHookThatFailedComesFirst() {
+    val failed =
+      """{"phase":"Failed","message":"one or more synchronization tasks completed unsuccessfully","startedAt":"2026-12-08T15:00:00Z","finishedAt":"2026-12-08T15:00:31Z",
+        "syncResult":{"revision":"$new","resources":[
+          {"group":"","kind":"Namespace","name":"demo","status":"Synced","hookPhase":"Running","syncPhase":"PreSync"},
+          {"group":"batch","kind":"Job","namespace":"demo","name":"migrate","status":"Synced","hookType":"PreSync","hookPhase":"Failed","syncPhase":"PreSync","message":"Job has reached the specified backoff limit"}]}}"""
+    val p = ArgoProgress.sync(app(state = failed))!!
+    assertEquals(ArgoOpStage.FAILED, p.stage)
+    assertEquals(ArgoTaskState.FAILED, p.tasks.first().state)
+    assertEquals("Job has reached the specified backoff limit", p.tasks.first().message)
+    assertEquals(1, p.synced)
+  }
+
+  @Test
+  fun aSyncOfSomeObjectsCountsThoseOnly() {
+    val some = """{"phase":"Running","startedAt":"2026-12-08T15:00:00Z","operation":{"sync":{"resources":[{"kind":"Service","name":"web","namespace":"demo"}]}}}"""
+    val p = ArgoProgress.sync(app(operation = "{}", state = some))!!
+    assertEquals(1, p.total)
+    assertEquals(listOf("Service"), p.tasks.map { it.kind })
+  }
+
+  @Test
+  fun aSyncOfWhatIsOutOfSyncOnlyLeavesTheSyncedOnesOut() {
+    val resources = """{"kind":"ConfigMap","namespace":"demo","name":"settings","status":"Synced"},{"kind":"Service","namespace":"demo","name":"web","status":"OutOfSync","syncWave":2},{"kind":"Secret","namespace":"demo","name":"gone","status":"OutOfSync","requiresPruning":true}"""
+    val only = """{"phase":"Running","startedAt":"2026-12-08T15:00:00Z","operation":{"sync":{"syncOptions":["ApplyOutOfSyncOnly=true"]}}}"""
+    val p = ArgoProgress.sync(app(operation = "{}", state = only, resources = resources))!!
+    assertEquals(listOf("Service"), p.tasks.map { it.kind })
+    assertEquals(1, p.total)
+  }
+
+  @Test
+  fun thePageTellsAnEndedOperationOnlyWhenItSawItRun() {
+    val ended = app(state = DONE)
+    assertNull(ArgoProgress.told(ended, ArgoFollow(), asked))
+    val followed = ArgoFollow(followed = Instant.parse("2026-12-08T14:56:28Z"), askedHere = true)
+    val told = ArgoProgress.told(ended, followed, asked)!!
+    assertEquals(ArgoOpStage.SUCCEEDED, told.sync?.stage)
+    assertTrue(told.askedHere)
+    val running = ArgoProgress.told(app(operation = "{}", state = PRESYNC), ArgoFollow(), asked)!!
+    assertEquals(ArgoOpStage.RUNNING, running.sync?.stage)
+    assertFalse(running.askedHere)
+  }
+
+  @Test
+  fun aRefreshAskedHereIsToldWithoutAnOperation() {
+    val told = ArgoProgress.told(app(annotations = refreshing), ArgoFollow(refresh = ask()), asked.plusSeconds(3))!!
+    assertNull(told.sync)
+    assertEquals(ArgoRefreshState.Waiting, told.refresh)
+  }
+
+  @Test
+  fun aSyncThatRunsDatesItsStart() {
+    assertEquals(Instant.parse("2026-12-08T15:00:00Z"), ArgoProgress.runningSince(app(operation = "{}", state = PRESYNC)))
+    assertNull(ArgoProgress.runningSince(app(state = DONE)))
+  }
+
+  @Test
+  fun aSpanIsToldToTheSecondUnderAnHour() {
+    assertEquals("42 s", ArgoProgress.elapsed(Duration.ofSeconds(42)))
+    assertEquals("3 min 05 s", ArgoProgress.elapsed(Duration.ofSeconds(185)))
+    assertEquals("1 h 12 min", ArgoProgress.elapsed(Duration.ofMinutes(72)))
+    assertEquals("0 s", ArgoProgress.elapsed(Duration.ofSeconds(-3)))
+  }
+
+  private companion object {
+    /** The app's objects: a ConfigMap in wave 0 (Argo CD leaves it out), a Deployment in wave 1, a Service in wave 2, and the hook. */
+    const val LIVE =
+      """{"kind":"ConfigMap","namespace":"demo","name":"settings","status":"OutOfSync"},
+        {"kind":"Service","namespace":"demo","name":"web","status":"OutOfSync","syncWave":2},
+        {"group":"apps","kind":"Deployment","namespace":"demo","name":"web","status":"OutOfSync","syncWave":1},
+        {"group":"batch","kind":"Job","namespace":"demo","name":"migrate","hook":true,"requiresPruning":true}"""
+
+    const val PRESYNC =
+      """{"phase":"Running","message":"waiting for completion of hook batch/Job/migrate","startedAt":"2026-12-08T15:00:00Z","syncResult":{"resources":[
+          {"group":"","kind":"Namespace","namespace":"","name":"demo","status":"Synced","hookPhase":"Running","syncPhase":"PreSync","message":"namespace/demo created"},
+          {"group":"batch","kind":"Job","namespace":"demo","name":"migrate","status":"Synced","hookType":"PreSync","hookPhase":"Running","syncPhase":"PreSync","message":"job.batch/migrate created"}]}}"""
+
+    const val WAVE_ONE =
+      """{"phase":"Running","message":"waiting for healthy state of apps/Deployment/web","startedAt":"2026-12-08T15:00:00Z","syncResult":{"resources":[
+          {"group":"","kind":"Namespace","namespace":"","name":"demo","status":"Synced","hookPhase":"Running","syncPhase":"PreSync"},
+          {"group":"batch","kind":"Job","namespace":"demo","name":"migrate","status":"Synced","hookType":"PreSync","hookPhase":"Succeeded","syncPhase":"PreSync"},
+          {"group":"","kind":"ConfigMap","namespace":"demo","name":"settings","status":"Synced","hookPhase":"Succeeded","syncPhase":"Sync"},
+          {"group":"apps","kind":"Deployment","namespace":"demo","name":"web","status":"Synced","hookPhase":"Running","syncPhase":"Sync"}]}}"""
+
+    const val DONE =
+      """{"phase":"Succeeded","message":"successfully synced (all tasks run)","startedAt":"2026-12-08T14:56:28Z","finishedAt":"2026-12-08T14:57:13Z",
+        "syncResult":{"revision":"2222222222222222222222222222222222222222","resources":[
+          {"group":"","kind":"Namespace","namespace":"","name":"demo","status":"Synced","hookPhase":"Running","syncPhase":"PreSync"},
+          {"group":"batch","kind":"Job","namespace":"demo","name":"migrate","status":"Synced","hookType":"PreSync","hookPhase":"Succeeded","syncPhase":"PreSync"},
+          {"group":"","kind":"ConfigMap","namespace":"demo","name":"settings","status":"Synced","hookPhase":"Succeeded","syncPhase":"Sync"},
+          {"group":"apps","kind":"Deployment","namespace":"demo","name":"web","status":"Synced","hookPhase":"Succeeded","syncPhase":"Sync"},
+          {"group":"","kind":"Service","namespace":"demo","name":"web","status":"Synced","hookPhase":"Running","syncPhase":"Sync"}]}}"""
+  }
+}

@@ -165,7 +165,9 @@ Two families, each with one job (`ui/theme/Type.kt`).
 Five sizes: 28, 22, 16, 14, 12. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal and the YAML editor set their own size because the
-person changes it, and a tile shrinks a value that does not fit.
+person changes it, and a tile shrinks a value that does not fit. A tile's
+label takes a second line where one does not hold it (a phone 360 dp wide, a
+larger font), and the tiles of a row keep the height of the tallest.
 
 ### Spacing
 
@@ -408,7 +410,15 @@ writes for a page and for the YAML editor alike: a string of several lines
 is a literal block (`key: |`), as `kubectl` writes it, any other string is
 plain or in double quotes, and the editor reads every value back as it was
 written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
-out, and a Secret's values are replaced by `<hidden>`.
+out, and a Secret's values are replaced by `<hidden>`. The credentials other
+kinds hold in clear (`kube/InlineCredentials.kt`: a VMUser's password and
+token, the license key of the VictoriaMetrics servers, and their copy in the
+last-applied annotation) are `<hidden>` too until Show, next to the copy,
+shows the whole YAML, whose copy is then marked sensitive. The YAML editor
+writes them as `<hidden>` and sends them back as they were unless one is
+typed over, and the Edit sheet shows such a field as dots until its Show, as
+it does a Secret's value. A copy of such an object leaves them out, and the
+editor names them for the person to set.
 
 - **A row per line, its number in a gutter**, in the secondary text color,
   as in the YAML editor. The numbers are those of the whole text.
@@ -645,12 +655,13 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Clusters on the phone: add one, open the page of one (use, sign in, clear, remove) | Settings | The cluster sheet of Now opens Settings by name |
 | Which cluster is in use, and switching | Now: the pill names it, its sheet switches | The cluster's page says "In use" under its own name and offers "Use this cluster"; Settings marks none |
 | Integrations found, their switches, safety | The cluster's page | A row of an integration opens the view it adds |
-| Which talosconfig context a cluster uses, the contexts on the phone, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in: "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
+| Which talosconfig context a cluster uses, the contexts on the phone, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos or a talosconfig is paired (no Talos word at all on another cluster): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
+| A network policy: what it selects, its rules in words | The policy's page | A pod's page lists the policies that pick it, a namespace's page those of the namespace: a row each with what it makes of the traffic, opening its page |
 | The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
 | Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |
@@ -665,6 +676,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
+| What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the card of the last operation lower down leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: an item for a sync that runs past 30 min |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
@@ -780,8 +792,8 @@ with `Txt.text()`. `TxtGuardTest` and `StringsTest` hold the rule;
 - **No paragraph on a sheet**: one consequence line, the rest behind
   `Details`.
 - **No tour.** The introduction (`ui/onboarding/OnboardingScreen.kt`) is
-  what stands between an install and a cluster: a kubeconfig and an
-  optional talosconfig, then the app lock and automatic updates. A screen
+  what stands between an install and a cluster: a kubeconfig and, for a
+  Talos cluster, an optional talosconfig, then the app lock and automatic updates. A screen
   explains itself by what is on it.
 - **The cluster's own words stay raw**: a reason, a message, a condition,
   a kind are shown as the cluster wrote them, in mono when they are a name

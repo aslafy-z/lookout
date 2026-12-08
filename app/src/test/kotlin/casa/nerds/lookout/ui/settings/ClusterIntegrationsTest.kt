@@ -51,4 +51,13 @@ class ClusterIntegrationsTest {
     val on = ClusterIntegrations.of("a", inUse = "a", known("a", listOf(ceph))) as ClusterIntegrations.Found
     assertEquals(CephKey, on.rows.single().view?.key)
   }
+
+  @Test
+  fun talosIsToldOnlyOnceANodeReportsIt() {
+    assertEquals(true, ClusterIntegrations.of("a", inUse = "a", known("a", listOf(talos, argo))).talos)
+    assertEquals(false, ClusterIntegrations.of("a", inUse = "a", known("a", listOf(argo))).talos)
+    // Nothing is said of Talos while discovery has not answered, nor of a cluster not in use.
+    assertEquals(false, ClusterIntegrations.of("a", inUse = "a", known("a", null)).talos)
+    assertEquals(false, ClusterIntegrations.of("b", inUse = "a", known("a", listOf(talos))).talos)
+  }
 }

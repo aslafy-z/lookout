@@ -142,6 +142,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     Without it only a sync that still runs dates the app, by its start
     (`status.operationState.startedAt`): a sync that ended says nothing of
     an app that turned Progressing later, so such an app is not listed;
+  - Argo CD apps whose sync has run for over 30 min, whatever their
+    health ("Sync running for 2 h"): it waits on something that does not
+    come, a hook that hangs or a resource that never turns healthy;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
     failed (Ready is False, not while reconciling nor in their first
     5 min), and the ones suspended for over 24 h, dated by when
@@ -224,7 +227,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   "until it changes" one holds while its item is not listed. An alert is
   snoozed by its name, every instance with it, and an alert told on an
   object's card is set aside with that card. Tiles for nodes, pods and firing alerts (or
-  warnings when no Alertmanager is found), then one per integration in use,
+  warnings when no Alertmanager is found; the pods tile counts the pods
+  running of those that are to run, a Completed pod in neither), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
   them. While nothing needs a person ("Nothing needs you"), the room under
@@ -645,7 +649,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   once the silence has ended or on a read-only cluster.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines (with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
-  series): the first of the three that is found and on, in that order. The
+  series): the first of the three that is found and on, in that order. A
+  machine is its node's root cgroup in cAdvisor, or node-exporter's
+  counts where the scrape drops that cgroup (kube-prometheus-stack does),
+  joined to the node by the host name `node_uname_info` reports. The
   line under the charts names the Service asked and, for Mimir, the tenant.
   On windows past an hour each point's CPU rate covers its whole
   step, so a peak shows as its average over that step.
@@ -919,7 +926,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
   (a Prometheus found next to one of the other two starts off; Mimir at the
   gateway of its chart, nginx in older versions, else its query frontend,
-  else the single binary, always under `/prometheus`; its row on the cluster
+  else the single binary on 8080 or 9009, always under `/prometheus`; its row on the cluster
   page has the tenant sent as `X-Scope-OrgID`, `anonymous` until changed,
   kept per cluster),
   VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
@@ -999,6 +1006,22 @@ opens on it, marked with the time it was read, while fresh data loads.
   to it all closed, and whether manual syncs still run (Argo CD's rule:
   a deny window wins, manual syncs pass a deny only when every open deny
   window allows them).
+  What is under way on the app leads its Overview, live: the app is
+  watched while a sync is asked or runs, started from the page or by
+  auto-sync, or while a refresh asked from the page is not done, then the
+  page goes back to its poll (where the cluster refuses the watch, it is
+  read every 5 s meanwhile). A sync shows its phase in words, "3 of 5
+  resources synced" with a bar, the hooks that run (PreSync, PostSync) or
+  the sync wave it is at when the app's resources span several, Argo CD's
+  message, how long it has run, and the resources that failed, run or wait,
+  each opening its object; Terminate takes the place of Sync meanwhile.
+  Once it ends the block says how: synced to which revision and in how
+  long, or what failed. A refresh says "Refreshing" until Argo CD has
+  removed its `argocd.argoproj.io/refresh` annotation or compared the app
+  again (`status.reconciledAt` later than before the request), then what it
+  found ("OutOfSync at 1a2b3c4", "Still Synced at 1a2b3c4"), or that it is
+  not done after 2 min; Refresh and Hard refresh turn meanwhile. The line
+  above the action bar says the same in a few words.
   - **An AppProject** has its page, for argoproj.io/v1alpha1: its
     description, source repositories and the namespaces its apps may live
     in, its destinations, the kinds its apps may create in words ("May
@@ -1569,7 +1592,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     profiles, with **Remove**. [reaching-a-cluster.md](reaching-a-cluster.md#aws-profiles)
     has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
-  kubeconfig and an optional talosconfig (or explore the demo cluster), then
+  kubeconfig, and an optional talosconfig once the cluster's nodes report
+  Talos (or explore the demo cluster), then
   the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices

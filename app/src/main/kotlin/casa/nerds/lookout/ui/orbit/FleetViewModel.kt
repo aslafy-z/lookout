@@ -21,7 +21,9 @@ import casa.nerds.lookout.kube.NodeUsage
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
+import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -70,11 +72,41 @@ sealed interface FleetUiState {
     val view: MachinesView = MachinesView(),
     /** The groups the person folded or unfolded, by the key of each; the others fold by themselves (`FleetLayout.fold`). */
     val folds: Map<String, Fold> = emptyMap(),
+    /** What the Talos API told about each machine, by name: it may answer before the node list made the rows. */
+    val talosByMachine: Map<String, FleetTalos> = emptyMap(),
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
+
+    /** The rows made anew from the node list, with what was read of each machine so far. */
+    fun withRows(fresh: List<FleetMachine>): Ready {
+      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usageByNode[m.name]) }
+      return copy(machines = podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
+    }
+
+    /** What the Talos API told about the machine [name], changed by [change]: on its row, and kept for the rows made later. */
+    fun withTalos(name: String, change: (FleetTalos) -> FleetTalos): Ready {
+      val told = change(talosByMachine[name] ?: FleetTalos())
+      return copy(talosByMachine = talosByMachine + (name to told), machines = machines?.map { if (it.name == name) it.told(told) else it })
+    }
   }
 }
+
+/** What the Talos API told about one machine: its version, services, load and health, and its KubeSpan link. */
+data class FleetTalos(
+  val version: String? = null,
+  val unhealthyServices: List<String> = emptyList(),
+  /** Why the Talos API did not answer; null while it answers. */
+  val error: Txt? = null,
+  val load1: Double? = null,
+  val cpus: Int = 0,
+  val health: MachineHealth? = null,
+  val link: String? = null,
+  val linkHandshake: Instant? = null,
+)
+
+private fun FleetMachine.told(t: FleetTalos) =
+  copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
 
 /**
  * The machines of the selected cluster: nodes paint the rows at once, the pod list fills the
@@ -172,11 +204,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
     launch {
       data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.combine(poolLabel) { nodes, label -> nodes to label }.collect { (nodes, label) ->
         val fresh = withContext(Dispatchers.Default) { Fleet.machines(nodes, Instant.now(), label) }
-        update { s ->
-          val before = s.machines.orEmpty().associateBy { it.name }
-          val rows = fresh.map { m -> before[m.name]?.let { b -> m.copy(talosVersion = b.talosVersion, unhealthyServices = b.unhealthyServices, link = b.link, linkHandshake = b.linkHandshake, talosError = b.talosError, load1 = b.load1, cpus = b.cpus, health = b.health) } ?: m }.map { m -> m.copy(usage = s.usageByNode[m.name]) }
-          s.copy(machines = s.podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
-        }
+        update { it.withRows(fresh) }
       }
     }
     launch {
@@ -209,7 +237,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       peers.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { list ->
         val byName = list.associateBy { it.label }
         update { s ->
-          s.copy(machines = s.machines?.map { m -> byName[m.name]?.let { p -> m.copy(link = p.state, linkHandshake = p.lastHandshakeTime?.let { t -> runCatching { Instant.parse(t) }.getOrNull() }) } ?: m })
+          byName.entries.fold(s) { acc, (name, p) -> acc.withTalos(name) { it.copy(link = p.state, linkHandshake = p.lastHandshakeTime?.let { t -> runCatching { Instant.parse(t) }.getOrNull() }) } }
         }
       }
     }
@@ -223,14 +251,14 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
           followed += node
           val health = data.talosHealth(m.address)
           followed += health
-          launch { health.state.mapNotNull { it.value }.distinctUntilChanged().collect { h -> change(update, m.name) { it.copy(health = h) } } }
+          launch { health.state.mapNotNull { it.value }.distinctUntilChanged().collect { h -> update { s -> s.withTalos(m.name) { it.copy(health = h) } } } }
           launch {
             node.state.collect { l ->
               val info = l.value
               when {
                 // Silent, or answering and refusing (a certificate, a role): the row says which.
-                l.error != null -> change(update, m.name) { it.copy(talosError = if (l.error.kind in SILENT) txt(R.string.fleet_talos_silent) else l.error.sentence) }
-                info != null -> change(update, m.name) { it.copy(talosVersion = info.version, unhealthyServices = info.unhealthyServices, talosError = null, load1 = info.load1, cpus = info.cpus) }
+                l.error != null -> update { s -> s.withTalos(m.name) { it.copy(error = if (l.error.kind in SILENT) txt(R.string.fleet_talos_silent) else l.error.sentence) } }
+                info != null -> update { s -> s.withTalos(m.name) { it.copy(version = info.version, unhealthyServices = info.unhealthyServices, error = null, load1 = info.load1, cpus = info.cpus) } }
               }
             }
           }
@@ -238,9 +266,6 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
       }
     }
   }
-
-  private fun change(update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit, name: String, f: (FleetMachine) -> FleetMachine) =
-    update { s -> s.copy(machines = s.machines?.map { if (it.name == name) f(it) else it }) }
 }
 
 /** The kinds of failure where the Talos API is silent, as a machine's row says it; in the others it answered and refused. */

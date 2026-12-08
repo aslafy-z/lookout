@@ -25,8 +25,8 @@
         <item quantity="other">pods running</item>
     </plurals>
     <plurals name="now_tile_warnings">
-        <item quantity="one">warning, 1 h</item>
-        <item quantity="other">warnings, 1 h</item>
+        <item quantity="one">warning, 1&#160;h</item>
+        <item quantity="other">warnings, 1&#160;h</item>
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
     <plurals name="now_tile_alerts">
@@ -47,6 +47,7 @@
     </plurals>
     <string name="now_argo_app">Argo CD app</string>
     <string name="now_argo_progressing">Progressing for %1$s</string>
+    <string name="now_argo_syncing">Sync running for %1$s</string>
     <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
     <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
     <plurals name="now_failing_detail">
@@ -134,6 +135,7 @@
     <string name="now_group_apps_error">%1$d Argo CD apps with a %2$s</string>
     <string name="now_group_apps_unknown">%1$d Argo CD apps with health Unknown</string>
     <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
+    <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates close to their end, not renewed</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
@@ -183,7 +185,8 @@
     <string name="events_open_fleet">Open Settings</string>
     <string name="cluster_clear_cache">Clear cache</string>
     <string name="cluster_clear_cache_title">Clear what Lookout kept for %1$s?</string>
-    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, the sign-in and the talosconfig.</string>
+    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch and the sign-in.</string>
+    <string name="cluster_clear_cache_text_talos">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, the sign-in and the talosconfig.</string>
     <string name="cluster_cache_cleared">Cache cleared.</string>
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
@@ -277,7 +280,6 @@
     <string name="config_kube">Kubeconfig</string>
     <string name="config_talos">Talosconfig</string>
     <string name="config_optional">Optional</string>
-    <string name="config_optional_after">Optional, after a kubeconfig</string>
     <string name="onboarding_open">Open Lookout</string>
     <string name="copy_value">Copy value</string>
     <string name="copy_key">Copy key</string>
@@ -356,7 +358,7 @@
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
     <string name="cluster_integration_open">Open %1$s</string>
-    <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
+    <string name="cluster_not_in_use">Its integrations appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_rename">Rename</string>
     <string name="cluster_rename_title">Rename the cluster</string>
@@ -897,6 +899,45 @@
     <string name="argo_window_all_lists">every list</string>
     <string name="argo_window_manual">Manual</string>
     <string name="argo_window_manual_allowed">syncs allowed</string>
+    <string name="argo_progress_asked">Sync asked</string>
+    <string name="argo_progress_asked_line">Waiting for Argo CD to start it.</string>
+    <string name="argo_progress_asked_auto">Auto-sync asked for it. Waiting for Argo CD to start it.</string>
+    <string name="argo_progress_syncing">Syncing</string>
+    <string name="argo_progress_terminating">Terminating the sync</string>
+    <string name="argo_progress_succeeded">Sync succeeded</string>
+    <string name="argo_progress_failed">Sync failed</string>
+    <string name="argo_progress_error">Sync error</string>
+    <string name="argo_progress_count">%1$d of %2$d resources synced</string>
+    <string name="argo_progress_step">%1$s hooks</string>
+    <string name="argo_progress_wave">wave %1$d</string>
+    <string name="argo_progress_auto">started by auto-sync</string>
+    <string name="argo_progress_synced_to">Synced to %1$s in %2$s</string>
+    <string name="argo_progress_synced_to_now">Synced to %1$s</string>
+    <string name="argo_progress_after">Ended after %1$s</string>
+    <string name="argo_progress_more">and %1$d more</string>
+    <string name="argo_task_running">running</string>
+    <string name="argo_task_waiting">not applied yet</string>
+    <string name="argo_task_waiting_wave">wave %1$d, not applied yet</string>
+    <string name="argo_refresh_running">Refreshing</string>
+    <string name="argo_refresh_hard_running">Hard refreshing</string>
+    <string name="argo_refresh_done">Refreshed</string>
+    <string name="argo_refresh_hard_done">Hard refreshed</string>
+    <string name="argo_refresh_late">Refresh not done yet</string>
+    <string name="argo_refresh_late_line">Asked %1$s ago. Argo CD has not compared the app with its source yet.</string>
+    <string name="argo_refresh_now">%1$s</string>
+    <string name="argo_refresh_now_at">%1$s at %2$s</string>
+    <string name="argo_refresh_still">Still %1$s</string>
+    <string name="argo_refresh_still_at">Still %1$s at %2$s</string>
+    <string name="argo_refresh_error">%1$s: %2$s</string>
+    <string name="argo_bar_asked">Sync asked, waiting for Argo CD</string>
+    <string name="argo_bar_syncing">Syncing</string>
+    <string name="argo_bar_auto_syncing">Auto-sync running</string>
+    <string name="argo_bar_terminating">Terminating the sync</string>
+    <string name="argo_bar_synced">Sync succeeded: synced to %1$s</string>
+    <string name="argo_bar_failed">Sync failed: %1$s</string>
+    <string name="argo_bar_refreshing">Refreshing…</string>
+    <string name="argo_bar_hard_refreshing">Hard refreshing…</string>
+    <string name="argo_bar_refreshed">Refreshed: %1$s</string>
     <string name="ceph_subtitle">Rook</string>
     <string name="ceph_capacity">%1$s of %2$s used · %3$s free</string>
     <string name="ceph_osds">OSDs</string>
@@ -1156,6 +1197,7 @@
     <string name="create_empty_hint">Line %1$d: fill the values shown in gray, then Review.</string>
     <string name="create_bad_empty">Line %1$d: %2$s needs a value.</string>
     <string name="create_reading_schema">Reading the schema of %1$s…</string>
+    <string name="create_copy_unset">The copy leaves out these credentials: set them before you create it.</string>
     <string name="create_schema_unread">The schema of %1$s could not be read: fill its fields yourself.</string>
     <string name="skeleton_optional">optional: %1$s</string>
     <string name="skeleton_choices">one of: %1$s</string>

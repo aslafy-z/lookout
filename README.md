@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 5 things that need a person, and an Argo CD application out of sync.">
+    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 8 things that need a person, and an Argo CD application out of sync.">
   </picture>
 </p>
 
@@ -353,7 +353,8 @@ Each line opens on its detail. The full description of every screen is in
   or healthy (conditions, the result of the last sync per resource, every
   source, which opens in the browser), its resources by kind, each opening
   its object, and its history,
-  on its object page with Events and YAML, as a CephCluster and a Ceph
+  with a refresh or a sync under way followed live (hooks, waves, what
+  waits or fails, how it ended), on its object page with Events and YAML, as a CephCluster and a Ceph
   pool have.
   An AppProject's page says in words what its apps may deploy and where,
   which sync windows are open now, its roles and its apps.

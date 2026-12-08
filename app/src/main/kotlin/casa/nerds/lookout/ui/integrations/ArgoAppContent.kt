@@ -73,6 +73,8 @@ import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.integrations.ArgoFollow
+import casa.nerds.lookout.integrations.ArgoProgress
 
 /** Kinds stay folded while nothing in them needs a look once an app manages more resources than this. */
 private const val UNFOLDED_RESOURCES = 30
@@ -83,13 +85,14 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
  * The Overview of an Argo CD app's page, above the sections every object has: the operation
  * under way and whether auto-sync is on, what its health check says, whether its project's sync
  * windows keep it from syncing now, its project, what Argo CD says is wrong, its sources, what
- * the last sync did to each object, the resources it manages by kind, and its history. Its two
+ * the last sync did to each object, the resources it manages by kind, and its history. What is
+ * under way ([follow]: a refresh asked from the page, an operation) leads it. Its two
  * states are the page's headline. The AppProjects of the app's project name are read here. A
  * history row opens a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it
  * with the reason.
  */
 @Composable
-internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
+internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
   // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
   val projectName = a.spec.project
   val projects =
@@ -103,15 +106,20 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, navi
   val open: (String, String?, String, String) -> Unit = { kind, namespace, name, group -> navigate(ObjectKey(kind, namespace, name, group.ifEmpty { null })) }
   val health = a.status.health.message?.takeIf { it.isNotBlank() }
   val block = project?.block
+  // What is under way leads the page; the operation it tells is not told again lower down.
+  val told = ArgoProgress.told(a, follow, now)
   return DesignedOverview(
     items = {
-      if (a.autoSync || a.busy || health != null || block != null) {
+      told?.let { item(key = "argo-progress") { ArgoProgressSection(it, navigate) } }
+      // The block above tells an operation under way: the pill does not repeat it.
+      val busy = a.busy && told?.sync?.stage?.running != true
+      if (a.autoSync || busy || health != null || block != null) {
         item(key = "argo-state") {
           Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (a.autoSync || a.busy) {
+            if (a.autoSync || busy) {
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (a.autoSync) StatusPill(stringResource(R.string.argo_auto_sync), Health.PENDING)
-                if (a.busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
+                if (busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
               }
             }
             health?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
@@ -123,8 +131,9 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, navi
       itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> ConditionCard(c, now) }
       if (v.sources.size > 1) item(key = "argo-sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
       itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
-      a.status.operationState?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
-      if (v.results.isNotEmpty()) {
+      a.status.operationState?.takeIf { told?.sync == null }?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
+      // While a sync runs its results so far are the block's; they are listed here once it ended.
+      if (v.results.isNotEmpty() && told?.sync?.stage?.running != true) {
         val quiet = v.results.size - v.failed
         item(key = "argo-results") {
           CopySectionTitle(if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size), stringResource(R.string.argo_sync_results_copy)) {

@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -358,7 +361,7 @@ private fun NowContent(
       }
     }
     item {
-      Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val m = s.summary
         Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f)) { openTab(TopLevel.ORBIT) }
         Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f)) {
@@ -398,7 +401,7 @@ private fun NowContent(
       }
     integrationTiles.chunked(TILES_PER_ROW).forEach { row ->
       item {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           row.forEach { it() }
           repeat(TILES_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -769,12 +772,15 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
 
 /**
  * What is wrong with an Argo CD app: each of its health and sync that is not the good one (for
- * how long when it stays Progressing), and under them the error Argo CD reports, with its message.
+ * how long when it stays Progressing), a sync that has run for long, and under them the error Argo
+ * CD reports, with its message.
  */
 @Composable
 private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
-  val health = instant(item.progressingSince)?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
-  val states = listOfNotNull(stringResource(R.string.now_argo_app), health, argoSyncLabel(item.sync)).joinToString(" · ")
+  // A sync that runs long is what keeps an app Progressing: its time is told once, on the sync.
+  val syncing = instant(item.syncingSince)?.let { stringResource(R.string.now_argo_syncing, ago(it, now)) }
+  val health = instant(item.progressingSince)?.takeIf { syncing == null }?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
+  val states = listOfNotNull(stringResource(R.string.now_argo_app), syncing, health, argoSyncLabel(item.sync)).joinToString(" · ")
   val error = item.condition?.let { type -> listOfNotNull(type, item.message).joinToString(": ") }
   return listOfNotNull(states, error).joinToString("\n")
 }
@@ -828,6 +834,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
       when {
         group.trouble == Reason.HEALTH_UNKNOWN -> stringResource(R.string.now_group_apps_unknown, n)
         group.trouble == Reason.PROGRESSING -> stringResource(R.string.now_group_apps_progressing, n)
+        group.trouble == Reason.SYNC_RUNNING -> stringResource(R.string.now_group_apps_syncing, n)
         group.items.all { it is AttentionItem.GitOpsApp && it.condition == group.trouble } -> stringResource(R.string.now_group_apps_error, n, group.trouble)
         else -> stringResource(R.string.now_group_apps, n, group.trouble)
       }
@@ -929,7 +936,7 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
   }
 }
 
-/** The most tiles on one row: a third of the width each, where every label fits. */
+/** The most tiles on one row: a third of the width each, where every label fits on two lines. */
 private const val TILES_PER_ROW = 3
 
 /**
@@ -945,17 +952,21 @@ private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: M
   }
 }
 
+/**
+ * One number and what it counts. The label takes a second line where one does not hold it (a
+ * narrow phone, a larger font); the tiles of a row take the height of the tallest.
+ */
 @Composable
 private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.card,
     color = if (warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
-    modifier = modifier.heightIn(min = 64.dp),
+    modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
       Text(value, style = MaterialTheme.typography.number, color = if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }

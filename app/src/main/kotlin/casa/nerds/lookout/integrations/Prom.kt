@@ -132,10 +132,31 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
 
     fun volumeCapacity(namespace: String, claimMatcher: String) = "max by (persistentvolumeclaim) (kubelet_volume_stats_capacity_bytes{namespace=\"$namespace\",$claimMatcher})"
 
-    /** The root cgroup of a node in cAdvisor: the whole machine. */
-    fun nodeCpu(node: String) = "sum(rate(container_cpu_usage_seconds_total{id=\"/\",node=\"$node\"}[5m]))"
+    /**
+     * The whole machine: the root cgroup of its node in cAdvisor, else what node-exporter
+     * counts, where the kubelet's scrape drops cgroups without a pod (kube-prometheus-stack).
+     */
+    fun nodeCpu(node: String) = "sum(rate(container_cpu_usage_seconds_total{id=\"/\",node=\"$node\"}[5m])) or sum(${NodeExporter.CPU} * ${NodeExporter.on(node)})"
 
-    fun nodeMemory(node: String) = "sum(container_memory_working_set_bytes{id=\"/\",node=\"$node\"})"
+    fun nodeMemory(node: String) = "sum(container_memory_working_set_bytes{id=\"/\",node=\"$node\"}) or sum(${NodeExporter.MEMORY} * ${NodeExporter.on(node)})"
+  }
+
+  /**
+   * What node-exporter counts of a machine, joined to its Node by the host name the machine
+   * reports (`node_uname_info`), which is the Node's name. CPU is the time not idle, waiting on
+   * disks or stolen by the hypervisor, as cAdvisor counts it; memory is what the kernel cannot
+   * give back.
+   */
+  object NodeExporter {
+    const val CPU = "rate(node_cpu_seconds_total{mode!~\"idle|iowait|steal\"}[5m])"
+    const val MEMORY = "(node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)"
+    private const val JOIN = "on(instance) group_left(nodename) node_uname_info"
+
+    /** The join to the machine of [node] alone. */
+    fun on(node: String) = "$JOIN{nodename=\"$node\"}"
+
+    /** [series] of every machine, labelled `node` like cAdvisor's. */
+    fun byNode(series: String) = "sum by (node) (label_replace($series * $JOIN, \"node\", \"\$1\", \"nodename\", \"(.*)\"))"
   }
 }
 

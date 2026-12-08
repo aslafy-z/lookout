@@ -55,8 +55,9 @@ data class NowReads(
 ) {
   /**
    * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].
-   * What a background read does not ask for (Talos, etcd, the last log line of a failing pod)
-   * is kept from [previous]: the app reads it again when it opens.
+   * What a background read does not ask for (Talos, etcd, the volumes the kubelets measure, the
+   * alerting rules, the last log line of a failing pod) is kept from [previous]: the app reads it
+   * again when it opens.
    */
   fun snapshot(previous: NowSnapshot?, now: Instant): NowSnapshot = kept(fresh(previous, now), previous)
 
@@ -91,8 +92,6 @@ data class NowReads(
       NowSummary(
         nodesReady = nodes.count { it.isReady },
         nodes = nodes.size,
-        podsRunning = pods.count { it.status.phase == "Running" || it.status.phase == "Succeeded" },
-        pods = pods.size,
         warningsLastHour = EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size,
         firingAlerts = alerts?.count { it.counted },
         appsSynced = argo?.synced,
@@ -110,6 +109,7 @@ data class NowReads(
         autoscalerGroups = autoscaler?.groups,
         autoscalerGroupsOk = autoscaler?.groupsOk,
       )
+        .withPods(pods)
     return NowSnapshot(
       core = core,
       gitOps = gitOps,
@@ -131,6 +131,8 @@ data class NowReads(
       autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),
       scrapes = scrapes.orEmpty(),
+      volumes = previous?.volumes.orEmpty(),
+      alertRules = previous?.alertRules.orEmpty(),
     )
   }
 }

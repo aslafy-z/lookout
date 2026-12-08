@@ -202,6 +202,15 @@ class NetworkPoliciesTest {
   }
 
   @Test
+  fun theNetworkPoliciesOfANamespace() {
+    val list = NetworkPolicyPages.namespaceList(all.filter { it.namespace == "netpol-shop" })!!
+    assertEquals("Network policies", list.title.en())
+    assertEquals(listOf(NetworkPolicies.KUBERNETES, NetworkPolicies.CILIUM, NetworkPolicies.CALICO_CRD), list.entries.map { it.target!!.group }.distinct())
+    assertEquals(EntryEn("api", "NetworkPolicy · Incoming restricted · Outgoing restricted", target = Ref("NetworkPolicy", "netpol-shop", "api", "networking.k8s.io")), list.entries.first().en())
+    assertNull(NetworkPolicyPages.namespaceList(emptyList()))
+  }
+
+  @Test
   fun aPodNoPolicyLetsAnythingIn() {
     val p = NetworkPolicyPages.forPod(all, pod(prometheus), namespaces["netpol-ops"].orEmpty())
     assertEquals(Stance.CLOSED, p.stance(TrafficDirection.INGRESS))

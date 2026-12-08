@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.Series
 import kotlinx.serialization.Serializable
 
@@ -48,10 +49,10 @@ object NodeUsageParse {
   /** [used] as a whole percent of [total]; null when either is unknown. */
   fun percent(used: Double?, total: Double?): Int? = if (used == null || total == null || total <= 0) null else Math.round(used * 100 / total).toInt()
 
-  /** The root cgroup of each node in cAdvisor: the whole machine, one series per node. */
+  /** The whole of each machine, one series per node: the root cgroup of the node in cAdvisor, else node-exporter's count ([Prom.NodeExporter]). */
   object Queries {
-    const val CPU = "sum by (node) (rate(container_cpu_usage_seconds_total{id=\"/\"}[5m]))"
-    const val MEMORY = "sum by (node) (container_memory_working_set_bytes{id=\"/\"})"
+    val CPU = "sum by (node) (rate(container_cpu_usage_seconds_total{id=\"/\"}[5m])) or " + Prom.NodeExporter.byNode(Prom.NodeExporter.CPU)
+    val MEMORY = "sum by (node) (container_memory_working_set_bytes{id=\"/\"}) or " + Prom.NodeExporter.byNode(Prom.NodeExporter.MEMORY)
   }
 
   private val UNITS =

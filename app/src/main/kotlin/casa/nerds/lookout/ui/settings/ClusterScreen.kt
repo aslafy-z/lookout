@@ -101,7 +101,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * One stored cluster. In use, it lists its integrations, each opening the view it adds, and
- * Talos; any cluster can be put in use or removed from here.
+ * Talos on a Talos cluster; any cluster can be put in use or removed from here.
  */
 @Composable
 fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
@@ -141,7 +141,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     val now = System.currentTimeMillis() / 1000
     // Talos is told by the nodes or by a pairing: nothing shows while discovery has not answered.
-    val talos = talosPaired(app, cluster.key) != null || (integrations as? ClusterIntegrations.Found)?.all.orEmpty().any { it.kind == IntegrationKind.TALOS }
+    val talos = talosPaired(app, cluster.key) != null || integrations.talos
     val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now, talos = talos, demo = cluster.demo)
     val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
     // Deletes the stored credentials, not only the token.
@@ -237,7 +237,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     AlertDialog(
       onDismissRequest = { clearing = false },
       title = { Text(stringResource(R.string.cluster_clear_cache_title, name.orEmpty())) },
-      text = { Text(stringResource(R.string.cluster_clear_cache_text)) },
+      text = { Text(stringResource(if (talosPaired(app, cluster.key) != null) R.string.cluster_clear_cache_text_talos else R.string.cluster_clear_cache_text)) },
       confirmButton = {
         TextButton(
           onClick = {

@@ -20,6 +20,10 @@ sealed interface ClusterIntegrations {
 
   data class Row(val integration: Integration, val enabled: Boolean, val view: View?)
 
+  /** Whether a node of the cluster reports Talos; false while discovery has not answered. */
+  val talos: Boolean
+    get() = this is Found && all.any { it.kind == IntegrationKind.TALOS }
+
   companion object {
     /** The integrations of the cluster [page] as its page shows them, with [inUse] the cluster in use and [known] what discovery holds. */
     fun of(page: String, inUse: String?, known: Integrations.Known): ClusterIntegrations {

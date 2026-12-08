@@ -3,6 +3,7 @@ package casa.nerds.lookout.store
 import android.content.Context
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.KubePod
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,16 @@ data class NowSummary(
   val autoscalerState: String? = null,
   val autoscalerGroups: Int? = null,
   val autoscalerGroupsOk: Int? = null,
-)
+) {
+  /**
+   * The pods tile: the pods running of the pods that are to run. A pod that finished (phase
+   * Succeeded, "Completed") is in neither number, so "pods running" counts only what runs.
+   */
+  fun withPods(pods: List<KubePod>): NowSummary {
+    val toRun = pods.filter { it.status.phase != "Succeeded" }
+    return copy(podsRunning = toRun.count { it.status.phase == "Running" }, pods = toRun.size)
+  }
+}
 
 /** What Now last showed for a cluster, so a cold start opens on it while it reads again. */
 @Serializable
@@ -70,6 +80,9 @@ data class NowSnapshot(
   val autoscaler: List<AttentionItem> = emptyList(),
   val vpas: List<AttentionItem> = emptyList(),
   val scrapes: List<AttentionItem> = emptyList(),
+  /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
+  val volumes: List<AttentionItem> = emptyList(),
+  val alertRules: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */

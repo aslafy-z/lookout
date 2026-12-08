@@ -991,6 +991,8 @@ class ClusterData(
   /**
    * The workload [name] of [type] as it changes, with its ReplicaSets for a Deployment: what a
    * page shows of a rollout while one runs. Read in its turn, then watched; see [watchWorkload].
+   * Any other object of [type] is watched alone: an Argo CD app while a refresh or a sync of it
+   * is in flight.
    */
   fun workloadWatch(type: ResourceType, namespace: String, name: String): Flow<WorkloadLive> =
     watchWorkload(::kube, { call(Priority.VISIBLE, it) }, type, namespace, name, WATCH_BATCH).flowOn(Dispatchers.Default)

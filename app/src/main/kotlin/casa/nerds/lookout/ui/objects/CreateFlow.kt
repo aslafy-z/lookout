@@ -32,6 +32,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.CreateProblem
 import casa.nerds.lookout.kube.CreateRead
@@ -107,6 +108,8 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     return
   }
   val resources = LocalContext.current.resources
+  // The credentials a copy leaves out ([YamlCreate.duplicate]), for the person to set.
+  val unset = remember(start.from) { start.from?.let(InlineCredentials::held).orEmpty() }
   val draft =
     remember(id) {
       YamlDrafts.start(id) {
@@ -162,6 +165,12 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
       )
+    }
+    if (unset.isNotEmpty()) {
+      Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.create_copy_unset), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(unset.joinToString(", ") { it.joinToString(".") }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
     }
   }
   review?.let { list ->
