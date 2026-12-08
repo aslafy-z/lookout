@@ -211,10 +211,13 @@ object ArgoProjects {
     val lists = listOf(w.applications, w.namespaces, w.clusters).count { it.isNotEmpty() }
     return Entry(
       "${w.kind} ${w.schedule}",
-      detail = listOfNotNull(state, w.duration.takeIf { it.isNotEmpty() }?.let { txt(R.string.argo_window_lasts, it) }, w.zone?.takeIf { it.isNotEmpty() }?.let(::raw)).joined(" · "),
+      detail = state,
+      // Labels stay short: a row's labels have a narrow column of their own.
       facts =
         listOfNotNull(
-          w.description?.let { txt(R.string.label_description) to raw(it) },
+          w.description?.let { txt(R.string.argo_window_note) to raw(it) },
+          w.duration.takeIf { it.isNotEmpty() }?.let { txt(R.string.argo_window_lasts) to raw(it) },
+          w.zone?.takeIf { it.isNotEmpty() }?.let { txt(R.string.label_zone) to raw(it) },
           w.applications.takeIf { it.isNotEmpty() }?.let { txt(R.string.argo_window_apps) to raw(it.joinToString(", ")) },
           w.namespaces.takeIf { it.isNotEmpty() }?.let { txt(R.string.argo_window_namespaces) to raw(it.joinToString(", ")) },
           w.clusters.takeIf { it.isNotEmpty() }?.let { txt(R.string.argo_window_clusters) to raw(it.joinToString(", ")) },

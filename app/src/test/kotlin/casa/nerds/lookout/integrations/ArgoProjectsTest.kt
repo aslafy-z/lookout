@@ -55,13 +55,13 @@ class ArgoProjectsTest {
     assertEquals("Sync windows 2", page.listTitle?.en())
     val (deny, allow) = page.entries
     assertEquals("deny * * * * *", deny.title)
-    assertEquals("Open now, closes in 59 min · lasts 1h", deny.detail?.en())
-    assertEquals(listOf("Applications" to "*", "Manual syncs" to "allowed"), deny.facts.map { (k, v) -> k.en() to v.en() })
+    assertEquals("Open now, closes in 59 min", deny.detail?.en())
+    assertEquals(listOf("Lasts" to "1h", "Apps" to "*", "Manual" to "syncs allowed"), deny.facts.map { (k, v) -> k.en() to v.en() })
     assertEquals("allow 0 22 * * 1-5", allow.title)
-    assertEquals("Open now, closes in 7 h · lasts 8h · Europe/Paris", allow.detail?.en())
-    assertEquals(listOf("Namespaces" to "media", "Clusters" to "in-cluster", "Applies to" to "apps that match every list"), allow.facts.map { (k, v) -> k.en() to v.en() })
+    assertEquals("Open now, closes in 7 h", allow.detail?.en())
+    assertEquals(listOf("Lasts" to "8h", "Zone" to "Europe/Paris", "ns" to "media", "Clusters" to "in-cluster", "Match" to "every list"), allow.facts.map { (k, v) -> k.en() to v.en() })
     // An hour earlier the allow window has not opened yet.
-    assertEquals("Opens in 30 min · lasts 8h · Europe/Paris", page(tenants, Instant.parse("2026-12-08T20:30:00Z")).entries[1].detail?.en())
+    assertEquals("Opens in 30 min", page(tenants, Instant.parse("2026-12-08T20:30:00Z")).entries[1].detail?.en())
   }
 
   @Test
