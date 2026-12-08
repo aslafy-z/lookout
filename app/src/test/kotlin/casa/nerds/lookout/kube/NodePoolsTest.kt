@@ -259,7 +259,7 @@ class NodePoolsTest {
         node("b", "kubernetes.io/hostname" to "b", "team" to "payments", "cloud.google.com/gke-nodepool" to "p1", "kubernetes.io/os" to "linux", "only-here" to "x"),
         node("c", "kubernetes.io/hostname" to "c", "team" to "search", "cloud.google.com/gke-nodepool" to "p2", "kubernetes.io/os" to "linux"),
       )
-    // The known label first; a hostname and a label of one node group nothing.
-    assertEquals(listOf("cloud.google.com/gke-nodepool", "kubernetes.io/os", "team"), NodePools.candidates(nodes))
+    // The known label first; a hostname, a label of one node and one that is the same on every node group nothing.
+    assertEquals(listOf("cloud.google.com/gke-nodepool", "team"), NodePools.candidates(nodes))
   }
 }

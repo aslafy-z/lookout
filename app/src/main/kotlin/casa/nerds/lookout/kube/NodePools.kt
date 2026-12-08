@@ -225,13 +225,14 @@ object NodePools {
 
   /**
    * The label keys of [nodes] that could group them, for the person to pick one: those of
-   * [LABELS] first, in their order, then the others by name. A key whose value differs on every
-   * node (a hostname) or that only one node of several carries groups nothing and is left out.
+   * [LABELS] first, in their order, then the others by name. A key groups nothing, and is left
+   * out, when its value differs on every node (a hostname), when only one node of several
+   * carries it, or when every node carries it with the same value (the operating system).
    */
   fun candidates(nodes: List<PoolSubject>): List<String> {
     val values = HashMap<String, MutableList<String>>()
     nodes.forEach { n -> n.labels.forEach { (k, v) -> values.getOrPut(k) { ArrayList() } += v } }
-    val grouping = values.filter { (_, vs) -> nodes.size == 1 || (vs.size >= 2 && vs.distinct().size < vs.size) }.keys
+    val grouping = values.filter { (_, vs) -> nodes.size == 1 || (vs.size >= 2 && vs.distinct().size.let { kinds -> kinds < vs.size && !(kinds == 1 && vs.size == nodes.size) }) }.keys
     val known = LABELS.map { it.key }.filter { it in grouping }
     return known + (grouping - known.toSet()).sorted()
   }
