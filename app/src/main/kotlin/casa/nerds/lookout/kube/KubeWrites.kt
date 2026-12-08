@@ -21,7 +21,15 @@ sealed interface WriteAction {
 
   data class Restart(val kind: String, override val namespace: String, override val name: String) : WriteAction
 
-  data class Scale(val kind: String, override val namespace: String, override val name: String, val from: Int, val to: Int) : WriteAction
+  /**
+   * Sets the replicas of a workload from [from] to [to]. [autoscaler] names the
+   * HorizontalPodAutoscaler that sets them, when one does: it puts its own count back at its next
+   * sync, and the sheet says so.
+   */
+  data class Scale(val kind: String, override val namespace: String, override val name: String, val from: Int, val to: Int, val autoscaler: AutoscalerHold? = null) : WriteAction
+
+  /** Sets the range of the HorizontalPodAutoscaler [name] from [fromMin] to [fromMax] to [min] to [max]. */
+  data class AutoscalerRange(override val namespace: String, override val name: String, val fromMin: Int, val fromMax: Int, val min: Int, val max: Int) : WriteAction
 
   /**
    * Deletes the object at [path], a [kind] of [group], and only the one the page read as [uid].
@@ -170,7 +178,8 @@ data class Sent(val method: String, val path: String, val body: String?, val dif
  */
 class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
-  suspend fun apply(action: WriteAction, dryRun: Boolean): Sent =
+  /** Sends [action]. An object of an integration kind is written at the version [versionOf] gives, the one its designed code knows. */
+  suspend fun apply(action: WriteAction, dryRun: Boolean, versionOf: VersionOf = { g, k -> KnownVersions.of(g, k)?.versions?.first() }): Sent =
     when (action) {
       is WriteAction.Restart -> {
         val type = type(action.kind, RESTARTABLE)
@@ -184,6 +193,10 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
         send("PATCH", "$path/scale", """{"spec":{"replicas":${action.to}}}""", MERGE, dryRun)
       }
+      is WriteAction.AutoscalerRange -> {
+        checkTxt(action.min in 1..action.max) { txt(R.string.write_range_invalid) }
+        send("PATCH", ResourceTypes.forKind("HorizontalPodAutoscaler")!!.path(action.namespace, action.name), """{"spec":{"minReplicas":${action.min},"maxReplicas":${action.max}}}""", MERGE, dryRun)
+      }
       // The dry run is asked for in the options too; the request shown is the one that deletes.
       is WriteAction.Delete -> {
         val answer = exchange("DELETE", action.path, Deletes.options(action.uid, action.force, dryRun), JSON, dryRun)
@@ -196,17 +209,17 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         // The dry run is asked for in the options too; the request shown is the one that deletes.
         send("DELETE", path, KubeNodeShell.deleteOptions(pod, dryRun), JSON, dryRun).copy(body = KubeNodeShell.deleteOptions(pod))
       }
-      is WriteAction.ArgoRefresh -> send("PATCH", IntegrationWrites.argoPath(action.namespace, action.name), IntegrationWrites.argoRefresh(action.hard), MERGE, dryRun)
+      is WriteAction.ArgoRefresh -> send("PATCH", IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name), IntegrationWrites.argoRefresh(action.hard), MERGE, dryRun)
       is WriteAction.ArgoSync -> {
-        val path = IntegrationWrites.argoPath(action.namespace, action.name)
+        val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
         send("PATCH", path, IntegrationWrites.argoSync(action, get(path)), MERGE, dryRun)
       }
       is WriteAction.ArgoRollback -> {
-        val path = IntegrationWrites.argoPath(action.namespace, action.name)
+        val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
         send("PATCH", path, IntegrationWrites.argoRollback(action, get(path)), MERGE, dryRun)
       }
       is WriteAction.ArgoTerminate -> {
-        val path = IntegrationWrites.argoPath(action.namespace, action.name)
+        val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
         send("PATCH", path, IntegrationWrites.argoTerminate(get(path)), MERGE, dryRun)
       }
       is WriteAction.FluxReconcile -> send("PATCH", action.path, IntegrationWrites.fluxReconcile(action.force, Instant.now()), MERGE, dryRun)
@@ -299,6 +312,8 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         KubeClient.json.decodeFromString(JsonObject.serializer(), response.body.string())
       }
     }
+
+  private suspend fun argoVersion(versionOf: VersionOf): String = KnownVersions.needed("Application", versionOf(KnownVersions.ARGO, "Application"))
 
   /** Where [kind] is served, when it is one of [taking], the kinds that take the change. */
   private fun type(kind: String, taking: Set<String>): ResourceType {

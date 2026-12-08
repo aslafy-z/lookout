@@ -289,6 +289,11 @@
     <string name="object_annotations">Annotations</string>
     <string name="updates_toast">Lookout %1$s is ready</string>
     <string name="updates_toast_update">Update</string>
+    <string name="updates_toast_downloading">Downloading Lookout %1$s</string>
+    <string name="updates_toast_percent">%1$d%%</string>
+    <string name="updates_toast_progress">Download of the update, %1$d%% done</string>
+    <string name="updates_toast_installing">Installing Lookout %1$s…</string>
+    <string name="updates_toast_installing_progress">Installing the update</string>
     <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
@@ -379,7 +384,6 @@
     <string name="about_license_unknown">license not stated</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="tab_search">Search</string>
-    <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
     <string name="talos_paired">Paired</string>
     <string name="talos_not_paired">Not paired</string>
     <string name="talos_none_reported">No node of this cluster reports Talos.</string>
@@ -597,6 +601,7 @@
     <string name="integration_single_binary">single binary</string>
     <string name="integration_talos_machines">Kubernetes reports Talos %3$s on %1$d of %2$d nodes.</string>
     <string name="integrations_cluster_changed">The cluster changed during discovery</string>
+    <string name="integration_version_unknown">%1$s serves %2$s, a version Lookout does not know yet</string>
     <string name="view_argo_apps">Argo CD apps</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
@@ -1000,6 +1005,14 @@
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>
     <string name="create_bad_kind">Line %1$d: this cluster serves no %2$s in %3$s.</string>
     <string name="create_bad_twice">Line %1$d: document %2$d creates this object already.</string>
+    <string name="create_empty_hint">Line %1$d: fill the values shown in gray, then Review.</string>
+    <string name="create_bad_empty">Line %1$d: %2$s needs a value.</string>
+    <string name="create_reading_schema">Reading the schema of %1$s…</string>
+    <string name="create_schema_unread">The schema of %1$s could not be read: fill its fields yourself.</string>
+    <string name="skeleton_optional">optional: %1$s</string>
+    <string name="skeleton_choices">one of: %1$s</string>
+    <string name="skeleton_one_of">exactly one of: %1$s</string>
+    <string name="skeleton_any_of">at least one of: %1$s</string>
     <string name="create_title">Create this object?</string>
     <plurals name="create_title_many">
         <item quantity="one">Create this object?</item>
@@ -1615,6 +1628,8 @@
     <string name="error_no_cluster">No cluster selected</string>
     <string name="error_kind_not_served">This cluster serves no %1$s</string>
     <string name="error_kind_not_served_in">This cluster serves no %1$s in %2$s</string>
+    <string name="error_kind_version_unknown">This cluster serves %1$s at a version Lookout does not know yet</string>
+    <string name="object_version_unknown">Lookout\'s page for %1$s does not know version %2$s yet; showing the object as it is.</string>
 
     <!-- Object pages: headline and problem -->
     <string name="object_containers_ready">%1$d of %2$d containers ready</string>
@@ -1926,6 +1941,7 @@
     <string name="intg_parent_accepted">accepted</string>
     <string name="intg_weight">weight %1$s</string>
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
+    <string name="intg_gateway_unread">%1$s: not read (%2$s)</string>
     <plurals name="intg_replicas">
         <item quantity="one">%1$d replica</item>
         <item quantity="other">%1$d replicas</item>
@@ -2226,6 +2242,9 @@
     <string name="update_apk_hash">%1$s does not match its SHA-256, so it was dropped</string>
     <string name="update_apk_not_stored">Cannot store %1$s</string>
     <string name="update_download_failed">Downloading %1$s failed: %2$s</string>
+    <string name="update_offline">This phone is offline: try again once it is back.</string>
+    <string name="update_no_name">GitHub\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="update_no_answer">GitHub does not answer: check the VPN, or the network on the way.</string>
     <string name="update_rate_limit">GitHub refused the request (rate limit): try again in an hour</string>
     <string name="update_read_failed">Reading %1$s failed: %2$s</string>
     <string name="update_not_installed">Android did not install %1$s: %2$s</string>
@@ -2521,4 +2540,110 @@
     <string name="cloud_signed_in">Signed in to %1$s</string>
     <string name="cloud_renews_at">Token renews at %1$s</string>
     <string name="cloud_identity">Identity</string>
+
+    <!-- The page of a HorizontalPodAutoscaler -->
+    <string name="hpa_cannot_scale">Cannot scale</string>
+    <plurals name="hpa_metrics_unread">
+        <item quantity="one">%1$d replica, metrics not read</item>
+        <item quantity="other">%1$d replicas, metrics not read</item>
+    </plurals>
+    <string name="hpa_at_max_over">At max %1$d of %2$d, %3$s %4$s of %5$s</string>
+    <string name="hpa_at_max">At max %1$d of %2$d</string>
+    <string name="hpa_scaling">Scaling %1$d → %2$d</string>
+    <plurals name="hpa_steady_metric">
+        <item quantity="one">%1$d replica, %2$s %3$s of %4$s</item>
+        <item quantity="other">%1$d replicas, %2$s %3$s of %4$s</item>
+    </plurals>
+    <plurals name="hpa_steady">
+        <item quantity="one">%1$d replica</item>
+        <item quantity="other">%1$d replicas</item>
+    </plurals>
+    <string name="hpa_metric_of">%1$s of %2$s</string>
+    <string name="hpa_metric_unknown">not read</string>
+    <string name="hpa_metric_per_pod">per pod</string>
+    <string name="hpa_metric_container">container %1$s</string>
+    <string name="hpa_metric_external">outside the cluster</string>
+    <string name="hpa_no_because">no, %1$s</string>
+    <string name="hpa_metrics_read">read</string>
+    <string name="hpa_metrics_not_read">not read, %1$s</string>
+    <string name="hpa_held_at_min">held at its minimum</string>
+    <string name="hpa_held_at_max">held at its maximum</string>
+    <string name="hpa_behavior_off">never</string>
+    <string name="hpa_behavior_window">waits %1$s</string>
+    <string name="hpa_policy_percent">%1$d %% per %2$s</string>
+    <plurals name="hpa_policy_pods">
+        <item quantity="one">%1$d pod per %2$s</item>
+        <item quantity="other">%1$d pods per %2$s</item>
+    </plurals>
+    <string name="hpa_policy_most">the most of %1$s</string>
+    <string name="hpa_policy_least">the least of %1$s</string>
+    <string name="list_metrics">Metrics</string>
+    <string name="stat_desired">desired</string>
+    <string name="stat_min">min</string>
+    <string name="stat_max">max</string>
+    <string name="label_can_scale">Can scale</string>
+    <string name="label_metrics">Metrics</string>
+    <string name="label_range">Range</string>
+    <string name="label_last_scale">Last scale</string>
+    <string name="label_scale_up">Scale up</string>
+    <string name="label_scale_down">Scale down</string>
+
+    <!-- The page of a PodDisruptionBudget -->
+    <string name="pdb_no_pod">Covers no pod</string>
+    <string name="pdb_blocked">No disruption allowed: a drain waits</string>
+    <plurals name="pdb_allowed">
+        <item quantity="one">%1$d disruption allowed</item>
+        <item quantity="other">%1$d disruptions allowed</item>
+    </plurals>
+    <string name="pdb_why_every_pod">it keeps every pod it covers, so no eviction passes</string>
+    <string name="pdb_why_unhealthy">%1$d healthy, %2$d kept: one waits until another pod is healthy</string>
+    <string name="pdb_every_pod">every pod of its namespace</string>
+    <string name="pdb_no_selector">no pod</string>
+    <string name="list_pods_covered">Pods covered</string>
+    <string name="stat_allowed">allowed</string>
+    <string name="stat_healthy">healthy</string>
+    <string name="stat_must_stay_healthy">kept healthy</string>
+    <string name="stat_pods_covered">pods covered</string>
+    <string name="label_min_available">Min available</string>
+    <string name="label_max_unavailable">Max unavailable</string>
+    <string name="label_evictions">Evictions</string>
+    <string name="label_unhealthy_pods">Unhealthy pods</string>
+
+    <!-- The page of a Namespace -->
+    <string name="list_holds">What it holds</string>
+    <plurals name="ns_objects">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <string name="stat_pods_ready">pods ready</string>
+    <string name="stat_failing">failing</string>
+    <string name="label_limits_for">%1$s limits</string>
+    <string name="limit_default">default %1$s</string>
+    <string name="limit_default_request">default request %1$s</string>
+    <string name="limit_min">min %1$s</string>
+    <string name="limit_max">max %1$s</string>
+    <string name="limit_ratio">limit at most %1$s × request</string>
+    <string name="object_quotas">Quotas</string>
+    <string name="object_failing_pods">Failing pods (%1$d)</string>
+    <string name="quota_full">Nearly full: the API server refuses what asks for more</string>
+    <string name="quota_from">quota %1$s</string>
+
+    <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
+    <string name="object_guards">Autoscaler and budgets</string>
+    <string name="guard_autoscaler">autoscaler</string>
+    <string name="guard_budget">disruption budget</string>
+    <string name="guard_row">%1$s · %2$s</string>
+    <plurals name="hpa_row_sets">
+        <item quantity="one">sets %1$d replica, %2$d to %3$d</item>
+        <item quantity="other">sets %1$d replicas, %2$d to %3$d</item>
+    </plurals>
+    <string name="write_scale_autoscaled">The autoscaler %1$s sets the replicas, between %2$d and %3$d: a count set here is undone at its next sync.</string>
+    <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
+    <string name="write_scale_effect_autoscaled">Changes how many pods run until the autoscaler sets them again.</string>
+    <string name="write_range">Edit range</string>
+    <string name="write_range_title">Change the autoscaler\'s range?</string>
+    <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>
+    <string name="write_range_min">Min %1$d → %2$d</string>
+    <string name="write_range_max">Max %1$d → %2$d</string>
+    <string name="write_range_invalid">The minimum must be at least 1 and at most the maximum</string>
 </resources>

@@ -55,6 +55,13 @@ running pods held rather than read (a host path in Docker reports the
 host's disk): every claim a running pod mounts reports its own size, less
 what ext4 keeps, filled as `VOLUME_FILLS` says (the photo library 91 %, the
 first PostgreSQL instance 96 %, the others 12 to 64 % by name).
+The status of each autoscaler, PodDisruptionBudget and ResourceQuota is
+made from the pods held as their controllers make it: an autoscaler reads
+the CPU load `AUTOSCALER_LOADS` gives it (the demo has no metrics-server;
+one missing there stops the capture), a budget counts the ready pods its
+selector picks, a quota sums what its namespace's pods ask for. Those of
+the homelab's manifests a capture predates are added from the manifests
+(PyYAML reads them), with ids made from their names.
 `dev/demo/capture.py --rewrite` runs that rewrite alone over
 the `cluster.json` held, with no cluster. Then `DemoTalosCapture` records what the machines answer
 through the talosconfig: their reads, every resource of every type that
@@ -180,6 +187,11 @@ what a homelab runs, healthy overall:
   run failed, a certificate three days from its end, an Argo CD
   application out of sync and the failed Helm release. Two alerts fire, on
   the first and the fourth.
+- For the pages that tell no Now item: an autoscaler that holds Immich's
+  server at its maximum of two past its CPU target, a budget over it that
+  lets one pod go and one over the single Home Assistant pod that lets none
+  go, and a quota and a LimitRange in `media`, its memory requests 90 %
+  used and its memory limits 96 %.
 
 Every application is one small program, `dev/demo/standin`: a busybox that
 listens on the application's ports, holds some memory, burns some CPU and
@@ -227,6 +239,14 @@ holds, which an emulator shares with its host. Two runs give the same
 pixels but for the cursor of that field, which may be caught on or off, and
 the end of the gesture handle. Give the pull request's pictures from
 `build/shots/`, light and dark.
+
+A local build follows no channel, so it never shows the update toast by
+itself. For its pictures, a debug build started with the `update_preview`
+extra (`available`, `downloading` at 40 %, `installing`, or `failed` for a
+download cut by the network) shows that state
+of a made-up edge release:
+`adb shell am start --activity-single-top -n casa.nerds.lookout/.MainActivity --es update_preview downloading`
+(single top, so a running app takes the extra).
 
 With `--readme` (`mise run screenshots`) it also writes the screenshots the
 README is drawn from (`docs/screenshots/`, half size) and runs
@@ -299,6 +319,19 @@ A kind node that cannot pull images gets the fixtures' images from
 the host: `docker pull <image>`, then
 `kind load docker-image <image> --name lookout`. The log store's are
 `victoriametrics/victoria-logs:v1.55.0` and `victoriametrics/vlagent:v1.55.0`.
+
+### Create skeletons on kind
+
+`SchemaSkeletonTest` builds the text the create editor opens on from
+OpenAPI documents captured on kind (`app/src/test/resources/openapi/`).
+`mise run dev:skeleton` fills each empty value of those skeletons and
+creates them in a server-side dry run on the kind cluster of `KUBECONFIG`:
+every one must be accepted. The fixtures' Gateway API CRDs have no schema,
+so run it on a throwaway kind cluster with the real ones
+(`GATEWAY_API_CRDS=<dir of the standard CRDs>`); the script adds
+`dev/skeleton/crd.yaml` (a CRD with `oneOf`) and a namespace, and deletes
+both after. `dev/skeleton/capture.py` writes the fixtures again from such a
+cluster.
 
 ### OIDC sign-in against a local Dex
 
@@ -788,7 +821,14 @@ index), drawing the lists.
 ## Releases
 
 `.github/workflows/ci.yml` checks every pull request against `main` the
-same way, unit tests then `assembleRelease`, and publishes nothing.
+same way, unit tests then `assembleRelease`, and keeps the APK for 7 days as
+the run's artifact `lookout-pr-<number>`, signed with `dev/debug.keystore`
+like local builds. To try a pull request on an emulator without building it:
+
+```sh
+gh run download "$(gh pr view <number> --json headRefName -q .headRefName | xargs -I{} gh run list -b {} -w CI -L 1 --json databaseId -q '.[0].databaseId')" -n lookout-pr-<number> -D /tmp/pr-apk
+adb -s <serial> install -r /tmp/pr-apk/*.apk
+```
 
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
 publishes it on one of two channels:
@@ -827,7 +867,9 @@ its size and SHA-256 match `version.json`. It is then installed without a
 prompt when Android allows it (Android 12 or later, and Lookout installed the
 running build itself, so from the second update on) and the app is not on
 screen, followed by a notification naming the new version. Otherwise a toast
-above the tab bar says it is ready, with Update and a cross; once dismissed,
+above the tab bar says it is ready, with Update and a cross; Update turns
+into the download's progress, then a spinner until Android's prompt, and
+comes back with the reason when either fails. Once dismissed,
 that release keeps only a dot on the Settings gear of Now, and the Settings
 card installs it. A notification says it too. Android asks to
 confirm that install and, the first time, to allow Lookout to install apps.

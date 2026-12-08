@@ -99,6 +99,15 @@ data class ReleaseManifest(
 /** A failed check, download or install, with a sentence fit to show. */
 open class UpdateException(txt: Txt) : TxtException(txt)
 
+/** What failed in the last [step] of the updater, in [words] fit to show. */
+data class UpdateError(val step: Step, val words: String) {
+  enum class Step {
+    CHECK,
+    DOWNLOAD,
+    INSTALL,
+  }
+}
+
 /** The APK a release named is no longer on GitHub: a newer build replaced it since the check. */
 class ReleaseGone(txt: Txt) : UpdateException(txt)
 

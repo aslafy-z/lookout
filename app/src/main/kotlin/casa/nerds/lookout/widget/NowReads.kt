@@ -78,7 +78,7 @@ data class NowReads(
         podsRunning = pods.count { it.status.phase == "Running" || it.status.phase == "Succeeded" },
         pods = pods.size,
         warningsLastHour = EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size,
-        firingAlerts = alerts?.count { it.firing },
+        firingAlerts = alerts?.count { it.counted },
         appsSynced = argo?.synced,
         apps = argo?.total,
         appsWarn = argo != null && (argo.warn || gitOps.isNotEmpty()),

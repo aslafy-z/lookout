@@ -44,6 +44,24 @@ class KubeWritesTest {
   }
 
   @Test
+  fun anAutoscalerRangePatchesItsMinimumAndMaximum() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.AutoscalerRange("shop", "web", fromMin = 2, fromMax = 4, min = 2, max = 6), dryRun = true)
+    val r = server.takeRequest()
+    assertEquals("PATCH", r.method)
+    assertEquals("/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers/web?fieldManager=lookout&dryRun=All", r.target)
+    assertEquals("application/merge-patch+json; charset=utf-8", r.headers["Content-Type"])
+    assertEquals("""{"spec":{"minReplicas":2,"maxReplicas":6}}""", r.body!!.utf8())
+  }
+
+  @Test
+  fun anAutoscalerRangeWhoseMinimumPassesItsMaximumIsRefusedBeforeAnyRequest() = runTest {
+    val error = runCatching { writes().apply(WriteAction.AutoscalerRange("shop", "web", 2, 4, min = 5, max = 4), dryRun = true) }.exceptionOrNull()
+    assertEquals("The minimum must be at least 1 and at most the maximum", (error as TxtException).en())
+    assertEquals(0, server.requestCount)
+  }
+
+  @Test
   fun deletesANamespacedObjectInTheBackgroundHeldToItsUid() = runTest {
     server.enqueue(MockResponse(body = """{"kind":"Status","status":"Success"}"""))
     val sent = writes().apply(WriteAction.Delete("/apis/apps/v1/namespaces/shop/deployments/web", "Deployment", "apps", "shop", "web", "u-1"), dryRun = false)

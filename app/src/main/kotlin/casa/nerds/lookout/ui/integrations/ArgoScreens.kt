@@ -49,6 +49,7 @@ import casa.nerds.lookout.integrations.ArgoAppFilter
 import casa.nerds.lookout.integrations.ArgoAppState
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.IntegrationWrites
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.ui.components.ActionBar
@@ -211,7 +212,8 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val argoApp =
     rememberRead("argo-app|${key.namespace}/${key.name}") {
-      kube().get(IntegrationWrites.argoPath(key.namespace, key.name), ArgoApp.serializer())
+      val version = KnownVersions.needed("Application", versionOf(KnownVersions.ARGO, "Application"))
+      kube().get(IntegrationWrites.argoPath(version, key.namespace, key.name), ArgoApp.serializer())
     }
   val current = argoApp?.let { it.state.collectAsStateWithLifecycle().value.value }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
