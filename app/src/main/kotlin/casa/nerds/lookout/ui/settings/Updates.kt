@@ -110,7 +110,7 @@ fun UpdatesSettings() {
           is UpdateState.Installing -> stringResource(R.string.updates_installing, s.release.versionName)
         }
       status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-      error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+      error?.let { Text(it.words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
       (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
 
       when (state) {

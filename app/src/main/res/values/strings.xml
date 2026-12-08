@@ -2224,6 +2224,9 @@
     <string name="update_apk_hash">%1$s does not match its SHA-256, so it was dropped</string>
     <string name="update_apk_not_stored">Cannot store %1$s</string>
     <string name="update_download_failed">Downloading %1$s failed: %2$s</string>
+    <string name="update_offline">This phone is offline: try again once it is back.</string>
+    <string name="update_no_name">GitHub\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="update_no_answer">GitHub does not answer: check the VPN, or the network on the way.</string>
     <string name="update_rate_limit">GitHub refused the request (rate limit): try again in an hour</string>
     <string name="update_read_failed">Reading %1$s failed: %2$s</string>
     <string name="update_not_installed">Android did not install %1$s: %2$s</string>

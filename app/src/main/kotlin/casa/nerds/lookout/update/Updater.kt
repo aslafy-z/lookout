@@ -81,7 +81,7 @@ class Updater(
   private val _error = steps.error
 
   /** Why the last check, download or install failed. */
-  val error: StateFlow<String?> = _error.asStateFlow()
+  val error: StateFlow<UpdateError?> = _error.asStateFlow()
 
   /** The versionCode whose toast the owner dismissed: that release only keeps the dot on the Settings gear. */
   val dismissed: StateFlow<Long> = steps.dismissed
@@ -231,7 +231,7 @@ class Updater(
     }
 
   private fun installFailed(release: ReleaseManifest, why: String?) {
-    _error.value = context.getString(R.string.update_not_installed, release.versionName, why ?: context.getString(R.string.update_no_reason))
+    _error.value = UpdateError(UpdateError.Step.INSTALL, context.getString(R.string.update_not_installed, release.versionName, why ?: context.getString(R.string.update_no_reason)))
     steps.settle(release)
   }
 
