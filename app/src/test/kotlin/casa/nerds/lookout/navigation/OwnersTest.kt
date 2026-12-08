@@ -2,6 +2,8 @@ package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoMeta
+import casa.nerds.lookout.integrations.ArgoResource
+import casa.nerds.lookout.integrations.ArgoStatus
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.WorkloadRef
@@ -76,5 +78,21 @@ class OwnersTest {
     // An owner with no page to open is left out: the chain is made of links.
     assertEquals(listOf("Deployment web"), ownerChain(web, Owner(OwnerKind.ARGO_APP, "shop", null)).map { it.label.en() })
     assertEquals(listOf(ObjectKey("Pod", "shop", "debug")), ownerChain(WorkloadRef("Pod", "shop", "debug"), null).map { it.target })
+  }
+
+  @Test
+  fun nowFindsTheAppOfAWorkloadInTheResourcesTheAppsList() {
+    fun app(name: String, vararg resources: ArgoResource) = ArgoApp(ArgoMeta(name, "argocd"), status = ArgoStatus(resources = resources.toList()))
+    val owners =
+      Owners.argoWorkloads(
+        listOf(
+          app("shop", ArgoResource("apps", "Deployment", "shop", "web"), ArgoResource("", "Service", "shop", "web"), ArgoResource("batch", "Job", "shop", "migrate", hook = true)),
+          app("other", ArgoResource("apps", "Deployment", "shop", "web"), ArgoResource("apps", "StatefulSet", "db", "postgres")),
+        )
+      )
+    assertEquals(Owner(OwnerKind.ARGO_APP, "shop", ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)), owners[WorkloadRef("Deployment", "shop", "web")])
+    assertEquals("other", owners[WorkloadRef("StatefulSet", "db", "postgres")]?.name)
+    // A Service is no workload, and a hook is run by the sync, not kept by the app.
+    assertEquals(2, owners.size)
   }
 }

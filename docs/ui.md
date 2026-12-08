@@ -570,7 +570,8 @@ What stays out of the bar:
 - **Cards and rows in lists** keep their shortcuts in them (Logs in the
   unfolded row of a container that ran, init ones included, Open a shell in
   the unfolded row of a running container, Logs and Open on
-  a failing workload and Snooze on every item of Now, Machine on a member
+  a failing workload, with the line of its Argo CD app ("In Argo CD app
+  shop", a chevron at its end) under its name, and Snooze on every item of Now, Machine on a member
   of etcd, File, Paste and Scan where a config is added (`AddConfigRow` next
   to what they add, `AddConfigButtons` side by side under a section title,
   both in `ui/settings/AddConfig.kt`), Silence

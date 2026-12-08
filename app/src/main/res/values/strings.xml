@@ -159,6 +159,8 @@
     <string name="now_unsnooze">Unsnooze</string>
     <string name="now_logs">Logs</string>
     <string name="now_open">Open</string>
+    <!-- The owner of a failing workload on its item of Now: "In Argo CD app shop". -->
+    <string name="now_owner">In %1$s</string>
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>

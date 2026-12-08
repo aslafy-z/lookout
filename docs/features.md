@@ -24,7 +24,8 @@ Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
-  failing workloads (with the last log line), CronJobs with failed runs (one
+  failing workloads (with the last log line, and the Argo CD app that
+  lists the workload among its resources as a line that opens the app), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
   one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
   apps that are degraded, missing or out of sync, or that Argo CD reports an

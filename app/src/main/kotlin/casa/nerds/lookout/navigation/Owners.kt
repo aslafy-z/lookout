@@ -78,6 +78,25 @@ object Owners {
       helm != null -> Owner(OwnerKind.HELM_RELEASE, helm.name, helm)
       else -> null
     }
+
+  /** The kinds a pod's workload can be ([casa.nerds.lookout.kube.KubePod.workload]), by their group. */
+  private val WORKLOADS = mapOf("apps" to setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet"), "batch" to setOf("Job"), "" to setOf("Pod"))
+
+  /**
+   * The workloads each app of [apps] manages, from the resources the app lists, with that app
+   * as their owner: what an item of Now names its app by without reading the workload. The first
+   * app that lists a workload owns it.
+   */
+  fun argoWorkloads(apps: List<ArgoApp>): Map<WorkloadRef, Owner> =
+    buildMap {
+      apps.forEach { app ->
+        val owner = Owner(OwnerKind.ARGO_APP, app.metadata.name, appKey(app))
+        app.status.resources.forEach { r ->
+          val namespace = r.namespace?.takeIf { it.isNotEmpty() }
+          if (!r.hook && namespace != null && r.kind in WORKLOADS[r.group].orEmpty()) putIfAbsent(WorkloadRef(r.kind, namespace, r.name), owner)
+        }
+      }
+    }
 }
 
 /** A link to what something belongs to: its words ("Deployment web", "Argo CD app media") and the page it opens. */

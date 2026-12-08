@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,6 +102,7 @@ import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.TalosFleetKey
@@ -439,7 +441,7 @@ private fun NowContent(
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
             val name = itemName(entry.item)
-            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), now, nested = false, divider = below, navigate) {
+            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), s.ownerOf(entry.item), now, nested = false, divider = below, navigate) {
               onSnooze(SnoozeTarget(name, listOf(entry.item)))
             }
           }
@@ -453,7 +455,7 @@ private fun NowContent(
           if (open) {
             itemsIndexed(entry.items, key = { _, item -> item.id.key }) { i, item ->
               val name = itemName(item)
-              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), now, nested = true, divider = i > 0 || entry.flat, navigate) {
+              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), s.ownerOf(item), now, nested = true, divider = i > 0 || entry.flat, navigate) {
                 onSnooze(SnoozeTarget(name, listOf(item)))
               }
             }
@@ -584,23 +586,23 @@ private fun RowHairline(nested: Boolean) {
  * one; every other item is a flat row, under a hairline when [divider].
  */
 @Composable
-private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, now: Instant, nested: Boolean, divider: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, owner: Owner?, now: Instant, nested: Boolean, divider: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val health = if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN
   val note = if (alerts.isEmpty()) null else pluralStringResource(R.plurals.now_alerts_on_item, alerts.size, alerts.joinToString())
   if (item is AttentionItem.FailingWorkload && !nested) {
-    Box(Modifier.padding(horizontal = 16.dp)) { FailingCard(item, log, note, navigate, onSnooze) }
+    Box(Modifier.padding(horizontal = 16.dp)) { FailingCard(item, log, note, owner, navigate, onSnooze) }
     return
   }
   Column {
     if (divider) RowHairline(nested)
-    ItemContent(item, health, log, note, now, nested, navigate, onSnooze)
+    ItemContent(item, health, log, note, owner, now, nested, navigate, onSnooze)
   }
 }
 
 @Composable
-private fun ItemContent(item: AttentionItem, health: Health, log: String?, note: String?, now: Instant, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun ItemContent(item: AttentionItem, health: Health, log: String?, note: String?, owner: Owner?, now: Instant, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   when (item) {
-    is AttentionItem.FailingWorkload -> FailingRow(item, log, note, nested, navigate, onSnooze)
+    is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, navigate, onSnooze)
     is AttentionItem.NodePool -> {
       val detail =
         if (item.blocked != null) pluralStringResource(R.plurals.now_node_pool_blocked, item.pending, item.pending, item.blocked.text())
@@ -980,7 +982,7 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
 }
 
 @Composable
-private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note: String?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -999,6 +1001,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
           }
         }
       }
+      owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onErrorContainer, Modifier.padding(start = 26.dp), navigate) }
       if (log != null) {
         Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
           Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(12.dp))
@@ -1023,7 +1026,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
 
 /** A failing workload of an open group: what fails and why, its last log line, and Logs within reach. A tap opens the workload. */
 @Composable
-private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
+private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   Row(
     Modifier.fillMaxWidth().clickable { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }.padding(start = rowStart(nested), top = ROW_TOP, bottom = ROW_BOTTOM, end = 4.dp),
@@ -1040,9 +1043,33 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, Modifier, navigate) }
     }
     TextButton(onClick = { navigate(podLogs(pod, preferPrevious = true)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
+  }
+}
+
+/** The app of a failing workload, as the item names it: the item's owner. */
+private fun NowUiState.Ready.ownerOf(item: AttentionItem): Owner? = (item as? AttentionItem.FailingWorkload)?.let { owners[it.workload] }?.takeIf { it.target != null }
+
+/**
+ * The owner of a failing workload on its item ("In Argo CD app shop"), in [color], a chevron at
+ * its end: a tap opens the owner straight from Now. Its own 48 dp target, apart from the tap
+ * that opens the workload.
+ */
+@Composable
+private fun OwnerLine(owner: Owner, color: Color, modifier: Modifier, navigate: (NavKey) -> Unit) {
+  val target = owner.target ?: return
+  val name = owner.label.text()
+  val open = stringResource(R.string.owner_open, name)
+  Row(
+    modifier.clip(Corners.inset).clickable { navigate(target) }.semantics(mergeDescendants = true) { contentDescription = open }.heightIn(min = 48.dp).padding(end = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    Text(stringResource(R.string.now_owner, name), style = MaterialTheme.typography.bodySmall, color = color)
+    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
   }
 }
 
