@@ -101,13 +101,16 @@ data class LogLine(
     private fun utcClock(hms: String): String =
       runCatching { clock(java.time.LocalDate.now(java.time.ZoneOffset.UTC).atTime(java.time.LocalTime.parse(hms)).toInstant(java.time.ZoneOffset.UTC)) }.getOrDefault(hms)
 
-    /** Splits the RFC 3339 timestamp the API adds with timestamps=true. */
-    fun parse(raw: String, source: String? = null): LogLine {
+    /**
+     * Splits the RFC 3339 timestamp the API adds with timestamps=true. Its time carries the day
+     * when that is not [today]: the last lines of a quiet container can be days old.
+     */
+    fun parse(raw: String, source: String? = null, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), today: java.time.LocalDate = java.time.LocalDate.now(zone)): LogLine {
       val space = raw.indexOf(' ')
       val head = if (space > 0) raw.substring(0, space) else ""
       if (head.length < 20 || head[4] != '-' || head[10] != 'T') return LogLine(null, raw, source = source)
       val instant = runCatching { Instant.parse(head) }.getOrNull()
-      return LogLine(instant?.let(::clock) ?: head.substring(11, 19), raw.substring(space + 1), instant, source)
+      return LogLine(instant?.let { dated(it, zone, today) } ?: head.substring(11, 19), raw.substring(space + 1), instant, source)
     }
 
     /**
