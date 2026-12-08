@@ -2573,7 +2573,7 @@
     <string name="pdb_every_pod">every pod of its namespace</string>
     <string name="pdb_no_selector">no pod</string>
     <string name="list_pods_covered">Pods covered</string>
-    <string name="stat_disruptions_allowed">disruptions allowed</string>
+    <string name="stat_allowed">allowed</string>
     <string name="stat_healthy">healthy</string>
     <string name="stat_must_stay_healthy">kept healthy</string>
     <string name="stat_pods_covered">pods covered</string>
@@ -2588,7 +2588,7 @@
         <item quantity="one">%1$d object</item>
         <item quantity="other">%1$d objects</item>
     </plurals>
-    <string name="stat_pods_running">pods running</string>
+    <string name="stat_pods_ready">pods ready</string>
     <string name="stat_failing">failing</string>
     <string name="label_limits_for">%1$s limits</string>
     <string name="limit_default">default %1$s</string>

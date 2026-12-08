@@ -317,7 +317,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   none go the headline says a drain waits, amber, and a row says why: too
   few pods healthy, or a budget that keeps every pod it covers) and
   Namespaces (Active, or Terminating with the amber glyph, for how long and
-  what holds it in the words of its conditions; pods running of how many
+  what holds it in the words of its conditions; pods ready of how many
   and failing as tiles, the failing pods, the limits of its LimitRanges,
   its ResourceQuotas, each resource a gray bar of what is used of the cap,
   amber from 85 %, red with "Nearly full" from 95 %, and what it holds by

@@ -26,10 +26,11 @@ import casa.nerds.lookout.ui.theme.Mono
 /**
  * What a namespace uses of one resource a quota caps: its name, what is used of what, and a
  * gray bar that turns amber from [USAGE_WARN] and red where the row says with a red glyph that
- * the API server is about to refuse more ([QuotaUse.full]). The quota it comes from closes the row.
+ * the API server is about to refuse more ([QuotaUse.full]). With several quotas in the namespace
+ * ([named]), the one it comes from closes the row.
  */
 @Composable
-internal fun QuotaRow(q: QuotaUse) {
+internal fun QuotaRow(q: QuotaUse, named: Boolean) {
   Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Selectable {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -44,6 +45,6 @@ internal fun QuotaRow(q: QuotaUse) {
         Text(stringResource(R.string.quota_full), style = MaterialTheme.typography.bodySmall)
       }
     }
-    Text(stringResource(R.string.quota_from, q.quota), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+    if (named) Text(stringResource(R.string.quota_from, q.quota), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
   }
 }

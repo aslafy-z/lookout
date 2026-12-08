@@ -209,7 +209,7 @@ object Budgets {
       }
     val stats =
       listOf(
-        stat("$allowed", R.string.stat_disruptions_allowed, blocked),
+        stat("$allowed", R.string.stat_allowed, blocked),
         stat("$healthy", R.string.stat_healthy, healthy < needed),
         stat("$needed", R.string.stat_must_stay_healthy),
         stat("$expected", R.string.stat_pods_covered),
@@ -253,7 +253,7 @@ data class QuotaUse(val quota: String, val resource: String, val used: String, v
 object Namespaces {
 
   /**
-   * The page of [ns]: its pods running of how many and how many fail, what it holds by kind
+   * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
    * ([held], kind to count, from Search's index), each opening Search on it, and its limit
    * ranges summed up. A namespace being deleted says what holds it, in the words of its
    * conditions, and needs a look.
@@ -261,8 +261,9 @@ object Namespaces {
   fun page(ns: JsonObject, pods: List<KubePod>, held: Map<String, Int>, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val running = pods.count { it.status.phase == "Running" }
-    val live = pods.count { it.status.phase != "Succeeded" && it.status.phase != "Failed" }
+    val live = pods.filter { it.status.phase != "Succeeded" && it.status.phase != "Failed" }
+    // A pod that runs a crashing container is not ready: it counts among the failing, not here.
+    val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready } }
     val failing = pods.count { it.problem != null }
     val holding =
       (ns.at("status", "conditions") as? JsonArray).orEmpty()
@@ -270,7 +271,7 @@ object Namespaces {
         .mapNotNull { it.at("message")?.text()?.ifEmpty { null } }
     val stats =
       listOf(
-        stat("$running/$live", R.string.stat_pods_running, running < live),
+        stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
         stat("$failing", R.string.stat_failing, failing > 0),
         stat("${held.values.sum() + pods.size}", R.string.stat_objects),
       )
