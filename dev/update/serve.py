@@ -76,7 +76,9 @@ def adb(*command):
 url = f"http://127.0.0.1:{args.port}"
 server = ThreadingHTTPServer(("127.0.0.1", args.port), Release)
 adb("reverse", f"tcp:{args.port}", f"tcp:{args.port}")
-adb("shell", f"mkdir -p {os.path.dirname(SOURCE)} && echo {url} > {SOURCE}")
+# The file belongs to the shell user, group ext_data_rw, mode 660 on a fresh emulator: the app
+# reads it through the "other" bits only.
+adb("shell", f"mkdir -p {os.path.dirname(SOURCE)} && echo {url} > {SOURCE} && chmod 664 {SOURCE}")
 print(f"Serving {args.apk} as edge-{args.version_code}-test at {url}: restart Lookout, then check for updates. Ctrl-C stops.")
 try:
     server.serve_forever()
