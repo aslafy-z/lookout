@@ -165,7 +165,9 @@ Two families, each with one job (`ui/theme/Type.kt`).
 Five sizes: 28, 22, 16, 14, 12. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal and the YAML editor set their own size because the
-person changes it, and a tile shrinks a value that does not fit.
+person changes it, and a tile shrinks a value that does not fit. A tile's
+label takes a second line where one does not hold it (a phone 360 dp wide, a
+larger font), and the tiles of a row keep the height of the tallest.
 
 ### Spacing
 
