@@ -54,11 +54,11 @@ class GatewayPagesTest {
   @Test
   fun aBackendNoGrantAllowsIsRefusedOnItsRow() {
     val page = GatewayPages.route("HTTPRoute", fixture("httproute"), grants = mapOf("gwfx-backend" to emptyList())).en()
-    val refused = page.entries.single { it.warn }
+    val refused = page.entries.single { it.look }
     assertEquals("gwfx-backend", refused.target?.namespace)
     assertEquals("→ gwfx-backend/api:8080 · weight 10\nRefused: no ReferenceGrant in gwfx-backend allows HTTPRoutes of gwfx-apps", refused.detail)
     // The grant of another kind or namespace opens nothing for this route.
-    assertTrue(GatewayPages.route("HTTPRoute", fixture("httproute"), grants = mapOf("gwfx-backend" to listOf(certGrant))).en().entries[1].warn)
+    assertTrue(GatewayPages.route("HTTPRoute", fixture("httproute"), grants = mapOf("gwfx-backend" to listOf(certGrant))).en().entries[1].look)
   }
 
   @Test
@@ -68,7 +68,7 @@ class GatewayPagesTest {
         "helloworld.Greeter/SayHello, helloworld.Greeter/* x-canary=true",
         "→ gwfx-other/grpc:50051\nRefused: no ReferenceGrant in gwfx-other allows GRPCRoutes of gwfx-apps (RefNotPermitted)",
         target = Ref("Service", "gwfx-other", "grpc"),
-        warn = true,
+        look = true,
       )
     // Whether the grants of gwfx-other were read or not, the route says it is refused.
     for (grants in listOf(mapOf("gwfx-other" to emptyList()), emptyMap<String, List<JsonObject>?>(), mapOf("gwfx-other" to null))) {
@@ -136,7 +136,7 @@ class GatewayPagesTest {
     )
     assertEquals(EntryEn("secure", "TLSRoute · gwfx-apps · secure.lab.example · no status", target = Ref("TLSRoute", "gwfx-apps", "secure", group)), rows[2])
     assertEquals("TCPRoute · gwfx-apps", rows[3].detail)
-    assertFalse(page.entries.any { it.warn })
+    assertFalse(page.entries.any { it.look })
     assertTrue(page.links.contains("tls" to Ref("Secret", "gwfx-certs", "wildcard")))
   }
 
@@ -144,7 +144,7 @@ class GatewayPagesTest {
   fun aGatewayWhoseCertificateNoGrantOpensNeedsALook() {
     val page = GatewayPages.gateway(fixture("gateway"), routes, mapOf("gwfx-certs" to emptyList())).en()
     val https = page.entries.single { it.title.startsWith("https") }
-    assertTrue(https.warn)
+    assertTrue(https.look)
     assertEquals("*.lab.example · 1 route\nRefused: no ReferenceGrant in gwfx-certs allows Gateways of gwfx-edge", https.detail)
     // A Gateway of another namespace or name lists none of these routes.
     val other = GatewayPages.gateway(JsonObject(fixture("gateway") + ("metadata" to json("""{"name":"edge","namespace":"elsewhere"}"""))), routes).en()

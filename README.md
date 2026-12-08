@@ -269,8 +269,11 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Objects and integrations</b>: a page per kind, logs, metrics, Argo CD, alerts</summary>
 
 - A page per kind (workloads, Pods, Services, EndpointSlices, Nodes, PVCs,
-  ConfigMaps, Secrets, Ingresses, CronJobs, Jobs) with tabs for metrics,
-  events and YAML. Any other kind gets a generic page.
+  ConfigMaps, Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs, HorizontalPodAutoscalers,
+  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML.
+  Any other kind gets a generic page. A workload names its autoscaler and
+  the budgets over its pods; a namespace shows its quotas used against
+  their caps.
 - Gateway API pages: Gateways with every route attached, HTTP, gRPC, TLS,
   TCP and UDP routes with their backends and weights, and ReferenceGrants
   with the routes that rely on them; a backend no grant allows is flagged.

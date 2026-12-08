@@ -124,7 +124,7 @@ object GatewayPages {
             if (status == null) txt(R.string.intg_no_status) else null,
           ).joined(" · ")
         val title = "$listener · ${l.at("protocol")?.text().orEmpty()} :${l.at("port")?.text().orEmpty()}"
-        Listener(listener, Entry(title, (listOf(facts) + unmet.orEmpty().map(::raw) + refusedCerts.map { refusal(it, said = false) }).joined("\n"), ok = unmet?.isEmpty(), warn = refusedCerts.isNotEmpty()), unmet.orEmpty())
+        Listener(listener, Entry(title, (listOf(facts) + unmet.orEmpty().map(::raw) + refusedCerts.map { refusal(it, said = false) }).joined("\n"), ok = unmet?.isEmpty(), look = refusedCerts.isNotEmpty()), unmet.orEmpty())
       }
     val accepted = obj.condition("Accepted")
     val programmed = obj.condition("Programmed")
@@ -254,7 +254,7 @@ object GatewayPages {
           val weight = b.at("weight")?.text()?.takeIf { backends.size > 1 || it == "0" }
           val facts = listOfNotNull(if (match != null) raw("→ $shown") else null, weight?.let { txt(R.string.intg_weight, it) })
           val detail = listOfNotNull(facts.takeIf { it.isNotEmpty() }?.joined(" · "), cross?.takeIf { refused }?.let { refusal(it, saidRefused) }).takeIf { it.isNotEmpty() }?.joined("\n")
-          Entry(match ?: shown, detail, target = Ref(b.at("kind")?.text() ?: "Service", namespace, name, b.at("group")?.text()?.ifEmpty { null }), warn = refused)
+          Entry(match ?: shown, detail, target = Ref(b.at("kind")?.text() ?: "Service", namespace, name, b.at("group")?.text()?.ifEmpty { null }), look = refused)
         }
       }
     val refusedParent = parents.firstOrNull { !it.ok }

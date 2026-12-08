@@ -23,14 +23,15 @@ object ObjectLists {
   fun pods(pods: List<KubePod>): List<KubePod> = pods.sortedWith(compareBy<KubePod> { RANK.getValue(health(it)) }.thenBy { it.metadata.name })
 
   /** The entries of a kind's list, the failing ones first, then those that need a look, in their order otherwise. */
-  fun entries(entries: List<Entry>): List<Entry> = entries.sortedBy { if (it.ok == false && !it.warn) 0 else if (it.warn) 1 else 2 }
+  fun entries(entries: List<Entry>): List<Entry> = entries.sortedBy { if (it.ok == false && !it.look) 0 else if (it.look) 1 else 2 }
 
   /** The Search query that lists the pods of [key], a workload or a Job: what it owns, at any depth. */
   fun podsQuery(key: ObjectKey): String = listOfNotNull("kind:pod", "of:" + Search.short(key.kind) + "/" + key.name, key.namespace?.let { "ns:$it" }).joinToString(" ", postfix = " ")
 
   /**
    * The Search query that lists the entries of [key]'s page, where Search can name them: the
-   * pods that mount a claim, the Jobs of a CronJob. Null where the list stays in the page.
+   * pods that mount a claim, the Jobs of a CronJob, what a namespace holds. Null where the list
+   * stays in the page.
    */
   fun entriesQuery(key: ObjectKey): String? {
     if (!key.group.isNullOrEmpty()) return null
@@ -38,6 +39,7 @@ object ObjectLists {
     return when (key.kind) {
       "PersistentVolumeClaim" -> "uses:pvc/${key.name}$ns "
       "CronJob" -> "kind:job of:cronjob/${key.name}$ns "
+      "Namespace" -> "ns:${key.name} "
       else -> null
     }
   }

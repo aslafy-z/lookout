@@ -71,7 +71,7 @@ object EndpointSlices {
               e.at("zone")?.text()?.let { row(R.string.label_zone, it) },
               hints.takeIf { it.isNotEmpty() }?.let { row(R.string.label_hints, it.joined(", ")) },
             ),
-          warn = !p.ready,
+          look = !p.ready,
         )
       }
     val ports =
@@ -96,7 +96,7 @@ object EndpointSlices {
       val ready = points.count { it.ready }
       val name = s.at("metadata", "name")?.text().orEmpty()
       val detail: Txt = listOfNotNull(s.at("addressType")?.text()?.let(::raw), plural(R.plurals.endpoint_slice_ready, points.size, ready, points.size)).joined(" · ")
-      Entry(name, detail, ok = (ready == points.size).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, GROUP), warn = ready < points.size)
+      Entry(name, detail, ok = (ready == points.size).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, GROUP), look = ready < points.size)
     }
 
   private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()

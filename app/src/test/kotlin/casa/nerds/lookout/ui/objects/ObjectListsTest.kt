@@ -38,7 +38,7 @@ class ObjectListsTest {
 
   @Test
   fun entriesPutWhatIsWrongFirstAndKeepTheirOrderOtherwise() {
-    val entries = listOf(Entry("job-3", ok = true), Entry("job-2", ok = false), Entry("look", warn = true), Entry("job-1"))
+    val entries = listOf(Entry("job-3", ok = true), Entry("job-2", ok = false), Entry("look", look = true), Entry("job-1"))
     assertEquals(listOf("job-2", "look", "job-3", "job-1"), ObjectLists.entries(entries).map { it.title })
   }
 

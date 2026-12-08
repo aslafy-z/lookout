@@ -30,7 +30,7 @@ data class EntryEn(
   val facts: List<Pair<String, String>> = emptyList(),
   val more: List<Pair<String, String>> = emptyList(),
   val url: String? = null,
-  val warn: Boolean = false,
+  val look: Boolean = false,
 )
 
 /** A key and its value as a test expects them, in English. */
@@ -51,7 +51,7 @@ fun KindPage.en() = KindPageEn(stats.map { it.en() }, rows.en(), listTitle?.en()
 
 fun Stat.en() = StatEn(value.en(), label.en(), warn)
 
-fun Entry.en() = EntryEn(title, detail?.en(), ok, target, lines?.en(), facts.en(), more.en(), url, warn)
+fun Entry.en() = EntryEn(title, detail?.en(), ok, target, lines?.en(), facts.en(), more.en(), url, look)
 
 fun KeyValue.en() = KeyValueEn(key, shown?.en() ?: value, detail?.en(), hidden)
 

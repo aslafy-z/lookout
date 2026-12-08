@@ -32,12 +32,12 @@ class EndpointSlicesTest {
     assertEquals(listOf("Address type" to "IPv4", "Port http" to "8080/TCP", "Port https" to "8443/TCP", "Managed by" to "endpointslice-controller.k8s.io"), page.rows)
     assertEquals(listOf("svc" to Ref("Service", "gwfx-apps", "web")), page.links)
     val byPod = page.entries.associateBy { it.title }
-    assertEquals(EntryEn("web-unready", "10.244.0.5 · not ready", target = Ref("Pod", "gwfx-apps", "web-unready"), facts = listOf("Node" to "lk-gw-control-plane"), warn = true), byPod["web-unready"])
+    assertEquals(EntryEn("web-unready", "10.244.0.5 · not ready", target = Ref("Pod", "gwfx-apps", "web-unready"), facts = listOf("Node" to "lk-gw-control-plane"), look = true), byPod["web-unready"])
     assertEquals("10.244.0.10 · terminating, still serving", byPod["web-leaving"]?.detail)
     // A ready endpoint says nothing of its state.
     val ready = page.entries.filter { it.ok == true }
     assertEquals(2, ready.size)
-    assertEquals(listOf(false, false), ready.map { it.warn })
+    assertEquals(listOf(false, false), ready.map { it.look })
     assertEquals(listOf(true, true), ready.map { it.detail?.startsWith("10.244.0.") })
   }
 
@@ -58,7 +58,7 @@ class EndpointSlicesTest {
   @Test
   fun aServiceListsItsSlicesOneRowEach() {
     assertEquals(
-      listOf(EntryEn(name, "IPv4 · 2 of 4 endpoints ready", target = Ref("EndpointSlice", "gwfx-apps", name, "discovery.k8s.io"), warn = true)),
+      listOf(EntryEn(name, "IPv4 · 2 of 4 endpoints ready", target = Ref("EndpointSlice", "gwfx-apps", name, "discovery.k8s.io"), look = true)),
       EndpointSlices.rows(list).map { it.en() },
     )
     // The endpoints of the Service read from the same list: the page shows the counts and the ones not ready.

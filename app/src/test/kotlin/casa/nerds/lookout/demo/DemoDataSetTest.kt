@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.talos.FleetHealth
@@ -99,6 +100,13 @@ class DemoDataSetTest {
   }
 
   @Test
+  fun linksTheServiceInFrontOfAWorkloadsPods() = runBlocking {
+    val deployment = data.list("apps/v1/deployments").orEmpty().single { it["metadata"]!!.jsonObject["name"]!!.jsonPrimitive.content == "immich-server" }
+    val labels = deployment["spec"]!!.jsonObject["template"]!!.jsonObject["metadata"]!!.jsonObject["labels"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
+    assertEquals(listOf("immich-server"), ServiceSelectors.matching(kube.serviceSelectors("media"), labels))
+  }
+
+  @Test
   fun holdsTheProblemsNowShows() = runBlocking {
     val states = kube.podSummaries().groupBy { it.state }
     assertTrue(states[PodState.FAIL].orEmpty().any { it.name.startsWith("immich-machine-learning") })
@@ -140,8 +148,8 @@ class DemoDataSetTest {
     }
     val routes = page("Gateway", "gateway", "main").lists.single().entries
     assertEquals(mapOf("HTTPRoute" to 10, "GRPCRoute" to 1, "TLSRoute" to 1, "TCPRoute" to 2), routes.groupingBy { it.target!!.kind }.eachCount())
-    assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().warn)
-    assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.warn })
+    assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().look)
+    assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.look })
     assertEquals(listOf("postgres"), page("ReferenceGrant", "databases", "gateway-routes").lists.single().entries.map { it.title })
   }
 
