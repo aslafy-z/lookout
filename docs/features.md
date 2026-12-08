@@ -751,11 +751,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
-  The page of the cluster in use has a Talos section of its own, right
-  after how the cluster is reached and signed in to and before access,
-  versions and integrations: one row, "Paired · lookout-demo, os:admin" (the
-  context and the roles of its certificate) or "Not paired" with whether the
-  nodes report Talos, which opens the Talos page. That page has three parts:
+  The page of the cluster in use has a Talos section of its own when a
+  node reports Talos or a talosconfig is paired (none while discovery has
+  not answered), right after how the cluster is reached and signed in to and
+  before access, versions and integrations: one row, "Paired · lookout-demo,
+  os:admin" (the context and the roles of its certificate) or "Not paired",
+  which opens the Talos page. A talosconfig for a cluster without that
+  section is added with Paste or Scan in Settings. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
