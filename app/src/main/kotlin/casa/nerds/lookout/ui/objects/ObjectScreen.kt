@@ -61,7 +61,7 @@ import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.PodLogs
-import casa.nerds.lookout.kube.PolicyPages
+import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.text.Txt
@@ -220,7 +220,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
             createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
             if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
-            if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
+            if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
+            // An autoscaler's page changes its range, the count it keeps the workload within.
+            d.autoscaler?.takeIf { ns != null && key.kind == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
             removal(d, ns, readOnly) { removing = it },
           ) +
             // On a page without logs, bringing a Flux object up to date is what it is opened for.
@@ -369,10 +371,10 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
   return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null) { ask(delete) }
 }
 
-/** The objects the Overview of this page lists as rows: its pods, and the entries of its kind that open an object. */
+/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscaler and budgets that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
   (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } +
-      (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries }).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } })
+      (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } })
     .toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
@@ -418,6 +420,19 @@ private fun LazyListScope.kindOverview(
     val stats = page.stats.filterNot { it.value == d.headline }
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
+    if (d.guards.isNotEmpty()) {
+      item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
+      rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = true, navigate, browse) }
+    }
+    if (d.quotas.isNotEmpty()) {
+      item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }
+      val named = d.quotas.distinctBy { it.quota }.size > 1
+      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named) }
+    }
+    if (d.failing.isNotEmpty()) {
+      item(key = "failing") { SectionTitle(stringResource(R.string.object_failing_pods, d.failing.size)) }
+      rowList("failing-rows", d.failing, cap) { p -> PodRow(p, navigate) }
+    }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
       d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse) } }
@@ -425,11 +440,15 @@ private fun LazyListScope.kindOverview(
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
       val open = "entries" in unfolded
-      // Search lists the pods that mount a claim and the Jobs of a CronJob; other lists unfold here.
-      val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, page.search ?: ObjectLists.entriesQuery(d.key), open, counted = false, { onUnfold("entries") }, navigate) }) else null
+      // Search lists the pods that mount a claim, the Jobs of a CronJob, all a namespace holds and the pods a
+      // policy picks when its key says how; other lists unfold here.
+      val query = page.search ?: ObjectLists.entriesQuery(d.key)
+      val more: (@Composable RowScope.() -> Unit)? =
+        if (entries.size > cap || (query != null && d.key.kind == "Namespace")) ({ SeeAll(entries.size, query, open, counted = d.key.kind == "Namespace", { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
       val glyphs = entries.any { it.ok != null }
-      rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+      // A namespace lists every kind it holds: Search lists the objects themselves.
+      rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else {
       page.empty?.let { empty ->
@@ -460,7 +479,7 @@ private fun LazyListScope.kindOverview(
   }
   d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->
     // What the policies that pick the pod make of its traffic, then each of them, opening its page.
-    val (rows, entries) = PolicyPages.podRows(p)
+    val (rows, entries) = NetworkPolicyPages.podRows(p)
     val open = "policies" in unfolded
     val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, null, open, counted = false, { onUnfold("policies") }, navigate) }) else null
     item(key = "policies") { SectionTitle(stringResource(R.string.list_network_policies), trailing = more) }

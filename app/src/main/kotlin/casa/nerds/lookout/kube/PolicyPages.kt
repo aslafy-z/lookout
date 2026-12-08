@@ -3,328 +3,375 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
+import java.time.Instant
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** What a policy page needs of a pod: where it is, its labels, its service account and its named ports. */
-data class PodInfo(val namespace: String, val name: String, val labels: Map<String, String>, val serviceAccount: String?, val ports: Map<String, List<Int>>) {
-  companion object {
-    /** The pods of a list answer (`/api/v1/pods` or a namespace's). */
-    fun of(list: JsonObject?): List<PodInfo> = (list?.get("items") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::one) }
-
-    fun one(p: JsonObject): PodInfo? {
-      val meta = p["metadata"] as? JsonObject ?: return null
-      val spec = p["spec"] as? JsonObject
-      val ports = HashMap<String, MutableList<Int>>()
-      (spec?.get("containers") as? JsonArray).orEmpty().forEach { c ->
-        ((c as? JsonObject)?.get("ports") as? JsonArray).orEmpty().forEach { port ->
-          val o = port as? JsonObject ?: return@forEach
-          val name = o.str("name") ?: return@forEach
-          val number = o.str("containerPort")?.toIntOrNull() ?: return@forEach
-          ports.getOrPut(name) { mutableListOf() }.let { if (number !in it) it += number }
-        }
-      }
-      return PodInfo(
-        meta.str("namespace") ?: return null,
-        meta.str("name") ?: return null,
-        (meta["labels"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() },
-        spec?.str("serviceAccountName"),
-        ports,
-      )
-    }
-
-    private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
-  }
-}
-
-/** A policy that picks a pod, as the pod's page lists it, and what it makes of each direction. */
-data class PodPolicy(val policy: Policy, val ingress: Stance, val egress: Stance)
+/** A HorizontalPodAutoscaler [name] that sets the replica count of a workload, between [min] and [max]. */
+data class AutoscalerHold(val name: String, val min: Int, val max: Int)
 
 /**
- * The policies that pick one pod: [policies], and what they make of its traffic together. A
- * direction no policy isolates is open; one they isolate without any rule that lets traffic
- * through is closed; otherwise only what their rules allow passes.
+ * One metric an autoscaler scales on: its [name] as the cluster names it, where it is read
+ * ([of]: per pod, a container, another object, outside the cluster; null for the pods' share of
+ * a resource), its [target], and its [current] value, null while it is not read. [over] says the
+ * current value is past the target, which asks for more replicas.
  */
-data class PodPolicies(val policies: List<PodPolicy>) {
-  fun stance(direction: TrafficDirection): Stance {
-    val isolating = policies.map { if (direction == TrafficDirection.INGRESS) it.ingress else it.egress }.filter { it != Stance.OPEN }
-    return when {
-      isolating.isEmpty() -> Stance.OPEN
-      isolating.all { it == Stance.CLOSED } -> Stance.CLOSED
-      else -> Stance.RESTRICTED
+data class AutoscalerMetric(val name: String, val of: Txt?, val current: String?, val target: String, val over: Boolean)
+
+/** HorizontalPodAutoscalers: their page, and which one sets the replicas of a workload. */
+object Autoscalers {
+
+  /** The autoscaler of [hpas], the ones of a namespace, whose target is the [kind] named [name]. */
+  fun targeting(hpas: List<JsonObject>, kind: String, name: String): JsonObject? =
+    hpas.firstOrNull { it.at("spec", "scaleTargetRef", "kind")?.text() == kind && it.at("spec", "scaleTargetRef", "name")?.text() == name }
+
+  fun hold(hpa: JsonObject): AutoscalerHold = AutoscalerHold(hpa.at("metadata", "name")?.text().orEmpty(), hpa.at("spec").int("minReplicas", 1), hpa.at("spec").int("maxReplicas", 1))
+
+  /** The workload [hpa] scales, to open it; null when it names none. A built-in kind is named without its group, as every page names it. */
+  fun target(hpa: JsonObject): Ref? {
+    val ref = hpa.at("spec", "scaleTargetRef") ?: return null
+    val kind = ref.at("kind")?.text() ?: return null
+    val group = ref.at("apiVersion")?.text()?.takeIf { '/' in it }?.substringBefore('/')?.takeIf { it != ResourceTypes.forKind(kind)?.group }
+    return Ref(kind, hpa.at("metadata", "namespace")?.text(), ref.at("name")?.text() ?: return null, group)
+  }
+
+  /**
+   * The metrics of [hpa], each with its current value. The status lists them in the order of
+   * the spec, with an empty entry for one it could not read; one is matched by its kind and name
+   * when the order does not hold.
+   */
+  fun metrics(hpa: JsonObject): List<AutoscalerMetric> {
+    val read = (hpa.at("status", "currentMetrics") as? JsonArray).orEmpty()
+    return (hpa.at("spec", "metrics") as? JsonArray).orEmpty().mapIndexedNotNull { i, m ->
+      val type = m.at("type")?.text() ?: return@mapIndexedNotNull null
+      val field = FIELDS[type] ?: return@mapIndexedNotNull null
+      val body = m.at(field) ?: return@mapIndexedNotNull null
+      val name = nameOf(body, type) ?: return@mapIndexedNotNull null
+      val target = body.at("target")
+      val kind = target?.at("type")?.text()
+      val current = (read.getOrNull(i)?.takeIf { same(it, type, field, name) } ?: read.firstOrNull { same(it, type, field, name) })?.at(field, "current")
+      val (want, now) =
+        when (kind) {
+          "Utilization" -> target?.at("averageUtilization")?.text()?.let { "$it %" } to current?.at("averageUtilization")?.text()?.let { "$it %" }
+          "AverageValue" -> target?.at("averageValue")?.text() to current?.at("averageValue")?.text()
+          else -> target?.at("value")?.text() to current?.at("value")?.text()
+        }
+      val of =
+        when (type) {
+          "Pods" -> txt(R.string.hpa_metric_per_pod)
+          "ContainerResource" -> body.at("container")?.text()?.let { txt(R.string.hpa_metric_container, it) }
+          "Object" -> body.at("describedObject")?.let { o -> raw(listOfNotNull(o.at("kind")?.text(), o.at("name")?.text()).joinToString(" ")) }
+          "External" -> txt(R.string.hpa_metric_external)
+          else -> null
+        }
+      val wanted = want ?: return@mapIndexedNotNull null
+      val over = now != null && (quantity(now.removeSuffix(" %")) ?: 0.0) > (quantity(wanted.removeSuffix(" %")) ?: Double.MAX_VALUE)
+      AutoscalerMetric(name, of, now, wanted, over)
     }
   }
-}
-
-/** The designed page of a network policy of any family, and the row of the policies of a pod. */
-object PolicyPages {
-
-  /** The labels of each namespace, by name, from a list of namespaces. */
-  fun namespaceLabels(list: JsonObject?): Map<String, Map<String, String>> =
-    (list?.get("items") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associate { n ->
-      val meta = n["metadata"] as? JsonObject
-      ((meta?.get("name") as? JsonPrimitive)?.contentOrNull.orEmpty()) to (meta?.get("labels") as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }
-    }
-
-  /** The pods of [pods] that [policy] picks; one it may pick but cannot be told is left out. */
-  fun selected(policy: Policy, pods: List<PodInfo>, namespaces: Map<String, Map<String, String>>): List<PodInfo> =
-    pods.filter { p -> policy.selects(p.namespace, p.labels, namespaces[p.namespace].orEmpty(), p.serviceAccount) == true }.sortedWith(compareBy({ it.namespace }, { it.name }))
 
   /**
-   * Whether the page needs every pod of the cluster, not only those of the policy's namespace:
-   * it picks or reaches pods of other namespaces.
+   * The page of [hpa]: how many replicas it holds against its range, its metrics against their
+   * targets, its conditions in plain words, its last scale and how it may move. At its maximum
+   * with a metric past its target the headline needs a look: it cannot add the replicas it wants.
    */
-  fun needsAllPods(policy: Policy): Boolean =
-    policy.namespace == null || policy.specs.any { s -> s.scope !is PolicyNamespaces.Own } || policy.rules.any { r -> r.peers.any { it is PolicyPeer.Pods && it.namespaces !is PolicyNamespaces.Own } }
-
-  /** Whether the page needs the labels of namespaces: a selection or a peer picks namespaces by label. */
-  fun needsNamespaces(policy: Policy): Boolean = policy.family != PolicyFamily.KUBERNETES || needsAllPods(policy)
-
-  /**
-   * The page of [policy]: what it makes of incoming and outgoing traffic as the headline, the
-   * pods it picks among [read] (each namespace's labels in [namespaces]; null when the pods could
-   * not be read), and each rule in words, one line per peer. A named port of an incoming rule is
-   * read on the picked pods.
-   */
-  fun page(policy: Policy, read: List<PodInfo>?, namespaces: Map<String, Map<String, String>>): KindPage {
-    val pods = read.orEmpty()
-    val picked = selected(policy, pods, namespaces)
-    val named = HashMap<String, MutableSet<Int>>()
-    picked.forEach { p -> p.ports.forEach { (k, v) -> named.getOrPut(k) { LinkedHashSet() }.addAll(v) } }
-    val ingress = policy.rules.filter { it.direction == TrafficDirection.INGRESS }
-    val egress = policy.rules.filter { it.direction == TrafficDirection.EGRESS }
-    val spec = policy.specs.singleOrNull()
+  fun page(hpa: JsonObject, now: Instant = Instant.now()): KindPage {
+    val spec = hpa.at("spec")
+    val status = hpa.at("status")
+    val min = spec.int("minReplicas", 1)
+    val max = spec.int("maxReplicas", 1)
+    val current = status.int("currentReplicas")
+    val desired = status.int("desiredReplicas")
+    val conditions = (status?.at("conditions") as? JsonArray).orEmpty().associateBy { it.at("type")?.text() }
+    val able = conditions["AbleToScale"]
+    val active = conditions["ScalingActive"]
+    val limited = conditions["ScalingLimited"]
+    val reading = active?.at("status")?.text() != "False"
+    val metrics = metrics(hpa)
+    val over = metrics.firstOrNull { it.over }
+    val atMax = current >= max
+    val state = state(hpa, metrics)
     val stats =
       listOfNotNull(
-        read?.let { Stat(raw("${picked.size}"), txt(R.string.stat_pods_selected)) },
-        stat("${ingress.size}", R.string.stat_incoming_rules),
-        stat("${egress.size}", R.string.stat_outgoing_rules),
-        policy.order?.let { stat(it, R.string.stat_order) },
+        stat("$current", R.string.stat_current),
+        // What it wants means nothing while its metrics are not read: it then says 0.
+        stat("$desired", R.string.stat_desired, desired != current).takeIf { reading },
+        stat("$min", R.string.stat_min),
+        stat("$max", R.string.stat_max, atMax && over != null),
       )
     val rows =
       listOfNotNull(
-        spec?.let { row(R.string.label_selects, selection(it)) },
-        spec?.scope?.takeIf { policy.namespace == null }?.let { row(R.string.label_namespaces, scopeText(it)) },
-        policy.tier?.takeIf { it != "default" }?.let { row(R.string.label_tier, it) },
-      ) + policy.specs.mapNotNull { s -> s.description?.let { row(R.string.label_description, it) } }
-    val links = LinkedHashMap<Ref, Txt>()
-    fun lines(rules: List<PolicyRule>, ports: Map<String, Set<Int>>) =
-      rules.flatMap { r ->
-        (r.peers.ifEmpty { listOf(null) }).map { peer ->
-          val matched = (peer as? PolicyPeer.Pods)?.let { p -> pods.filter { reaches(p, it, policy.family, namespaces) } }
-          val target = target(peer, matched)
-          peerLinks(peer).forEach { links.putIfAbsent(it, txt(R.string.link_namespace)) }
-          Entry(
-            portsTitle(r.ports, ports),
-            sentence(r, peer, policy.family),
-            target = target,
-            facts = l7(r.l7) + listOfNotNull(matched?.takeIf { target == null && it.isNotEmpty() }?.let { row(R.string.label_matches, names(it, policy.namespace)) }),
-          )
-        }
-      }
-    val lists =
-      listOfNotNull(
-        EntryList(txt(R.string.list_incoming), lines(ingress, named), empty = txt(R.string.netpol_no_incoming_rule)).takeIf { TrafficDirection.INGRESS in policy.governs || ingress.isNotEmpty() },
-        EntryList(txt(R.string.list_outgoing), lines(egress, emptyMap()), empty = txt(R.string.netpol_no_outgoing_rule)).takeIf { TrafficDirection.EGRESS in policy.governs || egress.isNotEmpty() },
+        row(R.string.label_can_scale, able?.let { if (it.at("status")?.text() == "False") txt(R.string.hpa_no_because, reason(it)) else txt(R.string.word_yes) } ?: txt(R.string.word_pending)),
+        row(R.string.label_metrics, active?.let { if (reading) txt(R.string.hpa_metrics_read) else txt(R.string.hpa_metrics_not_read, reason(it)) } ?: txt(R.string.word_pending)),
+        limited?.takeIf { it.at("status")?.text() == "True" }?.let {
+          row(R.string.label_range, txt(when (it.at("reason")?.text()) { "TooFewReplicas" -> R.string.hpa_held_at_min; else -> R.string.hpa_held_at_max }))
+        },
+        status?.at("lastScaleTime")?.text()?.let { t -> runCatching { Instant.parse(t) }.getOrNull()?.let { row(R.string.label_last_scale, ObjectFacts.ago(it, now)) } },
+        behavior(spec?.at("behavior", "scaleUp"))?.let { row(R.string.label_scale_up, it) },
+        behavior(spec?.at("behavior", "scaleDown"))?.let { row(R.string.label_scale_down, it) },
       )
+    val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of)) }
+    val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it })
+    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, needsLook = state.atMaxOver)
+  }
+
+  /**
+   * What [hpa] says of itself, the one place its words are decided: its page's headline and
+   * problem line, and the line of its row on the page of the workload it scales. [trouble]: it
+   * cannot scale, its metrics are not read, or it is held at its maximum with a metric past its
+   * target; [atMaxOver] is the last alone, the look of its page (the other two have a problem line).
+   */
+  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val atMaxOver: Boolean, val line: Txt)
+
+  /** The row of [hpa] on the page of the workload it scales: its state in a line, amber when in [State.trouble], opening its page. */
+  fun row(hpa: JsonObject): Entry {
+    val name = hpa.at("metadata", "name")?.text().orEmpty()
+    val state = state(hpa)
+    return Entry(name, txt(R.string.guard_row, txt(R.string.guard_autoscaler), state.line), ok = true.takeUnless { state.trouble }, look = state.trouble, target = Ref("HorizontalPodAutoscaler", hpa.at("metadata", "namespace")?.text(), name))
+  }
+
+  fun state(hpa: JsonObject, metrics: List<AutoscalerMetric> = metrics(hpa)): State {
+    val status = hpa.at("status")
+    val min = hpa.at("spec").int("minReplicas", 1)
+    val max = hpa.at("spec").int("maxReplicas", 1)
+    val current = status.int("currentReplicas")
+    val desired = status.int("desiredReplicas")
+    val conditions = (status?.at("conditions") as? JsonArray).orEmpty().associateBy { it.at("type")?.text() }
+    val able = conditions["AbleToScale"]?.takeIf { it.at("status")?.text() == "False" }
+    val unread = conditions["ScalingActive"]?.takeIf { it.at("status")?.text() == "False" }
+    val over = metrics.firstOrNull { it.over }
+    val shown = over ?: metrics.firstOrNull { it.current != null }
+    val atMaxOver = able == null && unread == null && current >= max && over != null
+    val headline =
+      when {
+        able != null -> txt(R.string.hpa_cannot_scale)
+        unread != null -> plural(R.plurals.hpa_metrics_unread, current, current)
+        atMaxOver -> txt(R.string.hpa_at_max_over, current, max, shortName(over!!.name), over.current.orEmpty(), over.target)
+        current >= max -> txt(R.string.hpa_at_max, current, max)
+        desired != current && desired > 0 -> txt(R.string.hpa_scaling, current, desired)
+        shown != null -> plural(R.plurals.hpa_steady_metric, current, current, shortName(shown.name), shown.current.orEmpty(), shown.target)
+        else -> plural(R.plurals.hpa_steady, current, current)
+      }
+    val trouble = able != null || unread != null || atMaxOver
+    val line = if (trouble) headline else plural(R.plurals.hpa_row_sets, current, current, min, max)
+    return State(headline, said(able ?: unread), trouble, atMaxOver, line)
+  }
+
+  /**
+   * How one direction of a behavior lets the count move: how long it waits on a lower or higher
+   * wish, then how much it moves per period, the most or the least of several policies.
+   */
+  private fun behavior(rules: JsonElement?): Txt? {
+    if (rules !is JsonObject) return null
+    val select = rules.at("selectPolicy")?.text()
+    if (select == "Disabled") return txt(R.string.hpa_behavior_off)
+    val window = rules.at("stabilizationWindowSeconds")?.text()?.toLongOrNull()?.takeIf { it > 0 }?.let { txt(R.string.hpa_behavior_window, ObjectFacts.age(Duration.ofSeconds(it))) }
+    val policies =
+      (rules.at("policies") as? JsonArray).orEmpty().mapNotNull { p ->
+        val value = p.at("value")?.text()?.toIntOrNull() ?: return@mapNotNull null
+        val period = ObjectFacts.age(Duration.ofSeconds(p.at("periodSeconds")?.text()?.toLongOrNull() ?: return@mapNotNull null))
+        if (p.at("type")?.text() == "Percent") txt(R.string.hpa_policy_percent, value, period) else plural(R.plurals.hpa_policy_pods, value, value, period)
+      }
+    val moves =
+      when {
+        policies.isEmpty() -> null
+        policies.size == 1 -> policies.single()
+        else -> txt(if (select == "Min") R.string.hpa_policy_least else R.string.hpa_policy_most, policies.joined(", "))
+      }
+    return joined(" · ", window, moves)
+  }
+
+  private fun said(c: JsonElement?): Txt? = listOfNotNull(c?.at("reason")?.text(), c?.at("message")?.text()?.ifEmpty { null }).joinToString(": ").ifEmpty { null }?.let(::raw)
+
+  private fun reason(c: JsonElement): Txt = raw(c.at("reason")?.text() ?: c.at("message")?.text().orEmpty())
+
+  /** A resource as people write it in a sentence: CPU in capitals, any other name as it is. */
+  private fun shortName(name: String): String = if (name == "cpu") "CPU" else name
+
+  private fun nameOf(body: JsonElement, type: String): String? = (if (type == "Resource" || type == "ContainerResource") body.at("name") else body.at("metric", "name"))?.text()
+
+  private fun same(read: JsonElement, type: String, field: String, name: String): Boolean = read.at("type")?.text() == type && read.at(field)?.let { nameOf(it, type) } == name
+
+  private val FIELDS = mapOf("Resource" to "resource", "ContainerResource" to "containerResource", "Pods" to "pods", "Object" to "object", "External" to "external")
+}
+
+/** PodDisruptionBudgets: their page, and which ones cover the pods of a workload. */
+object Budgets {
+
+  /** The budgets of [pdbs], the ones of a namespace, whose selector picks pods with [podLabels]. */
+  fun covering(pdbs: List<JsonObject>, podLabels: Map<String, String>): List<JsonObject> = pdbs.filter { podLabels.isNotEmpty() && LabelSelectors.matches(it.at("spec", "selector"), podLabels) }
+
+  /** Whether [pdb] lets no pod go now while it covers some: a drain or an eviction of them waits. */
+  fun blocks(pdb: JsonObject): Boolean = pdb.at("status").int("expectedPods") > 0 && pdb.at("status").int("disruptionsAllowed") == 0
+
+  /** The row of [pdb] on the page of a workload whose pods it covers: its headline in a line, amber when it [blocks], opening its page. */
+  fun row(pdb: JsonObject): Entry {
+    val name = pdb.at("metadata", "name")?.text().orEmpty()
+    val blocked = blocks(pdb)
+    return Entry(name, txt(R.string.guard_row, txt(R.string.guard_budget), headline(pdb)), ok = true.takeUnless { blocked }, look = blocked, target = Ref("PodDisruptionBudget", pdb.at("metadata", "namespace")?.text(), name))
+  }
+
+  /** What [pdb] says of itself, the one place its words are decided: its page's headline and the line of its row on a workload's page. */
+  fun headline(pdb: JsonObject): Txt {
+    val allowed = pdb.at("status").int("disruptionsAllowed")
+    return when {
+      pdb.at("status").int("expectedPods") == 0 -> txt(R.string.pdb_no_pod)
+      blocks(pdb) -> txt(R.string.pdb_blocked)
+      else -> plural(R.plurals.pdb_allowed, allowed, allowed)
+    }
+  }
+
+  /**
+   * The page of [pdb] and the [pods] its selector picks: how many may go now, how many are
+   * healthy of how many must stay, and the pods themselves, the failing first. When none may go,
+   * the headline needs a look and says a drain waits; a budget that wants every pod it covers
+   * healthy says it lets none go ever.
+   */
+  fun page(pdb: JsonObject, pods: List<KubePod>): KindPage {
+    val spec = pdb.at("spec")
+    val status = pdb.at("status")
+    val allowed = status.int("disruptionsAllowed")
+    val healthy = status.int("currentHealthy")
+    val needed = status.int("desiredHealthy")
+    val expected = status.int("expectedPods")
+    val blocked = blocks(pdb)
+    val headline = headline(pdb)
+    val stats =
+      listOf(
+        stat("$allowed", R.string.stat_allowed, blocked),
+        stat("$healthy", R.string.stat_healthy, healthy < needed),
+        stat("$needed", R.string.stat_must_stay_healthy),
+        stat("$expected", R.string.stat_pods_covered),
+      )
+    val why =
+      when {
+        !blocked -> null
+        needed >= expected -> txt(R.string.pdb_why_every_pod)
+        else -> txt(R.string.pdb_why_unhealthy, healthy, needed)
+      }
+    val rows =
+      listOfNotNull(
+        spec?.at("minAvailable")?.text()?.let { row(R.string.label_min_available, it) },
+        spec?.at("maxUnavailable")?.text()?.let { row(R.string.label_max_unavailable, it) },
+        why?.let { row(R.string.label_evictions, it) },
+        row(R.string.label_selector, LabelSelectors.query(spec?.at("selector"))?.let(::raw) ?: txt(if (spec?.at("selector") is JsonObject) R.string.pdb_every_pod else R.string.pdb_no_selector)),
+        spec?.at("unhealthyPodEvictionPolicy")?.text()?.let { row(R.string.label_unhealthy_pods, it) },
+      )
+    val entries =
+      pods.sortedBy { it.metadata.name }.map { p ->
+        val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
+        Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
+      }
+    return KindPage(stats, rows, txt(R.string.list_pods_covered), entries, headline, needsLook = blocked)
+  }
+}
+
+/** What is used of one resource a ResourceQuota caps: [fraction] of [hard] (0 to 1, null when the two cannot be compared). */
+data class QuotaUse(val quota: String, val resource: String, val used: String, val hard: String, val fraction: Float?) {
+  /** So near its cap that the API server is about to refuse what asks for more. */
+  val full: Boolean
+    get() = (fraction ?: 0f) >= FULL
+
+  companion object {
+    /** The share from which a quota is told as full, with a red glyph. */
+    const val FULL = 0.95f
+  }
+}
+
+/** Namespaces: their page, from the namespace, its pods, what Search's index holds of it, its quotas and its limit ranges. */
+object Namespaces {
+
+  /**
+   * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
+   * ([held], kind to count, from Search's index), each opening Search on it, and its limit
+   * ranges summed up. A namespace being deleted says what holds it, in the words of its
+   * conditions, and needs a look.
+   */
+  fun page(ns: JsonObject, pods: List<KubePod>, held: Map<String, Int>, limitRanges: List<JsonObject>): KindPage {
+    val name = ns.at("metadata", "name")?.text().orEmpty()
+    val terminating = ns.at("status", "phase")?.text() == "Terminating"
+    val live = pods.filter { it.status.phase != "Succeeded" && it.status.phase != "Failed" }
+    // A pod that runs a crashing container is not ready: it counts among the failing, not here.
+    val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready } }
+    val failing = pods.count { it.problem != null }
+    val holding =
+      (ns.at("status", "conditions") as? JsonArray).orEmpty()
+        .filter { it.at("status")?.text() == "True" && it.at("type")?.text() in HOLDING }
+        .mapNotNull { it.at("message")?.text()?.ifEmpty { null } }
+    val stats =
+      listOf(
+        stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
+        stat("$failing", R.string.stat_failing, failing > 0),
+        stat("${held.values.sum() + pods.size}", R.string.stat_objects),
+      )
+    val rows = limitRanges.flatMap(::limits)
+    val counts = (held + ("Pod" to pods.size)).filterValues { it > 0 }
+    val entries =
+      counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
+        Entry(kind, plural(R.plurals.ns_objects, n, n), search = "ns:$name kind:${Search.short(kind)} ")
+      }
     return KindPage(
       stats,
       rows,
-      txt(R.string.list_selected_pods),
-      picked.map { Entry(it.name, if (policy.namespace == null) raw(it.namespace) else null, target = Ref("Pod", it.namespace, it.name)) },
-      headline = headline(policy),
-      links = links.map { (ref, label) -> label to ref },
-      search = search(policy),
-      lists = lists,
-      empty = txt(if (read == null) R.string.netpol_pods_unreadable else R.string.netpol_selects_no_pod),
+      txt(R.string.list_holds),
+      entries,
+      headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
+      problem = holding.takeIf { terminating && it.isNotEmpty() }?.joinToString("; ")?.let(::raw),
+      needsLook = terminating,
     )
   }
 
-  /** What [policy] makes of incoming and outgoing traffic, in a few words. */
-  fun headline(policy: Policy): Txt {
-    val parts =
-      listOfNotNull(
-        when (policy.stance(TrafficDirection.INGRESS)) {
-          Stance.CLOSED -> txt(R.string.netpol_in_closed)
-          Stance.RESTRICTED -> txt(R.string.netpol_in_restricted)
-          Stance.OPEN -> null
-        },
-        when (policy.stance(TrafficDirection.EGRESS)) {
-          Stance.CLOSED -> txt(R.string.netpol_out_closed)
-          Stance.RESTRICTED -> txt(R.string.netpol_out_restricted)
-          Stance.OPEN -> null
-        },
-      )
-    return if (parts.isEmpty()) txt(R.string.netpol_isolates_nothing) else parts.joined(" · ")
-  }
-
-  /** The policies of [policies] that pick the pod [pod], in its namespace labelled [nsLabels]. */
-  fun forPod(policies: List<Policy>, pod: PodInfo, nsLabels: Map<String, String>): PodPolicies =
-    PodPolicies(
-      policies
-        .filter { it.selects(pod.namespace, pod.labels, nsLabels, pod.serviceAccount) == true }
-        .sortedWith(compareBy({ it.family }, { it.namespace == null }, { it.name }))
-        .map { PodPolicy(it, it.stance(TrafficDirection.INGRESS), it.stance(TrafficDirection.EGRESS)) }
-    )
-
-  /** The row of a pod's page for [p]: what each direction becomes, then each policy, opening its page. */
-  fun podRows(p: PodPolicies): Pair<List<Pair<Txt, Txt>>, List<Entry>> {
-    fun said(s: Stance) =
-      when (s) {
-        Stance.CLOSED -> txt(R.string.netpol_pod_closed)
-        Stance.RESTRICTED -> txt(R.string.netpol_pod_restricted)
-        Stance.OPEN -> txt(R.string.netpol_pod_open)
-      }
-    val rows = if (p.policies.isEmpty()) emptyList() else listOf(row(R.string.label_incoming, said(p.stance(TrafficDirection.INGRESS))), row(R.string.label_outgoing, said(p.stance(TrafficDirection.EGRESS))))
-    val entries = p.policies.map { pp -> Entry(listOfNotNull(pp.policy.namespace, pp.policy.name).joinToString("/"), txt(R.string.netpol_policy_line, pp.policy.kind, headline(pp.policy)), target = Ref(pp.policy.kind, pp.policy.namespace, pp.policy.name, pp.policy.group)) }
-    return rows to entries
-  }
-
-  private fun selection(s: PolicySpec): Txt =
-    when {
-      s.nodes -> txt(R.string.netpol_nodes, NetworkPolicies.text(s.selects))
-      s.selects.all -> txt(R.string.netpol_every_pod)
-      else -> raw(NetworkPolicies.text(s.selects))
+  /** What is used of each resource [quotas] cap, the fullest first within each quota. */
+  fun quotas(quotas: List<JsonObject>): List<QuotaUse> =
+    quotas.sortedBy { it.at("metadata", "name")?.text() }.flatMap { q ->
+      val name = q.at("metadata", "name")?.text().orEmpty()
+      val hard = (q.at("status", "hard") as? JsonObject ?: q.at("spec", "hard") as? JsonObject).orEmpty()
+      val used = (q.at("status", "used") as? JsonObject).orEmpty()
+      hard.mapNotNull { (resource, cap) ->
+        val h = cap.text() ?: return@mapNotNull null
+        val u = used[resource]?.text() ?: "0"
+        val of = quantity(h)
+        val fraction = quantity(u)?.let { n -> if (of == null) null else if (of <= 0.0) (if (n > 0) 1f else 0f) else (n / of).toFloat() }
+        QuotaUse(name, resource, u, h, fraction)
+      }.sortedByDescending { it.fraction ?: 0f }
     }
 
-  private fun scopeText(n: PolicyNamespaces): Txt =
-    when (n) {
-      is PolicyNamespaces.Own -> raw(n.name)
-      is PolicyNamespaces.Named -> raw(n.name)
-      is PolicyNamespaces.Matching -> raw(NetworkPolicies.text(n.selector))
-      PolicyNamespaces.Any -> txt(R.string.netpol_every_namespace)
-    }
-
-  /** The Search query that lists the pods a policy picks, where Search can say it: one namespace, labels equal to values. */
-  private fun search(policy: Policy): String? {
-    val s = policy.specs.singleOrNull()?.takeIf { !it.nodes } ?: return null
-    val sel = s.selects as? PolicySelector.Match ?: return null
-    if (sel.requirements.any { it.op != SelectorOp.IN || it.values.size != 1 || it.key.startsWith("io.") || it.key.startsWith("projectcalico.org/") || it.key.startsWith("pcns.") || ' ' in it.values[0] }) return null
-    val ns =
-      when (val scope = s.scope) {
-        is PolicyNamespaces.Own -> "ns:" + scope.name
-        is PolicyNamespaces.Named -> "ns:" + scope.name
-        PolicyNamespaces.Any -> null
-        is PolicyNamespaces.Matching -> return null
-      }
-    return (listOfNotNull("kind:pod", ns) + sel.requirements.map { "${it.key}=${it.values[0]}" }).joinToString(" ", postfix = " ")
-  }
-
-  /** Whether [pod] is among what the peer [p] picks. */
-  private fun reaches(p: PolicyPeer.Pods, pod: PodInfo, family: PolicyFamily, namespaces: Map<String, Map<String, String>>): Boolean {
-    val nsLabels = namespaces[pod.namespace].orEmpty()
-    return PolicyEndpoints.inScope(p.namespaces, pod.namespace, nsLabels) == true && p.pods.matches(PolicyEndpoints.labels(family, pod.namespace, pod.labels, nsLabels, pod.serviceAccount)) == true
-  }
-
-  /** The one object a peer names, opened from its line: a Service, the only pod it picks, or the namespace it picks whole. */
-  private fun target(peer: PolicyPeer?, matched: List<PodInfo>?): Ref? =
-    when (peer) {
-      is PolicyPeer.Service -> peer.name?.let { Ref("Service", peer.namespace, it) }
-      is PolicyPeer.Pods ->
-        when {
-          matched?.size == 1 -> matched.single().let { Ref("Pod", it.namespace, it.name) }
-          peer.pods.all && peer.namespaces is PolicyNamespaces.Named -> Ref("Namespace", null, peer.namespaces.name)
-          else -> null
+  /** One row per kind a LimitRange holds rules for: its defaults, its bounds, as Kubernetes writes their quantities. */
+  private fun limits(range: JsonObject): List<Pair<Txt, Txt>> =
+    (range.at("spec", "limits") as? JsonArray).orEmpty().mapNotNull { item ->
+      val type = item.at("type")?.text() ?: return@mapNotNull null
+      val parts =
+        LIMIT_PARTS.mapNotNull { (field, label) ->
+          val values = (item.at(field) as? JsonObject)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+          txt(label, values.entries.joinToString(", ") { (k, v) -> "$k ${v.text()}" })
         }
-      else -> null
+      if (parts.isEmpty()) null else txt(R.string.label_limits_for, type) to parts.joined(" · ")
     }
 
-  /** The namespaces a peer names, as links of the page. */
-  private fun peerLinks(peer: PolicyPeer?): List<Ref> =
-    when (peer) {
-      is PolicyPeer.Pods -> (peer.namespaces as? PolicyNamespaces.Named)?.let { listOf(Ref("Namespace", null, it.name)) }.orEmpty()
-      is PolicyPeer.Service -> peer.namespace?.let { listOf(Ref("Namespace", null, it)) }.orEmpty()
-      else -> emptyList()
-    }
+  /** The conditions of a namespace being deleted that say what is left in it. */
+  private val HOLDING = setOf("NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NamespaceDeletionContentFailure", "NamespaceDeletionDiscoveryFailure")
 
-  private fun names(pods: List<PodInfo>, ns: String?): Txt {
-    val shown = pods.take(NAMES).joinToString(", ") { if (ns == it.namespace) it.name else "${it.namespace}/${it.name}" }
-    return if (pods.size > NAMES) txt(R.string.netpol_and_more, shown, pods.size - NAMES) else raw(shown)
-  }
-
-  private const val NAMES = 3
-
-  /** The ports of a rule as the title of its lines: `TCP 8080`, a name with the number it stands for, `*` for all. */
-  private fun portsTitle(ports: List<PolicyPort>, named: Map<String, Set<Int>>): String =
-    if (ports.isEmpty()) "*"
-    else
-      ports.joinToString(", ") { p ->
-        val number = p.port?.let { n -> if (n.toIntOrNull() == null && !n.startsWith("type")) named[n]?.takeIf { it.isNotEmpty() }?.let { "$n (${it.joinToString("/")})" } ?: n else n }
-        val range = p.endPort?.let { "-$it" }.orEmpty()
-        listOfNotNull(p.protocol ?: if (number == null) "*" else null, number?.plus(range)).joinToString(" ")
-      }
-
-  /** A rule's line in words: what it does, on which traffic, with whom. */
-  fun sentence(r: PolicyRule, peer: PolicyPeer?, family: PolicyFamily): Txt {
-    val traffic = traffic(r.ports)
-    val who = peer?.let { peerText(it, family) } ?: txt(R.string.netpol_anywhere)
-    val from = r.direction == TrafficDirection.INGRESS
-    val id =
-      when (r.action) {
-        PolicyAction.ALLOW -> if (from) R.string.netpol_allows_from else R.string.netpol_allows_to
-        PolicyAction.DENY -> if (from) R.string.netpol_denies_from else R.string.netpol_denies_to
-        PolicyAction.LOG -> if (from) R.string.netpol_logs_from else R.string.netpol_logs_to
-        PolicyAction.PASS -> if (from) R.string.netpol_passes_from else R.string.netpol_passes_to
-      }
-    return txt(id, traffic, who)
-  }
-
-  private fun traffic(ports: List<PolicyPort>): Txt {
-    if (ports.isEmpty()) return txt(R.string.netpol_all_traffic)
-    return ports.map { p ->
-      val range = p.endPort?.let { "-$it" }.orEmpty()
-      when {
-        p.port == null -> p.protocol?.let { txt(R.string.netpol_all_protocol, it) } ?: txt(R.string.netpol_all_traffic)
-        p.protocol == null -> txt(R.string.netpol_port, p.port + range)
-        else -> raw("${p.protocol} ${p.port}$range")
-      }
-    }.joined(", ")
-  }
-
-  /** The other end of a rule in words, its names and addresses as data. */
-  fun peerText(p: PolicyPeer, family: PolicyFamily): Txt =
-    when (p) {
-      is PolicyPeer.Pods -> {
-        val sel = NetworkPolicies.text(p.pods)
-        when (val n = p.namespaces) {
-          is PolicyNamespaces.Own -> if (p.pods.all) txt(R.string.netpol_all_pods_in, n.name) else txt(R.string.netpol_pods_in, sel, n.name)
-          is PolicyNamespaces.Named -> if (p.pods.all) txt(R.string.netpol_all_pods_in, n.name) else txt(R.string.netpol_pods_in, sel, n.name)
-          is PolicyNamespaces.Matching -> if (p.pods.all) txt(R.string.netpol_all_pods_in_matching, NetworkPolicies.text(n.selector)) else txt(R.string.netpol_pods_in_matching, sel, NetworkPolicies.text(n.selector))
-          PolicyNamespaces.Any -> if (p.pods.all) txt(R.string.netpol_all_pods) else txt(R.string.netpol_pods_anywhere, sel)
-        }
-      }
-      is PolicyPeer.Cidr -> if (p.except.isEmpty()) raw(p.cidr) else txt(R.string.netpol_cidr_except, p.cidr, p.except.joinToString(", "))
-      is PolicyPeer.Entity -> ENTITIES[p.name]?.let { txt(it, p.name) } ?: txt(R.string.netpol_entity, p.name)
-      is PolicyPeer.Fqdn -> if (p.pattern) txt(R.string.netpol_fqdn_pattern, p.name) else raw(p.name)
-      is PolicyPeer.Service ->
-        when {
-          p.name != null -> txt(R.string.netpol_service, listOfNotNull(p.namespace, p.name).joinToString("/"))
-          else -> txt(R.string.netpol_services, NetworkPolicies.text(p.selector ?: PolicySelector.Match(emptyList())))
-        }
-      is PolicyPeer.Written -> raw(p.text)
-    }
-
-  /** Cilium's entities in words, the entity's own name kept after them. */
-  private val ENTITIES =
-    mapOf(
-      "world" to R.string.netpol_entity_world,
-      "cluster" to R.string.netpol_entity_cluster,
-      "host" to R.string.netpol_entity_host,
-      "remote-node" to R.string.netpol_entity_remote_node,
-      "kube-apiserver" to R.string.netpol_entity_apiserver,
-      "all" to R.string.netpol_entity_all,
-    )
-
-  private fun l7(rules: List<L7>): List<Pair<Txt, Txt>> =
-    rules.map { r ->
-      when (r) {
-        is L7.Http -> raw("HTTP") to raw(listOfNotNull(r.method ?: "*", r.path ?: "/", r.host?.let { "host $it" }, r.headers.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" "))
-        is L7.Dns -> raw("DNS") to raw(r.pattern)
-        is L7.Other -> raw(r.protocol) to raw(r.text)
-      }
-    }
+  private val LIMIT_PARTS =
+    listOf("default" to R.string.limit_default, "defaultRequest" to R.string.limit_default_request, "min" to R.string.limit_min, "max" to R.string.limit_max, "maxLimitRequestRatio" to R.string.limit_ratio)
 }
+
+/** A quantity of Kubernetes as a number: `500m` is 0.5, `2Gi` and `2k` their bytes or units, a plain count itself. */
+internal fun quantity(q: String): Double? = if (q.endsWith("m")) q.dropLast(1).toDoubleOrNull()?.div(1000) else NodeUsageParse.bytes(q)
+
+private fun JsonElement?.int(key: String, default: Int = 0): Int = (this?.at(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: default
+
+private fun JsonElement.at(vararg keys: String): JsonElement? {
+  var current: JsonElement = this
+  for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+  return current
+}
+
+private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull

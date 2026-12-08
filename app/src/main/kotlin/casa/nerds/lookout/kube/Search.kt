@@ -72,6 +72,7 @@ object Search {
       "route" to "HTTPRoute", "httproute" to "HTTPRoute",
       "no" to "Node", "node" to "Node",
       "ns" to "Namespace", "namespace" to "Namespace",
+      "hpa" to "HorizontalPodAutoscaler", "pdb" to "PodDisruptionBudget",
       "helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND,
     )
 
@@ -315,6 +316,7 @@ object Search {
     mapOf(
       "Namespace" to "ns", "Deployment" to "deploy", "StatefulSet" to "sts", "DaemonSet" to "ds", "Service" to "svc", "ConfigMap" to "cm",
       "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "CronJob" to "cronjob", "ReplicaSet" to "rs",
+      "HorizontalPodAutoscaler" to "hpa", "PodDisruptionBudget" to "pdb",
     )
 
   private val KUBECTL_VERBS = setOf("get", "describe", "logs", "edit", "delete", "exec", "rollout", "restart", "top", "port-forward")

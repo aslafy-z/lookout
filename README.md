@@ -269,8 +269,11 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Objects and integrations</b>: a page per kind, logs, metrics, Argo CD, alerts</summary>
 
 - A page per kind (workloads, Pods, Services, Nodes, PVCs, ConfigMaps,
-  Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs) with tabs for metrics,
-  events and YAML. Any other kind gets a generic page.
+  Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs, HorizontalPodAutoscalers,
+  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML.
+  Any other kind gets a generic page. A workload names its autoscaler and
+  the budgets over its pods; a namespace shows its quotas used against
+  their caps.
 - Network policies of Kubernetes, Cilium and Calico on one page: the pods a
   policy selects, whether it denies by default, and each rule in words
   ("Allows TCP 8080 from pods app=web in namespace shop"). A pod lists the

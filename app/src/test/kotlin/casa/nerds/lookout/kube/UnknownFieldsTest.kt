@@ -135,7 +135,7 @@ class UnknownFieldsTest {
   fun networkPolicies() {
     fun items(name: String) = (Json.parseToJsonElement(javaClass.getResource("/netpol/$name.json")!!.readText()).jsonObject["items"] as JsonArray).map { it as JsonObject }
     val pods = PodInfo.of(json(javaClass.getResource("/netpol/pods.json")!!.readText()))
-    val namespaces = PolicyPages.namespaceLabels(json(javaClass.getResource("/netpol/namespaces.json")!!.readText()))
+    val namespaces = NetworkPolicyPages.namespaceLabels(json(javaClass.getResource("/netpol/namespaces.json")!!.readText()))
     listOf(
       Triple("kubernetes", NetworkPolicies.KUBERNETES, "NetworkPolicy"),
       Triple("cilium", NetworkPolicies.CILIUM, "CiliumNetworkPolicy"),
@@ -144,7 +144,7 @@ class UnknownFieldsTest {
       Triple("calico-global", NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy"),
     ).forEach { (file, group, kind) ->
       items(file).forEach { obj ->
-        val page = { o: JsonObject -> PolicyPages.page(NetworkPolicies.read(group, kind, o)!!, pods, namespaces) }
+        val page = { o: JsonObject -> NetworkPolicyPages.page(NetworkPolicies.read(group, kind, o)!!, pods, namespaces) }
         assertEquals("$kind ${obj["metadata"]}", page(obj), page(extended(obj)))
       }
     }

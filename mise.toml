@@ -55,6 +55,10 @@ run = "dev/fixtures/apply.sh"
 description = "Load network policies of Kubernetes, Cilium and Calico (their CRDs at pinned releases, no CNI running) into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/netpol.sh"
 
+[tasks."dev:skeleton"]
+description = "Create every create-editor skeleton of SchemaSkeletonTest, empty values filled, in a server-side dry run on the kind cluster of $KUBECONFIG (GATEWAY_API_CRDS: a directory of Gateway API CRDs to apply first)"
+run = "dev/skeleton/check.sh"
+
 [tasks."dev:qr"]
 description = "Show a kubeconfig context or a file as the QR codes Lookout scans: mise run dev:qr [-c context | -a | file] [-o dir] (the codes hold the credentials)"
 run = "scripts/lookout-qr.sh"

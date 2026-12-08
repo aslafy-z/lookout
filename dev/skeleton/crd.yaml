@@ -1,0 +1,71 @@
+# A CRD made for the create skeletons: a required object that is one of two
+# shapes (oneOf), an enum, an int-or-string, an open object, a list that must
+# hold an item, and a default. No controller reads it.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: backups.skeleton.lookout.test
+spec:
+  group: skeleton.lookout.test
+  names: {kind: Backup, plural: backups, singular: backup}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        required: [spec]
+        properties:
+          spec:
+            type: object
+            required: [schedule, mode, retention, target, hooks, options]
+            properties:
+              schedule:
+                type: string
+                minLength: 1
+              mode:
+                type: string
+                enum: [Full, Incremental]
+              suspend:
+                type: boolean
+                default: false
+              retention:
+                x-kubernetes-int-or-string: true
+              target:
+                type: object
+                oneOf:
+                - required: [volume]
+                - required: [bucket]
+                properties:
+                  volume:
+                    type: object
+                    required: [claimName]
+                    properties:
+                      claimName: {type: string, minLength: 1}
+                  bucket:
+                    type: object
+                    required: [url]
+                    properties:
+                      url: {type: string, minLength: 1}
+              hooks:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  required: [command]
+                  properties:
+                    command:
+                      type: array
+                      minItems: 1
+                      items: {type: string}
+                    timeoutSeconds:
+                      type: integer
+                      default: 30
+              options:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+          status:
+            type: object
+            x-kubernetes-preserve-unknown-fields: true

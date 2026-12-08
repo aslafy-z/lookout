@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +66,9 @@ class YamlFind {
     private set
 
   var layout by mutableStateOf<TextLayoutResult?>(null)
+
+  /** Where a character of the text is in [layout], which may draw more than the text (the hints of a skeleton's empty values). */
+  var mapping: OffsetMapping = OffsetMapping.Identity
   var visible: () -> ClosedFloatingPointRange<Float> = { 0f..0f }
 
   /** The first and last character on screen, from what shows the text line by line. */
@@ -88,7 +92,7 @@ class YamlFind {
     val l = layout ?: return null
     if (l.lineCount == 0) return null
     val part = visible()
-    return l.getLineStart(l.getLineForVerticalPosition(part.start)) until l.getLineEnd(l.getLineForVerticalPosition(part.endInclusive))
+    return mapping.transformedToOriginal(l.getLineStart(l.getLineForVerticalPosition(part.start))) until mapping.transformedToOriginal(l.getLineEnd(l.getLineForVerticalPosition(part.endInclusive)))
   }
 
   /**
@@ -188,9 +192,10 @@ fun Modifier.yamlFindMarks(find: YamlFind): Modifier {
     val shown = find.shown() ?: return@drawBehind
     val length = layout.layoutInput.text.length
     for (i in found.within(shown.first, shown.last + 1)) {
-      val start = found.starts[i]
-      if (start + found.length > length) break
-      val path = layout.getPathForRange(start, start + found.length)
+      val start = find.mapping.originalToTransformed(found.starts[i])
+      val end = find.mapping.originalToTransformed(found.starts[i] + found.length)
+      if (end > length) break
+      val path = layout.getPathForRange(start, end)
       drawPath(path, mark)
       if (i == find.current) drawPath(path, hand, style = Stroke(HAND_STROKE.toPx()))
     }
@@ -225,7 +230,7 @@ fun Modifier.yamlFindMarks(find: YamlFind, start: Int, end: Int, layout: () -> T
 /** Where the occurrence in hand is in the text, in the text's own pixels; null when there is none or the text is not laid out. */
 internal fun YamlFind.place(): Rect? {
   val l = layout ?: return null
-  val start = found.starts.getOrNull(current) ?: return null
+  val start = found.starts.getOrNull(current)?.let(mapping::originalToTransformed) ?: return null
   if (start >= l.layoutInput.text.length) return null
   return l.getBoundingBox(start)
 }

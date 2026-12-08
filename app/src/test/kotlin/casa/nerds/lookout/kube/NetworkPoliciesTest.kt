@@ -23,13 +23,13 @@ class NetworkPoliciesTest {
   private fun items(name: String) = (json(name)["items"] as JsonArray).map { it as JsonObject }
 
   private val pods = PodInfo.of(json("pods"))
-  private val namespaces = PolicyPages.namespaceLabels(json("namespaces"))
+  private val namespaces = NetworkPolicyPages.namespaceLabels(json("namespaces"))
 
   private fun obj(file: String, name: String) = items(file).single { (it["metadata"] as JsonObject)["name"] == JsonPrimitive(name) }
 
   private fun policy(file: String, group: String, kind: String, name: String) = NetworkPolicies.read(group, kind, obj(file, name))!!
 
-  private fun page(p: Policy) = PolicyPages.page(p, pods, namespaces).en()
+  private fun page(p: Policy) = NetworkPolicyPages.page(p, pods, namespaces).en()
 
   private fun k8s(name: String) = policy("kubernetes", NetworkPolicies.KUBERNETES, "NetworkPolicy", name)
 
@@ -176,7 +176,7 @@ class NetworkPoliciesTest {
 
   @Test
   fun podsThatCannotBeReadAreSaidSo() {
-    val page = PolicyPages.page(k8s("api"), null, namespaces).en()
+    val page = NetworkPolicyPages.page(k8s("api"), null, namespaces).en()
     assertEquals("The pods could not be read.", page.empty)
     assertTrue(page.stats.none { it.label == "pods selected" })
   }
@@ -193,9 +193,9 @@ class NetworkPoliciesTest {
 
   @Test
   fun thePoliciesOfAPodAndWhatTheyMakeOfItsTraffic() {
-    val p = PolicyPages.forPod(all, pod(api), namespaces["netpol-shop"].orEmpty())
+    val p = NetworkPolicyPages.forPod(all, pod(api), namespaces["netpol-shop"].orEmpty())
     assertEquals(listOf("api", "default-deny-ingress", "api-l7", "lockdown", "deny-ops", "default-app-policy"), p.policies.map { it.policy.name })
-    val (rows, entries) = PolicyPages.podRows(p)
+    val (rows, entries) = NetworkPolicyPages.podRows(p)
     assertEquals(listOf("Incoming" to "Denied unless one of these policies allows it", "Outgoing" to "Denied unless one of these policies allows it"), rows.en())
     assertEquals(EntryEn("netpol-shop/api", "NetworkPolicy · Incoming restricted · Outgoing restricted", target = Ref("NetworkPolicy", "netpol-shop", "api", "networking.k8s.io")), entries.first().en())
     assertEquals(Ref("CiliumClusterwideNetworkPolicy", null, "lockdown", "cilium.io"), entries[3].target)
@@ -203,19 +203,19 @@ class NetworkPoliciesTest {
 
   @Test
   fun aPodNoPolicyLetsAnythingIn() {
-    val p = PolicyPages.forPod(all, pod(prometheus), namespaces["netpol-ops"].orEmpty())
+    val p = NetworkPolicyPages.forPod(all, pod(prometheus), namespaces["netpol-ops"].orEmpty())
     assertEquals(Stance.CLOSED, p.stance(TrafficDirection.INGRESS))
     // The global Calico policy allows DNS out, the Kubernetes one nothing: together, DNS passes.
     assertEquals(Stance.RESTRICTED, p.stance(TrafficDirection.EGRESS))
-    assertEquals(listOf("Incoming" to "All denied", "Outgoing" to "Denied unless one of these policies allows it"), PolicyPages.podRows(p).first.en())
+    assertEquals(listOf("Incoming" to "All denied", "Outgoing" to "Denied unless one of these policies allows it"), NetworkPolicyPages.podRows(p).first.en())
   }
 
   @Test
   fun aPodNoPolicyPicksHasNoRow() {
-    val p = PolicyPages.forPod(all, pod(Ref("Pod", "kube-system", "coredns-559f6c778d-kcfcc")), namespaces["kube-system"].orEmpty())
+    val p = NetworkPolicyPages.forPod(all, pod(Ref("Pod", "kube-system", "coredns-559f6c778d-kcfcc")), namespaces["kube-system"].orEmpty())
     assertEquals(emptyList<PodPolicy>(), p.policies)
     assertEquals(Stance.OPEN, p.stance(TrafficDirection.INGRESS))
-    assertEquals(emptyList<Pair<String, String>>(), PolicyPages.podRows(p).first.en())
+    assertEquals(emptyList<Pair<String, String>>(), NetworkPolicyPages.podRows(p).first.en())
   }
 
   /** [obj] with a field no version of the reader knows added to its spec and to each of its rules. */
