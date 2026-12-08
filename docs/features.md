@@ -2335,7 +2335,7 @@ the node with `nodeName`, in the node's process, network and IPC namespaces
 mounts the node's root at `/host` and runs `sleep 3600`. It tolerates every
 taint (one toleration with `operator: Exists`), is never restarted, ends after
 an hour whether or not it started (`activeDeadlineSeconds: 3600`) and carries
-the label `lookout.casa.nerds/node-shell`. The sheet shows that Pod as it is
+the label `lookout.nerds.casa/node-shell`. The sheet shows that Pod as it is
 sent. The namespace (`default`) and the image (`busybox:stable`) can be
 changed there and are remembered per cluster. This is full root on the
 machine: every process and every file of the node, those of the other pods
@@ -2358,7 +2358,10 @@ what becomes of the pod: Delete goes through the confirmation of any removal
 was kept is listed under Safety on the cluster's page, with Delete, until it
 is gone. Lookout deletes a pod only after reading it and finding the label,
 and deletes that very pod (a UID precondition); a read-only cluster refuses
-the pod and its deletion.
+the pod and its deletion. Pods created by older builds carry
+`lookout.casa.nerds/node-shell` instead: they are listed, used again and
+deleted the same way, one list per label, as a label selector cannot ask for
+either of two keys.
 
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
