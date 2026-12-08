@@ -342,12 +342,14 @@ private fun NowContent(
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
         style = MaterialTheme.typography.headlineMedium,
-        color = if (count == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        // What was read before a failure is not told as now.
+        color = if (count == null || s.notReadSince != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
       )
-      s.savedAt?.let {
-        val at = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))
-        Text(stringResource(R.string.now_saved_at, at), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 16.dp))
+      val notRead = s.notReadSince
+      when {
+        notRead != null -> Text(stringResource(R.string.now_not_read_since, clockTime(notRead)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp))
+        s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockTime(s.savedAt)), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = 16.dp))
       }
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }

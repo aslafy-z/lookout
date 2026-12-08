@@ -22,6 +22,12 @@ once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
+While the nodes or pods fail to be read, Now never tells what it shows as
+current: "As of 14:02, not read now" (the time of the snapshot, or of the
+last read of this run), the headline dimmed, and why under it. Once the
+cluster answers again, every list that failed with it is read again at
+once, and what the snapshot held of a part not read again since (nearly
+full volumes, from the kubelets, say) goes until that part's read answers.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
   failing workloads (with the last log line, and the Argo CD app that
@@ -2327,12 +2333,6 @@ roles that may ask (`os:admin`, `os:operator`).
   new leader. Dimmed, with the reason, when etcd has one voting member or no
   known leader.
 
-Before a reboot of a machine that may hold an etcd member (every machine
-but a known worker), and before a restart of `etcd`, the sheet reads etcd's
-members and asks each one for its status, 4 s at most per member, then
-counts what would be left: a member is healthy when it answers, follows a
-leader and reports no error. The call is refused, with the count and the
-members to bring back first, when it would leave fewer healthy voting
 Once the machine took the call, what shows it is read again at once, on
 every screen: its row in Machines, its page and its System tab, and etcd
 (members, alarms, the etcd screen, the tile on Now) after a restart of
@@ -2346,6 +2346,12 @@ cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now
 share read again a second later.
 
+Before a reboot of a machine that may hold an etcd member (every machine
+but a known worker), and before a restart of `etcd`, the sheet reads etcd's
+members and asks each one for its status, 4 s at most per member, then
+counts what would be left: a member is healthy when it answers, follows a
+leader and reports no error. The call is refused, with the count and the
+members to bring back first, when it would leave fewer healthy voting
 members than quorum (one of two healthy of three, either of two), and when
 etcd cannot be read. It warns when quorum is kept with nothing to spare
 (one of three healthy). When the machine holds etcd's only member, the

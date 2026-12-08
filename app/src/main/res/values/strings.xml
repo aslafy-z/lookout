@@ -9,6 +9,7 @@
     <string name="now_welcome">Lookout</string>
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
     <string name="now_saved_at">As of %1$s · refreshing…</string>
+    <string name="now_not_read_since">As of %1$s, not read now</string>
     <string name="now_checking">Checking…</string>
     <string name="now_not_read">Cluster not read</string>
     <string name="now_talos_answers">Talos answers: Machines and etcd are still available.</string>
