@@ -336,6 +336,15 @@
     <string name="access_namespace_add">Add</string>
     <string name="access_namespace_remove">Remove</string>
     <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
+    <string name="cluster_machines">Machines</string>
+    <string name="cluster_pool_label">Group nodes by label</string>
+    <string name="cluster_pool_label_auto">found by itself</string>
+    <string name="cluster_pool_label_change">Change</string>
+    <string name="cluster_pool_label_hint">The Machines tab groups the nodes of a large cluster by pool. It knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and its value is the pool, wherever a node carries it.</string>
+    <string name="cluster_pool_label_carried">Labels the nodes carry</string>
+    <string name="cluster_pool_label_invalid">A label key has no space, at most one slash, and 63 characters after it.</string>
+    <string name="cluster_pool_label_save">Group by %1$s</string>
+    <string name="cluster_pool_label_clear">Let Lookout find the pools</string>
     <string name="cluster_safety">Safety</string>
     <string name="cluster_connection">Connection</string>
     <string name="cluster_tls_server_name">TLS server name</string>
@@ -1618,6 +1627,7 @@
         <item quantity="other">%1$d machines · %2$s</item>
     </plurals>
     <string name="talos_fleet_scope">Every machine</string>
+    <string name="talos_on_every_machine">On every machine</string>
     <string name="talos_fleet_reading">Reading…</string>
     <string name="talos_fleet_no_machines">No node of this cluster reports Talos with an address.</string>
     <string name="talos_fleet_capped">%1$d of %2$d machines read. Pick a machine for the others.</string>
@@ -1670,6 +1680,24 @@
     <string name="sites_no_zone">no zone label</string>
 
     <string name="fleet_loading">Reading the machines…</string>
+    <string name="fleet_view_menu">Group and layout</string>
+    <string name="fleet_group_by">Group by</string>
+    <string name="fleet_group_pool">Pool</string>
+    <string name="fleet_group_zone">Zone</string>
+    <string name="fleet_group_role">Role</string>
+    <string name="fleet_group_none">None</string>
+    <string name="fleet_grid">Grid</string>
+    <string name="fleet_rows">Rows</string>
+    <string name="fleet_group_no_pool">no pool</string>
+    <string name="fleet_group_down">%1$d down</string>
+    <string name="fleet_group_look">%1$d to look at</string>
+    <string name="fleet_group_waiting">%1$d with pods waiting</string>
+    <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
+    <plurals name="fleet_services_unhealthy"><item quantity="one">%1$d service unhealthy</item><item quantity="other">%1$d services unhealthy</item></plurals>
+    <string name="fleet_link_state">link %1$s</string>
+    <string name="fleet_load_short">load %1$s on %2$d CPUs</string>
+    <string name="fleet_cpu_short">CPU %1$d%%</string>
+    <string name="fleet_memory_short">memory %1$d%%</string>
     <string name="fleet_ready">%1$d/%2$d ready</string>
     <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
     <string name="fleet_links_up">links up</string>

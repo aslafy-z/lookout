@@ -287,8 +287,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   that on asks for the unlock.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
-  (`ns:`, `on:machine`, `is:failing`, `deploy/name`, `app=x`, a pasted
-  `kubectl` line). `of:deploy/web` lists what that object owns, following
+  (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
+  pasted `kubectl` line). `pool:batch` lists the nodes of that pool, as
+  Machines groups them, and is offered where a node has one. `of:deploy/web` lists what that object owns, following
   owner references at any depth (its ReplicaSets and their pods;
   `of:cronjob/backup` gives the Jobs and their pods), and narrows with
   `kind:` (`kind:pod of:deploy/web`); the owner is looked up in every
@@ -302,7 +303,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   does not have lists nothing and says so. ReplicaSets are indexed for
   `of:` and show only where a search asks for them (`of:`, `kind:rs`, or
   `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
-  `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
+  `pool:`, `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
   keyboard. An empty search browses: every indexed kind and every
   namespace with their counts, then pinned and recent objects. Chips take
   two lines at most and recent objects five rows; the section header offers
@@ -763,7 +764,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   kept, and one that breaks says why on a line and is opened again after the
   last event it gave. An event carries no time: it is read from its id. The
   newest 500 of each machine are held, in memory only.
-- **Machines**: the machines grouped by site (zone label), a machine that is
+- **Machines**: up to 12 machines, the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
   uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned
   from 85 %), and with Talos its
@@ -785,11 +786,100 @@ opens on it, marked with the time it was read, while fresh data loads.
   that are down. The Talos part is three resources per machine
   (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds the
   image of a staged upgrade), each admitted by `talos/TalosGate.kt` and read
-  with the version; the skew needs no Talos. Chips above the list open
-  what runs on the machines as a whole, by name: etcd and the Talos
-  resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
-  are on Now's tiles and on their own screens. A tap on a machine opens
-  its page.
+  with the version; the skew needs no Talos. The tab lists machines and
+  nothing else: it has no links to etcd, to Ceph or to the Talos resources
+  of every machine (removed at the owner's request, 2026-12-08). etcd and
+  Ceph open from their tiles on Now, and Ceph from its row on the cluster's
+  page too. A Talos resource type on every machine opens from a machine:
+  the screen of a type on one machine (a shortcut of its System tab, or the
+  type picker behind "all types") has **On every machine** in its bar,
+  where the cluster has more than one Talos machine; Search (`talos:`) and
+  the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
+  DiskPressure, PIDPressure) needs a look and says which.
+- **Machines, large clusters**: up to 12 machines the tab is as above, a
+  card per machine under its site. Beyond 12 (`FleetLayout`,
+  `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
+  thing to know of it when there is one, the worst first (NotReady and for
+  how long, a silent Talos API, a pressure, cordoned, unhealthy Talos
+  services, a KubeSpan link down, a finding of the fleet's health, a load
+  above its CPUs, pods failing, degraded or pending, CPU or memory from
+  85 %); a machine as expected is its name alone, and its page has the
+  rest. The rows are grouped, and the tab picks by what: by pool when the
+  pools tell the machines apart, else by zone when the zones do, else by
+  pool when there is one, else by role. The menu at the end of the summary
+  line (three dots, in place of a row of chips, which took a line of the
+  page) has **Group by** with Pool, Zone, Role and None, the one in use
+  checked, and under them **Grid** or **Rows**; both choices are kept per
+  cluster. The label that names the pools can be chosen on the cluster's
+  page (see Node pools). A group's header has the glyph of its
+  worst machine, its name, how many of its machines are ready and, when
+  some need a look, how many by rank ("2 down · 1 to look at"). The control
+  planes are a group of their own, always the first, whatever the grouping
+  (a node with the `node-role.kubernetes.io/control-plane`, `master` or
+  `controlplane` label, or tainted with one of them); a managed cluster that shows none has no
+  such group. Then the groups by their worst machine, and the machines
+  nothing groups last. Up to 20 machines every group is open. Beyond, a
+  group as expected folds to its header, and a group in trouble shows its
+  machines that need a look and one line for the others ("58 others as
+  expected"), which lists them; a tap on a header folds its group, and
+  a second tap shows again what it showed by itself, until the grouping
+  changes or the app is closed. **Grid**, in that menu, draws each machine as a cell of 32 dp in place of a
+  row, its glyph alone, every group open, and a tap on a cell opens its
+  machine; **Rows** goes back. The choice is kept per cluster.
+- **Node pools**: Kubernetes has no label for the pool of a node; each
+  provider writes its own. `kube/NodePools.kt` holds the ones read in the
+  providers' documentation or source, on the Node itself, tried in this
+  order, the first a node carries naming its pool:
+
+  | Label | Set by |
+  |---|---|
+  | `karpenter.sh/nodepool` | Karpenter |
+  | `karpenter.sh/provisioner-name` | Karpenter before v0.32 |
+  | `cloud.google.com/gke-nodepool` | GKE |
+  | `eks.amazonaws.com/nodegroup` | EKS managed node groups |
+  | `alpha.eksctl.io/nodegroup-name` | eksctl |
+  | `kubernetes.azure.com/agentpool` | AKS |
+  | `agentpool` | AKS, deprecated |
+  | `doks.digitalocean.com/node-pool` | DigitalOcean |
+  | `k8s.scaleway.com/pool-name` | Scaleway Kapsule |
+  | `kops.k8s.io/instancegroup` | kOps |
+  | `worker.gardener.cloud/pool` | Gardener |
+  | `ibm-cloud.kubernetes.io/worker-pool-name` | IBM Cloud |
+  | `kubernetes.civo.com/civo-node-pool` | Civo (the pool's id) |
+  | `lke.linode.com/pool-id` | Linode LKE (the pool's id) |
+  | `alibabacloud.com/nodepool-id` | Alibaba ACK (the pool's id) |
+  | `nodepool` | OVHcloud |
+
+  Cluster API copies no pool label from a Machine to its Node
+  (`cluster.x-k8s.io/deployment-name`, `set-name` and `pool-name` stay on
+  the Machine; only `node-role.kubernetes.io/*`,
+  `node-restriction.kubernetes.io/*` and `node.cluster.x-k8s.io/*` are
+  synced). It annotates the Node with the owner of its Machine
+  (`cluster.x-k8s.io/owner-kind` and `owner-name`), which comes next: a
+  MachinePool is the pool, and a MachineSet gives its MachineDeployment,
+  its name without the last generated part, so the nodes of a rollout stay
+  in one pool. What is built on Cluster API (Tanzu's node pools, Rancher's
+  machine pools) names no pool on the Node either, as far as their
+  documentation and source tell: it goes by these annotations where its
+  nodes carry them, else by name. kind, k3s, RKE2 and RKE write no
+  pool label: their control planes are told by role (`control-plane`,
+  `master`, and RKE's `controlplane`) and their other nodes by name
+  (`lookout-worker`, `lookout-worker2` and `lookout-worker3` of kind are one
+  group), then by role (RKE's `etcd`, `worker`).
+
+  A node that carries none of these is grouped by the start of its name when another
+  node shares it: the name without its domain and without the numbers,
+  hashes and random letters at its end (`gke-shop-batch-1a2b3c4d-x7kq` is of
+  `gke-shop-batch`, `worker-3` of `worker`, `lookout-worker2` of
+  `lookout-worker`; `db-primary` and `db-replica` share `db`). A name that
+  is an address, as EC2 gives (`ip-10-0-1-23.ec2.internal`), names no pool.
+  Then comes its role (a `node-role.kubernetes.io/<role>` label other than
+  the control plane's), then its instance type
+  (`node.kubernetes.io/instance-type`). OpenShift names the MachineSet on
+  its Machine objects, not on the Node: its nodes are grouped by name. A cluster's page has **Group nodes by label** under
+  **Machines**: a label key typed there, or picked among the keys its nodes
+  carry that could group them, is tried before the table, for this cluster.
+  Search has the same pools: `pool:<name>` lists the nodes of one.
 - **Machine page**: one page per machine, whether it was opened as a
   machine or as a Node: from a card of Machines, the "on" chip of a pod,
   Search (kind `node`), an item of Now, an event, a member of etcd, a

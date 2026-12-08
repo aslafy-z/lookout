@@ -58,6 +58,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
 import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.ActionBar
@@ -169,6 +171,10 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
   val locked = type?.let(TalosGate::locked)
   val resources = remember(data, key.node, type, locked) { if (data == null || type == null || locked != null) null else data.talosResources(key.node, type) }
   val listState = rememberLazyListState()
+  // The same type on every machine, where the cluster has more than this one to read it on.
+  val nodes = loaded(data?.nodes).value
+  val several = remember(nodes) { nodes?.let { Fleet.talosMachines(it).size > 1 } == true }
+  val everywhere = listOfNotNull(PageAction(stringResource(R.string.talos_on_every_machine), ActionRole.READ) { navigate(TalosFleetKey(key.type)) }.takeIf { several })
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.type.substringBefore('.'), "${key.machine} · ${key.type.substringAfter('.')}", onBack) { if (resources != null) LiveMarker(loaded(resources)) }
@@ -177,16 +183,19 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
       // The catalog is still being read, could not be, or does not hold this type.
       LoadContent(catalog) { Text(stringResource(R.string.talos_type_refused), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
     } else if (locked != null && data != null) {
-      LockedResources(data, key, type, locked, listState, Modifier.weight(1f), navigate)
+      LockedResources(data, key, type, locked, listState, Modifier.weight(1f), everywhere, navigate)
     } else {
-      LoadContent(resources) { list ->
-        // Each row reads its spec: built off the main thread, again at each update of the watch.
-        val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
-        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
+      Box(Modifier.weight(1f)) {
+        LoadContent(resources) { list ->
+          // Each row reads its spec: built off the main thread, again at each update of the watch.
+          val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
+          LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (list.isEmpty()) item { Text(stringResource(R.string.talos_resources_none), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
+          }
         }
       }
+      ActionBar(everywhere)
     }
   }
 }
@@ -197,7 +206,7 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
  * again asks the unlock again.
  */
 @Composable
-private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: TalosType, why: Txt, listState: LazyListState, modifier: Modifier, navigate: (NavKey) -> Unit) {
+private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: TalosType, why: Txt, listState: LazyListState, modifier: Modifier, more: List<PageAction>, navigate: (NavKey) -> Unit) {
   val read = rememberLockedRead(key, type, key.machine, data.demo, data::failure) { unlock -> data.talosReveal(key.node, type, null, unlock) }
   val list = read.value
   Box(modifier) {
@@ -213,14 +222,14 @@ private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: Tal
       }
     }
   }
-  LockedActions(read)
+  LockedActions(read, more)
 }
 
-/** Show before the unlock, Read again after it: each asks the unlock again. */
+/** Show before the unlock, Read again after it: each asks the unlock again. [more] follows them in the bar. */
 @Composable
-fun LockedActions(read: LockedRead<*>) {
+fun LockedActions(read: LockedRead<*>, more: List<PageAction> = emptyList()) {
   val shown = read.value != null
-  ActionBar(listOf(PageAction(stringResource(if (shown) R.string.machines_refresh else R.string.object_show), ActionRole.READ, primary = !shown, enabled = read.openable && !read.opening) { read.open() }))
+  ActionBar(listOf(PageAction(stringResource(if (shown) R.string.machines_refresh else R.string.object_show), ActionRole.READ, primary = !shown, enabled = read.openable && !read.opening) { read.open() }) + more)
 }
 
 /**

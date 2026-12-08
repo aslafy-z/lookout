@@ -4,8 +4,9 @@
 On the emulator named by ANDROID_SERIAL: installs the APK (the local debug build, or --apk, a
 release build such as a pull request's CI artifact), starts it with a clean state
 for each theme, explores the demo from the introduction, and walks a fixed list of screens,
-saving build/shots/<screen>-<theme>.png. With --readme it also writes the screenshots the README
-is drawn from (docs/screenshots) and draws the README images (compose.py).
+saving build/shots/<screen>-<theme>.png, then looks at the Machines tab of the same demo with 194
+made-up nodes more (the `demo_machines` extra). With --readme it also writes the screenshots
+the README is drawn from (docs/screenshots) and draws the README images (compose.py).
 
 The pictures are the same at every run. The demo's data was captured at one moment
 (`capturedAt` of assets/demo/cluster.json): the app is started with that instant as the demo's
@@ -36,6 +37,7 @@ README_SHOTS = ROOT / "docs/screenshots"
 PACKAGE = "casa.nerds.lookout"
 DATA = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())
 CAPTURED = DATA["capturedAt"]
+LARGE = 194
 CAPTURED_MS = int(datetime.fromisoformat(CAPTURED.replace("Z", "+00:00")).timestamp() * 1000)
 
 serial = os.environ.get("ANDROID_SERIAL", "")
@@ -82,13 +84,14 @@ def wait(*wanted, timeout=60):
     sys.exit(f"not on screen after {timeout} s: {wanted}")
 
 
-def tap(text, *then, exact=True):
-    """Taps the text, then waits for what follows."""
-    for found, x, y in wait(text):
-        if found == text or (not exact and text in found):
-            adb("shell", "input", "tap", str(x), str(y))
-            return wait(*then) if then else None
-    sys.exit(f"no '{text}' to tap")
+def tap(text, *then, exact=True, last=False):
+    """Taps the text, then waits for what follows: the first on screen that says it, or the last (a row's name after the control that is named like it)."""
+    said = [(x, y) for found, x, y in wait(text) if found == text or (not exact and text in found)]
+    if not said:
+        sys.exit(f"no '{text}' to tap")
+    x, y = said[-1 if last else 0]
+    adb("shell", "input", "tap", str(x), str(y))
+    return wait(*then) if then else None
 
 
 def scroll_to(text):
@@ -272,7 +275,7 @@ def walk(theme):
     link("now", "need you")
     tap("Settings", "Clusters")
     shot("settings", theme)
-    tap("lookout-demo", "Integrations")
+    tap("lookout-demo", "Integrations", last=True)
     shot("cluster", theme, readme="cluster")
     # The same cluster on a day when nothing needs a person: a new process, which reads it again.
     adb("shell", "am", "force-stop", PACKAGE)
@@ -280,6 +283,36 @@ def walk(theme):
     adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ez", "demo_quiet", "true")
     wait("Nothing needs you", "Coming up", "recyclarr", "pg-main-1", "Changed lately")
     shot("now-quiet", theme)
+    large(theme)
+
+
+def large(theme):
+    """The demo as a large cluster: its six machines and LARGE made-up nodes, which the app lists when asked."""
+    adb("shell", "am", "force-stop", PACKAGE)
+    at_capture()
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ei", "demo_machines", str(LARGE))
+    wait("need you")
+    at_capture()
+    tap("Machines", f"/{LARGE + 6} ready", "others as expected")
+    shot("machines-large", theme)
+    tap("Group and layout", "Group by", "Grid")
+    shot("machines-large-menu", theme)
+    tap("Grid", "general")
+    shot("machines-large-grid", theme)
+    tap("Group and layout", "Rows")
+    tap("Rows", "others as expected")
+    tap("Search", "Browse")
+    adb("shell", "input", "text", "pool:batch")
+    wait("batch-")
+    no_keyboard()
+    shot("search-pool", theme)
+    link("now", "need you")
+    tap("Settings", "Clusters")
+    tap("lookout-demo", "Integrations", last=True)
+    scroll_to("Group nodes by label")
+    tap("Change", "Labels the nodes carry")
+    shot("pool-label", theme)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
