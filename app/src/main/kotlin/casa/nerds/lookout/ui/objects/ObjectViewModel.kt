@@ -92,6 +92,7 @@ import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -332,6 +333,24 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
+  /** The type the page was last read at: an Argo CD app is watched at it. */
+  @Volatile private var servedType: ResourceType? = null
+
+  /** What the page of an Argo CD app follows of it: a refresh asked here, an operation that runs. */
+  val argo =
+    ArgoFollower(
+      viewModelScope,
+      watch = {
+        val data = data
+        val type = servedType
+        val namespace = key.namespace
+        if (data == null || type == null || namespace == null) null else data.workloadWatch(type, namespace, key.name)
+      },
+      path = { servedType?.path(key.namespace, key.name) },
+      reread = { soon -> if (!soon) refresh().join() else if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() },
+      gap = LIVE_GAP,
+    )
+
   init {
     refresh()
   }
@@ -386,6 +405,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
+          servedType = at.type
+          (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
           ObjectUiState.Ready(
             detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l })
           )
@@ -939,7 +960,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   companion object {
-    /** The least time between two reads of a page whose rollout moves. */
+    /** The least time between two reads of a page whose rollout or Argo CD operation moves. */
     private const val LIVE_GAP = 5_000L
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */

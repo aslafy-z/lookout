@@ -63,4 +63,4 @@ private const val ROLLOUT_RETRY = 1_000L
 private const val ROLLOUT_RETRY_MAX = 30_000L
 
 /** Forbidden, not found, method not allowed: a watch that asking again will not open. */
-private val NOT_WATCHABLE = setOf(403, 404, 405)
+internal val NOT_WATCHABLE = setOf(403, 404, 405)

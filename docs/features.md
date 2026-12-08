@@ -142,6 +142,9 @@ opens on it, marked with the time it was read, while fresh data loads.
     Without it only a sync that still runs dates the app, by its start
     (`status.operationState.startedAt`): a sync that ended says nothing of
     an app that turned Progressing later, so such an app is not listed;
+  - Argo CD apps whose sync has run for over 30 min, whatever their
+    health ("Sync running for 2 h"): it waits on something that does not
+    come, a hook that hangs or a resource that never turns healthy;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
     failed (Ready is False, not while reconciling nor in their first
     5 min), and the ones suspended for over 24 h, dated by when
@@ -999,6 +1002,22 @@ opens on it, marked with the time it was read, while fresh data loads.
   to it all closed, and whether manual syncs still run (Argo CD's rule:
   a deny window wins, manual syncs pass a deny only when every open deny
   window allows them).
+  What is under way on the app leads its Overview, live: the app is
+  watched while a sync is asked or runs, started from the page or by
+  auto-sync, or while a refresh asked from the page is not done, then the
+  page goes back to its poll (where the cluster refuses the watch, it is
+  read every 5 s meanwhile). A sync shows its phase in words, "3 of 5
+  resources synced" with a bar, the hooks that run (PreSync, PostSync) or
+  the sync wave it is at when the app's resources span several, Argo CD's
+  message, how long it has run, and the resources that failed, run or wait,
+  each opening its object; Terminate takes the place of Sync meanwhile.
+  Once it ends the block says how: synced to which revision and in how
+  long, or what failed. A refresh says "Refreshing" until Argo CD has
+  removed its `argocd.argoproj.io/refresh` annotation or compared the app
+  again (`status.reconciledAt` later than before the request), then what it
+  found ("OutOfSync at 1a2b3c4", "Still Synced at 1a2b3c4"), or that it is
+  not done after 2 min; Refresh and Hard refresh turn meanwhile. The line
+  above the action bar says the same in a few words.
   - **An AppProject** has its page, for argoproj.io/v1alpha1: its
     description, source repositories and the namespaces its apps may live
     in, its destinations, the kinds its apps may create in words ("May

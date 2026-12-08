@@ -772,12 +772,15 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
 
 /**
  * What is wrong with an Argo CD app: each of its health and sync that is not the good one (for
- * how long when it stays Progressing), and under them the error Argo CD reports, with its message.
+ * how long when it stays Progressing), a sync that has run for long, and under them the error Argo
+ * CD reports, with its message.
  */
 @Composable
 private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
-  val health = instant(item.progressingSince)?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
-  val states = listOfNotNull(stringResource(R.string.now_argo_app), health, argoSyncLabel(item.sync)).joinToString(" · ")
+  // A sync that runs long is what keeps an app Progressing: its time is told once, on the sync.
+  val syncing = instant(item.syncingSince)?.let { stringResource(R.string.now_argo_syncing, ago(it, now)) }
+  val health = instant(item.progressingSince)?.takeIf { syncing == null }?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
+  val states = listOfNotNull(stringResource(R.string.now_argo_app), syncing, health, argoSyncLabel(item.sync)).joinToString(" · ")
   val error = item.condition?.let { type -> listOfNotNull(type, item.message).joinToString(": ") }
   return listOfNotNull(states, error).joinToString("\n")
 }
@@ -831,6 +834,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
       when {
         group.trouble == Reason.HEALTH_UNKNOWN -> stringResource(R.string.now_group_apps_unknown, n)
         group.trouble == Reason.PROGRESSING -> stringResource(R.string.now_group_apps_progressing, n)
+        group.trouble == Reason.SYNC_RUNNING -> stringResource(R.string.now_group_apps_syncing, n)
         group.items.all { it is AttentionItem.GitOpsApp && it.condition == group.trouble } -> stringResource(R.string.now_group_apps_error, n, group.trouble)
         else -> stringResource(R.string.now_group_apps, n, group.trouble)
       }

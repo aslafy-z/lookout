@@ -64,18 +64,26 @@ class PageAction(val label: String, val role: ActionRole, val primary: Boolean =
  * is, and at the same place on every page. Reads come first, then changes, then removals, which
  * sit apart at the end in the error color. Each has a button as long as the row has room, in
  * that order; the others are in the menu at the end. [reason] says why some are dimmed,
- * [notice] what the last one did, in the failing color when it [failed]. A page without actions
- * has no bar.
+ * [notice] what the last one did, in the failing color when it [failed], in the secondary
+ * color while what it started is still [working]. A page without actions has no bar.
  */
 @Composable
-fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false) {
+fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier, reason: String? = null, notice: String? = null, failed: Boolean = false, working: Boolean = false) {
   if (actions.isEmpty()) return
   val ordered = actions.filterNot { it.menu }.sortedBy { it.role }
   val menuOnly = actions.filter { it.menu }.sortedBy { it.role }
   Column(modifier.fillMaxWidth().navigationBarsPadding()) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else LookoutTheme.colors.healthOk) }
+      notice?.let {
+        val color =
+          when {
+            failed -> MaterialTheme.colorScheme.error
+            working -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> LookoutTheme.colors.healthOk
+          }
+        Text(it, style = MaterialTheme.typography.bodySmall, color = color)
+      }
       reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       ActionRow(ordered, menuOnly)
     }
