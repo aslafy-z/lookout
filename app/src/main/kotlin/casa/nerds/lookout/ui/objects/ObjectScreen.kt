@@ -61,6 +61,7 @@ import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.PodLogs
+import casa.nerds.lookout.kube.PolicyPages
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.text.Txt
@@ -369,7 +370,9 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
 
 /** The objects the Overview of this page lists as rows: its pods, and the entries of its kind that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
-  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } +
+      (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries }).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } })
+    .toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
@@ -408,6 +411,7 @@ private fun LazyListScope.kindOverview(
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
+  d.note?.let { note -> item(key = "note") { Text(note.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
   rollout?.let { item(key = "rollout") { RolloutSection(it, navigate) } }
   d.page?.let { page ->
     // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
@@ -422,11 +426,25 @@ private fun LazyListScope.kindOverview(
       val entries = page.entries
       val open = "entries" in unfolded
       // Search lists the pods that mount a claim and the Jobs of a CronJob; other lists unfold here.
-      val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, ObjectLists.entriesQuery(d.key), open, counted = false, { onUnfold("entries") }, navigate) }) else null
+      val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, page.search ?: ObjectLists.entriesQuery(d.key), open, counted = false, { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
       val glyphs = entries.any { it.ok != null }
       rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
+    } else {
+      page.empty?.let { empty ->
+        page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
+        item(key = "entries-empty") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
+    }
+    page.lists.forEachIndexed { i, list ->
+      val open = "list$i" in unfolded
+      val entries = list.entries
+      val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, list.search, open, counted = false, { onUnfold("list$i") }, navigate) }) else null
+      item(key = "list$i") { SectionTitle(list.title.text(), trailing = more) }
+      if (entries.isEmpty()) list.empty?.let { empty -> item(key = "list$i-empty") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+      val glyphs = entries.any { it.ok != null }
+      rowList("list$i-rows", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
   }
   if (d.containers.isNotEmpty()) {
@@ -439,6 +457,15 @@ private fun LazyListScope.kindOverview(
     rowList("container-rows", d.containers) { c ->
       ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) })
     }
+  }
+  d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->
+    // What the policies that pick the pod make of its traffic, then each of them, opening its page.
+    val (rows, entries) = PolicyPages.podRows(p)
+    val open = "policies" in unfolded
+    val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, null, open, counted = false, { onUnfold("policies") }, navigate) }) else null
+    item(key = "policies") { SectionTitle(stringResource(R.string.list_network_policies), trailing = more) }
+    item(key = "policy-stance") { Facts(rows) }
+    rowList("policy-rows", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
   if (d.pods.isNotEmpty()) {
     // Past the cap, the pods of a workload or a Job open in Search, which pages through them.

@@ -271,6 +271,10 @@ Each line opens on its detail. The full description of every screen is in
 - A page per kind (workloads, Pods, Services, Nodes, PVCs, ConfigMaps,
   Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs) with tabs for metrics,
   events and YAML. Any other kind gets a generic page.
+- Network policies of Kubernetes, Cilium and Calico on one page: the pods a
+  policy selects, whether it denies by default, and each rule in words
+  ("Allows TCP 8080 from pods app=web in namespace shop"). A pod lists the
+  policies that apply to it and what they leave of its traffic.
 - A rollout in progress on a Deployment, StatefulSet or DaemonSet shows live
   on its page: new and old pods, progress, and why it is stuck when it is.
 - One log view for pods, workloads (pods merged by time) and Talos services,
