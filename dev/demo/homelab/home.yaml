@@ -105,3 +105,11 @@ spec:
             resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
             volumeMounts: [{name: config, mountPath: /config, readOnly: true}]
           volumes: [{name: config, persistentVolumeClaim: {claimName: config-home-assistant-0}}]
+---
+# A budget that keeps the one Home Assistant pod: a drain of its machine waits on it.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: home-assistant, namespace: home}
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: home-assistant}}
