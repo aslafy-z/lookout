@@ -27,6 +27,8 @@ CAPTURED = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text
 # The README shows a film 300 pixels wide: twice that, for the screens that draw two pixels for one.
 WIDTH = 600
 CAPTION = 76
+# A film of a wider screen (a tablet) sets WIDTH and BIG before it draws: BIG is how much larger than a phone's its caption and its marks are.
+BIG = 1
 COLORS = 96
 # Overlays are drawn at three times the size and scaled down, which smooths every edge.
 S = 3
@@ -103,6 +105,25 @@ def tap(text, *then, until=None):
     return at, wait(*then, until=until)
 
 
+def exact(text):
+    """Taps the text that is exactly [text], and gives where."""
+    at = middle(next(bounds for found, bounds in wait(text) if found == text))
+    adb("shell", "input", "tap", str(at[0]), str(at[1]))
+    return at
+
+
+def unlock(pin):
+    """Passes the screen lock a confirmation asks for, and gives the moment it did. The system keeps its prompt out of screenshots, so a film has none of it."""
+    for _ in range(20):
+        if PACKAGE not in front() or not texts():
+            break
+        time.sleep(0.5)
+    time.sleep(2)
+    adb("shell", "input", "text", pin)
+    adb("shell", "input", "keyevent", "66")
+    return time.monotonic()
+
+
 def set_clock(instant):
     """The emulator's clock on [instant]."""
     adb("shell", "cmd", "alarm", "set-time", str(millis(instant)))
@@ -168,16 +189,17 @@ def frame(screen, theme, number, caption):
     t = THEMES[theme]
     scale = WIDTH / screen.width
     height = round(screen.height * scale)
-    out = Image.new("RGB", (WIDTH, height + CAPTION), t["strip"])
+    band = round(CAPTION * BIG)
+    out = Image.new("RGB", (WIDTH, height + band), t["strip"])
     out.paste(screen.resize((WIDTH, height), Image.LANCZOS), (0, 0))
-    strip = Image.new("RGB", (WIDTH * S, CAPTION * S), t["strip"])
+    strip = Image.new("RGB", (WIDTH * S, band * S), t["strip"])
     d = ImageDraw.Draw(strip)
     d.line((0, S // 2, WIDTH * S, S // 2), fill=t["line"], width=S)
-    r, cx, cy = 17 * S, 38 * S, CAPTION * S // 2
+    r, cx, cy = round(17 * BIG) * S, round(38 * BIG) * S, band * S // 2
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=t["accent"])
-    d.text((cx, cy), str(number), font=font(20, 700), fill=t["on_accent"], anchor="mm")
-    d.text((68 * S, cy), caption, font=font(25, 600), fill=t["text"], anchor="lm")
-    out.paste(strip.resize((WIDTH, CAPTION), Image.LANCZOS), (0, height))
+    d.text((cx, cy), str(number), font=font(round(20 * BIG), 700), fill=t["on_accent"], anchor="mm")
+    d.text((round(68 * BIG) * S, cy), caption, font=font(round(25 * BIG), 600), fill=t["text"], anchor="lm")
+    out.paste(strip.resize((WIDTH, band), Image.LANCZOS), (0, height))
     return out
 
 
@@ -193,7 +215,7 @@ def drawn(base, draw):
 def tapped(base, at, scale, step):
     """The mark of a finger at the screen point [at], growing with [step] (0 to 3): a ring that reads on a light and on a dark ground."""
     x, y = at[0] * scale * S, at[1] * scale * S
-    r = (15 + 8 * step) * S
+    r = round((15 + 8 * step) * BIG) * S
 
     def ring(d):
         d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, 110 - 22 * step), outline=(20, 22, 26, 235), width=2 * S)

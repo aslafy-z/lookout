@@ -43,7 +43,7 @@ import sys
 import time
 import urllib.request
 
-from film import ASSETS, DEMO, PACKAGE, ROOT, THEMES, WIDTH, adb, box, follows, frame, front, install, lens, middle, open_demo, set_clock, shot, stage, start, tap, taps, texts, wait, write
+from film import ASSETS, DEMO, PACKAGE, ROOT, THEMES, WIDTH, adb, exact, follows, frame, front, install, lens, middle, open_demo, set_clock, shot, stage, start, tap, taps, texts, unlock, wait, write
 
 OUT = ROOT / "build/journey"
 # The night of the journey: the demo moves its times to it, and the status bar shows it.
@@ -70,13 +70,6 @@ def still():
     return shot()
 
 
-def exact(text):
-    """Taps the text that is exactly [text], and gives where."""
-    at = middle(next(bounds for found, bounds in wait(text) if found == text))
-    adb("shell", "input", "tap", str(at[0]), str(at[1]))
-    return at
-
-
 def down(text):
     """Scrolls up until [text] is on screen with room under it, and gives the screen."""
     for _ in range(8):
@@ -98,18 +91,6 @@ def widget():
             return still(), middle(found[0])
         time.sleep(1)
     return None, None
-
-
-def unlock(pin):
-    """Passes the screen lock the confirmation asks for, and gives the moment it did. The system keeps its prompt out of screenshots, so the film has none of it."""
-    for _ in range(20):
-        if PACKAGE not in front() or not texts():
-            break
-        time.sleep(0.5)
-    time.sleep(2)
-    adb("shell", "input", "text", pin)
-    adb("shell", "input", "keyevent", "66")
-    return time.monotonic()
 
 
 def asked(path):
