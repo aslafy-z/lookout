@@ -228,6 +228,22 @@
         <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
     </plurals>
+    <string name="now_coming_up">Coming up</string>
+    <string name="now_lately">Changed lately</string>
+    <string name="now_ahead_certificate">Certificate · %1$s · ends in %2$s</string>
+    <string name="now_ahead_certificate_renews">Certificate · %1$s · ends in %2$s, renews in %3$s</string>
+    <plurals name="now_ahead_kubeconfig">
+        <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then.</item>
+        <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then.</item>
+    </plurals>
+    <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
+    <string name="now_change_argo">Argo CD app · synced · %1$s</string>
+    <string name="now_change_argo_revision">Argo CD app · synced to %1$s · %2$s</string>
+    <string name="now_change_helm">Helm release · %1$s · revision %2$d · %3$s</string>
+    <plurals name="now_quiet_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
@@ -279,7 +295,6 @@
     <string name="object_see_all_count">See all (%1$d)</string>
     <string name="object_show_fewer">Show fewer</string>
     <string name="object_endpoints">Endpoints</string>
-    <string name="object_no_endpoints">No endpoint: nothing receives this Service\'s traffic.</string>
     <string name="object_details">Details</string>
     <string name="details">Details</string>
     <string name="details_fold">Fold the details</string>
@@ -334,6 +349,12 @@
     <string name="cluster_integration_open">Open %1$s</string>
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
+    <string name="cluster_rename">Rename</string>
+    <string name="cluster_rename_title">Rename the cluster</string>
+    <string name="cluster_rename_text">The name shows in Lookout only. The kubeconfig keeps %1$s.</string>
+    <string name="cluster_rename_reset">Use the kubeconfig name</string>
+    <string name="cluster_rename_name">Name</string>
+    <string name="cluster_context_name">Context %1$s in the kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
     <string name="cluster_unreadable_stored">Stored %1$s</string>
@@ -594,6 +615,14 @@
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan integrations</string>
+    <plurals name="integrations_rescan_found">
+        <item quantity="one">%1$d integration found</item>
+        <item quantity="other">%1$d integrations found</item>
+    </plurals>
+    <string name="integrations_rescan_new">new: %1$s</string>
+    <string name="integrations_rescan_gone">gone: %1$s</string>
+    <string name="integrations_rescan_nothing">Nothing changed</string>
+    <string name="integrations_rescan_failed">Rescan failed: %1$s</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integration_cluster">cluster</string>
@@ -2000,6 +2029,37 @@
     <string name="intg_parent_accepted">accepted</string>
     <string name="intg_weight">weight %1$s</string>
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
+    <string name="gw_ref_refused">Refused: no ReferenceGrant in %1$s allows %2$s of %3$s</string>
+    <string name="gw_no_route">No route attaches to it.</string>
+    <string name="gw_grant_allows">%1$s of %2$s may point at %3$s here</string>
+    <string name="gw_grant_allows_named">%1$s of %2$s may point at %3$s %4$s here</string>
+    <string name="gw_grant_unused">Not used</string>
+    <plurals name="gw_grant_used">
+        <item quantity="one">Used by %1$d object</item>
+        <item quantity="other">Used by %1$d objects</item>
+    </plurals>
+    <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <string name="label_allows">Allows</string>
+    <string name="stat_used_by">used by</string>
+    <string name="stat_grant_from">from</string>
+    <string name="list_used_by">Used by</string>
+    <string name="endpoint_not_ready">not ready</string>
+    <string name="endpoint_terminating">terminating</string>
+    <string name="endpoint_terminating_serving">terminating, still serving</string>
+    <string name="endpoint_hint_zone">zone %1$s</string>
+    <string name="endpoint_hint_node">node %1$s</string>
+    <plurals name="endpoint_slice_ready">
+        <item quantity="one">%1$d of %2$d endpoint ready</item>
+        <item quantity="other">%1$d of %2$d endpoints ready</item>
+    </plurals>
+    <string name="list_endpoint_slices">Endpoint slices</string>
+    <string name="object_endpoints_not_ready">Not ready</string>
+    <string name="label_node">Node</string>
+    <string name="label_hints">Hints</string>
+    <string name="label_address_type">Address type</string>
+    <string name="label_managed_by">Managed by</string>
+    <string name="stat_ready">ready</string>
+    <string name="stat_terminating">terminating</string>
     <string name="intg_gateway_unread">%1$s: not read (%2$s)</string>
     <plurals name="intg_replicas">
         <item quantity="one">%1$d replica</item>

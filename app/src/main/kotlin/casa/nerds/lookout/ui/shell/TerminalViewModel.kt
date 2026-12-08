@@ -52,7 +52,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
 
   val terminal: Terminal = Terminals.create()
 
-  private val _state = MutableStateFlow(TerminalUiState(cluster?.context.orEmpty(), unlocked = place?.let(app.shell::covers) == true, container = key.container, shell = key.shell))
+  private val _state = MutableStateFlow(TerminalUiState(cluster?.let(app.clusters::nameOf).orEmpty(), unlocked = place?.let(app.shell::covers) == true, container = key.container, shell = key.shell))
   val state: StateFlow<TerminalUiState> = _state.asStateFlow()
 
   private var session: TerminalSession? = null

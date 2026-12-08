@@ -249,7 +249,7 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
   val data = cluster?.let { app.data(it) }
   if (action != null && data != null) {
-    ConfirmWrite(action, cluster.context, null, data::write) { message ->
+    ConfirmWrite(action, app.clusters.nameOf(cluster), null, data::write) { message ->
       pending = null
       if (message != null) {
         notice = message

@@ -28,6 +28,8 @@ import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.CertificatesRead
+import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
@@ -350,6 +352,12 @@ class ClusterData(
   val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> =
     Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }.values.fold(emptyMap()) { all, some -> all + some } } }
 
+  /** The CronJobs as their list tells them, for the runs Now tells ahead. Schedules change seldom, so they are read seldom. */
+  val cronJobs: Resource<List<JsonObject>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      kube().let { kube -> kube.access.list(Listed("batch", "cronjobs")) { namespace -> items(kube.raw(KubeClient.collection("/apis/batch/v1", "cronjobs", namespace) + "?resourceVersion=0")) } }
+    }
+
   val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
 
   /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */
@@ -366,11 +374,11 @@ class ClusterData(
       kube().let { kube -> kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) } }
     }
 
-  /** The cert-manager Certificates that need a person. Certificates change slowly, so they are read seldom. */
-  val certificateTrouble: Resource<List<AttentionItem>> =
+  /** The cert-manager Certificates that need a person, and the ones close to their end. Certificates change slowly, so they are read seldom. */
+  val certificates: Resource<CertificatesRead> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CERT_MANAGER, "Certificate", "certificates")
-      withContext(Dispatchers.Default) { Attention.certificates(list, Instant.now()) }
+      withContext(Dispatchers.Default) { Instant.now().let { now -> CertificatesRead(Attention.certificates(list, now), QuietNow.certificates(list, now)) } }
     }
 
   /** The CloudNativePG clusters that need a person. */

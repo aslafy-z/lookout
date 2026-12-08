@@ -118,7 +118,7 @@ class PortForwardService : Service() {
     val copy = Intent(this, PortForwardService::class.java).setAction(ACTION_COPY).putExtra(EXTRA_ID, forward.id)
     return builder()
       .setContentTitle(getString(R.string.forwards_notify_title, forward.address, forward.name))
-      .setContentText(getString(R.string.write_target, forward.target.namespace, forward.cluster))
+      .setContentText(getString(R.string.write_target, forward.target.namespace, (application as LookoutApplication).clusters.names.value[forward.clusterKey] ?: forward.cluster))
       .setContentIntent(PendingIntent.getActivity(this, requestCode(forward.id, LIST), listIntent(this), immutable))
       .apply {
         forward.url?.let { url ->
