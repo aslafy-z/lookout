@@ -362,7 +362,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
-  Chips link the objects around it (its owner, its node, its Services, and
+  Chips link the objects around it (its owner, its node, its Services, read
+  once for every page of the namespace and again every 5 min or at a pull, and
   for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
   its pod spec reads: volumes, projected volumes, env, envFrom, image pull
   secrets), never one the Overview lists: the pods of
@@ -960,7 +961,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server, which kubeconfig fields are read and the format of the
-  codes). Importing a file with the same contexts replaces it. Another app
+  codes). Importing a file with the same contexts replaces it. A stored file
+  Lookout can no longer open (the Keystore key that sealed it is gone, as
+  after a restore from a backup, or it no longer reads as a kubeconfig) is
+  listed under the clusters with when it was stored, why, and **Remove**,
+  which deletes it. Another app
   can also share a kubeconfig or a talosconfig with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each

@@ -29,6 +29,7 @@ import casa.nerds.lookout.talos.TalosFileGate
 import casa.nerds.lookout.talos.TalosTransfer
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
@@ -212,7 +213,7 @@ private suspend fun run(
   } catch (e: Exception) {
     // A cancelled call fails in its own words first: the cancellation is what happened.
     currentCoroutineContext().ensureActive()
-    state.failure = context.getString(if (share) R.string.files_not_shared else R.string.files_not_downloaded, e.message ?: e::class.simpleName)
+    state.failure = data.failure(e).told(if (share) R.string.files_not_shared else R.string.files_not_downloaded).resolve(context.resources)
   } finally {
     state.running = null
     val leftover = copy.takeIf { !kept }
