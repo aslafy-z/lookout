@@ -264,9 +264,19 @@ pixels but for the cursor of that field, which may be caught on or off, and
 the end of the gesture handle. Give the pull request's pictures from
 `build/shots/`, light and dark.
 
-Any build honours `demo_now` and `demo_quiet`, release builds too: they only
-change what the read-only demo cluster answers, which a real cluster never
-reads, so another app sending them changes nothing else.
+Any build honours `demo_now`, `demo_quiet` and `demo_story`, release builds
+too: they only change what the demo cluster answers, which a real cluster
+never reads, so another app sending them changes nothing else.
+
+What the capture does not read but makes, the same at every run: the status
+of each autoscaler, budget and quota (`policies`), the log history of the
+crash loop (`history`), what the kubelets tell of the volumes (`kubelets`),
+and the tracking annotation of Argo CD on every object an Application lists
+(`tracked`). The homelab runs Argo CD without a repository to sync from, so
+the status of its Applications is written by hand and nothing marks what
+they manage; the annotation is what makes an object's page name its app.
+The Applications name their repository `https://forge.example/homelab/gitops`,
+a name that resolves nowhere.
 
 The update toast needs a release to offer: "Testing updates on an emulator"
 under "Updates in the app" serves one from the PC.
@@ -275,6 +285,69 @@ With `--readme` (`mise run screenshots`) it also writes the screenshots the
 README is drawn from (`docs/screenshots/`, half size) and runs
 `dev/screenshots/compose.py`, which draws `docs/assets/hero-*` and
 `screens-*` and needs no device. They need Pillow.
+
+The README's on-call journey (`docs/assets/journey-*.gif`) is filmed on a
+day of the demo that is made up for it, the story day:
+
+```bash
+ANDROID_SERIAL=emulator-5554 LOOKOUT_PIN=<the emulator's PIN> mise run screenshots:journey   # docs/assets/journey-light.gif and journey-dark.gif
+ANDROID_SERIAL=emulator-5554 LOOKOUT_PIN=<the emulator's PIN> dev/screenshots/journey.py --road revert   # build/journey/journey-revert-*.gif
+```
+
+The app started with the `demo_story` extra (`--es demo_story rollback` or
+`revert`; any other word ends it) answers as `demo/DemoStory.kt` says: the
+quiet day with one thing wrong. Sync #87 of the Argo CD app `media` put the
+`-cuda` image on `immich-machine-learning` minutes ago, its pod crashes as
+in the demo, the Deployment has the ReplicaSet of its working revision next
+to the new one, and the app is Degraded. None of that was captured: it is
+written from the demo's data, and `DemoStoryTest` holds it.
+
+**The film plays one change.** The demo a person explores refuses every
+change, after answering its dry run. On the story day the gate lets a
+confirmed operation through (still behind the screen lock), and the demo
+answers the one change of the road as if it had been sent, then moves its
+day on: for 20 s the app has an operation running and the workload rolls
+out, then the day is at its after. Nothing is sent anywhere, and every
+other change is refused as ever. The two roads:
+
+- `rollback`, the README's: `media` syncs by hand, and the change is its
+  rollback to deployment #86. The workload runs again and the app stays
+  OutOfSync, which Now keeps telling.
+- `revert`: `media` syncs by itself, so the fix belongs in Git. The app's
+  page opens its repository in the browser, on the **mock forge** of
+  `dev/demo/forge/`: a made-up forge (one page, its style and its script,
+  no request to anywhere else) with the pull request behind #87, a Revert
+  button and a Merge button. The change Lookout plays is then a Refresh:
+  the app syncs the revert as #88 and is healthy. The forge's commits are
+  those of the demo's app, and `DemoStoryTest` holds that too.
+
+`dev/screenshots/journey.py` works as the loop's recorder below (the shared
+parts are in `dev/screenshots/film.py`): stills of the emulator, with the
+marks of the taps, the magnified log line and the captions drawn over them,
+on a held clock (02:14), so two runs give the same film. Each tap mark sits
+on the middle of the control as the screen (or the forge's page) reports its
+bounds. It needs, besides what the loop needs:
+
+- a screen lock with a PIN on the emulator, given as `LOOKOUT_PIN`: the
+  change goes through the real unlock. The `medium_phone` snapshot has a
+  PIN nobody knows, so use an AVD of your own (`avdmanager create avd`,
+  then `adb shell locksettings set-pin`). The system keeps its prompt out
+  of screenshots, so the film has no frame of it;
+- the Now widget on the first home screen, for the first beat; without it
+  the film starts on Now;
+- for `--road revert`, Chrome on the emulator and `openssl` on the PC. The
+  recorder starts `dev/demo/forge/serve.py` (HTTPS on `127.0.0.1:18443`,
+  with a certificate made for the run), brings that port into the emulator
+  with `adb reverse`, and leads Chrome to it under the demo's name: it sets
+  Chrome as the debug app, which makes it read
+  `/data/local/tmp/chrome-command-line`, and writes there
+  `--host-resolver-rules="MAP forge.example 127.0.0.1:18443"` and
+  `--ignore-certificate-errors-spki-list=<the key of that certificate>`. So
+  Lookout shows and opens `https://forge.example/homelab/gitops` as it
+  would any repository, and the address bar reads `forge.example`. The
+  recorder removes the file, the debug app and the port when it ends. The
+  forge tells its own server where it drew its buttons, which is how the
+  recorder taps them: a web page is not in the screen's own description.
 
 The README's demo loop (`docs/assets/loop-*.gif`) comes from the same demo
 cluster:

@@ -75,6 +75,22 @@
   </tr>
 </table>
 
+## Paged at night, fixed through Argo CD
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-dark.gif">
+    <img src="docs/assets/journey-light.gif" width="300" alt="At 02:14 the home-screen widget says two things need you. Now shows a pod in CrashLoopBackOff under an Argo CD app that is Degraded. Its log ends on a CUDA error. The Deployment's page says it is owned by the Argo CD app media and that live edits get reverted. The app's page lists its last syncs: 87, minutes ago, and 86, six days ago. Deployment 86 is rolled back to: the sheet shows the request, the API server accepts the dry run, and the screen lock confirms. Now then shows one thing left: the app is out of sync.">
+  </picture>
+</p>
+
+<p align="center">
+  The widget, <b>Now</b>, the log, the Deployment that names its Argo CD
+  app, the sync that broke it, then <b>Roll back</b> behind a dry run and
+  the screen lock. Filmed on the demo cluster, which plays the rollback for
+  the film: the demo you explore refuses every change.
+</p>
+
 ## From Now to the logs in one tap
 
 <p align="center">
