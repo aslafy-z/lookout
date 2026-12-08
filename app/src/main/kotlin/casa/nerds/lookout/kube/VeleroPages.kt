@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -107,7 +108,6 @@ object VeleroPages {
         stat("$errors", R.string.stat_velero_errors, errors > 0),
         stat("$warnings", R.string.stat_velero_warnings),
         started?.let { stat(ObjectFacts.age(Duration.between(it, completed ?: now)), if (completed != null) R.string.stat_took else R.string.stat_running_for) },
-        expires?.takeIf { it.isAfter(now) }?.let { stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_velero_expires_in) },
       )
     val hooks = status?.at("hookStatus")
     val rows =
@@ -141,7 +141,7 @@ object VeleroPages {
       problem =
         when {
           failed -> status.text("failureReason")?.let(::raw) ?: status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::raw) ?: txt(R.string.velero_backup_failed)
-          phase?.contains("PartiallyFailed") == true -> txt(R.string.velero_backup_partial, errors, obj.text("metadata", "name").orEmpty())
+          phase?.contains("PartiallyFailed") == true -> plural(R.plurals.velero_backup_partial, errors, errors, obj.text("metadata", "name").orEmpty())
           else -> null
         },
       links =
@@ -255,7 +255,7 @@ object VeleroPages {
       problem =
         when {
           failed -> status.text("failureReason")?.let(::raw) ?: status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::raw) ?: txt(R.string.velero_restore_failed)
-          phase?.contains("PartiallyFailed") == true -> txt(R.string.velero_restore_partial, errors, obj.text("metadata", "name").orEmpty())
+          phase?.contains("PartiallyFailed") == true -> plural(R.plurals.velero_restore_partial, errors, errors, obj.text("metadata", "name").orEmpty())
           else -> restoreTrouble(obj, now)?.message
         },
       links =
@@ -319,9 +319,17 @@ object VeleroPages {
     val paused = spec.text("paused") == "true"
     val invalid = status.text("phase") == "FailedValidation" || cron == null
     val next = nextRun(obj)
-    val lastAt = time(status?.at("lastBackup"))
     val newest = backups.maxByOrNull { it.text("metadata", "creationTimestamp").orEmpty() }
-    val trouble = scheduleTrouble(obj, backups, now)
+    // The newest backup it made, by hand too, else when Velero last ran it.
+    val lastAt = newest?.let { time(it.at("metadata", "creationTimestamp")) } ?: time(status?.at("lastBackup"))
+    // Its backups that went wrong in the last day are told here as Now tells them.
+    val failed = failedBackups(backups, now).firstOrNull()
+    val trouble =
+      scheduleTrouble(obj, backups, now)
+        ?: failed?.let { f ->
+          val count = f.failed + f.partial
+          VeleroTrouble.Found(plural(R.plurals.velero_backups_failed, count, count, ObjectFacts.ago(f.at, now)), f.failed > 0, if (f.failed > 0) VeleroTrouble.BACKUP_FAILED else VeleroTrouble.BACKUP_PARTIAL)
+        }
     val location = template.text("storageLocation")
     val stats =
       listOfNotNull(
@@ -344,7 +352,6 @@ object VeleroPages {
         location?.let { row(R.string.label_velero_location, it) },
       ) + scope(template) +
         listOfNotNull(
-          template.text("ttl")?.let { row(R.string.label_velero_ttl, it) },
           template.text("defaultVolumesToFsBackup")?.let { row(R.string.label_velero_fs_backup, onOff(it)) },
           template.text("snapshotVolumes")?.let { row(R.string.label_velero_snapshot_volumes, onOff(it)) },
           spec.text("useOwnerReferencesInBackup")?.takeIf { it == "true" }?.let { row(R.string.label_velero_owned_backups, onOff(it)) },
@@ -358,7 +365,7 @@ object VeleroPages {
           val errors = b.at("status").int("errors") ?: 0
           Entry(
             b.text("metadata", "name").orEmpty(),
-            listOfNotNull(backupPhase(phase), at?.let { ObjectFacts.ago(it, now) }, errors.takeIf { it > 0 }?.let { txt(R.string.velero_errors, it) }).joined(" · "),
+            listOfNotNull(backupPhase(phase), at?.let { ObjectFacts.ago(it, now) }, errors.takeIf { it > 0 }?.let { plural(R.plurals.velero_errors, it, it) }).joined(" · "),
             ok =
               when (phase) {
                 "Completed" -> true

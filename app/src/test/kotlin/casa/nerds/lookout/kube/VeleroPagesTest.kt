@@ -38,7 +38,7 @@ class VeleroPagesTest {
     val page = VeleroPages.backup(named("backups", "media-fs2"), volumes, now).en()
     assertEquals("Completed", page.headline)
     assertNull(page.problem)
-    assertEquals(listOf(Stat("29/29", "items"), Stat("0", "errors"), Stat("0", "warnings"), Stat("5 s", "took"), Stat("29 d", "expires in")), page.stats)
+    assertEquals(listOf(Stat("29/29", "items"), Stat("0", "errors"), Stat("0", "warnings"), Stat("5 s", "took")), page.stats)
     assertEquals("media", page.rows.first { it.first == "Namespaces" }.second)
     assertEquals("default", page.rows.first { it.first == "Storage location" }.second)
     assertEquals("Volumes", page.listTitle)
@@ -54,7 +54,7 @@ class VeleroPagesTest {
   fun aScheduledBackupThatPartlyFailed() {
     val page = VeleroPages.backup(named("backups", "daily-20261208051508"), now = now).en()
     assertEquals("Partially failed", page.headline)
-    assertEquals("1 errors: velero backup logs daily-20261208051508 tells which", page.problem)
+    assertEquals("1 error: velero backup logs daily-20261208051508 tells which", page.problem)
     assertEquals(Stat("1", "errors", warn = true), page.stats[1])
     assertEquals("daily", page.rows.first { it.first == "Schedule" }.second)
     assertEquals("media, home", page.rows.first { it.first == "Namespaces" }.second)
@@ -82,8 +82,17 @@ class VeleroPagesTest {
     assertEquals("3 min ago · Completed", page.rows.first { it.first == "Last backup" }.second)
     assertEquals("secrets", page.rows.first { it.first == "Resources left out" }.second)
     assertEquals(listOf("hourly-home-20261208051408", "hourly-home-20261208051643"), page.entries.map { it.title })
-    assertEquals(Entry("hourly-home-20261208051408", "Partially failed · 5 min ago · 1 errors", ok = false, target = Ref("Backup", "velero", "hourly-home-20261208051408", "velero.io")), page.entries.first())
+    assertEquals(Entry("hourly-home-20261208051408", "Partially failed · 5 min ago · 1 error", ok = false, target = Ref("Backup", "velero", "hourly-home-20261208051408", "velero.io")), page.entries.first())
     assertEquals(true, page.entries.last().ok)
+  }
+
+  @Test
+  fun aScheduleSaysWhatNowSaysOfItsBackups() {
+    val backups = list("backups").filter { it.toString().contains("\"velero.io/schedule-name\":\"daily\"") }
+    val page = VeleroPages.schedule(named("schedules", "daily"), backups, now).en()
+    assertEquals("Needs a look", page.headline)
+    assertEquals("2 backups failed in the last day, the last 4 min ago", page.problem)
+    assertEquals(Stat("4 min ago", "last backup", warn = true), page.stats[1])
   }
 
   @Test

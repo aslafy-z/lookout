@@ -2708,9 +2708,15 @@
     <string name="velero_phase_canceling">Canceling</string>
     <string name="velero_phase_canceled">Canceled</string>
     <string name="velero_backup_failed">The backup failed.</string>
-    <string name="velero_backup_partial">%1$d errors: velero backup logs %2$s tells which</string>
+    <plurals name="velero_backup_partial">
+        <item quantity="one">%1$d error: velero backup logs %2$s tells which</item>
+        <item quantity="other">%1$d errors: velero backup logs %2$s tells which</item>
+    </plurals>
     <string name="velero_restore_failed">The restore failed.</string>
-    <string name="velero_restore_partial">%1$d errors: velero restore logs %2$s tells which</string>
+    <plurals name="velero_restore_partial">
+        <item quantity="one">%1$d error: velero restore logs %2$s tells which</item>
+        <item quantity="other">%1$d errors: velero restore logs %2$s tells which</item>
+    </plurals>
     <string name="velero_restore_stuck">%1$s for %2$s</string>
     <string name="velero_schedule_enabled">Enabled</string>
     <string name="velero_schedule_paused">Paused</string>
@@ -2730,7 +2736,10 @@
     <string name="velero_paused">paused</string>
     <string name="velero_of">%1$d of %2$d</string>
     <string name="velero_failed_count">%1$d failed</string>
-    <string name="velero_errors">%1$d errors</string>
+    <plurals name="velero_errors">
+        <item quantity="one">%1$d error</item>
+        <item quantity="other">%1$d errors</item>
+    </plurals>
     <string name="velero_hooks">%1$d run, %2$d failed</string>
     <string name="list_velero_volumes">Volumes</string>
     <string name="list_velero_backups">Backups</string>
@@ -2745,7 +2754,6 @@
     <string name="stat_velero_items">items</string>
     <string name="stat_velero_errors">errors</string>
     <string name="stat_velero_warnings">warnings</string>
-    <string name="stat_velero_expires_in">expires in</string>
     <string name="stat_velero_next_run">next run</string>
     <string name="stat_velero_last_backup">last backup</string>
     <string name="stat_velero_backups">backups</string>
