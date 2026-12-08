@@ -202,7 +202,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
@@ -217,7 +217,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, volumes = fresh.volumes, alertRules = fresh.alertRules))
                 }
             }
             send(current)
