@@ -2419,6 +2419,7 @@
     <string name="talos_op_no_field">(no field)</string>
     <string name="talos_op_restarts">The machine restarts %1$s</string>
     <string name="talos_op_reboot_accepted">The machine accepted the reboot</string>
+    <string name="etcd_unlisted">Without a leader etcd lists no member: each control plane below tells of its own.</string>
     <string name="talos_op_leadership_handed">Leadership handed to %1$s</string>
     <string name="talos_op_not_leader">This member was not the leader: nothing changed</string>
     <string name="talos_op_role">The Talos API refused: this takes a talosconfig with the os:admin or os:operator role</string>

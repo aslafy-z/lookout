@@ -442,12 +442,12 @@ class ClusterData(
     talosCall {
       val talos = talos()
       try {
-        talos.etcdViews(node)
+        talos.etcdViews(node).views
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         if (node == null) throw e
-        talos.etcdViews(null)
+        talos.etcdViews(null).views
       }
     }
 
