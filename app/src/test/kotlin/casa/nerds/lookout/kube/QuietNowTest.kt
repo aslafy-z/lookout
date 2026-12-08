@@ -80,6 +80,13 @@ class QuietNowTest {
     assertTrue(QuietNow.comingUp(null, emptyList(), emptyList()).isEmpty)
   }
 
+  @Test
+  fun plannedRunsComeFirstAndLeaveOnceTheirTimeHasPassed() {
+    val runs = listOf(ComingUp.Run("Schedule", "velero", "nightly", now.plusSeconds(1800), "velero.io"), ComingUp.Run("CronJob", "media", "backup", now.plusSeconds(600)), ComingUp.Run("CronJob", "media", "gone", now.minusSeconds(5)))
+    val all = QuietNow.comingUp(null, listOf(ComingUp.Certificate("home", "c", inDays(5), null)), listOf(ComingUp.Volume("shop", "a", 80, 80, 100)), runs, now)
+    assertEquals(listOf("backup", "nightly", "c", "a"), all.shown.map { (it as? ComingUp.Run)?.name ?: (it as? ComingUp.Certificate)?.name ?: (it as ComingUp.Volume).name })
+  }
+
   private fun app(name: String, finished: String?, phase: String = "Succeeded", history: List<ArgoHistory> = emptyList(), revision: String? = null) =
     ArgoApp(ArgoMeta(name, "argocd"), status = ArgoStatus(sync = ArgoSync("Synced", revision), history = history, operationState = finished?.let { ArgoOperation(phase = phase, finishedAt = it) }))
 

@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.CronRuns
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.QuietNow
@@ -124,13 +125,26 @@ sealed interface NowUiState {
     val kubeconfigAhead: ComingUp.KubeconfigCertificate? = null,
     val certificatesAhead: List<ComingUp.Certificate> = emptyList(),
     val volumesAhead: List<ComingUp.Volume> = emptyList(),
+    /**
+     * The runs planned within the hour, by the source that found them: [CRON_JOBS] here, and one
+     * key per integration that schedules something (its next backups), set with [withRuns].
+     */
+    val runsAhead: Map<String, List<ComingUp.Run>> = emptyMap(),
     /** What Argo CD and Helm changed lately, from the lists their tiles count. */
     val argoSyncs: List<Change.ArgoSync> = emptyList(),
     val helmRevisions: List<Change.HelmRevision> = emptyList(),
   ) : NowUiState {
     /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
     val comingUp: Shown<ComingUp>
-      get() = QuietNow.comingUp(kubeconfigAhead, certificatesAhead, volumesAhead)
+      get() = QuietNow.comingUp(kubeconfigAhead, certificatesAhead, volumesAhead, runsAhead.values.flatten(), Instant.now())
+
+    /** This state with the planned runs of [source] replaced by [runs]; a source that has none any more passes an empty list. */
+    fun withRuns(source: String, runs: List<ComingUp.Run>): Ready = copy(runsAhead = if (runs.isEmpty()) runsAhead - source else runsAhead + (source to runs))
+
+    companion object {
+      /** The source of the CronJobs' next runs in [runsAhead]. */
+      const val CRON_JOBS = "cronjobs"
+    }
 
     val lately: Shown<Change>
       get() = QuietNow.lately(comingUp.shown.size, argoSyncs, helmRevisions)
@@ -203,7 +217,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -289,6 +303,16 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       }
     }
     launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
+    launch {
+      // The list is read seldom; which runs fall within the hour is worked out again as time passes.
+      data.cronJobs.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { jobs ->
+        while (true) {
+          val runs = withContext(Dispatchers.Default) { CronRuns.ahead(jobs, Instant.now()) }
+          if (current().runsAhead[NowUiState.Ready.CRON_JOBS].orEmpty() != runs) update { it.withRuns(NowUiState.Ready.CRON_JOBS, runs) }
+          delay(RECHECK)
+        }
+      }
+    }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
     launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)) } } }
     launch {
@@ -544,7 +568,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   private companion object {
     const val SAVE_DELAY = 1_000L
 
-    /** How often a pending Helm release is checked against its grace between two reads of the list. */
+    /** How often what time alone changes is looked at again between two reads: a pending Helm release against its grace, the runs within the hour. */
     const val RECHECK = 60_000L
   }
 }

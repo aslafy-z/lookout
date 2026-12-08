@@ -17,6 +17,12 @@ sealed interface ComingUp {
   /** The client certificate of the kubeconfig, which nothing renews. */
   data class KubeconfigCertificate(val ends: Instant) : ComingUp
 
+  /**
+   * A run planned at [at] of the object [kind] [name], which [group] places when its kind is not
+   * a built-in one: the next run of a CronJob, or what an integration schedules (a backup).
+   */
+  data class Run(val kind: String, val namespace: String, val name: String, val at: Instant, val group: String? = null) : ComingUp
+
   /** A claim whose volume fills up, [percent] of its bytes used. */
   data class Volume(val namespace: String, val name: String, val percent: Int, val usedBytes: Long, val capacityBytes: Long) : ComingUp
 }
@@ -50,6 +56,9 @@ object QuietNow {
 
   /** A certificate that ends within this is told ahead. */
   val CERTIFICATE_AHEAD: Duration = Duration.ofDays(30)
+
+  /** A planned run is told this long before it starts. */
+  val RUN_AHEAD: Duration = Duration.ofHours(1)
 
   /** A volume this full, in percent of its bytes, is told ahead of [Attention.VOLUME_WARN]. */
   const val VOLUME_AHEAD = 70
@@ -98,13 +107,19 @@ object QuietNow {
       .sortedWith(compareBy({ -it.percent }, { it.namespace }, { it.name }))
   }
 
-  /** What has a date first, the soonest first, then the volumes: [SHOWN] lines of them. */
-  fun comingUp(kubeconfig: ComingUp.KubeconfigCertificate?, certificates: List<ComingUp.Certificate>, volumes: List<ComingUp.Volume>): Shown<ComingUp> {
+  /**
+   * What has a date first, the soonest first, then the volumes: [SHOWN] lines of them. [runs]
+   * are the planned runs of every source that has some (CronJobs, the schedules of an
+   * integration), each within [RUN_AHEAD] when its source found it; the ones [now] has passed
+   * are left out.
+   */
+  fun comingUp(kubeconfig: ComingUp.KubeconfigCertificate?, certificates: List<ComingUp.Certificate>, volumes: List<ComingUp.Volume>, runs: List<ComingUp.Run> = emptyList(), now: Instant = Instant.MIN): Shown<ComingUp> {
     val dated =
-      (listOfNotNull<ComingUp>(kubeconfig) + certificates).sortedBy {
+      (listOfNotNull<ComingUp>(kubeconfig) + certificates + runs.filter { it.at.isAfter(now) }).sortedBy {
         when (it) {
           is ComingUp.Certificate -> it.ends
           is ComingUp.KubeconfigCertificate -> it.ends
+          is ComingUp.Run -> it.at
           is ComingUp.Volume -> Instant.MAX
         }
       }
