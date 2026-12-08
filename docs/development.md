@@ -187,11 +187,12 @@ what a homelab runs, healthy overall:
   release is failed. They come from one local chart, `dev/demo/helm/app`,
   packaged under the name and versions of the real chart at each revision,
   with the values of `dev/demo/helm/values/`: nothing is pulled.
-- Six things for Now, and no more: a pod that crashes on a CUDA error, a
+- Eight things for Now, and no more: a pod that crashes on a CUDA error, a
   pod no machine can take (it asks for a GPU), a backup CronJob whose last
   run failed, a certificate three days from its end, an Argo CD
-  application out of sync and the failed Helm release. Two alerts fire, on
-  the first and the fourth.
+  application out of sync, the failed Helm release, and the two volumes
+  nearly full (the first PostgreSQL instance and the photo library). Two
+  alerts fire, on the first and the fourth.
 - For the pages that tell no Now item: an autoscaler that holds Immich's
   server at its maximum of two past its CPU target, a budget over it that
   lets one pod go and one over the single Home Assistant pod that lets none
