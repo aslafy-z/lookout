@@ -5,6 +5,8 @@ import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.integrations.LogStore
+import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
@@ -27,6 +29,7 @@ import casa.nerds.lookout.talos.FileContent
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.text.raw
 import java.io.File
+import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
@@ -196,5 +199,23 @@ class DemoDataSetTest {
     assertTrue(silent.map { it.metadata.name }.toString(), running.size >= 50 && silent.size <= running.size / 10)
     val looping = kube.listPods("media").items.first { it.metadata.name.startsWith("immich-machine-learning") }
     assertTrue(kube.logs("media", looping.metadata.name, null, previous = true, tailLines = 5).isNotBlank())
+  }
+
+  @Test
+  fun theLogStoreKeptEveryRunOfTheCrashLoop() = runBlocking {
+    val store = LogStore(kube, Integration(IntegrationKind.VICTORIA_LOGS, raw(""), ServiceRef("logging", "vlsingle-lookout", 9428)))
+    val looping = kube.listPods("media").items.first { it.metadata.name.startsWith("immich-machine-learning") }
+    val restarts = looping.status.containerStatuses.single().restartCount
+    val now = Instant.now()
+    val lines = store.page(LogSubject("Pod", "media", looping.metadata.name), now.minus(Duration.ofDays(1)), now)
+    // One failure a run: those the kubelet no longer has and the last one.
+    val failures = lines.filter { "CUDA error" in it.text }
+    assertEquals(restarts + 1, failures.size)
+    assertEquals(failures.size, failures.map { it.time }.distinct().size)
+    // No run before the pod started, which the API server tells as it tells the lines: moved to now.
+    val started = Instant.parse(looping.status.startTime!!).minusSeconds(1)
+    assertTrue(lines.all { it.time.isAfter(started) && it.time.isBefore(now) })
+    // The Deployment's history is its pods': this one.
+    assertEquals(lines.size, store.page(LogSubject("Deployment", "media", "immich-machine-learning"), now.minus(Duration.ofDays(1)), now).size)
   }
 }

@@ -67,7 +67,8 @@ internal object DemoQuiet {
       else -> summary
     }
 
-  private fun failing(name: String?): Boolean = name != null && FAILING.any { name.startsWith(it) }
+  /** Whether [name] is an object of a workload that fails in the demo, which the quiet day never had. */
+  fun failing(name: String?): Boolean = name != null && FAILING.any { name.startsWith(it) }
 
   private fun name(obj: JsonObject): String? = (obj["metadata"] as? JsonObject)?.str("name")
 

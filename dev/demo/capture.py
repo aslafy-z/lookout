@@ -4,7 +4,9 @@
 Reads the cluster through `kubectl proxy`, as Lookout reads it, and writes what the in-app demo
 answers with to app/src/main/assets/demo/cluster.json: discovery, every listable kind, the
 pod table, a few log lines per container, the alerts and silences of the Alertmanager, and
-what each kubelet's stats/summary tells of the claims' volumes (see kubelets). The status of
+what each kubelet's stats/summary tells of the claims' volumes (see kubelets). The lines the
+log store kept of the runs a kubelet no longer has are made from the run before the current
+one (see history). The status of
 each autoscaler, disruption budget and quota is made from the pods held, and each VPA's from
 VPA_RECOMMENDATIONS (see policies).
 
@@ -14,9 +16,10 @@ fake, but the release a Secret of Helm holds: that one keeps what the Helm scree
 (see helm_release). What the kubelet of a machine in Docker reads from the host becomes the
 machine's own (see own_node): its capacity, its disk, its kernel and swap, and the processors
 Go programs count in their logs. Left out: leases (they change every few seconds), certificate
-signing requests, the schemas of CRDs, the warnings about the disk of the host, and the Services
-of the metric and log stores, whose queries are bound to a time range that canned answers
-cannot follow. The capture fails when it holds the name of this host or of the person running
+signing requests, the schemas of CRDs, the warnings about the disk of the host, and the Service
+of the metric store, whose queries are bound to a time range that canned answers cannot follow
+(the Service of the log store stays: the demo answers its queries from the lines held). The
+capture fails when it holds the name of this host or of the person running
 it, or one of the host's figures (see check).
 
 Run from the repository root; KUBECONFIG is never read, only the demo's own kubeconfig. With
@@ -49,8 +52,8 @@ TABLE = "application/json;as=Table;v=v1;g=meta.k8s.io,application/json"
 
 # Lists left out whole: they change every few seconds, or hold key material of the cluster.
 SKIPPED = {"coordination.k8s.io/v1/leases", "certificates.k8s.io/v1/certificatesigningrequests", "events.k8s.io/v1/events"}
-# Services of the metric and log stores: their queries name a time range a canned answer cannot follow.
-DROPPED_SERVICES = {("monitoring", "vmsingle-lookout"), ("logging", "vlsingle-lookout")}
+# The Service of the metric store: its queries name a time range a canned answer cannot follow.
+DROPPED_SERVICES = {("monitoring", "vmsingle-lookout")}
 ALERTMANAGER = ("monitoring", "alertmanager-operated", 9093)
 LOG_LINES = 25
 SYSTEM_LOG_LINES = 8
@@ -278,6 +281,61 @@ def own_logs(logs, pods, nodes):
         ns, name = key.split("/")[:2]
         count = cores.get(node_of.get((ns, name)))
         out[key] = re.sub(r"GOMAXPROCS=\d+", f"GOMAXPROCS={count}", text) if count else text
+    return out
+
+
+def restart_delay(restart):
+    """The seconds the kubelet waits before the [restart]th restart of a container: none, then 10 doubled each time, 300 at most."""
+    return 0 if restart < 2 else min(10 * 2 ** (restart - 2), 300)
+
+
+def at(time, moved):
+    """[time] as the API server writes one, [moved] seconds later, its fraction kept as written."""
+    then = datetime.strptime(time[:19], "%Y-%m-%dT%H:%M:%S") + timedelta(seconds=moved)
+    return then.strftime("%Y-%m-%dT%H:%M:%S") + time[19:]
+
+
+def run_at(text, moved):
+    """The lines of a run as it wrote them [moved] seconds later: the time of each line, and that time where the line itself tells it (the formats of dev/demo/standin)."""
+    told = ("%m/%d/%y %H:%M:%S", "%Y-%m-%dT%H:%M:%S.000Z", "%m%d %H:%M:%S.000000", "%s")
+    out = []
+    for line in text.splitlines():
+        time, _, said = line.partition(" ")
+        was = datetime.strptime(time[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        for form in told:
+            said = said.replace(was.strftime(form), (was + timedelta(seconds=moved)).strftime(form))
+        out.append(f"{at(time, moved)} {said}")
+    return "\n".join(out) + "\n"
+
+
+def history(logs, pods):
+    """What the log store kept of a container that restarted, beyond the two runs its kubelet
+    still has: each earlier run of this pod, by `namespace/pod/container`, oldest first. The
+    store itself is not read, its answers being bound to the time of the question: a stand-in
+    writes the same lines at every run, so each earlier run is the run before the current one,
+    written when the kubelet's restart delays say it started, and never before the pod did."""
+    out = {}
+    for pod in pods:
+        ns, name = pod["metadata"]["namespace"], pod["metadata"]["name"]
+        status = pod.get("status", {})
+        for container in (status.get("initContainerStatuses") or []) + (status.get("containerStatuses") or []):
+            last = container.get("lastState", {}).get("terminated")
+            text = logs.get(f"{ns}/{name}/{container['name']}/previous")
+            if not last or not text or not status.get("startTime"):
+                continue
+            seconds = lambda time: datetime.fromisoformat(time.replace("Z", "+00:00")).timestamp()
+            # The run that ended last is the one before the current run, or the last one when none runs now.
+            run = container["restartCount"] + (0 if "running" in container.get("state", {}) else 1)
+            lasted = seconds(last["finishedAt"]) - seconds(last["startedAt"])
+            moved, runs = 0, []
+            while run > 1:
+                moved -= restart_delay(run - 1) + lasted
+                run -= 1
+                if seconds(last["startedAt"]) + moved < seconds(status["startTime"]):
+                    break
+                runs.insert(0, run_at(text, moved))
+            if runs:
+                out[f"{ns}/{name}/{container['name']}"] = "".join(runs)
     return out
 
 
@@ -629,6 +687,7 @@ def main():
         data = json.loads(OUT.read_text())
         data["lists"]["v1/nodes"] = [own_node(n) for n in data["lists"]["v1/nodes"]]
         data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
+        data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = policies(data["lists"], data["capturedAt"])
         data = vpa_discovery(data)
@@ -646,6 +705,7 @@ def main():
         }
         data["lists"], releases = lists(base, discovery)
         data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
+        data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = policies(data["lists"], data["capturedAt"])
         data = vpa_discovery(data)

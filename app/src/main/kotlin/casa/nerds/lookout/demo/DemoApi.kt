@@ -23,6 +23,7 @@ import okhttp3.HttpUrl
  * What the API server of the demo cluster answers, from [data]: reads of lists, of objects, of
  * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
+ * A Service held answers the query of a log history as VictoriaLogs does, from the lines held.
  * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
  * even pretended. While [quiet] says so, the answers are those of [DemoQuiet].
  */
@@ -63,7 +64,10 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     val objects = data.list("$groupVersion/$plural")?.let { if (quiet()) DemoQuiet.list("$groupVersion/$plural", it, data.capturedAt) else it } ?: return notFound()
     if (name == null) return list(groupVersion, plural, objects, namespace, url, accept, shift)
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
-    if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) return proxied("$namespace/$name", sub.drop(1), shift)
+    if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) {
+      val held = objects.any { meta(it, "namespace") == namespace && meta(it, "name") == name.substringBefore(':') }
+      return if (held && sub.drop(1) == LOGSQL) stored(url, shift) else proxied("$namespace/$name", sub.drop(1), shift)
+    }
     obj ?: return status(NOT_FOUND, "$plural \"$name\" not found", "NotFound")
     return when {
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
@@ -134,6 +138,48 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     return Answer(OK, body, contentType = "text/plain", stays = url.queryParameter("follow") == "true")
   }
 
+  /**
+   * What VictoriaLogs answers the query `LogQueries.victoriaPath` writes: the lines held of the
+   * pods it names, written in [start, end), the newest `limit` of them first, one JSON object a
+   * line with the fields vlagent sets.
+   */
+  private fun stored(url: HttpUrl, shift: Duration): Answer {
+    val query = url.queryParameter("query").orEmpty()
+    fun time(name: String) = url.queryParameter(name)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val namespace = NAMESPACE_IS.find(query)?.let { unquoted(it.groupValues[1]) }
+    val pod = POD_IS.find(query)
+    val refused = Answer(BAD_REQUEST, "cannot parse query [$query]", contentType = "text/plain")
+    if (namespace == null || pod == null) return refused
+    val wanted = unquoted(pod.groupValues[2])
+    val named: (String) -> Boolean =
+      if (pod.groupValues[1] == "=") { name -> name == wanted } else (runCatching { Regex(wanted) }.getOrNull() ?: return refused).let { pattern -> { name -> pattern.containsMatchIn(name) } }
+    val container = CONTAINER_IS.find(query)?.let { unquoted(it.groupValues[1]) }
+    val start = time("start") ?: Instant.MIN
+    val end = time("end") ?: Instant.MAX
+    val lines =
+      data
+        .stored(namespace, { named(it) && !(quiet() && DemoQuiet.failing(it)) }, container)
+        .mapNotNull { stored ->
+          val line = DemoData.shiftedLines(stored.line, shift)
+          val at = line.substringBefore(' ')
+          runCatching { Instant.parse(at) }.getOrNull()?.takeIf { !it.isBefore(start) && it.isBefore(end) }?.let { Triple(it, stored, line.substringAfter(' ', "")) }
+        }
+        .sortedByDescending { it.first }
+        .take(url.queryParameter("limit")?.toIntOrNull() ?: Int.MAX_VALUE)
+    val body =
+      lines.joinToString("") { (at, stored, message) ->
+        buildJsonObject {
+            put("_time", at.toString())
+            put("_msg", message)
+            put("kubernetes.pod_namespace", namespace)
+            put("kubernetes.pod_name", stored.pod)
+            put("kubernetes.container_name", stored.container)
+          }
+          .toString() + "\n"
+      }
+    return Answer(OK, body, contentType = "application/stream+json")
+  }
+
   /** What a service answered at the capture; anything else it was never asked for is not there. */
   private fun proxied(service: String, path: List<String>, shift: Duration): Answer {
     val at = "/" + path.joinToString("/")
@@ -194,6 +240,16 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     private const val NOT_FOUND = 404
     private const val RESOURCE_VERSION = "1"
     private val REVIEWS = listOf("apis", "authorization.k8s.io", "v1")
+    private val LOGSQL = listOf("select", "logsql", "query")
+
+    /** The filters of a LogsQL query on the fields vlagent sets, the value of each as a quoted string. */
+    private const val QUOTED = """"((?:[^"\\]|\\.)*)""""
+    private val NAMESPACE_IS = Regex("""kubernetes\.pod_namespace:=$QUOTED""")
+    private val POD_IS = Regex("""kubernetes\.pod_name:([=~])$QUOTED""")
+    private val CONTAINER_IS = Regex("""kubernetes\.container_name:=$QUOTED""")
+    private val ESCAPED = Regex("""\\(.)""")
+
+    private fun unquoted(value: String): String = ESCAPED.replace(value) { it.groupValues[1] }
 
     private fun meta(obj: JsonObject, field: String): String? = (obj["metadata"] as? JsonObject)?.str(field)
 

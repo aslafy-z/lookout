@@ -55,6 +55,13 @@ running pods held rather than read (a host path in Docker reports the
 host's disk): every claim a running pod mounts reports its own size, less
 what ext4 keeps, filled as `VOLUME_FILLS` says (the photo library 91 %, the
 first PostgreSQL instance 96 %, the others 12 to 64 % by name).
+The Service of VictoriaLogs is held and the store is not read (its answers
+are bound to the time of the question): the app answers the history of a
+log from the lines held. A kubelet keeps two runs of a container, so the
+earlier runs of one that restarted are made (`history`): a stand-in writes
+the same lines at every run, and each earlier run is the run before the
+current one, written when the kubelet's restart delays (none, 10 s, 20 s,
+up to 5 min) say it started, never before its pod did.
 The status of each autoscaler, PodDisruptionBudget and ResourceQuota is
 made from the pods held as their controllers make it: an autoscaler reads
 the CPU load `AUTOSCALER_LOADS` gives it (the demo has no metrics-server;

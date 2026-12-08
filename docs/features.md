@@ -1467,8 +1467,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   the Files screen shows its size and type; no machine in Docker holds an
   image). Reboots, restarts, etcd changes and the debug shell are refused
   like any change. The kernel log is empty (in Docker it is the host's),
-  and there is no metric or log store (their queries follow a time range a
-  canned answer cannot). A "Demo" tag follows
+  and there is no metric store (its queries follow a time range a canned
+  answer cannot). Its VictoriaLogs answers the history of a log from the
+  lines held: those of the current run and of the run before, and of each
+  earlier run of a container that restarted, so the history of the
+  crash-looping pod shows its error once a run. A "Demo" tag follows
   its name on Now, in the cluster sheet, in Settings and on its page, whose
   Remove takes it out of the list; importing a kubeconfig puts the new
   cluster in use in its place.

@@ -215,7 +215,8 @@ package `casa.nerds.lookout`).
   the canned answers: discovery, `Access` and its reviews (every list is
   allowed), the pod table, metadata lists, label and field selectors,
   logs, watches (open and quiet until left), the Alertmanager behind the
-  proxy, and every screen, Now and the integrations. A fake `KubeClient`
+  proxy, the LogsQL query of a log history (answered from the lines held,
+  as VictoriaLogs writes them), and every screen, Now and the integrations. A fake `KubeClient`
   would have skipped that code. `DemoData` holds what `dev/demo/capture.py`
   read of lookout-demo (`assets/demo/cluster.json`, one line of JSON) and
   moves every time in an answer by the time since the capture. Every
