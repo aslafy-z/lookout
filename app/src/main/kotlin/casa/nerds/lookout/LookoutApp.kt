@@ -311,8 +311,9 @@ fun LookoutApp() {
           predictivePopTransitionSpec = { pop() },
           entryProvider = { key -> ListDetailSceneStrategy.withPane(key, screens(key)) },
         )
-        // Above the tab bar, so it covers no header and no action.
-        UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        // Above the tab bar, so it covers no header and no action. Settings says the same in its
+        // Updates section, so the toast leaves it alone there.
+        if (backStack.lastOrNull() != SettingsKey) UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
       }
     }
     // Over the app, so Now is already loading behind the last step; under the lock.

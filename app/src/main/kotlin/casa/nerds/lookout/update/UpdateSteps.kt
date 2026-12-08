@@ -30,7 +30,7 @@ internal class UpdateSteps(
   val lastCheck: StateFlow<Long?> = _lastCheck.asStateFlow()
 
   /** Why the last check, download or install failed. */
-  val error = MutableStateFlow<String?>(null)
+  val error = MutableStateFlow<UpdateError?>(null)
 
   private val _dismissed = MutableStateFlow(prefs.getLong(KEY_DISMISSED, 0))
 
@@ -88,7 +88,7 @@ internal class UpdateSteps(
         forget()
       }
     } catch (e: UpdateException) {
-      error.value = e.message
+      error.value = UpdateError(UpdateError.Step.CHECK, e.message)
     } finally {
       // A check that failed or was cancelled (its screen was left) leaves what was known before it.
       if (state.value == UpdateState.Checking) state.value = before
@@ -110,9 +110,9 @@ internal class UpdateSteps(
         check()
         newer = (state.value as? UpdateState.Available)?.release?.takeIf { it.versionCode != release.versionCode }
       }
-      if (newer == null) error.value = e.message
+      if (newer == null) error.value = UpdateError(UpdateError.Step.DOWNLOAD, e.message)
     } catch (e: UpdateException) {
-      error.value = e.message
+      error.value = UpdateError(UpdateError.Step.DOWNLOAD, e.message)
     } finally {
       // Also when cut short, the state leaves Downloading; a fresh check that answered already
       // set its own, one that failed left the download's.
