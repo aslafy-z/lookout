@@ -207,15 +207,10 @@ def followed(shots, played, steps):
     """
     The app's page as it follows the played change by itself: a still in the middle of each step
     of the story day, by its name, [steps] giving how long each lasts in seconds
-    (`demo/DemoStory.kt`), and whether the page is read again as it starts. By the clock, not
-    by the screen: a page that moves cannot be read.
+    (`demo/DemoStory.kt`). By the clock, not by the screen: a page that moves cannot be read.
     """
     start = played
-    for name, lasts, *read in steps:
-        if read:
-            # A sync Argo CD starts by itself after a refresh is seen at the page's next read: the page is read now.
-            time.sleep(max(0, start + 1 - time.monotonic()))
-            adb("shell", "input", "swipe", "540", "700", "540", "1500", "300")
+    for name, lasts in steps:
         time.sleep(max(0, start + lasts / 2 - 2 - time.monotonic()))
         shots[name] = still()
         start += lasts
@@ -267,17 +262,10 @@ def record(theme, road, pin):
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     shots["on_open"], _ = tap("Open", "Rollout failed", "Owned by Argo CD app")
     shots["workload"] = still()
-    # The chip of the app is past the edge, after the Service and the claim: the row is drawn to its end.
-    y = middle(box(wait("svc"), "svc"))[1]
-    for _ in range(6):
-        if any(found == APP and bounds[2] < shots["workload"].width for found, bounds in texts()):
-            break
-        adb("shell", "input", "swipe", "900", str(y), "200", str(y), "800")
-        time.sleep(1)
-    else:
-        sys.exit(f"no chip of the app {APP} on the Deployment's page")
-    shots["links"] = still()
-    shots["on_app"] = exact(APP)
+    # The banner of the owner opens it.
+    banner = next(bounds for start in ("Open Argo CD app", "Owned by Argo CD app") for text, bounds in texts() if text.startswith(start))
+    shots["on_app"] = middle(banner)
+    adb("shell", "input", "tap", *map(str, shots["on_app"]))
     wait("Application", "Degraded")
     shots["app"] = still()
     if road == "rollback":
@@ -300,7 +288,7 @@ def record(theme, road, pin):
         shots["on_change"], _ = tap("Refresh", "Refresh this application?", DRY_RUN)
         shots["change"] = still()
         shots["on_confirm"] = exact(CONFIRM)
-        followed(shots, unlock(pin), (("refreshing", 10), ("compared", 10), ("applying", 10, "read"), ("waiting", 12)))
+        followed(shots, unlock(pin), (("refreshing", 10), ("compared", 10), ("applying", 10), ("waiting", 12)))
         shots["after"] = refreshed("Nothing needs you", "Changed lately")
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     return shots
@@ -329,8 +317,7 @@ def film(theme, road, shots):
     log = show("log", GLANCE_MS, caption="Logs: the run that just failed")
     frames.append((lens(log, shots["log"], shots["error"], theme, scale), LENS_MS))
     show("now", GLANCE_MS, "on_open", beat=now)
-    show("workload", READ_MS + 300, caption="Owned by Argo CD: no live edit")
-    show("links", GLANCE_MS, "on_app")
+    show("workload", READ_MS + 300, "on_app", "Owned by Argo CD: no live edit")
     if road == "rollback":
         show("app", GLANCE_MS + 300, caption=f"The app: Degraded since #{BAD['id']}")
         show("syncs", READ_MS, "on_entry")
