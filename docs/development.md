@@ -788,7 +788,14 @@ index), drawing the lists.
 ## Releases
 
 `.github/workflows/ci.yml` checks every pull request against `main` the
-same way, unit tests then `assembleRelease`, and publishes nothing.
+same way, unit tests then `assembleRelease`, and keeps the APK for 7 days as
+the run's artifact `lookout-pr-<number>`, signed with `dev/debug.keystore`
+like local builds. To try a pull request on an emulator without building it:
+
+```sh
+gh run download "$(gh pr view <number> --json headRefName -q .headRefName | xargs -I{} gh run list -b {} -w CI -L 1 --json databaseId -q '.[0].databaseId')" -n lookout-pr-<number> -D /tmp/pr-apk
+adb -s <serial> install -r /tmp/pr-apk/*.apk
+```
 
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
 publishes it on one of two channels:
