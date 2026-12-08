@@ -931,6 +931,16 @@ publishes it on one of two channels:
 
 The versionCode is 100 plus the workflow's run number, one counter for both
 channels: a build made later installs over any earlier one, edge or stable.
+
+A pull request's APK takes the code after the newest run of the release
+workflow (`ci.yml` asks the GitHub API for its run number): 100 plus that
+number plus 1. It installs over every edge and stable build published before
+it, with `adb install -r` and no uninstall, and the next edge or stable build,
+which gets that code or a higher one, installs over it in turn. Its
+versionName stays `dev`, so it follows no channel and never offers an update
+by itself; the codes of edge and stable builds are not touched. Two pull
+request APKs built between the same two releases share a code and install over
+each other.
 Each release also carries `SHA256SUMS` and `version.json` (versionCode,
 versionName, channel, apk, sha256, size, signer).
 

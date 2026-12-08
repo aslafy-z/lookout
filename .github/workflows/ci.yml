@@ -3,7 +3,9 @@
 # key the APK is signed with dev/debug.keystore. The APK is kept as an artifact
 # of the run, to install on an emulator without building it locally; it honours
 # the demo's intent extras and the test source of updates, so no debug build is
-# needed for a check.
+# needed for a check. Its versionCode is one above the newest run of release.yml,
+# so it installs over every edge and stable build published before it, and the
+# next one published installs over it (docs/development.md, Releases).
 name: CI
 
 on:
@@ -16,6 +18,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   check:
@@ -33,6 +36,13 @@ jobs:
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
+
+      - name: Version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?per_page=1" -q '.workflow_runs[0].run_number // 0')
+          echo "LOOKOUT_VERSION_CODE=$((100 + last + 1))" >> "$GITHUB_ENV"
 
       - name: Release build
         run: ./gradlew assembleRelease
