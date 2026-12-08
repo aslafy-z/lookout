@@ -134,7 +134,7 @@ class DemoApi(
         method == "PATCH" -> DemoPatch.apply(contentType, now, body.orEmpty()) ?: return status(UNPROCESSABLE, "the patch does not apply to ${target.plural} \"${target.name}\"", "Invalid")
         else -> return refused()
       }
-    if (played) told?.played(clock())
+    if (played) told.played(clock())
     return Answer(if (method == "POST") CREATED else OK, left.toString())
   }
 
