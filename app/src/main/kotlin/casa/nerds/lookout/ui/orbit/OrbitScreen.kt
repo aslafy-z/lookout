@@ -48,6 +48,7 @@ import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
+import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosKey
@@ -114,8 +115,8 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
               items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
             }
           }
-          s.usageSource?.takeIf { s.machines != null }?.let { source ->
-            item(key = "usage-source") { Text(stringResource(R.string.fleet_usage_source, source), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = if (compact) Modifier.padding(top = 8.dp) else Modifier) }
+          s.usage?.takeIf { s.machines != null && it.sources.isNotEmpty() }?.let { usage ->
+            item(key = "usage-source") { Text(usageSourceLine(usage), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = if (compact) Modifier.padding(top = 8.dp) else Modifier) }
           }
           // A Talos cluster without a talosconfig: say what pairing one adds.
           if (!s.talos && talosDetected) {
@@ -125,6 +126,15 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
       }
     }
   }
+}
+
+/** Where the usage of the rows was read: the source of most, then the other and how many machines it read. */
+@Composable
+private fun usageSourceLine(usage: NodeUsages): String {
+  val main = usage.sources.first()
+  val other = usage.sources.getOrNull(1) ?: return stringResource(R.string.fleet_usage_source, main)
+  val count = usage.sourceOf.values.count { it != main }
+  return pluralStringResource(R.plurals.fleet_usage_sources, count, main, other, count)
 }
 
 /** How many machines are ready, in how many sites; in a large cluster ([compact]) the line ends with the menu of its view ([ViewMenu]). */

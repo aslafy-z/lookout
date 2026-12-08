@@ -18,10 +18,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.kube.KubePod
-import casa.nerds.lookout.kube.NodeMetrics
 import casa.nerds.lookout.kube.NodeUsageParse
+import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodMetricsList
 import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
@@ -61,18 +62,41 @@ fun hasMetricsServer(): Boolean {
   return catalog.value?.kinds?.any { it.type.group == METRICS_GROUP } == true
 }
 
-/** CPU and memory a node uses now, as metrics-server tells them, against what it can give to pods. */
+/**
+ * What each machine uses now ([casa.nerds.lookout.data.ClusterData.nodeUsage]), the read the
+ * Machines list shares: one query for all nodes, never one per node.
+ */
 @Composable
-fun NodeTop(node: String, modifier: Modifier = PANEL_PADDING) {
+fun rememberNodeUsage(): Loaded<NodeUsages>? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  return app.data(cluster).nodeUsage.state.collectAsStateWithLifecycle().value
+}
+
+/** CPU and memory [node] uses now in [usage], against what it can give to pods, and where they were read. */
+@Composable
+fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL_PADDING) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val nodes = cluster?.let { app.data(it).nodes.state.collectAsStateWithLifecycle().value.value }
   val allocatable = nodes?.firstOrNull { it.metadata.name == node }?.status?.allocatable.orEmpty()
-  val read = rememberRead("top|node|$node") { kube().get("/apis/metrics.k8s.io/v1beta1/nodes/$node", NodeMetrics.serializer()) }
-  TopPanel(read, modifier) { m ->
-    val usage = Top.node(m)
-    UsageCard(stringResource(R.string.metrics_cpu), usage.cpuCores, allocatable["cpu"]?.let(NodeUsageParse::cores), coresFormat())
-    UsageCard(stringResource(R.string.metrics_memory), usage.memoryBytes, allocatable["memory"]?.let(NodeUsageParse::bytes), ::bytes)
+  val read = usage?.value
+  val now = read?.byNode?.get(node)
+  val source = read?.sourceOf?.get(node) ?: METRICS_SERVER
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (now != null) {
+      UsageCard(stringResource(R.string.metrics_cpu), now.cpuCores, allocatable["cpu"]?.let(NodeUsageParse::cores), coresFormat())
+      UsageCard(stringResource(R.string.metrics_memory), now.memoryBytes, allocatable["memory"]?.let(NodeUsageParse::bytes), ::bytes)
+    }
+    val error = usage?.error?.line(R.string.metrics_unreachable) ?: if (usage == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
+    SourceLine(
+      when {
+        error != null -> error
+        now != null -> stringResource(R.string.top_source, source)
+        read == null -> stringResource(R.string.metrics_reading_now)
+        else -> stringResource(R.string.top_node_unread)
+      }
+    )
   }
 }
 
@@ -110,16 +134,20 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
   Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     loaded?.value?.let { cards(it) }
     val error = loaded?.error?.line(R.string.metrics_unreachable) ?: if (read == null) stringResource(R.string.metrics_unreachable, stringResource(R.string.load_no_cluster)) else null
-    Text(
+    SourceLine(
       when {
         error != null -> error
         loaded?.value == null -> stringResource(R.string.metrics_reading, METRICS_SERVER)
-        else -> stringResource(R.string.top_source)
-      },
-      style = MaterialTheme.typography.labelSmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+        else -> stringResource(R.string.top_source, METRICS_SERVER)
+      }
     )
   }
+}
+
+/** Where the numbers above come from, or why they cannot be read. */
+@Composable
+private fun SourceLine(text: String) {
+  Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** [used] against [of], what the node can give: a bar and how much of it is used. */
@@ -154,4 +182,4 @@ private fun LevelCard(title: String, used: Double?, levels: ResourceLevels, form
 private val PANEL_PADDING = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
 
 private const val METRICS_GROUP = "metrics.k8s.io"
-private const val METRICS_SERVER = "metrics-server"
+private const val METRICS_SERVER = NodeUsageParse.METRICS_SERVER

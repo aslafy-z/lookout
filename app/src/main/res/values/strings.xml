@@ -637,6 +637,7 @@
     <string name="search_more">Show more (%1$d left)</string>
 
     <string name="metrics_reading">Reading metrics from %1$s…</string>
+    <string name="metrics_reading_now">Reading what it uses now…</string>
     <string name="metrics_unreachable">Metrics unreachable: %1$s</string>
     <string name="metrics_retry">Retry</string>
     <string name="metrics_tenant">%1$s · tenant %2$s</string>
@@ -649,7 +650,8 @@
     <string name="metrics_stale">This chart may be old: %1$s</string>
     <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
     <string name="metrics_no_source">No metrics-server and no metrics integration</string>
-    <string name="top_source">Now, from metrics-server</string>
+    <string name="top_source">Now, from %1$s</string>
+    <string name="top_node_unread">No reading of this machine yet</string>
     <string name="top_of_allocatable">%2$d %% of %1$s allocatable</string>
     <string name="top_pods">Pods</string>
     <string name="metrics_cpu">CPU</string>
@@ -1798,6 +1800,7 @@
     <string name="fleet_health_staged">Upgrade staged for the next reboot: %1$s</string>
     <string name="fleet_load_over">Load %1$s, over twice its %2$d CPUs</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>
+    <plurals name="fleet_usage_sources"><item quantity="one">CPU and memory in use from %1$s, and from %2$s for %3$d machine</item><item quantity="other">CPU and memory in use from %1$s, and from %2$s for %3$d machines</item></plurals>
     <string name="fleet_pair_talos">Pair a talosconfig for services, etcd and links</string>
     <string name="machines_refresh">Refresh</string>
     <string name="etcd_machine">Machine</string>

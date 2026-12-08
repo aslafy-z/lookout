@@ -25,9 +25,6 @@ object Top {
     }
   }
 
-  /** The usage of a node, CPU in cores and memory in bytes. */
-  fun node(m: NodeMetrics): NodeUsage = NodeUsage(m.usage["cpu"]?.let(NodeUsageParse::cores), m.usage["memory"]?.let(NodeUsageParse::bytes))
-
   /** The sum of [values]; null when none is known. */
   fun sum(values: List<Double?>): Double? = values.filterNotNull().takeIf { it.isNotEmpty() }?.sum()
 }
