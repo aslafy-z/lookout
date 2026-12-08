@@ -47,6 +47,7 @@
     </plurals>
     <string name="now_argo_app">Argo CD app</string>
     <string name="now_argo_progressing">Progressing for %1$s</string>
+    <string name="now_argo_syncing">Sync running for %1$s</string>
     <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
     <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
     <plurals name="now_failing_detail">
@@ -134,6 +135,7 @@
     <string name="now_group_apps_error">%1$d Argo CD apps with a %2$s</string>
     <string name="now_group_apps_unknown">%1$d Argo CD apps with health Unknown</string>
     <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
+    <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates close to their end, not renewed</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
@@ -897,8 +899,6 @@
     <string name="argo_window_all_lists">every list</string>
     <string name="argo_window_manual">Manual</string>
     <string name="argo_window_manual_allowed">syncs allowed</string>
-    <string name="ceph_subtitle">Rook</string>
-    <string name="ceph_capacity">%1$s of %2$s used · %3$s free</string>
     <string name="argo_progress_asked">Sync asked</string>
     <string name="argo_progress_asked_line">Waiting for Argo CD to start it.</string>
     <string name="argo_progress_asked_auto">Auto-sync asked for it. Waiting for Argo CD to start it.</string>
@@ -938,6 +938,8 @@
     <string name="argo_bar_refreshing">Refreshing…</string>
     <string name="argo_bar_hard_refreshing">Hard refreshing…</string>
     <string name="argo_bar_refreshed">Refreshed: %1$s</string>
+    <string name="ceph_subtitle">Rook</string>
+    <string name="ceph_capacity">%1$s of %2$s used · %3$s free</string>
     <string name="ceph_osds">OSDs</string>
     <string name="ceph_osd_count">%1$d of %2$d up</string>
     <string name="ceph_osds_reading">Reading the OSD pods…</string>

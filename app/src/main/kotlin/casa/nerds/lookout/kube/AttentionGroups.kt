@@ -61,6 +61,7 @@ object Reason {
   const val BLIND = "blind"
   const val HEALTH_UNKNOWN = "health-unknown"
   const val PROGRESSING = "progressing"
+  const val SYNC_RUNNING = "sync-running"
   const val FILLING = "filling"
   const val FULL = "full"
   const val AT_LIMIT = "at-limit"
@@ -161,6 +162,7 @@ val AttentionItem.trouble: String
           sync == "OutOfSync" -> sync
           condition != null -> condition
           health == "Unknown" -> Reason.HEALTH_UNKNOWN
+          syncingSince != null -> Reason.SYNC_RUNNING
           progressingSince != null -> Reason.PROGRESSING
           else -> sync
         }

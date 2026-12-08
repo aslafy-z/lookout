@@ -77,7 +77,16 @@ class AttentionArgoTest {
     val running = """{"phase":"Running","startedAt":"2026-12-06T10:00:00Z"}"""
     val ended = """{"phase":"Succeeded","startedAt":"2026-12-06T10:00:00Z","finishedAt":"2026-12-06T10:01:00Z"}"""
     val items = Attention.argo(listOf(app("waiting", health = "Progressing", operation = running), app("later", health = "Progressing", operation = ended)), now)
-    assertEquals(listOf(AttentionItem.GitOpsApp("waiting", "argocd", "Synced", "Progressing", progressingSince = "2026-12-06T10:00:00Z")), items)
+    assertEquals(listOf(AttentionItem.GitOpsApp("waiting", "argocd", "Synced", "Progressing", progressingSince = "2026-12-06T10:00:00Z", syncingSince = "2026-12-06T10:00:00Z")), items)
+  }
+
+  @Test
+  fun aSyncRunningForOverHalfAnHourListsAHealthyApp() {
+    val long = """{"phase":"Running","startedAt":"2026-12-06T10:00:00Z"}"""
+    val short = """{"phase":"Running","startedAt":"2026-12-06T11:50:00Z"}"""
+    val items = Attention.argo(listOf(app("hung", operation = long), app("fresh", operation = short)), now)
+    assertEquals(listOf(AttentionItem.GitOpsApp("hung", "argocd", "Synced", "Healthy", syncingSince = "2026-12-06T10:00:00Z")), items)
+    assertEquals(Severity.WARN, items.single().severity)
   }
 
   @Test
