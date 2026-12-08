@@ -162,7 +162,8 @@ class UpdateStepsTest {
     answer(500)
     s.check()
     assertEquals(UpdateState.Available(release(140)), s.state.value)
-    assertTrue(s.error.value!!.contains("HTTP 500"))
+    assertTrue(s.error.value!!.words.contains("HTTP 500"))
+    assertEquals(UpdateError.Step.CHECK, s.error.value!!.step)
   }
 
   @Test
@@ -187,7 +188,7 @@ class UpdateStepsTest {
     answer(manifest(140))
     s.download(release(140))
     assertEquals(UpdateState.Available(release(140)), s.state.value)
-    assertEquals(Words.say(txt(R.string.update_apk_gone, "lookout-edge-140-abc1234.apk")), s.error.value)
+    assertEquals(Words.say(txt(R.string.update_apk_gone, "lookout-edge-140-abc1234.apk")), s.error.value?.words)
   }
 
   @Test
@@ -199,7 +200,7 @@ class UpdateStepsTest {
     answer(500)
     s.download(release(140))
     assertEquals(UpdateState.Available(release(140)), s.state.value)
-    assertEquals(Words.say(txt(R.string.update_apk_gone, "lookout-edge-140-abc1234.apk")), s.error.value)
+    assertEquals(Words.say(txt(R.string.update_apk_gone, "lookout-edge-140-abc1234.apk")), s.error.value?.words)
   }
 
   @Test
@@ -210,7 +211,7 @@ class UpdateStepsTest {
     answer("tess")
     s.download(release(140))
     assertEquals(UpdateState.Available(release(140)), s.state.value)
-    assertNotNull(s.error.value)
+    assertEquals(UpdateError.Step.DOWNLOAD, s.error.value?.step)
     assertFalse(s.apkOf(release(140)).exists())
   }
 
