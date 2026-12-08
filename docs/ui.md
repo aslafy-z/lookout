@@ -635,12 +635,37 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
 | Pinned objects | Now (chips) and Search (list, kept at the user's request) | The pin in the header of the object's page |
+| What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
+| What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | Objects opened lately | Search (empty search) | Nowhere |
 | Kinds and namespaces with their counts | Search (empty search) | Nowhere |
 
 A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
+
+### A quiet Now
+
+Under "Nothing needs you", Now tells what comes next instead of leaving the
+page empty: "Coming up" (what will need a person soon, the soonest first)
+and "Changed lately" (what the deploy tools did, the newest first). The
+rules that keep it calm:
+
+- Only while the headline reads "Nothing needs you". With one item on the
+  list, both sections are gone: Now is then about that item.
+- Only from the lists Now already reads for its items and tiles
+  (`kube/QuietNow.kt`). A section never adds a read, and a section with
+  nothing to tell is not shown, title included.
+- A line is a summary that opens the page that owns the fact: the name, one
+  line under it, a chevron. No health glyph and no status color, since
+  nothing of it is wrong, and no snooze, since it asks for nothing.
+- Five lines per section at most, six for both, then "and N more": with
+  the tiles, the page fits a phone without a scroll. "Changed lately" takes
+  the room "Coming up" leaves, two lines at least.
+- "Coming up" stops where the items start: a line and an item never tell
+  the same thing. A certificate, a volume or the kubeconfig's certificate
+  moves from the section to the list when it crosses the threshold of its
+  item.
 
 ### A healthy screen says nothing
 

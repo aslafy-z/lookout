@@ -97,6 +97,12 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.forward.PortForwardsRow
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.ListRow
+import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.timeLeft
+import casa.nerds.lookout.kube.Change
+import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -428,6 +434,77 @@ private fun NowContent(
         }
       }
     }
+    // Once nothing needs a person, the room left tells what will soon and what changed lately.
+    if (s.list?.count == 0) {
+      val comingUp = s.comingUp
+      val lately = s.lately
+      if (!comingUp.isEmpty) item(key = "coming-up") { ComingUpSection(comingUp, s.key, now, navigate) }
+      if (!lately.isEmpty) item(key = "lately") { LatelySection(lately, now, navigate) }
+    }
+  }
+}
+
+/** What will need a person soon, the soonest first: each line opens the page that tells the rest. */
+@Composable
+private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instant, navigate: (NavKey) -> Unit) {
+  QuietSection(stringResource(R.string.now_coming_up), lines.more) {
+    lines.shown.forEachIndexed { i, line ->
+      if (i > 0) Hairline(Modifier.padding(horizontal = 8.dp))
+      when (line) {
+        is ComingUp.Certificate -> {
+          val ends = timeLeft(Duration.between(now, line.ends).seconds)
+          val detail =
+            line.renews?.let { stringResource(R.string.now_ahead_certificate_renews, line.namespace, ends, timeLeft(Duration.between(now, it).seconds)) }
+              ?: stringResource(R.string.now_ahead_certificate, line.namespace, ends)
+          QuietRow(line.name, detail) { navigate(ObjectKey("Certificate", line.namespace, line.name, IntegrationPages.CERT_MANAGER)) }
+        }
+        is ComingUp.KubeconfigCertificate -> {
+          val days = Duration.between(now, line.ends).toDays().toInt()
+          QuietRow(stringResource(R.string.now_kubeconfig_certificate_title), pluralStringResource(R.plurals.now_ahead_kubeconfig, days, days)) { navigate(ClusterKey(cluster)) }
+        }
+        is ComingUp.Volume ->
+          QuietRow(line.name, stringResource(R.string.now_volume_detail, line.namespace, line.percent, bytes(line.usedBytes.toDouble()), bytes(line.capacityBytes.toDouble()))) {
+            navigate(ObjectKey("PersistentVolumeClaim", line.namespace, line.name))
+          }
+      }
+    }
+  }
+}
+
+/** What Argo CD and Helm changed lately, the newest first: each line opens the app or the release. */
+@Composable
+private fun LatelySection(lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit) {
+  QuietSection(stringResource(R.string.now_lately), lines.more) {
+    lines.shown.forEachIndexed { i, line ->
+      if (i > 0) Hairline(Modifier.padding(horizontal = 8.dp))
+      val ago = agoPhrase(line.at, now)
+      when (line) {
+        is Change.ArgoSync ->
+          QuietRow(line.name, line.revision?.let { stringResource(R.string.now_change_argo_revision, it, ago) } ?: stringResource(R.string.now_change_argo, ago)) { navigate(ArgoAppKey(line.namespace, line.name)) }
+        is Change.HelmRevision -> QuietRow(line.name, stringResource(R.string.now_change_helm, line.namespace, line.revision, ago)) { navigate(HelmReleaseKey(line.namespace, line.name)) }
+      }
+    }
+  }
+}
+
+/** A section of a quiet Now: its title, its rows, and how many [more] lines it left out. */
+@Composable
+private fun QuietSection(title: String, more: Int, rows: @Composable () -> Unit) {
+  Column(Modifier.padding(horizontal = 8.dp)) {
+    SectionTitle(title, Modifier.padding(horizontal = 8.dp))
+    rows()
+    if (more > 0) {
+      Text(pluralStringResource(R.plurals.now_quiet_more, more, more), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
+    }
+  }
+}
+
+/** A line of a quiet Now: what it is about, what to know of it, and a tap that opens it. It tells no health: nothing of it is wrong. */
+@Composable
+private fun QuietRow(title: String, detail: String, onClick: () -> Unit) {
+  ListRow(onClick = onClick, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) }) {
+    Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
 

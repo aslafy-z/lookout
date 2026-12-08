@@ -9,8 +9,12 @@ import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Change
+import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.PodLogs
+import casa.nerds.lookout.kube.QuietNow
+import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
@@ -116,7 +120,21 @@ sealed interface NowUiState {
     val kubeconfigCertificate: List<AttentionItem> = emptyList(),
     /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
     val list: NowList? = null,
+    /** What is close to needing a person without being an item yet, each part from the read that finds its items. */
+    val kubeconfigAhead: ComingUp.KubeconfigCertificate? = null,
+    val certificatesAhead: List<ComingUp.Certificate> = emptyList(),
+    val volumesAhead: List<ComingUp.Volume> = emptyList(),
+    /** What Argo CD and Helm changed lately, from the lists their tiles count. */
+    val argoSyncs: List<Change.ArgoSync> = emptyList(),
+    val helmRevisions: List<Change.HelmRevision> = emptyList(),
   ) : NowUiState {
+    /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
+    val comingUp: Shown<ComingUp>
+      get() = QuietNow.comingUp(kubeconfigAhead, certificatesAhead, volumesAhead)
+
+    val lately: Shown<Change>
+      get() = QuietNow.lately(comingUp.shown.size, argoSyncs, helmRevisions)
+
     val items: List<AttentionItem>?
       get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, kubeconfigCertificate) }
   }
@@ -155,7 +173,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               shown
                 ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
-            current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000))
+            current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
@@ -272,7 +290,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     }
     launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
-    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use)) } } }
+    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)) } } }
     launch {
       // Before the first answer nothing is known; a failed read keeps the last answer.
       data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)) } }
@@ -338,7 +356,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               data.alerts.takeIf { alerts },
               data.argoApps.takeIf { argo },
               data.cephClusters.takeIf { ceph },
-              data.certificateTrouble.takeIf { certificates },
+              data.certificates.takeIf { certificates },
               data.databaseTrouble.takeIf { databases },
               data.fluxTrouble.takeIf { flux },
               data.helmReleases.takeIf { helm },
@@ -362,6 +380,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
               certificates = if (certificates) it.certificates else emptyList(),
+              certificatesAhead = if (certificates) it.certificatesAhead else emptyList(),
+              argoSyncs = if (argo) it.argoSyncs else emptyList(),
+              helmRevisions = if (helm) it.helmRevisions else emptyList(),
               databases = if (databases) it.databases else emptyList(),
               flux = if (flux) it.flux else emptyList(),
               helm = if (helm) it.helm else emptyList(),
@@ -375,7 +396,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (alerts) launch { followAlerts(data, update) }
             if (argo) launch { followArgo(data, update) }
             if (ceph) launch { followCeph(data, update) }
-            if (certificates) launch { data.certificateTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(certificates = items) } } }
+            if (certificates) launch { data.certificates.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read -> update { it.copy(certificates = read.trouble, certificatesAhead = read.ahead) } } }
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
             if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items) } } }
             if (helm) launch { followHelm(data, update) }
@@ -400,12 +421,10 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   private suspend fun followArgo(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
-      val (items, line) =
-        withContext(Dispatchers.Default) {
-          Attention.argo(apps, Instant.now()) to Views.apps(apps)
-        }
+      val now = Instant.now()
+      val (items, line, syncs) = withContext(Dispatchers.Default) { Triple(Attention.argo(apps, now), Views.apps(apps), QuietNow.argoSyncs(apps, now)) }
       // The tile warns for every app that has an item.
-      update { it.copy(gitOps = items, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
+      update { it.copy(gitOps = items, argoSyncs = syncs, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
     }
   }
 
@@ -413,8 +432,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     data.helmReleases.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { list ->
       // A pending release turns stuck with time alone, so the list is looked at again between two reads.
       while (true) {
-        val items = withContext(Dispatchers.Default) { Helm.attention(list.releases, Instant.now()) }
-        update { it.copy(helm = items, summary = it.summary.copy(helmDeployed = list.releases.count { r -> r.latest.status == Helm.DEPLOYED }, helmReleases = list.releases.size, helmWarn = items.isNotEmpty())) }
+        val now = Instant.now()
+        val (items, revisions) = withContext(Dispatchers.Default) { Helm.attention(list.releases, now) to QuietNow.helmRevisions(list.releases, now) }
+        update { it.copy(helm = items, helmRevisions = revisions, summary = it.summary.copy(helmDeployed = list.releases.count { r -> r.latest.status == Helm.DEPLOYED }, helmReleases = list.releases.size, helmWarn = items.isNotEmpty())) }
         if (list.releases.none { Helm.isPending(it.latest.status) }) break
         delay(RECHECK)
       }

@@ -1,0 +1,64 @@
+package casa.nerds.lookout.demo
+
+import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.HelmReads
+import casa.nerds.lookout.integrations.Integration
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.integrations.ServiceRef
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.QuietNow
+import casa.nerds.lookout.kube.VolumeStats
+import casa.nerds.lookout.text.raw
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The demo of a quiet day (`demo_quiet`) holds nothing Now lists, and what a quiet Now tells. */
+class DemoQuietTest {
+
+  private val data = listOf("src/main/assets/demo/cluster.json", "app/src/main/assets/demo/cluster.json").map(::File).first { it.exists() }.inputStream().use(DemoData::read)
+  private val now = data.capturedAt
+  private val kube = KubeClient(DemoHttp.SERVER, DemoHttp.client(OkHttpClient()) { DemoApi(data, quiet = { true }, clock = { now }) })
+
+  @Test
+  fun noPodFailsOrWaitsAndNoWorkloadIsShort() = runBlocking {
+    val states = kube.podSummaries().groupBy { it.state }
+    assertEquals(emptyList<String>(), (states[PodState.FAIL].orEmpty() + states[PodState.PENDING].orEmpty()).map { it.name })
+    assertTrue(states[PodState.OK].orEmpty().size >= 80)
+    assertTrue(kube.replicaCounts("Deployment").none { it.short })
+  }
+
+  @Test
+  fun noAlertFiresAndNoAppOrReleaseNeedsAPerson() = runBlocking {
+    val am = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "alertmanager-operated", 9093))
+    assertTrue(Integrations.alerts(kube, am).isEmpty())
+    val apps = Integrations.argoApps(kube, "v1alpha1")
+    assertTrue(apps.size >= 5 && Attention.argo(apps, now).isEmpty())
+    val releases = HelmReads.releases(kube).releases
+    assertEquals(3, releases.size)
+    assertTrue(Helm.attention(releases, now).isEmpty())
+    assertEquals(3, QuietNow.helmRevisions(releases, now).size)
+    assertTrue(QuietNow.argoSyncs(apps, now).isNotEmpty())
+  }
+
+  @Test
+  fun aCertificateAndAVolumeAreComingUp() = runBlocking {
+    val certificates = (kube.raw("/apis/${IntegrationPages.CERT_MANAGER}/v1/certificates")["items"] as JsonArray).map { it as JsonObject }
+    assertTrue(Attention.certificates(certificates, now).isEmpty())
+    assertEquals(listOf("mqtt"), QuietNow.certificates(certificates, now).map { it.name })
+    val claims = kube.get("/api/v1/persistentvolumeclaims", ClaimList.serializer()).items
+    val use = VolumeStats.read(kube, kube.listNodes().items.map { it.metadata.name }, claims)
+    assertTrue(Attention.volumes(use).isEmpty())
+    assertEquals(listOf("pg-main-1" to 78), QuietNow.volumes(use).map { it.name to it.percent })
+  }
+}

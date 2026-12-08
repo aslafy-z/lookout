@@ -41,7 +41,7 @@ class DemoDataSetTest {
   private fun asset(name: String) = listOf("src/main/assets/demo/$name", "app/src/main/assets/demo/$name").map(::File).first { it.exists() }
 
   private val data = asset("cluster.json").inputStream().use(DemoData::read)
-  private val kube = KubeClient(DemoHttp.SERVER, DemoHttp.client(OkHttpClient()) { DemoApi(data) { Instant.now() } })
+  private val kube = KubeClient(DemoHttp.SERVER, DemoHttp.client(OkHttpClient()) { DemoApi(data) })
   private val talos = TalosClient(DemoHttp.talos(OkHttpClient()) { asset("talos.json").inputStream().use { DemoTalos.read(it) } })
 
   @Test
