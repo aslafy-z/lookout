@@ -6,6 +6,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.settings.ClusterPart.ACCESS
 import casa.nerds.lookout.ui.settings.ClusterPart.INTEGRATIONS
+import casa.nerds.lookout.ui.settings.ClusterPart.MACHINES
 import casa.nerds.lookout.ui.settings.ClusterPart.NODE_SHELLS
 import casa.nerds.lookout.ui.settings.ClusterPart.NOT_IN_USE
 import casa.nerds.lookout.ui.settings.ClusterPart.OIDC_FACTS
@@ -56,21 +57,21 @@ class ClusterPartsTest {
 
   @Test
   fun aSignedInManagedClusterHasNoTalosRow() {
-    assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now))
+    assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now))
     // Rancher runs clusters on machines of the person's own, Talos ones included.
     assertTrue(TALOS in ClusterParts.of(CloudProvider.RANCHER, false, signedIn, inUse = true, now))
   }
 
   @Test
   fun otherClustersKeepTheirPage() {
-    assertEquals(listOf(TALOS, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now))
+    assertEquals(listOf(TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now))
     assertEquals(listOf(OIDC_FACTS, SAFETY), ClusterParts.of(null, true, OidcStatus.SignedOut, inUse = true, now))
-    assertEquals(listOf(OIDC_FACTS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now))
+    assertEquals(listOf(OIDC_FACTS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now))
     assertFalse(ClusterParts.signedOut(null, null, now))
   }
 
   @Test
   fun theDemoHasNoTalosToPair() {
-    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, demo = true))
+    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, demo = true))
   }
 }

@@ -316,6 +316,15 @@
     <string name="access_namespace_add">Add</string>
     <string name="access_namespace_remove">Remove</string>
     <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
+    <string name="cluster_machines">Machines</string>
+    <string name="cluster_pool_label">Group nodes by label</string>
+    <string name="cluster_pool_label_auto">found by itself</string>
+    <string name="cluster_pool_label_change">Change</string>
+    <string name="cluster_pool_label_hint">The Machines tab groups the nodes of a large cluster by pool. It knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and its value is the pool, wherever a node carries it.</string>
+    <string name="cluster_pool_label_carried">Labels the nodes carry</string>
+    <string name="cluster_pool_label_invalid">A label key has no space, at most one slash, and 63 characters after it.</string>
+    <string name="cluster_pool_label_save">Group by %1$s</string>
+    <string name="cluster_pool_label_clear">Let Lookout find the pools</string>
     <string name="cluster_safety">Safety</string>
     <string name="cluster_connection">Connection</string>
     <string name="cluster_tls_server_name">TLS server name</string>
@@ -1509,15 +1518,6 @@
     <string name="sites_no_zone">no zone label</string>
 
     <string name="fleet_loading">Reading the machines…</string>
-    <string name="fleet_ready">%1$d/%2$d ready</string>
-    <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
-    <string name="fleet_links_up">links up</string>
-    <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>
-    <string name="fleet_not_ready_for">NotReady %1$s</string>
-    <string name="fleet_cordoned">cordoned</string>
-    <string name="fleet_control_plane">control plane</string>
-    <string name="fleet_worker">worker</string>
-    <string name="fleet_link">link %1$s, handshake %2$s</string>
     <string name="fleet_group_by_pool">By pool</string>
     <string name="fleet_group_by_zone">By zone</string>
     <string name="fleet_group_by_role">By role</string>
@@ -1533,6 +1533,15 @@
     <string name="fleet_load_short">load %1$s on %2$d CPUs</string>
     <string name="fleet_cpu_short">CPU %1$d%%</string>
     <string name="fleet_memory_short">memory %1$d%%</string>
+    <string name="fleet_ready">%1$d/%2$d ready</string>
+    <plurals name="fleet_sites"><item quantity="one">%1$d site</item><item quantity="other">%1$d sites</item></plurals>
+    <string name="fleet_links_up">links up</string>
+    <plurals name="fleet_links_down"><item quantity="one">%1$d link down</item><item quantity="other">%1$d links down</item></plurals>
+    <string name="fleet_not_ready_for">NotReady %1$s</string>
+    <string name="fleet_cordoned">cordoned</string>
+    <string name="fleet_control_plane">control plane</string>
+    <string name="fleet_worker">worker</string>
+    <string name="fleet_link">link %1$s, handshake %2$s</string>
     <string name="fleet_talos_silent">Talos API not answering</string>
     <string name="fleet_failing">%1$d failing</string>
     <string name="fleet_pending">%1$d pending</string>

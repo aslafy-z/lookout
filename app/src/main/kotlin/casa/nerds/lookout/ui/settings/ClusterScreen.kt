@@ -152,6 +152,13 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             item { Section(stringResource(R.string.fleet_integrations)) }
             item { IntegrationList(app, integrations, notRead = connection != null, navigate) }
           }
+          ClusterPart.MACHINES ->
+            item {
+              Column {
+                Section(stringResource(R.string.cluster_machines))
+                PoolLabelRow(app, cluster)
+              }
+            }
           ClusterPart.TALOS ->
             item {
               Column {
