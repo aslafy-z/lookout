@@ -116,26 +116,33 @@ class ClusterAutoscalerTest {
   }
 
   @Test
-  fun theTileCountsNodesAgainstTheSumOfMaximums() {
+  fun theTileCountsTheHealthyNodeGroups() {
     val now = Instant.parse("2026-12-08T05:12:00Z")
     val status = ClusterAutoscaler.status(structured)!!
-    val read = ClusterAutoscaler.read("kube-system", status, ClusterAutoscaler.written(structured, status), now)
-    assertEquals(ClusterAutoscaler.Read(ClusterAutoscaler.items("kube-system", status, ClusterAutoscaler.written(structured, status), now), "Healthy", 7, 15), read)
-    assertEquals("7/15", ClusterAutoscaler.tile(read.state, read.nodes, read.max)?.en())
-    // A group with no maximum leaves the fraction out: the state says it in the page's words.
-    val noMax = status.copy(groups = status.groups + status.groups[0].copy(name = "legacy", min = null, max = null))
-    val loose = ClusterAutoscaler.read("kube-system", noMax, null, now)
-    assertNull(loose.max)
-    assertEquals("Healthy", ClusterAutoscaler.tile(loose.state, loose.nodes, loose.max)?.en())
-    // Maximums of 0 sum to none.
-    val empty = status.copy(groups = listOf(status.groups[2].copy(max = 0)))
-    assertNull(ClusterAutoscaler.read("kube-system", empty, null, now).max)
-    val silent = ClusterAutoscaler.read("kube-system", status, ClusterAutoscaler.written(structured, status), Instant.parse("2026-12-08T05:40:00Z"))
-    assertEquals("Not reporting", ClusterAutoscaler.tile(silent.state, silent.nodes, silent.max)?.en())
-    val old = ClusterAutoscaler.status(readable)!!
-    val unhealthy = ClusterAutoscaler.read("kube-system", old, null, now)
-    assertEquals("5/7", ClusterAutoscaler.tile(unhealthy.state, unhealthy.nodes, unhealthy.max)?.en())
-    assertEquals("Unhealthy", ClusterAutoscaler.tile(unhealthy.state, unhealthy.nodes, null)?.en())
-    assertNull(ClusterAutoscaler.tile(null, 0, null))
+    val written = ClusterAutoscaler.written(structured, status)
+    val read = ClusterAutoscaler.read("kube-system", status, written, now)
+    // eks-gpu backs off: two of three groups are healthy.
+    assertEquals(ClusterAutoscaler.Read(ClusterAutoscaler.items("kube-system", status, written, now), "Healthy", 3, 2), read)
+    assertEquals("2/3", ClusterAutoscaler.tile(read.state, read.groups, read.groupsOk)?.en())
+    // An unhealthy group counts out too.
+    val old = ClusterAutoscaler.read("kube-system", ClusterAutoscaler.status(readable)!!, null, now)
+    assertEquals("1/2", ClusterAutoscaler.tile(old.state, old.groups, old.groupsOk)?.en())
+    // With no group, the state in the page's words.
+    val silent = ClusterAutoscaler.read("kube-system", status.copy(groups = emptyList()), written, Instant.parse("2026-12-08T05:40:00Z"))
+    assertEquals("Not reporting", ClusterAutoscaler.tile(silent.state, silent.groups, silent.groupsOk)?.en())
+    assertEquals("Healthy", ClusterAutoscaler.tile("Healthy", 0, 0)?.en())
+    assertNull(ClusterAutoscaler.tile(null, null, null))
+  }
+
+  @Test
+  fun thePageTellsTheNodesOfTheGroupsMaximums() {
+    val now = Instant.parse("2026-12-08T05:12:00Z")
+    val status = ClusterAutoscaler.status(structured)!!
+    assertEquals(7 to 15, ClusterAutoscaler.capacity(status.groups))
+    assertEquals("7 nodes of 15 at most", ClusterAutoscaler.page(structured, status, null, now).en().rows.toMap()["Capacity"])
+    // A group with no maximum, or maximums that sum to none, leave it out.
+    assertNull(ClusterAutoscaler.capacity(status.groups + status.groups[0].copy(name = "legacy", min = null, max = null)))
+    assertNull(ClusterAutoscaler.capacity(listOf(status.groups[2].copy(max = 0))))
+    assertNull(ClusterAutoscaler.page(structured, status.copy(groups = emptyList()), null, now).en().rows.toMap()["Capacity"])
   }
 }

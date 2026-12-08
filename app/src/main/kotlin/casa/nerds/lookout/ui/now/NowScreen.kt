@@ -388,7 +388,7 @@ private fun NowContent(
         if (s.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
         s.autoscalerAt?.let { ns ->
           add {
-            Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerNodes, m.autoscalerMax)?.text() ?: PENDING, stringResource(R.string.now_tile_autoscaler), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty()) {
+            Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerGroups, m.autoscalerGroupsOk)?.text() ?: PENDING, pluralStringResource(R.plurals.now_tile_node_groups, m.autoscalerGroups ?: 0), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty()) {
               navigate(ObjectKey("ConfigMap", ns, ClusterAutoscaler.STATUS))
             }
           }

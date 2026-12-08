@@ -45,10 +45,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   and under their limits) of all, amber while a pool or a NodeClaim has an
   item; it opens that pool when one alone is flagged, else the NodePools in
   Search, whose rows say "At its limits" or "Not ready". With Cluster
-  Autoscaler found by its status, a tile shows its node groups' nodes of the
-  sum of their maximums ("42/60"; its state in the page's words, "Healthy",
-  "Not reporting", when a group has no maximum or it is silent), amber
-  while it has an item, opening its page. The tiles of the integrations
+  Autoscaler found by its status, a tile counts its node groups healthy and
+  not in backoff of all ("5/5 node groups"; its state in the page's words,
+  "Healthy", "Not reporting", when it has no group), amber while it has an
+  item, opening its page. The tiles of the integrations
   stand three to a row, as many rows as they need.
   With Karpenter found, its NodePools that launch no node (at 95 % of a
   limit, or not Ready: a NodeClass not ready, a spec not valid, nodes that
@@ -465,6 +465,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   (`cluster-autoscaler-status`, in the YAML of 1.30 and later or the text
   of older releases) opens on a page of its own: healthy or not, or not
   reporting when it was not written for 10 min, its nodes in each state,
+  its nodes of the sum of its groups' maximums ("42 nodes of 60 at most",
+  only when every group has one),
   what scale-up and scale-down do and since when, and each node group with
   its nodes against its size range, at its maximum, growing, in backoff with
   the cloud's error, and its nodes to remove; it links the Deployment that

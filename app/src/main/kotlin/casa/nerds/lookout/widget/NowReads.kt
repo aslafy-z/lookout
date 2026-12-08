@@ -73,7 +73,7 @@ data class NowReads(
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
-      s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerNodes = was.autoscalerNodes, autoscalerMax = was.autoscalerMax))
+      s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
     if (scrapeKind != null && scrapeKind in failed) s = s.copy(scrapes = previous.scrapes)
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
@@ -105,8 +105,8 @@ data class NowReads(
         nodePoolsOk = karpenter?.poolsOk,
         nodePools = karpenter?.pools,
         autoscalerState = autoscaler?.state,
-        autoscalerNodes = autoscaler?.nodes,
-        autoscalerMax = autoscaler?.max,
+        autoscalerGroups = autoscaler?.groups,
+        autoscalerGroupsOk = autoscaler?.groupsOk,
       )
     return NowSnapshot(
       core = core,

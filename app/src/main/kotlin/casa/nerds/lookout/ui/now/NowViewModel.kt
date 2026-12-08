@@ -431,8 +431,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
                   nodePoolsOk = m.nodePoolsOk.takeIf { karpenter },
                   nodePools = m.nodePools.takeIf { karpenter },
                   autoscalerState = m.autoscalerState.takeIf { autoscaler },
-                  autoscalerNodes = m.autoscalerNodes.takeIf { autoscaler },
-                  autoscalerMax = m.autoscalerMax.takeIf { autoscaler },
+                  autoscalerGroups = m.autoscalerGroups.takeIf { autoscaler },
+                  autoscalerGroupsOk = m.autoscalerGroupsOk.takeIf { autoscaler },
                 ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
@@ -472,7 +472,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (autoscaler)
               launch {
                 data.autoscalerTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
-                  update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerNodes = read.nodes, autoscalerMax = read.max)) }
+                  update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerGroups = read.groups, autoscalerGroupsOk = read.groupsOk)) }
                 }
               }
             if (scrapes) launch { data.scrapeTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(scrapes = items) } } }

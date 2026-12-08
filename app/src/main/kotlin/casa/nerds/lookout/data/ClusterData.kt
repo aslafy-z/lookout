@@ -418,7 +418,7 @@ class ClusterData(
     Resource(scope, queue) {
       val kube = kube()
       integrations.ready(kube)
-      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, null)
+      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, 0)
       val cm = kube.raw("/api/v1/namespaces/$ns/configmaps/${ClusterAutoscaler.STATUS}")
       withContext(Dispatchers.Default) {
         val status = ClusterAutoscaler.status(cm)

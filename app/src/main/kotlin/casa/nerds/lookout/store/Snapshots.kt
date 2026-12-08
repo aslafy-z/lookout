@@ -40,10 +40,10 @@ data class NowSummary(
   /** Karpenter's NodePools, and how many can launch (Ready, under their limits); null until read. */
   val nodePoolsOk: Int? = null,
   val nodePools: Int? = null,
-  /** Cluster Autoscaler's state, its groups' nodes and the sum of their maximums ([casa.nerds.lookout.kube.ClusterAutoscaler.Read]); null until read. */
+  /** Cluster Autoscaler's state, its node groups and how many are healthy ([casa.nerds.lookout.kube.ClusterAutoscaler.Read]); null until read. */
   val autoscalerState: String? = null,
-  val autoscalerNodes: Int? = null,
-  val autoscalerMax: Int? = null,
+  val autoscalerGroups: Int? = null,
+  val autoscalerGroupsOk: Int? = null,
 )
 
 /** What Now last showed for a cluster, so a cold start opens on it while it reads again. */

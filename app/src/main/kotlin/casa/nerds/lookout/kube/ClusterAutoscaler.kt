@@ -244,6 +244,7 @@ object ClusterAutoscaler {
         status.state?.let { row(R.string.label_autoscaler, it) },
         wide.health?.let { row(R.string.label_health, state(it, wide.healthSince, now)) },
         row(R.string.label_nodes, nodes(c)),
+        capacity(status.groups)?.let { (nodes, max) -> row(R.string.label_capacity, txt(R.string.ca_capacity, nodes, max)) },
         wide.scaleUp?.let { row(R.string.label_scale_up, state(it, wide.scaleUpSince, now)) },
         wide.scaleDown?.let { row(R.string.label_scale_down, listOfNotNull(state(it, wide.scaleDownSince, now), plural(R.plurals.ca_candidates, wide.candidates, wide.candidates).takeIf { wide.candidates > 0 }).joined(" · ")) },
         status.message?.let { row(R.string.label_message, it) },
@@ -320,10 +321,9 @@ object ClusterAutoscaler {
   /**
    * What Now reads of Cluster Autoscaler: its [items], and for its tile its [state] in a word
    * (Healthy, Unhealthy, Initializing, Silent; null when the status does not say) and its node
-   * groups' [nodes] against the sum of their maximums ([max]), null when a group has no maximum
-   * or they sum to none.
+   * [groups], of which [groupsOk] are healthy and not in backoff.
    */
-  data class Read(val items: List<AttentionItem>, val state: String?, val nodes: Int, val max: Int?)
+  data class Read(val items: List<AttentionItem>, val state: String?, val groups: Int, val groupsOk: Int)
 
   /** The [Read] of the status [status] of [namespace], written at [written]. */
   fun read(namespace: String, status: CaStatus?, written: Instant?, now: Instant): Read {
@@ -336,21 +336,27 @@ object ClusterAutoscaler {
         status.state == "Initializing" -> "Initializing"
         else -> status.cluster.health
       }
-    val max = groups.takeIf { g -> g.isNotEmpty() && g.all { it.max != null } }?.sumOf { it.max!! }?.takeIf { it > 0 }
-    return Read(items(namespace, status, written, now), state, groups.sumOf { it.counts.registered }, max)
+    return Read(items(namespace, status, written, now), state, groups.size, groups.count { it.health != "Unhealthy" && !it.backoff })
+  }
+
+  /** The nodes of [groups] and the sum of their maximums; null when a group has no maximum or they sum to none. */
+  fun capacity(groups: List<CaGroup>): Pair<Int, Int>? {
+    if (groups.isEmpty() || groups.any { it.max == null }) return null
+    val max = groups.sumOf { it.max!! }.takeIf { it > 0 } ?: return null
+    return groups.sumOf { it.counts.registered } to max
   }
 
   /** The state of an autoscaler whose status is not written any more. */
   const val SILENT_STATE = "Silent"
 
   /**
-   * What the tile of Cluster Autoscaler shows: its nodes of the sum of its groups' maximums, else
-   * its state in the words of its page; "Not reporting" before any figure when it is silent.
+   * What the tile of Cluster Autoscaler shows: its node groups healthy and not in backoff of all,
+   * else, with no group, its state in the words of its page.
    */
-  fun tile(state: String?, nodes: Int?, max: Int?): Txt? =
+  fun tile(state: String?, groups: Int?, groupsOk: Int?): Txt? =
     when {
+      groups != null && groupsOk != null && groups > 0 -> raw("$groupsOk/$groups")
       state == SILENT_STATE -> txt(R.string.ca_state_silent)
-      nodes != null && max != null -> raw("$nodes/$max")
       state == "Healthy" -> txt(R.string.state_healthy)
       state == "Unhealthy" -> txt(R.string.ca_state_unhealthy)
       state == "Initializing" -> txt(R.string.ca_state_initializing)
