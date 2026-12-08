@@ -23,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +75,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val unreadable by app.clusters.unreadable.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
   var removing by remember { mutableStateOf<UnreadableFile?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
@@ -88,7 +91,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         Column {
           FlatRows(clusters + unreadable) { row ->
             when (row) {
-              is StoredCluster -> ClusterRow(row) { navigate(ClusterKey(row.key)) }
+              is StoredCluster -> ClusterRow(row, inUse = row == selected, onUse = { app.clusters.select(row) }) { navigate(ClusterKey(row.key)) }
               is UnreadableFile -> UnreadableRow(row) { removing = row }
             }
           }
@@ -153,18 +156,27 @@ internal fun Section(title: String) {
 }
 
 /**
- * A stored context, which opens its page: the place to put it in use, sign in, or remove it.
- * Which one is in use is for the pill of Now to tell.
+ * A stored context: its radio puts it in use, the rest of the row opens its page (sign in,
+ * remove, its settings). A context that cannot be read cannot be put in use.
  */
 @Composable
-private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
+private fun ClusterRow(cluster: StoredCluster, inUse: Boolean, onUse: () -> Unit, onOpen: () -> Unit) {
   val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
-  Row(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-      ClusterName(cluster)
-      ContextLine(cluster, status)
+  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Its own 48 dp target, apart from the row that opens the page.
+    RadioButton(
+      selected = inUse,
+      onClick = onUse,
+      enabled = cluster.problem == null,
+      modifier = Modifier.semantics { contentDescription = cluster.context },
+    )
+    Row(Modifier.weight(1f).clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        ClusterName(cluster)
+        ContextLine(cluster, status)
+      }
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

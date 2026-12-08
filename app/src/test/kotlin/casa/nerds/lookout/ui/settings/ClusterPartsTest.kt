@@ -45,33 +45,34 @@ class ClusterPartsTest {
 
   @Test
   fun aSignedOutCloudClusterShowsItsCardAndNothingThatReadsIt() {
-    assertEquals(listOf(SIGN_IN_CARD, SAFETY), ClusterParts.of(CloudProvider.EKS, false, OidcStatus.SignedOut, inUse = true, now))
-    assertEquals(listOf(SIGN_IN_CARD, SAFETY), ClusterParts.of(CloudProvider.EKS, false, OidcStatus.Lapsed("ada"), inUse = true, now))
-    assertEquals(listOf(SIGN_IN_CARD, NOT_IN_USE, SAFETY), ClusterParts.of(CloudProvider.RANCHER, false, OidcStatus.SignedOut, inUse = false, now))
+    assertEquals(listOf(SIGN_IN_CARD, SAFETY), ClusterParts.of(CloudProvider.EKS, false, OidcStatus.SignedOut, inUse = true, now, talos = true))
+    assertEquals(listOf(SIGN_IN_CARD, SAFETY), ClusterParts.of(CloudProvider.EKS, false, OidcStatus.Lapsed("ada"), inUse = true, now, talos = true))
+    assertEquals(listOf(SIGN_IN_CARD, NOT_IN_USE, SAFETY), ClusterParts.of(CloudProvider.RANCHER, false, OidcStatus.SignedOut, inUse = false, now, talos = true))
   }
 
   @Test
   fun aCloudClusterWhoseStateIsNotReadShowsNeitherCardNorReads() {
-    assertEquals(listOf(SAFETY), ClusterParts.of(CloudProvider.EKS, false, null, inUse = true, now))
+    assertEquals(listOf(SAFETY), ClusterParts.of(CloudProvider.EKS, false, null, inUse = true, now, talos = true))
   }
 
   @Test
-  fun aSignedInManagedClusterHasNoTalosRow() {
-    assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now))
+  fun onlyATalosClusterHasATalosRow() {
+    assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = false))
+    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = false))
     // Rancher runs clusters on machines of the person's own, Talos ones included.
-    assertTrue(TALOS in ClusterParts.of(CloudProvider.RANCHER, false, signedIn, inUse = true, now))
+    assertTrue(TALOS in ClusterParts.of(CloudProvider.RANCHER, false, signedIn, inUse = true, now, talos = true))
   }
 
   @Test
   fun otherClustersKeepTheirPage() {
-    assertEquals(listOf(TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now))
-    assertEquals(listOf(OIDC_FACTS, SAFETY), ClusterParts.of(null, true, OidcStatus.SignedOut, inUse = true, now))
-    assertEquals(listOf(OIDC_FACTS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now))
+    assertEquals(listOf(TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true))
+    assertEquals(listOf(OIDC_FACTS, SAFETY), ClusterParts.of(null, true, OidcStatus.SignedOut, inUse = true, now, talos = true))
+    assertEquals(listOf(OIDC_FACTS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now, talos = true))
     assertFalse(ClusterParts.signedOut(null, null, now))
   }
 
   @Test
   fun theDemoHasNoTalosToPair() {
-    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, demo = true))
+    assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true, demo = true))
   }
 }

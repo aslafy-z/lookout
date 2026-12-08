@@ -63,9 +63,6 @@ enum class ClusterPart {
 }
 
 object ClusterParts {
-  /** Clouds that run Kubernetes on machines of their own, which are never Talos machines. */
-  private val MANAGED = setOf(CloudProvider.EKS, CloudProvider.GKE, CloudProvider.AKS, CloudProvider.DIGITALOCEAN)
-
   /**
    * Whether nothing can be read before a sign-in. A cloud cluster whose state is not read yet
    * ([signIn] null) counts as signed out, so what needs the connection never shows for a moment.
@@ -74,9 +71,10 @@ object ClusterParts {
 
   /**
    * The parts of the page, in order. While signed out the parts that read the cluster are left
-   * out: the sign-in card says why, once. The [demo] has no Talos part.
+   * out: the sign-in card says why, once. The Talos part shows only on a [talos] cluster (a
+   * node reports Talos, or a talosconfig is paired), never on the [demo].
    */
-  fun of(cloud: CloudProvider?, oidc: Boolean, signIn: OidcStatus?, inUse: Boolean, nowSeconds: Long, demo: Boolean = false): List<ClusterPart> {
+  fun of(cloud: CloudProvider?, oidc: Boolean, signIn: OidcStatus?, inUse: Boolean, nowSeconds: Long, talos: Boolean, demo: Boolean = false): List<ClusterPart> {
     val out = signedOut(cloud, signIn, nowSeconds)
     return buildList {
       if (cloud != null && signIn != null) add(if (out) ClusterPart.SIGN_IN_CARD else ClusterPart.SIGN_IN_ROW)
@@ -87,7 +85,7 @@ object ClusterParts {
         add(ClusterPart.INTEGRATIONS)
         add(ClusterPart.MACHINES)
         // The demo reaches no machine: it has no talosconfig to pair.
-        if (cloud !in MANAGED && !demo) add(ClusterPart.TALOS)
+        if (talos && !demo) add(ClusterPart.TALOS)
       }
       if (!inUse) add(ClusterPart.NOT_IN_USE)
       add(ClusterPart.SAFETY)
