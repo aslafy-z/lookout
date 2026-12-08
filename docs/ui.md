@@ -302,6 +302,15 @@ phone (another tab returns to Now, Now leaves the app). A row of the list
 replaces what the right pane shows, whatever was opened over it. The arrow
 of a list on the left closes that list with what it opened.
 
+### Back goes back
+
+Back, the arrow of a header and the system gesture alike, returns to the
+page the person came from: the back stack, never a page Lookout picks for
+them. Logs opened from Now go back to Now, not to the pod's workload. A page
+that belongs to another gives the way there as a link forward instead: the
+owner banner of an object, the workload and its owner under the header of a
+log. Predictable Back matters more than a shorter path.
+
 ### Section titles
 
 Every section title is a `SectionTitle` (`ui/components/SectionTitle.kt`):
