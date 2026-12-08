@@ -289,6 +289,11 @@
     <string name="object_annotations">Annotations</string>
     <string name="updates_toast">Lookout %1$s is ready</string>
     <string name="updates_toast_update">Update</string>
+    <string name="updates_toast_downloading">Downloading Lookout %1$s</string>
+    <string name="updates_toast_percent">%1$d%%</string>
+    <string name="updates_toast_progress">Download of the update, %1$d%% done</string>
+    <string name="updates_toast_installing">Installing Lookout %1$s…</string>
+    <string name="updates_toast_installing_progress">Installing the update</string>
     <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
@@ -2228,6 +2233,9 @@
     <string name="update_apk_hash">%1$s does not match its SHA-256, so it was dropped</string>
     <string name="update_apk_not_stored">Cannot store %1$s</string>
     <string name="update_download_failed">Downloading %1$s failed: %2$s</string>
+    <string name="update_offline">This phone is offline: try again once it is back.</string>
+    <string name="update_no_name">GitHub\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="update_no_answer">GitHub does not answer: check the VPN, or the network on the way.</string>
     <string name="update_rate_limit">GitHub refused the request (rate limit): try again in an hour</string>
     <string name="update_read_failed">Reading %1$s failed: %2$s</string>
     <string name="update_not_installed">Android did not install %1$s: %2$s</string>

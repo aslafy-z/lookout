@@ -15,7 +15,8 @@ window. A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet, which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added
-and each has its page. Every
+and each has its page; there too, the radio of a cluster puts it in use and
+the rest of its row opens its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
@@ -1230,6 +1231,12 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
+  A newer release also shows a toast over every screen but Settings, with
+  Update and a cross. After Update the toast stays: the share downloaded
+  turns in place of Update, then a spinner while Android takes the install,
+  until its prompt. A download or an install that fails gives Update back,
+  with why in one line ("This phone is offline: try again once it is
+  back."); a check that fails is said in Settings only.
 
 ## Links
 
