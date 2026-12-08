@@ -1,0 +1,76 @@
+{
+ "apiVersion": "monitoring.coreos.com/v1alpha1",
+ "kind": "AlertmanagerConfig",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"monitoring.coreos.com/v1alpha1\",\"kind\":\"AlertmanagerConfig\",\"metadata\":{\"annotations\":{},\"labels\":{\"alertmanagerConfig\":\"main\"},\"name\":\"team-web\",\"namespace\":\"mon-demo\"},\"spec\":{\"receivers\":[{\"name\":\"slack-web\",\"slackConfigs\":[{\"apiURL\":{\"key\":\"url\",\"name\":\"slack\"},\"channel\":\"#web-alerts\"}]},{\"emailConfigs\":[{\"from\":\"am@example.org\",\"smarthost\":\"smtp.example.org:587\",\"to\":\"oncall@example.org\"}],\"name\":\"pager\",\"webhookConfigs\":[{\"url\":\"https://pager.example.org/hook\"}]}],\"route\":{\"groupBy\":[\"alertname\",\"namespace\"],\"groupWait\":\"30s\",\"matchers\":[{\"name\":\"team\",\"value\":\"web\"}],\"receiver\":\"slack-web\",\"repeatInterval\":\"4h\",\"routes\":[{\"continue\":true,\"matchers\":[{\"name\":\"severity\",\"value\":\"critical\"}],\"receiver\":\"pager\"}]}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:00:29Z",
+  "generation": 1,
+  "labels": {
+   "alertmanagerConfig": "main"
+  },
+  "name": "team-web",
+  "namespace": "mon-demo",
+  "resourceVersion": "844",
+  "uid": "7036c364-35bb-4a94-a5e5-85095df2c09a"
+ },
+ "spec": {
+  "receivers": [
+   {
+    "name": "slack-web",
+    "slackConfigs": [
+     {
+      "apiURL": {
+       "key": "url",
+       "name": "slack"
+      },
+      "channel": "#web-alerts"
+     }
+    ]
+   },
+   {
+    "emailConfigs": [
+     {
+      "from": "am@example.org",
+      "smarthost": "smtp.example.org:587",
+      "to": "oncall@example.org"
+     }
+    ],
+    "name": "pager",
+    "webhookConfigs": [
+     {
+      "url": "https://pager.example.org/hook"
+     }
+    ]
+   }
+  ],
+  "route": {
+   "groupBy": [
+    "alertname",
+    "namespace"
+   ],
+   "groupWait": "30s",
+   "matchers": [
+    {
+     "name": "team",
+     "value": "web"
+    }
+   ],
+   "receiver": "slack-web",
+   "repeatInterval": "4h",
+   "routes": [
+    {
+     "continue": true,
+     "matchers": [
+      {
+       "name": "severity",
+       "value": "critical"
+      }
+     ],
+     "receiver": "pager"
+    }
+   ]
+  }
+ }
+}

@@ -68,6 +68,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   (`karpenter.sh/disrupted`) or Cluster Autoscaler
   (`ToBeDeletedByClusterAutoscaler`) is taking away says so in a calm line:
   the failure may be the drain.
+  It lists the scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
+  PodMonitor, Probe, ScrapeConfig, VMServiceScrape, VMPodScrape, VMNodeScrape,
+  VMProbe, VMScrapeConfig) with targets down, from the `/api/v1/targets` of
+  every Prometheus, Prometheus agent and vmagent the operators run, one item
+  per object with how many are down and the last error in plain words
+  ("Nothing listens on that port."), failing when all are; or whose selector
+  picks no Service, Pod or Node, past 5 minutes after its creation. A scrape
+  the VictoriaMetrics operator converted from a Prometheus operator object
+  shows on that object's item, and an alert about a Service or Pod a down
+  target scrapes (TargetDown names the Service) is one more line on it.
   With an Alertmanager in use it lists the alerts that page: firing with a
   severity of `critical` or `page`, neither silenced nor inhibited, one item
   per alert name with the count of its instances, opening the alert's page
@@ -461,7 +471,41 @@ opens on it, marked with the time it was read, while fresh data loads.
   runs it. A ProvisioningRequest says whether it was accepted and
   provisioned, and its pod sets; a CapacityBuffer how many spare pods it
   holds of how many.
-  A workload, a Job or a CronJob lists its containers, init containers and
+  The scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
+  PodMonitor, Probe, ScrapeConfig and the VM scrapes) show the namespaces and
+  selector they look with, the Services, Pods or Nodes they actually select
+  (a Service without the port an endpoint names is marked; See all opens
+  Search when the selector is labels alone), their endpoints (port, path,
+  scheme, interval, relabelings), the addresses a Probe or a scrape config
+  names, and their targets as the scrapers report them: up, down with the
+  last error in plain words and the scraper's own under it, or not scraped
+  yet, a target of a pod opening it. The headline counts the targets up;
+  one that selects nothing says where it looked. A Service's or a Pod's page
+  lists under "Scraped by" the ServiceMonitors, PodMonitors and VM scrapes
+  that pick it. Prometheus, PrometheusAgent, Alertmanager and ThanosRuler
+  show replicas ready of those wanted, version (the spec's, else what the
+  pods run), retention, storage (the claim template's size, links to the
+  claims), the external URL opening in the browser, remote writes,
+  Alertmanagers and query endpoints, their pods, and what they select of
+  each kind (ServiceMonitors, PodMonitors, Probes, ScrapeConfigs,
+  PrometheusRules, AlertmanagerConfigs): a count, opening Search when the
+  selector and its namespace selector can be said there, else unfolding the
+  names. AlertmanagerConfig and VMAlertmanagerConfig show where the route
+  sends alerts (receiver, group by, matchers, timing, sub-routes) and each
+  receiver by name and type only, never its settings. VMAuth shows its host,
+  version, whether requests without credentials pass, and the VMUsers it
+  takes; VMUser its username, whether a password or token is set and from
+  which Secret, never the value (the YAML tab and Edit YAML hide them too: a
+  value left as the word `<hidden>` is kept, a new one is sent but never
+  shown in the request or the change), and what it
+  may reach. Each of these pages is held to the versions it was built for:
+  `monitoring.coreos.com/v1` (`v1alpha1` for ScrapeConfig, PrometheusAgent
+  and AlertmanagerConfig) and `operator.victoriametrics.com/v1beta1`,
+  tested against the Prometheus operator v0.95.1 and the VictoriaMetrics
+  operator v0.75.2. The object is read in such a version even when the
+  cluster prefers a newer one; a kind served only in versions the page does
+  not know opens on the generic page with one line saying so. Fields a page
+  does not know are left out. A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
@@ -741,8 +785,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   open on the object page, from Search, Events or a link, like any
   object: their designed content is the Overview, with the Events and
   YAML tabs, Edit and Delete of every object. An object of an integration
-  with a screen of its own opens on it: an ApplicationSet on the apps, an
-  Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
+  with a screen of its own opens on it: an ApplicationSet on the apps, a
+  VMAlertmanager on the alerts (an Alertmanager of the Prometheus operator
+  on its own page). The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found". Each designed page, screen, Now item and action of an

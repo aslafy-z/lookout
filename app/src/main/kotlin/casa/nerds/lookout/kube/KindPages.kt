@@ -54,8 +54,12 @@ data class Entry(
   val look: Boolean = false,
 )
 
-/** A list of a kind's page under its own title, after the first one: the routes of a Gateway. [empty] is said when it has no entry. */
-data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null)
+/**
+ * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
+ * what a monitor selects, its targets. [empty] is said when it has no entry; [search] lists the
+ * same objects in Search for "See all", where Search can name them.
+ */
+data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null)
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {

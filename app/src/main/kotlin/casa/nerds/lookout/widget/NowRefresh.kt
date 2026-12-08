@@ -116,6 +116,9 @@ object NowRefresh {
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
     val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
     val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
+    // One list covers both operators: it is read under the first one found.
+    val scrapeKind = listOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR).firstOrNull { on(it) != null }
+    val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     NowReads(
@@ -134,6 +137,8 @@ object NowRefresh {
       flux = flux.await(),
       karpenter = karpenter.await(),
       autoscaler = autoscaler.await(),
+      scrapes = scrapes.await(),
+      scrapeKind = scrapeKind,
       helm = helm.await(),
       failed = failed,
     )

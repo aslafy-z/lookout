@@ -46,6 +46,9 @@ data class NowReads(
   val flux: List<AttentionItem>? = null,
   val karpenter: Karpenter.Read? = null,
   val autoscaler: ClusterAutoscaler.Read? = null,
+  val scrapes: List<AttentionItem>? = null,
+  /** The integration [scrapes] was read under, whose failure keeps the last snapshot's. */
+  val scrapeKind: IntegrationKind? = null,
   val helm: List<HelmRelease>? = null,
   val failed: Set<IntegrationKind> = emptySet(),
 ) {
@@ -71,6 +74,7 @@ data class NowReads(
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
       s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerNodes = was.autoscalerNodes, autoscalerMax = was.autoscalerMax))
+    if (scrapeKind != null && scrapeKind in failed) s = s.copy(scrapes = previous.scrapes)
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
@@ -123,6 +127,7 @@ data class NowReads(
       karpenter = karpenter?.items.orEmpty(),
       autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),
+      scrapes = scrapes.orEmpty(),
     )
   }
 }

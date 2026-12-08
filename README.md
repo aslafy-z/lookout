@@ -166,7 +166,7 @@ ones that add screens can be turned off per cluster.
 
 | For | Found |
 |---|---|
-| Metrics | VictoriaMetrics, Mimir, Prometheus |
+| Metrics | VictoriaMetrics, Mimir, Prometheus, the Prometheus and VictoriaMetrics operators |
 | Logs | VictoriaLogs, Loki |
 | Alerts | Alertmanager |
 | GitOps | Argo CD, Flux |
@@ -293,6 +293,12 @@ Each line opens on its detail. The full description of every screen is in
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
   CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm and Talos.
+- The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
+  PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
+  targets are up, with the last error in plain words; what a Prometheus,
+  agent, Alertmanager or ThanosRuler runs and selects; Alertmanager
+  configurations, VMAuth and VMUser (no secret shown). Now lists scrapes
+  with targets down or that select nothing.
 - Helm releases, read-only: status, revisions, chart, the objects of the
   manifest, notes, and the values, hidden until asked for like a Secret's,
   and the manifest in a YAML tab, hidden the same way.

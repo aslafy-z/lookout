@@ -385,7 +385,7 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
 
 /** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
-  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + page?.lists.orEmpty().flatMap { it.entries } + scrapedBy + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
@@ -467,7 +467,7 @@ private fun LazyListScope.kindOverview(
     }
     page.lists.forEach { list ->
       val open = list.key in unfolded
-      val more: (@Composable RowScope.() -> Unit)? = if (list.entries.size > cap) ({ SeeAll(list.entries.size, null, open, counted = false, { onUnfold(list.key) }, navigate) }) else null
+      val more: (@Composable RowScope.() -> Unit)? = if (list.entries.size > cap) ({ SeeAll(list.entries.size, list.search, open, counted = false, { onUnfold(list.key) }, navigate) }) else null
       item(key = "list-${list.key}") { SectionTitle(list.title.text(), trailing = more) }
       list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { Text(empty.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
       val glyphs = list.entries.any { it.ok != null || it.look }
@@ -498,6 +498,10 @@ private fun LazyListScope.kindOverview(
     val more: (@Composable RowScope.() -> Unit)? = if (eps.size > cap) ({ SeeAll(eps.size, null, open, counted = false, { onUnfold("endpoints") }, navigate) }) else null
     item(key = "endpoints") { SectionTitle(stringResource(R.string.object_endpoints_not_ready), trailing = more) }
     rowList("endpoint-rows", eps, if (open) eps.size else cap) { e -> EndpointRow(e, d.key.namespace, navigate) }
+  }
+  if (d.scrapedBy.isNotEmpty()) {
+    item(key = "scraped-by") { SectionTitle(stringResource(R.string.mon_scraped_by)) }
+    rowList("scraped-by-rows", d.scrapedBy) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
 }
 

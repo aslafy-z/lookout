@@ -99,6 +99,8 @@ sealed interface NowUiState {
     val databases: List<AttentionItem> = emptyList(),
     /** Workloads with a container killed for memory below the target of their VerticalPodAutoscaler. */
     val vpas: List<AttentionItem> = emptyList(),
+    /** Scrape objects of the Prometheus and VictoriaMetrics operators with targets down or a selector that picks nothing. */
+    val scrapes: List<AttentionItem> = emptyList(),
     /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
@@ -162,7 +164,7 @@ sealed interface NowUiState {
       get() = QuietNow.lately(comingUp.shown.size, argoSyncs, helmRevisions)
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, kubeconfigCertificate) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, kubeconfigCertificate) }
   }
 }
 
@@ -197,7 +199,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, key = cluster.key) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
@@ -212,7 +214,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, fresh.karpenter, fresh.autoscaler, fresh.vpas))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes))
                 }
             }
             send(current)
@@ -372,7 +374,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler and Helm while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm and the monitoring operators while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -395,6 +397,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
           val flux = IntegrationKind.FLUX in inUse
           val karpenter = IntegrationKind.KARPENTER in inUse
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
+          val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
           val helm = IntegrationKind.HELM in inUse
           followed(
             listOfNotNull(
@@ -407,6 +410,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               data.fluxTrouble.takeIf { flux },
               data.karpenterTrouble.takeIf { karpenter },
               data.autoscalerTrouble.takeIf { autoscaler },
+              data.scrapeTrouble.takeIf { scrapes },
               data.helmReleases.takeIf { helm },
             )
           )
@@ -441,6 +445,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               flux = if (flux) it.flux else emptyList(),
               karpenter = if (karpenter) it.karpenter else emptyList(),
               autoscaler = if (autoscaler) it.autoscaler else emptyList(),
+              scrapes = if (scrapes) it.scrapes else emptyList(),
               helm = if (helm) it.helm else emptyList(),
               helmOn = helm,
               karpenterOn = karpenter,
@@ -470,6 +475,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
                   update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerNodes = read.nodes, autoscalerMax = read.max)) }
                 }
               }
+            if (scrapes) launch { data.scrapeTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(scrapes = items) } } }
             if (helm) launch { followHelm(data, update) }
           }
         }

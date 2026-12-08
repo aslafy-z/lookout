@@ -41,6 +41,7 @@ object ReasonClass {
   const val NODE_CLAIM = "node-claim"
   const val AUTOSCALER = "autoscaler"
   const val NODE_GROUP = "node-group"
+  const val SCRAPE = "scrape"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -63,6 +64,8 @@ object Reason {
   const val FULL = "full"
   const val AT_LIMIT = "at-limit"
   const val BLOCKED = "blocked"
+  const val DOWN = "down"
+  const val SELECTS_NOTHING = "selects-nothing"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
@@ -110,6 +113,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NodeClaim -> ItemId("NodeClaim", "", name, ReasonClass.NODE_CLAIM)
       is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
       is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
+      is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
     }
 
 /**
@@ -172,6 +176,8 @@ val AttentionItem.trouble: String
       is AttentionItem.ClusterAutoscaler -> state
       // Groups backing off for the same error go together.
       is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP
+      // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
+      is AttentionItem.Scrape -> if (empty) Reason.SELECTS_NOTHING else if (failing) Reason.FAILING else Reason.DOWN
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

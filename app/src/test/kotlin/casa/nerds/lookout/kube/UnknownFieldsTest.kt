@@ -28,7 +28,7 @@ class UnknownFieldsTest {
   private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 
   /** Maps whose entries are data, which a page lists as they are: a new field of the CRD never lands in them. */
-  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus", "limits", "resources", "capacity", "allocatable", "requests", "tags")
+  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus", "matchLabels", "limits", "resources", "capacity", "allocatable", "requests", "tags")
 
   private fun withExtras(e: JsonElement): JsonElement =
     when (e) {
@@ -202,5 +202,25 @@ class UnknownFieldsTest {
     val vpas = (json(text("vpa-list.json"))["items"] as JsonArray).map { it.jsonObject }
     val now = Instant.parse("2026-12-08T01:10:00Z")
     assertEquals(Vpas.oomKilled(vpas, pods, now), Vpas.oomKilled(vpas.map(::extended), pods, now))
+  }
+
+  /** The monitoring pages, on objects read from kind (see MonitoringPagesTest), each with what was read around it unchanged. */
+  @Test
+  fun monitoringPages() {
+    fun fixture(name: String) = json(javaClass.getResource("/monitoring/$name.json")!!.readText())
+    val ctx = MonitoringContext(picked = emptyList(), report = ScrapeReport(emptyList(), emptyList()))
+    for ((group, name) in
+      listOf(
+        Monitoring.PROMETHEUS to "servicemonitor-web", Monitoring.PROMETHEUS to "podmonitor-shop-pods", Monitoring.PROMETHEUS to "probe-homepage", Monitoring.PROMETHEUS to "scrapeconfig-static-nodes",
+        Monitoring.PROMETHEUS to "prometheus-main", Monitoring.PROMETHEUS to "prometheusagent-edge", Monitoring.PROMETHEUS to "alertmanager-main", Monitoring.PROMETHEUS to "thanosruler-main",
+        Monitoring.PROMETHEUS to "alertmanagerconfig-team-web", Monitoring.VM to "vmservicescrape-vm-web", Monitoring.VM to "vmpodscrape-vm-shop-pods", Monitoring.VM to "vmnodescrape-kubelet",
+        Monitoring.VM to "vmprobe-vm-homepage", Monitoring.VM to "vmscrapeconfig-vm-static-nodes", Monitoring.VM to "vmalertmanagerconfig-vm-team-web", Monitoring.VM to "vmauth-main", Monitoring.VM to "vmuser-grafana",
+      )) {
+      val obj = fixture(name)
+      val kind = (obj["kind"] as JsonPrimitive).content
+      val extra = extended(obj)
+      assertNotEquals(obj, extra)
+      assertEquals("$group $kind", MonitoringPages.of(group, kind, obj, ctx, now), MonitoringPages.of(group, kind, extra, ctx, now))
+    }
   }
 }
