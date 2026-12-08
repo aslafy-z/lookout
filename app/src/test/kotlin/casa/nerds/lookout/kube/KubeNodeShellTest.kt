@@ -88,8 +88,13 @@ class KubeNodeShellTest {
 
   @Test
   fun thePodCarriesTheLabelThatMarksItAsLookouts() {
-    assertEquals(setOf("lookout.casa.nerds/node-shell"), body()["metadata"]!!.jsonObject["labels"]!!.jsonObject.keys)
+    assertEquals(setOf("lookout.nerds.casa/node-shell"), body()["metadata"]!!.jsonObject["labels"]!!.jsonObject.keys)
     assertTrue(KubeNodeShell.owned(body()))
+  }
+
+  @Test
+  fun aPodWithTheLabelOfOlderBuildsIsLookoutsToo() {
+    assertTrue(KubeNodeShell.owned(json("""{"metadata":{"name":"lookout-node-worker-1-ab12c","labels":{"lookout.casa.nerds/node-shell":"true"}}}""")))
   }
 
   @Test
@@ -107,9 +112,15 @@ class KubeNodeShellTest {
 
   @Test
   fun deletingNamesThePodReadByItsUid() {
-    val options = json(KubeNodeShell.deleteOptions(json("""{"metadata":{"name":"lookout-node-worker-1-ab12c","uid":"u-1","labels":{"lookout.casa.nerds/node-shell":"true"}}}""")))
+    val options = json(KubeNodeShell.deleteOptions(json("""{"metadata":{"name":"lookout-node-worker-1-ab12c","uid":"u-1","labels":{"lookout.nerds.casa/node-shell":"true"}}}""")))
     assertEquals("DeleteOptions", options["kind"]!!.jsonPrimitive.content)
     assertEquals("u-1", options["preconditions"]!!.jsonObject["uid"]!!.jsonPrimitive.content)
+  }
+
+  @Test
+  fun aPodOfAnOlderBuildIsDeletedByItsUidToo() {
+    val options = json(KubeNodeShell.deleteOptions(json("""{"metadata":{"name":"lookout-node-worker-1-ab12c","uid":"u-2","labels":{"lookout.casa.nerds/node-shell":"true"}}}""")))
+    assertEquals("u-2", options["preconditions"]!!.jsonObject["uid"]!!.jsonPrimitive.content)
   }
 
   @Test
@@ -125,9 +136,9 @@ class KubeNodeShellTest {
       json(
         """
         {"items":[
-          {"metadata":{"namespace":"default","name":"lookout-node-b-22222","creationTimestamp":"2026-12-06T10:00:00Z","labels":{"lookout.casa.nerds/node-shell":"true"}},"spec":{"nodeName":"b"},"status":{"phase":"Running"}},
+          {"metadata":{"namespace":"default","name":"lookout-node-b-22222","creationTimestamp":"2026-12-06T10:00:00Z","labels":{"lookout.nerds.casa/node-shell":"true"}},"spec":{"nodeName":"b"},"status":{"phase":"Running"}},
           {"metadata":{"namespace":"kube-system","name":"lookout-node-a-11111","creationTimestamp":"2026-12-06T09:00:00Z","labels":{"lookout.casa.nerds/node-shell":"true"}},"spec":{"nodeName":"a"},"status":{"phase":"Succeeded"}},
-          {"metadata":{"namespace":"default","name":"lookout-node-a-33333","deletionTimestamp":"2026-12-06T10:01:00Z","labels":{"lookout.casa.nerds/node-shell":"true"}},"spec":{"nodeName":"a"},"status":{"phase":"Running"}},
+          {"metadata":{"namespace":"default","name":"lookout-node-a-33333","deletionTimestamp":"2026-12-06T10:01:00Z","labels":{"lookout.nerds.casa/node-shell":"true"}},"spec":{"nodeName":"a"},"status":{"phase":"Running"}},
           {"metadata":{"namespace":"default","name":"someone-elses","labels":{"app":"x"}},"spec":{"nodeName":"a"},"status":{"phase":"Running"}}
         ]}
         """
@@ -206,9 +217,20 @@ class KubeNodeShellTest {
   }
 
   @Test
-  fun listingAsksForTheLabelInEveryNamespace() = runTest {
+  fun listingAsksForEachLabelInEveryNamespace() = runTest {
+    server.enqueue(MockResponse(body = """{"items":[]}"""))
     server.enqueue(MockResponse(body = """{"items":[]}"""))
     assertEquals(emptyList<NodeShellPod>(), shell().list())
+    assertEquals("/api/v1/pods?labelSelector=lookout.nerds.casa%2Fnode-shell", server.takeRequest().target)
     assertEquals("/api/v1/pods?labelSelector=lookout.casa.nerds%2Fnode-shell", server.takeRequest().target)
+  }
+
+  @Test
+  fun theListJoinsThePodsOfBothLabelsAndNamesEachOnce() = runTest {
+    val both = """{"metadata":{"namespace":"default","name":"lookout-node-a-22222","creationTimestamp":"2026-12-06T10:00:00Z","labels":{"lookout.nerds.casa/node-shell":"true","lookout.casa.nerds/node-shell":"true"}},"spec":{"nodeName":"a"},"status":{"phase":"Running"}}"""
+    val old = """{"metadata":{"namespace":"default","name":"lookout-node-b-11111","creationTimestamp":"2026-12-06T09:00:00Z","labels":{"lookout.casa.nerds/node-shell":"true"}},"spec":{"nodeName":"b"},"status":{"phase":"Running"}}"""
+    server.enqueue(MockResponse(body = """{"items":[$both]}"""))
+    server.enqueue(MockResponse(body = """{"items":[$old,$both]}"""))
+    assertEquals(listOf("lookout-node-b-11111", "lookout-node-a-22222"), shell().list().map { it.name })
   }
 }

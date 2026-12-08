@@ -44,7 +44,7 @@ data class NodeShellPod(val namespace: String, val name: String, val node: Strin
  * Node shells: what `kubectl debug node/<name>` does. A privileged pod pinned to one node, in
  * the node's process, network and IPC namespaces, with the node's root at [HOST_PATH]. A shell
  * then opens in its container like in any other. Every such pod carries [LABEL], and only pods
- * that carry it are listed here or deleted by Lookout.
+ * that carry one of [LABELS] are listed here or deleted by Lookout.
  */
 class KubeNodeShell(private val server: String, private val http: OkHttpClient) {
 
@@ -79,8 +79,12 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     throw NodeShellException(txt(R.string.node_shell_not_running_yet, name) + last.reason?.let { " ($it)" }.orEmpty())
   }
 
-  /** Every node shell pod of the cluster that is not being deleted, the oldest first. */
-  suspend fun list(): List<NodeShellPod> = pods(get("/api/v1/pods?labelSelector=" + URLEncoder.encode(LABEL, "UTF-8")))
+  /**
+   * Every node shell pod of the cluster that is not being deleted, the oldest first. One list per
+   * key of [LABELS], each with that key's existence selector: a label selector cannot ask for one
+   * key or another.
+   */
+  suspend fun list(): List<NodeShellPod> = pods(*LABELS.map { get(listPath(it)) }.toTypedArray())
 
   private suspend fun get(path: String): JsonObject =
     withContext(Dispatchers.IO) {
@@ -96,7 +100,13 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     const val NAME_PREFIX = "lookout-node-"
 
     /** The label of every node shell pod Lookout creates: what tells them from anyone else's pods. */
-    const val LABEL = "lookout.casa.nerds/node-shell"
+    const val LABEL = "lookout.nerds.casa/node-shell"
+
+    /** The label of node shell pods created by older builds, which may still be kept on a cluster. */
+    const val OLD_LABEL = "lookout.casa.nerds/node-shell"
+
+    /** The labels that mark a pod as a node shell of Lookout's, for listing and deleting. */
+    val LABELS = listOf(LABEL, OLD_LABEL)
 
     /** The one container of a node shell pod. */
     const val CONTAINER = "shell"
@@ -130,6 +140,9 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
       val room = MAX_NAME - NAME_PREFIX.length - 1 - suffix.length
       return NAME_PREFIX + node.take(room).trimEnd('-', '.') + "-" + suffix
     }
+
+    /** Where the pods of every namespace that carry the label [key] are listed. */
+    fun listPath(key: String): String = "/api/v1/pods?labelSelector=" + URLEncoder.encode(key, "UTF-8")
 
     /** Where pods of [namespace] are created. */
     fun createPath(namespace: String): String = "/api/v1/namespaces/$namespace/pods"
@@ -191,8 +204,8 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
         },
       )
 
-    /** Whether Lookout created [pod]: it carries [LABEL]. */
-    fun owned(pod: JsonObject): Boolean = (obj(obj(pod, "metadata"), "labels"))?.containsKey(LABEL) == true
+    /** Whether Lookout created [pod]: it carries one of [LABELS]. */
+    fun owned(pod: JsonObject): Boolean = obj(obj(pod, "metadata"), "labels")?.keys?.any { it in LABELS } == true
 
     /**
      * The options that delete [pod] and no other: the pod read just now, by its UID. Fails,
@@ -213,9 +226,9 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
         .toString()
     }
 
-    /** The node shell pods of the pod list [list] that are not being deleted, the oldest first. */
-    fun pods(list: JsonObject): List<NodeShellPod> =
-      (list["items"] as? JsonArray).orEmpty()
+    /** The node shell pods of the pod [lists] that are not being deleted, each once, the oldest first. */
+    fun pods(vararg lists: JsonObject): List<NodeShellPod> =
+      lists.flatMap { (it["items"] as? JsonArray).orEmpty() }
         .mapNotNull { it as? JsonObject }
         .filter { owned(it) }
         .mapNotNull { pod ->
@@ -229,6 +242,7 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
             created = text(meta, "creationTimestamp"),
           )
         }
+        .distinctBy { it.namespace to it.name }
         .sortedBy { it.created.orEmpty() }
 
     /** Where [pod] stands, as the kubelet reports it and its container. */

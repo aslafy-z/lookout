@@ -31,7 +31,8 @@ class NodeShellsTest {
   private fun writes() = KubeWrites(base(), OkHttpClient())
 
   private companion object {
-    const val OWNED = """{"metadata":{"name":"lookout-node-worker-1-ab12c","uid":"u-1","labels":{"lookout.casa.nerds/node-shell":"true"}}}"""
+    const val OWNED = """{"metadata":{"name":"lookout-node-worker-1-ab12c","uid":"u-1","labels":{"lookout.nerds.casa/node-shell":"true"}}}"""
+    const val OWNED_BY_AN_OLDER_BUILD = """{"metadata":{"name":"lookout-node-worker-1-ab12c","uid":"u-2","labels":{"lookout.casa.nerds/node-shell":"true"}}}"""
   }
 
   @Test
@@ -73,6 +74,15 @@ class NodeShellsTest {
     // With options in the body the API server ignores the query: without this the dry run deletes.
     assertEquals("""{"apiVersion":"v1","kind":"DeleteOptions","preconditions":{"uid":"u-1"},"dryRun":["All"]}""", delete.body!!.utf8())
     assertEquals("""{"apiVersion":"v1","kind":"DeleteOptions","preconditions":{"uid":"u-1"}}""", shown.body)
+  }
+
+  @Test
+  fun aPodOfAnOlderBuildIsDeletedByItsUid() = runTest {
+    server.enqueue(MockResponse(body = OWNED_BY_AN_OLDER_BUILD))
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.DeleteNodeShell("default", "lookout-node-worker-1-ab12c"), dryRun = false)
+    server.takeRequest()
+    assertEquals("""{"apiVersion":"v1","kind":"DeleteOptions","preconditions":{"uid":"u-2"}}""", server.takeRequest().body!!.utf8())
   }
 
   @Test
