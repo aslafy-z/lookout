@@ -203,7 +203,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
   val error = line.isError
   Row(
     Modifier.fillMaxWidth()
-      .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+      .background(if (error) LookoutTheme.colors.healthFailSoft else MaterialTheme.colorScheme.surfaceContainerLowest)
       .clickable(enabled = line.fields.isNotEmpty()) { open = !open }
       .padding(horizontal = 16.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -212,12 +212,12 @@ private fun Line(line: LogLine, sources: LogSources?) {
     if (line.source != null && sources != null) {
       Text(sources.label(line.source), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = sources.color(line.source), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(48.dp))
     }
-    // An error line says so in the failing color of its words: a fill would turn a noisy log into a red page.
-    val ink = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    // An error line is a faint band with its words in the color of every line, so a noisy log stays a page to read; its level says so in red.
+    val ink = MaterialTheme.colorScheme.onSurface
     Column(Modifier.weight(1f)) {
       if (line.level != null || line.text.isNotEmpty()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          line.level?.let { Text(it.uppercase().take(5), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = levelColor(it, ink)) }
+          line.level?.let { Text(it.uppercase().take(5), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = levelColor(it, if (error) MaterialTheme.colorScheme.error else ink)) }
           if (line.text.isNotEmpty()) Text(line.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = ink)
         }
       }
@@ -239,7 +239,7 @@ private fun Line(line: LogLine, sources: LogSources?) {
 private fun levelColor(level: String, otherwise: Color): Color =
   when (level.lowercase()) {
     "warn", "warning" -> LookoutTheme.colors.healthWarn
-    "info" -> MaterialTheme.colorScheme.onSurfaceVariant
+    "info" -> LookoutTheme.colors.healthOk
     "debug", "trace" -> LookoutTheme.colors.textTertiary
     else -> otherwise
   }

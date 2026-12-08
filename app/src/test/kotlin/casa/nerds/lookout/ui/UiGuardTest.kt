@@ -8,8 +8,9 @@ import org.junit.Test
 /** A rule of `docs/ui.md` that can be read off the sources, in the words of its section. */
 enum class UiRule(val says: String) {
   THEME_COLOR("Color: a screen takes colors from the theme tokens only"),
-  FILL("Color, rule 7: errorContainer is for what Now puts first and for a banner, never for a chip in a row"),
-  GREEN("Color, rule 4: green is kept for what a write answered"),
+  FILL("Color, rule 7: errorContainer is for what Now puts first, a banner and the pill of a broken state"),
+  TINT("Color, rule 7: a state tint is for a status pill, a card that reports a problem and an error line of a log"),
+  GREEN("Color, rule 4: green words are for what a write answered and the INFO of a log"),
   FONT_SIZE("Type: a screen names a slot and never a size"),
   FONT_WEIGHT("Type: a screen names a slot and never a weight"),
   FONT_FAMILY("Type: a screen never names a family other than Mono"),
@@ -44,6 +45,7 @@ class UiScan(private val sources: Map<String, String>) {
     each(HEX_COLOR, UiRule.THEME_COLOR)
     each(NAMED_COLOR, UiRule.THEME_COLOR)
     each(FILL, UiRule.FILL)
+    each(TINT, UiRule.TINT)
     each(GREEN, UiRule.GREEN)
     each(FONT_SIZE, UiRule.FONT_SIZE)
     each(SP, UiRule.FONT_SIZE)
@@ -89,7 +91,8 @@ class UiScan(private val sources: Map<String, String>) {
     private val HEX_COLOR = Regex("""\bColor\(\s*(0x|[0-9]|red\s*=)""")
     private val NAMED_COLOR = Regex("""\bColor\.(Black|White|Red|Green|Blue|Gray|Grey|DarkGray|LightGray|Yellow|Cyan|Magenta)\b""")
     private val FILL = Regex("""\b(errorContainer|healthFailContainer)\b""")
-    private val GREEN = Regex("""\bhealthOk(Container)?\b""")
+    private val TINT = Regex("""\b(healthOkContainer|healthWarnContainer|healthWarnSoft|healthFailSoft)\b""")
+    private val GREEN = Regex("""\bhealthOk\b""")
     private val FONT_SIZE = Regex("""\bfontSize\s*=(?!=)""")
     private val SP = Regex("""(?<![\w.])\d+(\.\d+)?\.sp\b""")
     private val FONT_WEIGHT = Regex("""\bfontWeight\s*=(?!=)|\bFontWeight\.\w+""")
@@ -172,7 +175,13 @@ class UiGuardTest {
         Kept("ui/now/NowScreen.kt", UiRule.FILL, "errorContainer", "The failing card is what Now puts first."),
         Kept("ui/components/Load.kt", UiRule.FILL, "errorContainer", "RefreshProblem is the banner of a refresh that failed."),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.FILL, "errorContainer", "The removed lines of a diff (Color, not colors of the interface)."),
-        Kept("ui/objects/ConfirmWrite.kt", UiRule.GREEN, "healthOkContainer", "The added lines of a diff (Color, not colors of the interface)."),
+        Kept("ui/objects/ConfirmWrite.kt", UiRule.TINT, "healthOkContainer", "The added lines of a diff (Color, not colors of the interface)."),
+        Kept("ui/components/Common.kt", UiRule.FILL, "errorContainer", "StatusPill: the pill of a broken state."),
+        Kept("ui/components/Common.kt", UiRule.TINT, "healthOkContainer", "StatusPill: the pill of a state that is as expected."),
+        Kept("ui/components/Common.kt", UiRule.TINT, "healthWarnContainer", "StatusPill: the pill of a state that needs a look."),
+        Kept("ui/integrations/ArgoAppContent.kt", UiRule.TINT, "healthFailSoft", "A condition of an Argo CD app is a card that reports a problem."),
+        Kept("ui/logs/LogPane.kt", UiRule.TINT, "healthFailSoft", "The band of an error line of a log."),
+        Kept("ui/logs/LogPane.kt", UiRule.GREEN, "healthOk", "The INFO of a log."),
         Kept("ui/objects/YamlEditor.kt", UiRule.FILL, "errorContainer", "What is wrong with the text is the editor's banner, and the line it names is marked with it."),
         Kept("ui/components/ActionBar.kt", UiRule.GREEN, "healthOk", "The notice above the action bar says what a write answered."),
         Kept("ui/machines/TalosOpSheet.kt", UiRule.GREEN, "healthOk", "The result in a sheet says what a write answered."),
@@ -194,6 +203,8 @@ class UiGuardTest {
     assertEquals(listOf("1 THEME_COLOR Color.White"), found("Text(\"a\", color = Color.White)"))
     assertEquals(listOf("1 FILL errorContainer"), found("Surface(color = MaterialTheme.colorScheme.errorContainer) {}"))
     assertEquals(listOf("1 GREEN healthOk"), found("Text(\"a\", color = LookoutTheme.colors.healthOk)"))
+    assertEquals(listOf("1 TINT healthWarnSoft"), found("Surface(color = LookoutTheme.colors.healthWarnSoft) {}"))
+    assertEquals(listOf("1 TINT healthOkContainer"), found("Box(Modifier.background(LookoutTheme.colors.healthOkContainer))"))
     assertEquals(listOf("1 FONT_SIZE fontSize =", "1 FONT_SIZE 9.sp"), found("Text(\"a\", style = s.copy(fontSize = 9.sp))"))
     assertEquals(listOf("1 FONT_WEIGHT fontWeight =", "1 FONT_WEIGHT FontWeight.SemiBold"), found("Text(\"a\", fontWeight = FontWeight.SemiBold)"))
     assertEquals(listOf("1 FONT_FAMILY FontFamily.Serif"), found("Text(\"a\", fontFamily = FontFamily.Serif)"))

@@ -7,8 +7,9 @@ comes with its reason and, where there is one, the component that
 implements it. Paths are under `app/src/main/kotlin/casa/nerds/lookout/`
 unless they start with `res/`.
 
-Lookout looks like a tool: flat, dense, quiet until something needs a
-person. Nothing on a screen is there to decorate it.
+Lookout looks like a tool: flat, dense, calm until something needs a
+person. Nothing on a screen is there to decorate it; what has a color has
+it for a reason a person can name.
 
 ## Identity
 
@@ -35,9 +36,12 @@ Kubernetes blue, the square the machine violet, on the dark page color
 
 ### Color
 
-A screen is gray until something needs a person. A color is a meaning, so
-it never shows where its meaning does not hold, and a screen that is as
-expected shows one hue at most: the blue of what is selected. A screen
+A screen is calm, not gray. A color is a meaning, so it never shows where
+its meaning does not hold, and four hues carry one each: blue for what is
+selected or can be tapped, green for what is as expected, amber for what
+needs a look, red for what is broken. The grays are the ground they stand
+on. A color comes at one of three strengths, and the strength says how
+much a person is needed: a glyph or a word, a tint, a fill. A screen
 takes colors from the theme tokens only (`MaterialTheme.colorScheme`,
 `LookoutTheme.colors`; values in `ui/theme/Color.kt`), and `ContrastTest`
 holds every pair, light and dark.
@@ -47,34 +51,39 @@ holds every pair, light and dark.
 | Text | `onSurface`, `onSurfaceVariant`, `textTertiary` | `#16191C`, `#454C54`, `#59616A` | `#ECEEF0`, `#A3ABB3`, `#8A939C` | What is read first, second, last |
 | Surfaces | `background`, `surfaceContainer*`, `outlineVariant` | | | The page, a container on it, the hairline |
 | Accent | `primary`, `primaryContainer` | `#1F52C0` | `#8AB4FF` | What can be tapped, and what is selected |
-| Needs a look | `glyphWarn`, text `healthWarn` | `#B36F00`, `#7A4D00` | `#F2B544` | A warning: a triangle |
-| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer` | `#D92D20`, `#B42318` | `#FF6B5E` | Needs a person now: a diamond |
-| As expected | `glyphOk` | `#6B747D` | `#808991` | A gray dot |
+| As expected | `glyphOk`, text `healthOk`, tint `healthOkContainer` | `#1F8F55`, `#0F6B3F`, `#D5F0E0` | `#6FCF97`, `#6FCF97`, `#14321F` | A green dot; what a write answered |
+| Needs a look | `glyphWarn`, text `healthWarn`, tint `healthWarnContainer`, faint `healthWarnSoft` | `#B36F00`, `#7A4D00`, `#FAE4B4`, `#FDF3DC` | `#F2B544`, `#F2B544`, `#3A2E14`, `#2A2212` | A warning: a triangle |
+| Broken | `glyphFail`, text `healthFail` (`error`), fill `errorContainer`, faint `healthFailSoft` | `#D92D20`, `#B42318`, `#FFDACB`, `#FDEDE8` | `#FF6B5E`, `#FF6B5E`, `#3A2018`, `#2A1A17` | Needs a person now: a diamond |
 | Not known yet | `healthPending` | `#454C54` | `#A3ABB3` | A gray ring |
 | Used | `usage`, `usageSoft` | `#4F5760`, `#7A838C` | `#AEB6BE`, `#6B747D` | The fill of a usage bar, the lines of a chart |
-| It worked | `healthOk` | `#0A6577` | `#5EC2D8` | What a write answered, just after it |
 
 The grammar, in the order a screen is checked against it:
 
-1. **Gray by default.** Names, values, titles, icons, cards, keys of YAML:
-   the three text colors and the surfaces. What a thing is (a machine, a
-   kind, a namespace, a role) is never a color: Mono says "this is data",
-   the weight of a slot and the place on the row say the rest.
+1. **Gray is the ground.** Names, values, icons, cards, keys of YAML: the
+   three text colors and the surfaces. What a thing is (a machine, a
+   kind, a namespace, a role, an integration) is never a color: Mono says
+   "this is data", the weight of a slot and the place on the row say the
+   rest. A hue on a kind reads as a link, and takes a hue the states
+   need.
 2. **One accent.** Blue is for what can be tapped when nothing else says
    so (a text button, a link in a sentence) and for what is selected (a
    tab, a chip, the pin, the navigation bar). A row or a card that opens
    something stays gray: its shape says it. A section title, a label or an
    icon that cannot be tapped is not blue.
-3. **Two status colors, ranked.** Amber says "needs a look", red says
-   "broken, needs a person". They are far apart in hue so the eye ranks
-   them, and each comes with its shape (`HealthGlyph`,
-   `ui/components/HealthGlyph.kt`), so a state reads without color vision.
-   The glyph colors are brighter than the text colors in light: a shape
-   needs 3:1, text 4.5:1.
-4. **Healthy is quiet.** A healthy row has a gray dot and a pending one a
-   gray ring; a healthy pill is gray. Green is kept for one thing: what a
-   write answered (the notice above the action bar, the result in a
-   sheet).
+3. **Three state colors, each with its shape.** Green says "as expected",
+   amber "needs a look", red "broken, needs a person"; what is not known
+   yet is a gray ring. Each comes with its shape (`HealthGlyph`,
+   `ui/components/HealthGlyph.kt`: dot, triangle, diamond, ring), so a
+   state reads without color vision. The glyph colors are brighter than
+   the text colors in light: a shape needs 3:1, text 4.5:1.
+4. **Good is green and small.** A healthy row has a green dot, 12 dp, and
+   nothing else green: its words stay gray, so a list of healthy rows is
+   a column of dots, not a green page. The page of a thing says its state
+   once at its top, as a pill or a glyph before the word, also when it is
+   good ("Healthy", "HEALTH_OK", "deployed"): that is the answer the page
+   was opened for. Green words are for two things only: what a write
+   answered (the notice above the action bar, the result in a sheet) and
+   the `INFO` of a log.
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
@@ -87,11 +96,10 @@ The grammar, in the order a screen is checked against it:
    label and the first text color ("2 failing"); what is degraded or
    pending stays in the second.
 6. **Status text is for a sentence that stands alone**: the problem line
-   under a headline, a read or a write that failed, a line of a log that
-   reports an error (the level of a warning, `WARN`, is amber), and the
-   words that say a red row is down ("NotReady 5 d", or "Talos API not
-   answering" on a machine still ready), once a row, in the failing color.
-   Nothing amber is written in amber on a row. A failure in the words of a machine
+   under a headline, a read or a write that failed, and the words that
+   say a red row is down ("NotReady 5 d", or "Talos API not answering" on
+   a machine still ready), once a row, in the failing color. Nothing
+   amber is written in amber on a row. A failure in the words of a machine
    or a network (a dial error, a stack) is told in one place, the page of
    the thing that failed: a row of a list says it in one plain sentence
    ("Talos API not answering") and the machine's page has the error line
@@ -106,10 +114,21 @@ The grammar, in the order a screen is checked against it:
    once a page: when the cluster cannot be read for the way or the
    credentials, only that place says it, and the other sections keep what
    they had or say "Not read" in gray.
-7. **A fill is the loudest thing on a screen.** `errorContainer` is for
-   what Now puts first and for a banner; never for a chip in a row, a card
-   of a page or a line of a log. A status pill (`StatusPill`) is gray in
-   every state: its glyph carries the color.
+7. **A fill has three strengths, and a screen uses the weakest that
+   does the job.**
+   - A pill is a tint the size of a word. A status pill (`StatusPill`)
+     takes the tint of its state: green, amber, red, or gray for what is
+     not known yet. Its glyph repeats the state as a shape.
+   - A faint fill sets apart what reports a problem where a person reads
+     at length: a card of a page that tells an error or a warning (a
+     condition of an Argo CD app) takes `healthFailSoft` or
+     `healthWarnSoft`, and an error line of a log is a `healthFailSoft`
+     band. The words on a faint fill keep their own colors, so a log
+     with many errors stays a page to read; the level of a line says the
+     rest (`ERROR` red, `WARN` amber, `INFO` green, `DEBUG` gray).
+   - `errorContainer` at the size of a card is the loudest thing on a
+     screen: it is for what Now puts first and for a banner, never for a
+     row of a list or a card of a page.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
@@ -122,7 +141,8 @@ Not colors of the interface:
 - The mark keeps its blue and its violet (`machine`). Violet is not a
   color of a screen: where every row is a machine, the hue says nothing.
 - `series` colors tell the pods of a merged log apart and mean nothing
-  else. The terminal has the sixteen colors a shell expects.
+  else. The terminal has the sixteen colors a shell expects (`cyan` is
+  its own).
 - `healthOkContainer` and `errorContainer` mark the added and the removed
   lines in the diff of a change.
 - Dynamic Color is not used: it would replace hues that carry a meaning.
@@ -135,13 +155,15 @@ Not colors of the interface:
 
 `UiGuardTest` reads the sources for what of this page a machine can
 check: a color, a size, a weight, a family, a spacing, a radius or an icon
-size written in a screen, a fill or the green where the grammar does not
-put them, Material's own buttons and a bare `Switch`. A break kept on
-purpose is listed there with its reason.
+size written in a screen, a fill, a tint or green words where the grammar
+does not put them, Material's own buttons and a bare `Switch`. A break
+kept on purpose is listed there with its reason, and so is each place the
+grammar gives a tint to.
 
-To check a screen: count its hues with nothing wrong (one, the accent, or
-none), then with something wrong (the accent, amber, red, each on a glyph
-or a standing sentence).
+To check a screen: with nothing wrong it shows grays, the accent, and
+green only as dots and as the pill or the glyph of the page's own state.
+With something wrong, amber and red come as a glyph, a pill, one standing
+sentence a row and a faint fill; a loud fill only on Now and in a banner.
 
 ### Type
 
@@ -233,7 +255,7 @@ of the navigation bar stay as Material draws them.
   What moves is what changed (a page turning, a sheet opening, a bar
   filling).
 - A card inside a card, a card around one row.
-- A pill, a badge or a color for what is as expected.
+- A pill or a badge on a row of a list for what is as expected.
 - Uppercase labels, letter-spaced eyebrows, a number in front of a title.
 - A font, a radius, a size or a color written in a screen.
 
@@ -327,7 +349,8 @@ its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
 an HTTPRoute, the endpoints of a Service and the entries of an integration's
 kind. One row per item, at least 48 dp, the name in Mono, the line under it,
 a hairline between two rows. A list that tells health gives every row a
-glyph, the gray ring to an item that does not say yet (a Job that runs), so
+glyph, the green dot to what is fine and the gray ring to an item that
+does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a
 workload, the routes) has no glyph. A row reaches 8 dp into the gutter, so its
 pressed shape has room and its text lines up with the section titles. A row
@@ -650,18 +673,24 @@ A list of links (the chips on Machines, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.
 A status next to a link is a second copy of what the screen behind it says.
 
-### A healthy screen says nothing
+### A healthy list says little
 
-A pill, a badge or a status word is for the exception. What is as expected
-gets none:
+In a list, a pill, a badge or a status word is for the exception. A row
+that is as expected has its green dot where the list tells health, and
+nothing more. The page of a thing says its state once at its top, also
+when it is good (Color, rule 4). So:
 
-- An Argo CD app shows a sync pill only when it is not Synced and a health
-  pill only when it is not Healthy; a row without a pill is fine. The pills
-  sit under the name, never beside it, and an Unknown one names its state
-  ("Sync Unknown", "Health Unknown").
-- A Ceph cluster shows its health only when it is not `HEALTH_OK`, a pool
-  its phase only when it is not Ready, and an OSD a glyph and a reason only
-  when it is down or out.
+- A row of the Argo CD apps shows a sync pill only when it is not Synced
+  and a health pill only when it is not Healthy; a row without a pill is
+  fine. The pills sit under the name, never beside it, and an Unknown one
+  names its state ("Sync Unknown", "Health Unknown"). The page of an app
+  has both pills, whatever they say.
+- The Ceph page shows the health of its cluster in a pill, green on
+  `HEALTH_OK`. A pool shows its phase only when it is not Ready, and an
+  OSD a glyph and a reason only when it is down or out.
+- The page of a Helm release has the glyph of its status before the word
+  ("deployed", "failed"); its row in the list has a glyph and a pill only
+  when it is not deployed.
 - The Events header names the cluster and the count; a third part shows only
   while the stream does not follow the cluster ("reconnecting", "updating",
   "as of 14:02, updating").

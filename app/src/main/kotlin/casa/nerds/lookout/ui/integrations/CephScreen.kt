@@ -177,7 +177,7 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
           Selectable(Modifier.weight(1f)) {
             Text(listOfNotNull(c.metadata.name.takeIf { it != namespace }, namespace, status.version?.version?.let { "v$it" }).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           }
-          status.ceph.health?.takeIf { it != HEALTH_OK }?.let { StatusPill(it, healthOf(it)) }
+          status.ceph.health?.let { StatusPill(it, healthOf(it)) }
         }
         Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
       }

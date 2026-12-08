@@ -25,8 +25,8 @@ enum class Health(@StringRes val label: Int) {
 }
 
 /**
- * A state drawn as a shape first, color second, so it reads without color vision. Only the
- * triangle and the diamond carry a hue: a healthy dot and a pending ring are gray.
+ * A state drawn as a shape first, color second, so it reads without color vision: a green dot,
+ * an amber triangle, a red diamond, and a gray ring for what is not known yet.
  */
 @Composable
 fun HealthGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp, describe: Boolean = true) {

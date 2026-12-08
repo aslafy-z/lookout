@@ -20,14 +20,22 @@ data class LookoutColors(
   /** The warn and fail shapes of [casa.nerds.lookout.ui.components.HealthGlyph]. */
   val glyphWarn: Color,
   val glyphFail: Color,
-  /** The dot of a healthy row: gray, so only what needs a person carries a hue. */
+  /** The dot of what is as expected. */
   val glyphOk: Color,
   /** The fill of a usage bar and the line of a chart; [usageSoft] is the second line of a chart. */
   val usage: Color,
   val usageSoft: Color,
-  /** An added line in the diff of a change. */
+  /** The fill and the label of a status pill that says as expected, and an added line in the diff of a change. */
   val healthOkContainer: Color,
   val onHealthOkContainer: Color,
+  /** The fill and the label of a status pill that says needs a look. */
+  val healthWarnContainer: Color,
+  val onHealthWarnContainer: Color,
+  /** The faint fill of a card that reports a warning, and of one that reports an error or of an error line of a log. */
+  val healthWarnSoft: Color,
+  val healthFailSoft: Color,
+  /** The cyan of the terminal. */
+  val cyan: Color,
   val machine: Color,
   val textTertiary: Color,
   val series: List<Color>,
@@ -46,6 +54,11 @@ private fun lookoutColors(p: Palette) =
     usageSoft = p.usageSoft,
     healthOkContainer = p.healthOkContainer,
     onHealthOkContainer = p.onHealthOkContainer,
+    healthWarnContainer = p.healthWarnContainer,
+    onHealthWarnContainer = p.onHealthWarnContainer,
+    healthWarnSoft = p.healthWarnSoft,
+    healthFailSoft = p.healthFailSoft,
+    cyan = p.cyan,
     machine = p.machine,
     textTertiary = p.textTertiary,
     series = p.series,

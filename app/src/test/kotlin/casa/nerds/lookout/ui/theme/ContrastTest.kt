@@ -35,6 +35,7 @@ class ContrastTest {
         "healthWarn" to c.healthWarn,
         "healthFail" to c.healthFail,
         "healthPending" to c.healthPending,
+        "cyan" to c.cyan,
       ) + c.series.mapIndexed { i, color -> "series $i" to color }
     val surfaces =
       mapOf(
@@ -45,10 +46,11 @@ class ContrastTest {
       )
     for ((surface, bg) in surfaces) for ((text, fg) in texts) check(theme, "$text on $surface", fg, bg, TEXT)
 
-    check(theme, "OK pill label", s.onSurfaceVariant, s.surfaceContainerHigh, TEXT)
-    check(theme, "added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
-    check(theme, "WARN or FAIL pill label", s.onSurface, s.surfaceContainerHigh, TEXT)
-    check(theme, "text of a failing card or a banner", s.onErrorContainer, s.errorContainer, TEXT)
+    check(theme, "OK pill label, added line of a diff", c.onHealthOkContainer, c.healthOkContainer, TEXT)
+    check(theme, "WARN pill label", c.onHealthWarnContainer, c.healthWarnContainer, TEXT)
+    check(theme, "FAIL pill label, text of a failing card or a banner", s.onErrorContainer, s.errorContainer, TEXT)
+    // Every text of a log line or a card sits on the faint fills too.
+    for ((soft, bg) in mapOf("healthWarnSoft" to c.healthWarnSoft, "healthFailSoft" to c.healthFailSoft)) for ((text, fg) in texts) check(theme, "$text on $soft", fg, bg, TEXT)
     check(theme, "PENDING pill label", c.textTertiary, s.surfaceContainerHigh, TEXT)
     check(theme, "onPrimary on primary", s.onPrimary, s.primary, TEXT)
     check(theme, "onPrimaryContainer on primaryContainer", s.onPrimaryContainer, s.primaryContainer, TEXT)
@@ -58,7 +60,11 @@ class ContrastTest {
       check(theme, "$text on a found mark", fg, s.primaryContainer, TEXT)
     }
 
-    check(theme, "FAIL glyph on a failing card", c.glyphFail, s.errorContainer, GLYPH)
+    check(theme, "FAIL glyph on a failing card and on its pill", c.glyphFail, s.errorContainer, GLYPH)
+    check(theme, "OK glyph on its pill", c.glyphOk, c.healthOkContainer, GLYPH)
+    check(theme, "WARN glyph on its pill", c.glyphWarn, c.healthWarnContainer, GLYPH)
+    check(theme, "WARN glyph on a card that reports a warning", c.glyphWarn, c.healthWarnSoft, GLYPH)
+    check(theme, "FAIL glyph on a card that reports an error", c.glyphFail, c.healthFailSoft, GLYPH)
     // Glyphs sit on the page and on every container level a card or row uses.
     val under =
       mapOf(

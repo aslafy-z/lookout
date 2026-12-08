@@ -72,6 +72,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.LookoutTheme
 
 /** Kinds stay folded while nothing in them needs a look once an app manages more resources than this. */
 private const val UNFOLDED_RESOURCES = 30
@@ -166,8 +167,8 @@ private fun CopySectionTitle(title: String, copyLabel: String, copy: () -> Strin
 @Composable
 private fun ConditionCard(c: ArgoCondition, now: Instant) {
   val error = Argo.isError(c)
-  // The glyph tells an error from a warning; the card stays gray, as every card but the one Now puts first.
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+  // The faint tint of its state sets the card apart from the facts under it; the glyph tells an error from a warning without the hue.
+  Surface(shape = Corners.card, color = if (error) LookoutTheme.colors.healthFailSoft else LookoutTheme.colors.healthWarnSoft, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
     val content = MaterialTheme.colorScheme.onSurface
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
