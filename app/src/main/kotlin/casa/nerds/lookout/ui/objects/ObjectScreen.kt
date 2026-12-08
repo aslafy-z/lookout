@@ -261,7 +261,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             d.managedBy?.let { OwnedBanner(it) }
-            d.note?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the

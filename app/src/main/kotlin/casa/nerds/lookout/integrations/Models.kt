@@ -208,7 +208,14 @@ data class CephHealth(
 
 @Serializable data class ApiGroupList(val groups: List<ApiGroup> = emptyList())
 
-@Serializable data class ApiGroup(val name: String = "")
+/** A group of `/apis`: [versions] are all it serves, [preferredVersion] the one to read when nothing asks for another. */
+@Serializable
+data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = emptyList(), val preferredVersion: GroupVersion? = null) {
+  /** Every version served, the preferred one first. */
+  fun ordered(): List<String> = (listOfNotNull(preferredVersion?.version) + versions.map { it.version }).filter { it.isNotEmpty() }.distinct()
+}
+
+@Serializable data class GroupVersion(val version: String = "")
 
 @Serializable data class ServiceList(val items: List<ServiceItem> = emptyList())
 

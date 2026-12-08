@@ -330,6 +330,12 @@
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
+    <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
+    <string name="cluster_unreadable_stored">Stored %1$s</string>
+    <string name="cluster_unreadable_sealed">The key that locked it on this phone is gone, as after a restore from a backup. Remove it and import the kubeconfig again.</string>
+    <string name="cluster_unreadable_not_kubeconfig">It no longer reads as a kubeconfig. Remove it and import the kubeconfig again.</string>
+    <string name="cluster_unreadable_remove_title">Remove this kubeconfig?</string>
+    <string name="cluster_unreadable_remove_text">Deletes the file from the phone. It cannot be opened, so the clusters it held cannot be named.</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
@@ -591,6 +597,7 @@
     <string name="integration_single_binary">single binary</string>
     <string name="integration_talos_machines">Kubernetes reports Talos %3$s on %1$d of %2$d nodes.</string>
     <string name="integrations_cluster_changed">The cluster changed during discovery</string>
+    <string name="integration_version_unknown">%1$s serves %2$s, a version Lookout does not know yet</string>
     <string name="view_argo_apps">Argo CD apps</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
@@ -1607,6 +1614,8 @@
     <string name="error_no_cluster">No cluster selected</string>
     <string name="error_kind_not_served">This cluster serves no %1$s</string>
     <string name="error_kind_not_served_in">This cluster serves no %1$s in %2$s</string>
+    <string name="error_kind_version_unknown">This cluster serves %1$s at a version Lookout does not know yet</string>
+    <string name="object_version_unknown">Lookout\'s page for %1$s does not know version %2$s yet; showing the object as it is.</string>
 
     <!-- Object pages: headline and problem -->
     <string name="object_containers_ready">%1$d of %2$d containers ready</string>
@@ -1918,6 +1927,7 @@
     <string name="intg_parent_accepted">accepted</string>
     <string name="intg_weight">weight %1$s</string>
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
+    <string name="intg_gateway_unread">%1$s: not read (%2$s)</string>
     <plurals name="intg_replicas">
         <item quantity="one">%1$d replica</item>
         <item quantity="other">%1$d replicas</item>
@@ -2514,7 +2524,6 @@
     <string name="cloud_renews_at">Token renews at %1$s</string>
     <string name="cloud_identity">Identity</string>
     <!-- Monitoring: the Prometheus and VictoriaMetrics operators -->
-    <string name="object_version_unknown">The page of this kind does not know %1$s yet: shown as any object.</string>
     <string name="mon_any_namespace">any namespace</string>
     <string name="mon_everything">everything</string>
     <string name="mon_none">none</string>

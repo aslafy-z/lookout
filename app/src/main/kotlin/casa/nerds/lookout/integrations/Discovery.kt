@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -34,8 +36,9 @@ enum class IntegrationKind(val title: String) {
 /**
  * A found integration. [detail] tells how it was told apart or how it is installed. [service] is the in-cluster service reached through the API server
  * proxy, as namespace/name:port; [pathPrefix] is what to put before API paths behind it, and
- * [headers] go with every request to it (the tenant of a Mimir). [unread] says the credentials
- * cannot read what would tell whether it is there: it adds nothing to the app, and [detail] says what is missing.
+ * [headers] go with every request to it (the tenant of a Mimir). [unread] says Lookout cannot
+ * use it: the credentials cannot read what would tell whether it is there, or the cluster serves
+ * its kinds only at versions Lookout does not know. It adds nothing to the app, and [detail] says why.
  */
 data class Integration(
   val kind: IntegrationKind,
@@ -94,8 +97,19 @@ object Discovery {
       HelmSeen.NONE, null -> emptyList()
     }
 
-  fun fromGroups(served: Set<String>): List<Integration> =
-    groups.filter { it.first in served }.map { (group, kind) -> Integration(kind, raw(group)) }
+  /** The groups whose kinds an integration found by its group reads, beyond that group. */
+  private val alsoReads = mapOf(IntegrationKind.FLUX to listOf(IntegrationPages.FLUX_HELM))
+
+  /**
+   * Integrations told by the API groups the cluster serves. One whose groups serve none of its
+   * kinds at a version Lookout knows ([KnownVersions], by the [versions] each group serves) is
+   * listed as unread, with what the cluster serves: it adds nothing to the app.
+   */
+  fun fromGroups(served: Set<String>, versions: Map<String, List<String>>? = null): List<Integration> =
+    groups.filter { it.first in served }.map { (group, kind) ->
+      if (versions == null || KnownVersions.servesAny(listOf(group) + alsoReads[kind].orEmpty(), versions)) Integration(kind, raw(group))
+      else Integration(kind, txt(R.string.integration_version_unknown, group, versions[group].orEmpty().joinToString()), unread = true)
+    }
 
   /**
    * Integrations reached over HTTP, told apart by service names: the defaults of the

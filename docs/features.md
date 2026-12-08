@@ -405,7 +405,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   A long press selects what was read from the cluster (the name in the
   header, a value, a message, YAML) and nothing else: not a label, a title
   or a button. That holds on every screen.
-  Chips link the objects around it (its owner, its node, its Services, and
+  Chips link the objects around it (its owner, its node, its Services, read
+  once for every page of the namespace and again every 5 min or at a pull, and
   for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
   its pod spec reads: volumes, projected volumes, env, envFrom, image pull
   secrets), never one the Overview lists: the pods of
@@ -643,7 +644,18 @@ opens on it, marked with the time it was read, while fresh data loads.
   object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
-  found".
+  found". Each designed page, screen, Now item and action of an
+  integration knows the CRD versions it was written for, and reads the
+  newest of them the cluster serves, so an operator upgrade that adds a
+  version changes nothing until Lookout knows it. A kind served only at
+  versions Lookout does not know opens on the generic object page, with
+  one gray line: "Lookout's page for Application does not know version
+  v1 yet; showing the object as it is.", and offers no action. An
+  integration none of whose kinds is served at a known version is listed
+  on the cluster's page as found, with "argoproj.io serves v1, a version
+  Lookout does not know yet" in gray, adds no view, and Now skips it. On
+  an HTTPRoute's page, a Gateway it names that cannot be read gets a row
+  with why, under the route's own parents.
 - **Argo CD**: the list of apps, the ones that need a look first
   (degraded or missing, then out of sync, with an error condition, such
   as an app Argo CD cannot compare with its source, or with a health it
@@ -1003,7 +1015,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server, which kubeconfig fields are read and the format of the
-  codes). Importing a file with the same contexts replaces it. Another app
+  codes). Importing a file with the same contexts replaces it. A stored file
+  Lookout can no longer open (the Keystore key that sealed it is gone, as
+  after a restore from a backup, or it no longer reads as a kubeconfig) is
+  listed under the clusters with when it was stored, why, and **Remove**,
+  which deletes it. Another app
   can also share a kubeconfig or a talosconfig with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each

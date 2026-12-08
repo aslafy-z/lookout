@@ -200,7 +200,9 @@ class MonitoringPagesTest {
     assertEquals("1 of 1 ready", page.headline)
     assertEquals(Stat("none", "storage", warn = true), page.stats.single { it.label == "storage" })
     assertEquals("none", page.entries.first().detail)
-    assertEquals("v3.14.0", page.rows.first { it.first == "Version" }.second)
+    assertEquals(Stat("v3.14.0", "version"), page.stats.first())
+    assertEquals("none: lost when a pod restarts", page.rows.first { it.first == "Storage" }.second)
+    assertTrue(page.rows.none { it.first == "Version" })
     assertEquals("http://vmsingle-main.mon-demo.svc:8429/api/v1/write", page.rows.first { it.first == "Remote write" }.second)
   }
 
@@ -209,7 +211,7 @@ class MonitoringPagesTest {
     val am = MonitoringPages.server(json("alertmanager-main"), "Alertmanager", MonitoringContext(selections = MonitoringPages.selections("Alertmanager", json("alertmanager-main"), mapOf("AlertmanagerConfig" to listOf(json("alertmanagerconfig-team-web"))), null))).en()
     assertEquals("1 of 1 ready", am.headline)
     assertEquals(listOf(EntryEn("AlertmanagerConfig", "1 selected", search = "kind:alertmanagerconfig alertmanagerConfig=main ns:mon-demo ")), am.entries)
-    assertEquals("120h", am.rows.first { it.first == "Retention" }.second)
+    assertEquals(Stat("120h", "retention"), am.stats.single { it.label == "retention" })
     val ruler = MonitoringPages.server(json("thanosruler-main"), "ThanosRuler", MonitoringContext()).en()
     assertEquals("dnssrv+_http._tcp.prometheus-operated.mon-demo.svc", ruler.rows.first { it.first == "Query endpoints" }.second)
     assertTrue("statefulset" to Ref("StatefulSet", "mon-demo", "thanos-ruler-main") in ruler.links)
@@ -296,12 +298,17 @@ class MonitoringPagesTest {
 
   @Test
   fun aKindInAVersionThePageDoesNotKnowGetsTheGenericPage() {
-    assertEquals(KindVersions.Pick.Known("v1"), KindVersions.pick(Monitoring.PROMETHEUS, "ServiceMonitor", listOf("v2", "v1")))
-    assertEquals(KindVersions.Pick.Unknown("v2"), KindVersions.pick(Monitoring.PROMETHEUS, "ServiceMonitor", listOf("v2")))
-    assertEquals(KindVersions.Pick.Known("v1alpha1"), KindVersions.pick(Monitoring.PROMETHEUS, "ScrapeConfig", listOf("v1alpha1")))
-    assertEquals(KindVersions.Pick.Unknown("v1beta1"), KindVersions.pick(Monitoring.PROMETHEUS, "AlertmanagerConfig", listOf("v1beta1")))
-    assertEquals(KindVersions.Pick.Known("v1beta1"), KindVersions.pick(Monitoring.VM, "VMUser", listOf("v1", "v1beta1")))
-    assertEquals(KindVersions.Pick.Any, KindVersions.pick("cert-manager.io", "Certificate", listOf("v1")))
+    assertEquals("v1", KnownVersions.pick(Monitoring.PROMETHEUS, "ServiceMonitor", listOf("v2", "v1")))
+    assertNull(KnownVersions.pick(Monitoring.PROMETHEUS, "ServiceMonitor", listOf("v2")))
+    assertEquals("v1alpha1", KnownVersions.pick(Monitoring.PROMETHEUS, "ScrapeConfig", listOf("v1alpha1")))
+    assertNull(KnownVersions.pick(Monitoring.PROMETHEUS, "AlertmanagerConfig", listOf("v1beta1")))
+    assertEquals("v1beta1", KnownVersions.pick(Monitoring.VM, "VMUser", listOf("v1", "v1beta1")))
+    // A ServiceMonitor served only at v2 opens on the generic page, read as served, with the line that says why.
+    val served = ResourceType("ServiceMonitor", Monitoring.PROMETHEUS, "v2", "servicemonitors", namespaced = true)
+    val read = kotlinx.coroutines.runBlocking { KnownVersions.pageRead(served) { g, k -> KnownVersions.pick(g, k, listOf("v2")) } }
+    assertFalse(read.designed)
+    assertEquals(served, read.type)
+    assertEquals("Lookout's page for ServiceMonitor does not know version v2 yet; showing the object as it is.", read.note!!.en())
   }
 
   @Test

@@ -39,7 +39,7 @@ data class ScrapeTrouble(val message: Txt, val failing: Boolean, val subjects: L
  * scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig and the VM scrapes), the Prometheus
  * operator's servers (Prometheus, PrometheusAgent, Alertmanager, ThanosRuler), the
  * Alertmanager configurations of both, and VMAuth and VMUser. Each reads one object's JSON in a
- * version [KindVersions] knows, and what was read around it.
+ * version [KnownVersions] knows, and what was read around it.
  */
 object MonitoringPages {
 
@@ -439,11 +439,11 @@ object MonitoringPages {
     val urls = mutableMapOf<Txt, String>()
     val external = spec?.at("externalUrl")?.text()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
     external?.let { urls[raw(it)] = it }
+    // The tiles hold the version, the retention and the size of the storage: a row only adds what they cannot say.
     val rows =
       listOfNotNull(
-        version?.let { row(R.string.label_version, it) },
-        retention?.let { r -> row(R.string.mon_label_retention, listOfNotNull(raw(r), spec?.at("retentionSize")?.text()?.let { txt(R.string.mon_at_most, it) }).joined(" · ")) },
-        row(R.string.label_storage, storage),
+        spec?.at("retentionSize")?.text()?.let { row(R.string.mon_label_retention, listOfNotNull(retention?.let(::raw), txt(R.string.mon_at_most, it)).joined(" · ")) },
+        row(R.string.label_storage, storage).takeIf { size == null || claim?.at("spec", "storageClassName") != null },
         spec?.at("externalUrl")?.text()?.let { row(R.string.mon_label_external_url, it) },
         spec?.at("scrapeInterval")?.text()?.let { row(R.string.label_scrape_interval, it) },
         spec?.at("evaluationInterval")?.text()?.let { row(R.string.mon_label_evaluation_interval, it) },

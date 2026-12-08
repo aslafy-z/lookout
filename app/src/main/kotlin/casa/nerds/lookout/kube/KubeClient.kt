@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -179,6 +180,16 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
+  /** The Services of [namespace] by their selector, from their Table lines without the objects. */
+  suspend fun serviceSelectors(namespace: String): List<ServiceSelector> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url(server + collection("/api/v1", "services", namespace) + "?includeObject=None&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        ServiceSelectors.parse(response.body.string())
+      }
+    }
+
   /** Any object as raw JSON, for the YAML view. [path] is its API path. */
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
 
@@ -202,7 +213,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   /**
    * Every listable kind of the cluster. Aggregated discovery answers in two calls however many
-   * CRDs there are; an older API server is asked group by group.
+   * CRDs there are; an older API server is asked group by group, each version of a group, the
+   * preferred one first.
    */
   suspend fun discoverKinds(): List<ApiKind> = coroutineScope {
     val core = async { raw("/api", ApiCatalog.AGGREGATED) }
@@ -211,19 +223,11 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     val b = ApiCatalog.fromAggregated(groups.await())
     if (a != null && b != null) return@coroutineScope a + b
     val coreKinds = async { ApiCatalog.fromResourceList("", "v1", raw("/api/v1")) }
-    val list = raw("/apis")["groups"] as? kotlinx.serialization.json.JsonArray
-    // Every version a group serves, the preferred one first, so a kind served only in an older one is listed too.
-    val versions: List<Pair<String, List<String>>> =
-      list.orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { g ->
-        val name = (g["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-        val preferred = ((g["preferredVersion"] as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content
-        val served = (g["versions"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content }
-        if (name == null || preferred == null) null else name to (listOf(preferred) + served).distinct()
-      }
-    // A group whose server is down (a broken aggregated API) is skipped, not fatal.
+    val list = get("/apis", ApiGroupList.serializer()).groups
+    // A version whose server is down (a broken aggregated API) is skipped, not fatal.
     val perGroup =
-      versions.map { (name, served) ->
-        async { ApiCatalog.merged(served.map { version -> async { runCatching { ApiCatalog.fromResourceList(name, version, raw("/apis/$name/$version")) }.getOrDefault(emptyList()) } }.awaitAll().flatten()) }
+      list.map { g ->
+        async { ApiCatalog.merged(g.ordered().map { v -> async { runCatching { ApiCatalog.fromResourceList(g.name, v, raw("/apis/${g.name}/$v")) }.getOrDefault(emptyList()) } }.awaitAll()) }
       }
     coreKinds.await() + perGroup.awaitAll().flatten()
   }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeTls
@@ -10,6 +11,7 @@ import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -260,5 +262,14 @@ class ReadFailureTest {
     for (e in listOf(KubeApiException(409, "the object has been modified"), KubeApiException(422, "is invalid"), KubeApiException(403, "forbidden: cannot delete"), KubeApiException(500, "failed calling webhook"), ReadOnlyException())) {
       assertSame(e, writeFailure(e, ReadFailure.of(e)))
     }
+  }
+
+  @Test
+  fun `a failure of a known kind is told in its sentence, one of no known kind after the words of the place`() {
+    val refused = ReadFailure.of(ConnectException("Failed to connect to /10.0.0.1:6443"))
+    assertEquals(txt(R.string.read_refused).en(), refused.told(R.string.files_not_downloaded).en())
+    val other = ReadFailure.of(IOException("stream was reset: PROTOCOL_ERROR"))
+    assertEquals("Not downloaded: stream was reset: PROTOCOL_ERROR", other.told(R.string.files_not_downloaded).en())
+    assertEquals("stream was reset: PROTOCOL_ERROR", other.told().en())
   }
 }

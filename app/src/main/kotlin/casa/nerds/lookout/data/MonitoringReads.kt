@@ -2,13 +2,13 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.kube.KindVersions
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
-import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.ScrapeReport
 import casa.nerds.lookout.kube.Scraper
+import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,7 +21,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /**
  * The reads of the monitoring pages and of their Now items: objects of the Prometheus and
- * VictoriaMetrics operators in the versions [KindVersions] knows, and the targets of the
+ * VictoriaMetrics operators at the versions Lookout knows ([VersionOf]), and the targets of the
  * scrapers they run, through the API server proxy. They run inside a [ClusterData] call.
  */
 object MonitoringReads {
@@ -39,14 +39,13 @@ object MonitoringReads {
     )
 
   /**
-   * Every object of [kind] in [group] the credentials may read, in the version [KindVersions]
-   * knows for it; none when the cluster does not serve that version (404).
+   * Every object of [kind] in [group] the credentials may read, at the version [versionOf]
+   * gives; none when the cluster serves it at no version Lookout knows, or no more (404).
    */
-  suspend fun list(kube: KubeClient, group: String, kind: String): List<JsonObject> {
-    val version = KindVersions.known(group, kind)?.first() ?: return emptyList()
+  suspend fun list(kube: KubeClient, versionOf: VersionOf, group: String, kind: String): List<JsonObject> {
     val plural = PLURALS[kind] ?: return emptyList()
     return try {
-      kube.access.list(Listed(group, plural)) { ns -> items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, ns))) }
+      IntegrationReads.listed(kube, versionOf, group, kind, plural)
     } catch (e: KubeApiException) {
       if (e.code == 404) emptyList() else throw e
     }
@@ -71,10 +70,10 @@ object MonitoringReads {
    * PrometheusAgent of the operator, every vmagent of the VictoriaMetrics operator, and the
    * Prometheus discovery found outside the operator ([found]).
    */
-  suspend fun scrapers(kube: KubeClient, found: List<Integration>): List<Scraper> = coroutineScope {
-    val prometheus = async { runCatching { list(kube, Monitoring.PROMETHEUS, "Prometheus") }.getOrDefault(emptyList()) }
-    val agents = async { runCatching { list(kube, Monitoring.PROMETHEUS, "PrometheusAgent") }.getOrDefault(emptyList()) }
-    val vmagents = async { runCatching { list(kube, Monitoring.VM, "VMAgent") }.getOrDefault(emptyList()) }
+  suspend fun scrapers(kube: KubeClient, versionOf: VersionOf, found: List<Integration>): List<Scraper> = coroutineScope {
+    val prometheus = async { runCatching { list(kube, versionOf, Monitoring.PROMETHEUS, "Prometheus") }.getOrDefault(emptyList()) }
+    val agents = async { runCatching { list(kube, versionOf, Monitoring.PROMETHEUS, "PrometheusAgent") }.getOrDefault(emptyList()) }
+    val vmagents = async { runCatching { list(kube, versionOf, Monitoring.VM, "VMAgent") }.getOrDefault(emptyList()) }
     fun shards(obj: JsonObject, prefix: String, title: String): List<Scraper> {
       val ns = obj.str("metadata", "namespace") ?: return emptyList()
       val name = obj.str("metadata", "name") ?: return emptyList()
