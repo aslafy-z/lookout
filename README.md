@@ -275,7 +275,8 @@ Each line opens on its detail. The full description of every screen is in
 - When the Kubernetes API does not answer, Machines lists the machines from
   the Talos API alone (role, Talos version, health, etcd membership), each
   opening its page, and etcd still opens. Without a leader, etcd lists no
-  member: each control plane then tells of its own.
+  member: each control plane then tells of its own, and Now's etcd tile
+  counts those that answer.
 - Per machine, from the Talos API: load, CPU and memory right now, mounts
   with their fill (flagged above 85 %), processes by memory or CPU time, and
   listening sockets or every connection.
@@ -336,7 +337,9 @@ Each line opens on its detail. The full description of every screen is in
 - A rollout in progress on a Deployment, StatefulSet or DaemonSet shows live
   on its page: new and old pods, progress, and why it is stuck when it is.
 - One log view for pods, workloads (pods merged by time) and Talos services,
-  with follow, filter and structured JSON or logfmt lines.
+  with follow, filter and structured JSON or logfmt lines. A log links to
+  its workload and to the Argo CD app, Flux object or Helm release that owns
+  it, as an object's page does from its owner banner.
 - With VictoriaLogs or Loki in the cluster, the history of a pod's or a
   workload's logs over an hour to a week, read back as you scroll, and the
   logs of a pod that is gone.

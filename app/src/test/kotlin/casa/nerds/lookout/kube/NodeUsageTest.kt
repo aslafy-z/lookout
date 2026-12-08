@@ -60,4 +60,51 @@ class NodeUsageTest {
     )
     assertEquals(true, NodeUsageParse.Queries.CPU.startsWith("sum by (node) (rate(container_cpu_usage_seconds_total{id=\"/\"}[5m])) or sum by (node) (label_replace(rate(node_cpu_seconds_total"))
   }
+
+  private val full = NodeUsage(1.0, 100.0)
+  private val server = NodeUsage(0.9, 90.0)
+
+  @Test
+  fun `the store answers for every node, metrics-server is not asked`() {
+    assertEquals(false, NodeUsageParse.needsServer(mapOf("a" to full, "b" to full), listOf("a", "b")))
+    // Before the node list was read, a whole answer stands.
+    assertEquals(false, NodeUsageParse.needsServer(mapOf("a" to full), null))
+  }
+
+  @Test
+  fun `metrics-server is asked without a store answer, for a node left out, or a number left out`() {
+    assertEquals(true, NodeUsageParse.needsServer(null, listOf("a")))
+    assertEquals(true, NodeUsageParse.needsServer(emptyMap(), null))
+    assertEquals(true, NodeUsageParse.needsServer(mapOf("a" to full), listOf("a", "b")))
+    assertEquals(true, NodeUsageParse.needsServer(mapOf("a" to NodeUsage(1.0, null)), listOf("a")))
+  }
+
+  @Test
+  fun `the store comes first, metrics-server fills each node it left out`() {
+    val usage = NodeUsageParse.choose("VictoriaMetrics", mapOf("a" to full), mapOf("a" to server, "b" to server))
+    assertEquals(mapOf("a" to full, "b" to server), usage.byNode)
+    assertEquals(mapOf("a" to "VictoriaMetrics", "b" to NodeUsageParse.METRICS_SERVER), usage.sourceOf)
+  }
+
+  @Test
+  fun `a node the store read in part takes metrics-server, else keeps the part`() {
+    val part = NodeUsage(1.0, null)
+    assertEquals(NodeUsageParse.METRICS_SERVER, NodeUsageParse.choose("Prometheus", mapOf("a" to part), mapOf("a" to server)).sourceOf["a"])
+    val alone = NodeUsageParse.choose("Prometheus", mapOf("a" to part), null)
+    assertEquals(part, alone.byNode["a"])
+    assertEquals("Prometheus", alone.sourceOf["a"])
+  }
+
+  @Test
+  fun `without a store, metrics-server alone`() {
+    val usage = NodeUsageParse.choose(null, null, mapOf("a" to server))
+    assertEquals(listOf(NodeUsageParse.METRICS_SERVER), usage.sources)
+    assertEquals(server, usage.byNode["a"])
+  }
+
+  @Test
+  fun `sources list the one of most nodes first`() {
+    val usage = NodeUsageParse.choose("Mimir", mapOf("a" to full, "b" to full), mapOf("c" to server))
+    assertEquals(listOf("Mimir", NodeUsageParse.METRICS_SERVER), usage.sources)
+  }
 }

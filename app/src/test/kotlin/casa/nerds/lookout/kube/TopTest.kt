@@ -24,11 +24,6 @@ class TopTest {
   }
 
   @Test
-  fun aNodeReadsItsUsage() {
-    assertEquals(NodeUsage(0.171, 2.0 * 1024 * 1024 * 1024), Top.node(NodeMetrics(ObjectMeta(name = "n"), mapOf("cpu" to "171m", "memory" to "2Gi"))))
-  }
-
-  @Test
   fun aSumOfNothingKnownIsUnknown() {
     assertEquals(null, Top.sum(listOf(null, null)))
     assertEquals(3.0, Top.sum(listOf(1.0, null, 2.0))!!, 0.0)

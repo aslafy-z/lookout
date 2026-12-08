@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.kube.NodeUsage
 import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
@@ -41,6 +42,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
+import casa.nerds.lookout.ui.components.coresFormat
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.Corners
@@ -64,9 +66,13 @@ fun cpuUsage(stats: Loaded<MachineStats>): Double? {
   }
 }
 
-/** Load, CPU and memory as the machine itself counts them right now, under the title its page gives them. */
+/**
+ * Load, CPU and memory as the machine itself counts them right now, under the title its page
+ * gives them. CPU and memory come from [stored], the metrics store named [store], when it read
+ * this machine, so they agree with its charts; the load is only Talos's.
+ */
 @Composable
-fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
+fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?, stored: NodeUsage? = null, store: String? = null) {
   val s = stats.value
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (stats.error != null || s == null) StateLine(stats, stringResource(R.string.machine_reading_live))
@@ -84,21 +90,30 @@ fun LiveStats(stats: Loaded<MachineStats>, cpu: Double?) {
               LoadLevel.OVERLOADED -> Health.WARN to stringResource(R.string.machine_load_over, s.cores)
             },
           )
-          StatRow(
-            stringResource(R.string.machine_cpu),
-            cpu?.let { percent(it) } ?: "…",
-            if (cpu == null) stringResource(R.string.machine_cpu_waiting) else stringResource(R.string.machine_cpu_note),
-            cpu,
-          )
-          val fill = if (s.memoryTotal > 0) s.memoryUsed.toDouble() / s.memoryTotal else null
+          val storeCores = stored?.cpuCores?.takeIf { store != null && s.cores > 0 }
+          if (storeCores != null) {
+            val busy = storeCores / s.cores
+            val cores = coresFormat()
+            StatRow(stringResource(R.string.machine_cpu), percent(busy), stringResource(R.string.machine_used_of, cores(storeCores), cores(s.cores.toDouble())), busy)
+          } else {
+            StatRow(
+              stringResource(R.string.machine_cpu),
+              cpu?.let { percent(it) } ?: "…",
+              if (cpu == null) stringResource(R.string.machine_cpu_waiting) else stringResource(R.string.machine_cpu_note),
+              cpu,
+            )
+          }
+          val used = stored?.memoryBytes?.takeIf { store != null } ?: s.memoryUsed.toDouble()
+          val fill = if (s.memoryTotal > 0) used / s.memoryTotal else null
           StatRow(
             stringResource(R.string.machine_memory),
             fill?.let { percent(it) } ?: "…",
-            stringResource(R.string.machine_used_of, bytes(s.memoryUsed.toDouble()), bytes(s.memoryTotal.toDouble())),
+            stringResource(R.string.machine_used_of, bytes(used), bytes(s.memoryTotal.toDouble())),
             fill,
           )
         }
       }
+      if (store != null && stored != null) Text(stringResource(R.string.fleet_usage_source, store), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

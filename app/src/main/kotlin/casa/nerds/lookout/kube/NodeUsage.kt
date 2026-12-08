@@ -5,16 +5,58 @@ import casa.nerds.lookout.integrations.Series
 import kotlinx.serialization.Serializable
 
 /** What a machine uses right now: CPU in cores, memory (working set) in bytes. */
-data class NodeUsage(val cpuCores: Double?, val memoryBytes: Double?)
+data class NodeUsage(val cpuCores: Double?, val memoryBytes: Double?) {
+  /** Both numbers are known. */
+  val complete: Boolean
+    get() = cpuCores != null && memoryBytes != null
+}
 
-/** Node usage by node name, and where it was read (metrics-server, VictoriaMetrics, Prometheus). */
-data class NodeUsages(val source: String, val byNode: Map<String, NodeUsage>)
+/**
+ * Node usage by node name, and where each node's was read: the name of a metrics store
+ * (VictoriaMetrics, Prometheus, Mimir) or [NodeUsageParse.METRICS_SERVER].
+ */
+data class NodeUsages(val byNode: Map<String, NodeUsage>, val sourceOf: Map<String, String>) {
+  /** The sources in use, the one that read the most nodes first. */
+  val sources: List<String> = sourceOf.values.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+}
 
 @Serializable data class NodeMetricsList(val items: List<NodeMetrics> = emptyList())
 
 @Serializable data class NodeMetrics(val metadata: ObjectMeta = ObjectMeta(), val usage: Map<String, String> = emptyMap())
 
 object NodeUsageParse {
+
+  const val METRICS_SERVER = "metrics-server"
+
+  /**
+   * Whether metrics-server is still to be asked after the metrics store read [store] (null when
+   * there is no store or it failed): it read nothing, left out a node of [nodes], or one of the
+   * two numbers of a node.
+   */
+  fun needsServer(store: Map<String, NodeUsage>?, nodes: Collection<String>?): Boolean =
+    store.isNullOrEmpty() || store.values.any { !it.complete } || nodes.orEmpty().any { it !in store }
+
+  /**
+   * Each node's usage from the metrics store named [storeName], so the numbers agree with its
+   * charts; else from metrics-server ([served]); else the part the store read of it.
+   */
+  fun choose(storeName: String?, store: Map<String, NodeUsage>?, served: Map<String, NodeUsage>?): NodeUsages {
+    val byNode = mutableMapOf<String, NodeUsage>()
+    val sourceOf = mutableMapOf<String, String>()
+    (store.orEmpty().keys + served.orEmpty().keys).forEach { node ->
+      val stored = store?.get(node)
+      val server = served?.get(node)
+      val (usage, source) =
+        when {
+          stored != null && storeName != null && (stored.complete || server == null) -> stored to storeName
+          server != null -> server to METRICS_SERVER
+          else -> return@forEach
+        }
+      byNode[node] = usage
+      sourceOf[node] = source
+    }
+    return NodeUsages(byNode, sourceOf)
+  }
 
   /** A Kubernetes CPU quantity in cores: "2", "250m", "1500u", "123456789n". */
   fun cores(q: String): Double? {

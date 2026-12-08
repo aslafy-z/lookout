@@ -100,6 +100,7 @@ data class NowReads(
         cephHealth = cephLine?.health,
         cephFill = cephLine?.fill,
         etcdMembers = previous?.summary?.etcdMembers,
+        etcdNoLeader = previous?.summary?.etcdNoLeader ?: false,
         helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
         helmReleases = helm?.size,
         helmWarn = helmItems.isNotEmpty(),

@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.navigation.Owners
+import casa.nerds.lookout.navigation.Owner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -26,6 +28,7 @@ import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.WorkloadWarning
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.FleetSubject
 import casa.nerds.lookout.navigation.EtcdKey
@@ -151,6 +154,8 @@ sealed interface NowUiState {
     val runsAhead: Map<String, List<ComingUp.Run>> = emptyMap(),
     /** What Argo CD and Helm changed lately, from the lists their tiles count. */
     val argoSyncs: List<Change.ArgoSync> = emptyList(),
+    /** The Argo CD app of each workload an app manages: a failing workload's item opens it. */
+    val owners: Map<WorkloadRef, Owner> = emptyMap(),
     val helmRevisions: List<Change.HelmRevision> = emptyList(),
   ) : NowUiState {
     /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
@@ -447,6 +452,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               certificates = if (certificates) it.certificates else emptyList(),
               certificatesAhead = if (certificates) it.certificatesAhead else emptyList(),
               argoSyncs = if (argo) it.argoSyncs else emptyList(),
+              owners = if (argo) it.owners else emptyMap(),
               helmRevisions = if (helm) it.helmRevisions else emptyList(),
               databases = if (databases) it.databases else emptyList(),
               vpas = if (vpas) it.vpas else emptyList(),
@@ -523,8 +529,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
       val now = Instant.now()
       val (items, line, syncs) = withContext(Dispatchers.Default) { Triple(Attention.argo(apps, now), Views.apps(apps), QuietNow.argoSyncs(apps, now)) }
+      val owners = withContext(Dispatchers.Default) { Owners.argoWorkloads(apps) }
       // The tile warns for every app that has an item.
-      update { it.copy(gitOps = items, argoSyncs = syncs, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
+      update { it.copy(gitOps = items, argoSyncs = syncs, owners = owners, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
     }
   }
 
@@ -557,17 +564,22 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
    */
   private suspend fun followEtcd(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     val key = if (data.hasTalos()) data.nodes.state.first { it.value != null || it.error != null }.let { Views.etcdKey(true, it.value, unread = it.error != null) } else null
-    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
+    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null, etcdNoLeader = false) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
     if (key == null) return
     val members = data.etcdMembers(key.node)
     val alarms = data.etcdAlarms(key.node)
     followed(listOf(members, alarms))
     coroutineScope {
-      launch { members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { list -> update { it.copy(summary = it.summary.copy(etcdMembers = list.size)) } } }
+      launch {
+        members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+          val tile = Etcd.tile(read)
+          update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)) }
+        }
+      }
       launch {
         val controlPlanes = data.nodes.state.mapNotNull { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
         // What an earlier run showed stays until the members answer, or fail.
-        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value, a.value.orEmpty(), cps, key.node) }
+        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps -> Attention.etcd(m.value?.takeIf { it.listed }?.views?.map { it.member }, a.value.orEmpty(), cps, key.node) }
           .distinctUntilChanged()
           .flowOn(Dispatchers.Default)
           .collect { items -> update { it.copy(etcdTrouble = items) } }

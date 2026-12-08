@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.talos.FleetFinding
-import casa.nerds.lookout.kube.NodeUsage
+import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
@@ -64,10 +64,8 @@ sealed interface FleetUiState {
     val problem: ReadFailure? = null,
     /** Whether a talosconfig is paired: Talos rows and links show. */
     val talos: Boolean = false,
-    /** Where machine usage was read, shown once under the list. */
-    val usageSource: String? = null,
-    /** The last usage read, by node name, for rows painted after it arrived. */
-    val usageByNode: Map<String, NodeUsage> = emptyMap(),
+    /** The last usage read, by node name with where each was read (shown once under the list), for rows painted after it arrived. */
+    val usage: NodeUsages? = null,
     /** The API server's version, which the kubelets are held against; null until read. */
     val apiServer: String? = null,
     /** What the health rules found about the fleet as a whole; a machine's own findings are on its row. */
@@ -88,7 +86,7 @@ sealed interface FleetUiState {
 
     /** The rows made anew from the node list, with what was read of each machine so far. */
     fun withRows(fresh: List<FleetMachine>): Ready {
-      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usageByNode[m.name]) }
+      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)) }
       return copy(machines = podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
     }
 
@@ -260,7 +258,7 @@ class FleetViewModel(private val app: LookoutApplication) : ViewModel() {
   private fun CoroutineScope.followUsage(data: ClusterData, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
     launch {
       data.nodeUsage.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
-        update { s -> s.copy(machines = s.machines?.map { m -> m.copy(usage = read.byNode[m.name]) }, usageSource = read.source, usageByNode = read.byNode) }
+        update { s -> s.copy(machines = s.machines?.map { m -> m.copy(usage = read.byNode[m.name]) }, usage = read) }
       }
     }
   }

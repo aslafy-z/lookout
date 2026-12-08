@@ -24,7 +24,8 @@ Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
-  failing workloads (with the last log line), CronJobs with failed runs (one
+  failing workloads (with the last log line, and the Argo CD app that
+  lists the workload among its resources as a line that opens the app), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
   one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
   apps that are degraded, missing or out of sync, or that Argo CD reports an
@@ -712,7 +713,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
   the init container the pod waits on, else the one that restarted most,
   else the first regular one. Logs on a pod's page, on a failing workload
-  of Now and on a container row open on that container. When the kubelet answers that
+  of Now and on a container row open on that container. Under its header,
+  the log of a pod names its workload as a link ("Deployment web"; a pod of
+  none names itself), and the log of a workload names the workload: the way
+  to its page when the log was opened from Now. When an Argo CD app, a Flux
+  object or a Helm release owns that workload, a second link names it
+  ("Deployment web · Argo CD app shop"), so the app is one tap from the log. When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
@@ -773,8 +779,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   newest 500 of each machine are held, in memory only.
 - **Machines**: up to 12 machines, the machines grouped by site (zone label), a machine that is
   down first; pod counts and capacity per machine, the CPU and memory it
-  uses now (from metrics-server, else VictoriaMetrics, Mimir or Prometheus, warned
-  from 85 %), and with Talos its
+  uses now (from VictoriaMetrics, Mimir or Prometheus, the store that draws the
+  charts of the Metrics tab, in one query for all machines; metrics-server for a
+  machine the store does not answer for; warned from 85 %; a line under the list
+  names the source, and how many machines the other one read), and with Talos its
   version, unhealthy services, KubeSpan link and, when its 1 minute load is
   above its CPU count, that load: a warning above the count, a failure over
   twice the count, each with its shape. A machine flagged for its load
@@ -897,10 +905,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   Talos has its Talos version under the headline, from the machine when a
   talosconfig is paired, else from the image its Node names. Tabs, each
   shown only when it has something:
-  - **Overview**: "Right now", from one source: the Talos live numbers (see
-    "Talos machine, live") when the machine is read through Talos, else
-    what metrics-server reports (CPU and memory against what the node can
-    allocate), else nothing. Then what Kubernetes knows: roles, zone, the
+  - **Overview**: "Right now": CPU and memory from the metrics store where
+    it read the machine, so they agree with the Metrics tab, from the read
+    Machines shares (never one per machine); else the Talos live numbers
+    (see "Talos machine, live") when the machine is read through Talos,
+    whose load is always Talos's; else what metrics-server reports. CPU and
+    memory are against what the node can allocate, or for Talos against the
+    machine, and a line under them names the source. Then what Kubernetes knows: roles, zone, the
     addresses the header does not carry, kubelet, runtime, OS (left out for
     Talos, told above), kernel, architecture, and CPU, memory, ephemeral
     storage and pods as what the machine has and what is left for pods;
@@ -1012,7 +1023,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   window allows them).
   What is under way on the app leads its Overview, live: the app is
   watched while a sync is asked or runs, started from the page or by
-  auto-sync, or while a refresh asked from the page is not done, then the
+  auto-sync, or while a refresh asked from the page is not done (and, when
+  it finds an app with auto-sync OutOfSync, for 20 s more while no sync has
+  started, so the sync Argo CD starts then shows at once), then the
   page goes back to its poll (where the cluster refuses the watch, it is
   read every 5 s meanwhile). A sync shows its phase in words, "3 of 5
   resources synced" with a bar, the hooks that run (PreSync, PostSync) or
@@ -1099,7 +1112,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     links to its release (the storage namespace and release name of its
     status, else as helm-controller names them from the spec). An object
     Helm installed (the `meta.helm.sh/release-name` annotation) links to its
-    release while Helm stores that release: an object Argo CD adopted from a
+    release while Helm stores that release, from its owner banner when
+    neither Argo CD nor Flux owns it: an object Argo CD adopted from a
     Helm install keeps the annotation, not the release, and links to its
     Argo CD app only. The release links to the Secret or ConfigMap that
     stores it.
@@ -1177,10 +1191,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   it fails with "no leader" after several seconds, so it is given 4 s, and
   each control plane the cluster discovered is then asked for its own
   member's status (`TalosClient.etcdViews`). The etcd screen says so above
-  the cards; a member that does not answer keeps its card. A control
-  plane's page links to etcd by name.
+  the cards; a member that does not answer keeps its card. Now's etcd tile
+  reads the members the same way: without a leader it counts those that
+  answer, amber, as "etcd members, no leader". A control plane's page links
+  to etcd by name.
   The page of the cluster in use has a Talos section of its own when a
-  node reports Talos or a talosconfig is paired (none while discovery has
+  node reports Talos, the nodes cannot be read (none was ever read: the
+  API down when the cluster was added, or their list refused) or a
+  talosconfig is paired (none while discovery has
   not answered), right after how the cluster is reached and signed in to and
   before access, versions and integrations: one row, "Paired · lookout-demo,
   os:admin" (the context and the roles of its certificate) or "Not paired",
@@ -1618,7 +1636,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig, and an optional talosconfig once the cluster's nodes report
-  Talos (or explore the demo cluster), then
+  Talos or none could be read yet, the API down or their list refused (or
+  explore the demo cluster), then
   the app lock and, on a build
   that follows a release channel, automatic updates. Both can be skipped,
   and the second ends on Now. It is not shown again: each of its choices
@@ -1826,8 +1845,8 @@ own tool does:
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
   template until it is resumed; its page says Paused in the rollout block.
-- ReplicaSets: one a Deployment owns says so at the top of its page, links
-  to the Deployment and offers no change, Edit included: the Deployment
+- ReplicaSets: one a Deployment owns says so at the top of its page, in a
+  banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
   for an owned one is refused before it reaches the cluster.
 - Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
@@ -2085,9 +2104,10 @@ own tool does:
   history: the `operation` that `argocd app rollback` has the server write
   (that entry's revision and source, or each of them for an app with several
   sources, applied without hooks, with the app's own sync options; Prune and
-  Dry run as options). It is refused with the reason while auto-sync is on,
-  which would undo it, while an operation runs, and for an entry that kept
-  no source.
+  Dry run as options). It is refused with the reason while auto-sync is on
+  (an `automated` block without Argo CD 3's `enabled: false`), which would
+  undo it, while an operation runs, and for an entry that kept no source.
+  The app's Overview shows its "auto-sync" pill on the same rule.
 - Flux Kustomizations and HelmReleases: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
   HelmRelease upgrade), Suspend and Resume.
@@ -2170,11 +2190,20 @@ An object that Argo CD manages (its tracking annotation or instance label)
 or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
 `helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
 confirmation sheet of a change to it warns that the change may be undone.
+That banner opens the owner on a tap (a chevron at its end): the app's
+page, the Flux object's page, or the list of apps while the app is not read
+yet. An object only Helm installed names its release there the same way.
 For Argo CD the banner follows the app's sync policy: live edits get
 reverted with self-heal on, show as drift until the next sync with
 auto-sync alone, and until someone syncs without auto-sync (or with
-`automated.enabled: false`). When the app cannot be read, it names the
-owner only.
+`automated.enabled: false`). For Flux it follows the spec of the
+Kustomization or HelmRelease the labels name (read with the page): a
+Kustomization applies its source again at each reconcile, so live edits get
+reverted then, every `spec.interval`; a HelmRelease does the same only with
+`spec.driftDetection.mode: enabled`, shows them as drift until the next
+upgrade with `warn`, and otherwise keeps them until the next upgrade; while
+either is suspended, live edits stay until it resumes. When the owner cannot
+be read, the banner names it only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the

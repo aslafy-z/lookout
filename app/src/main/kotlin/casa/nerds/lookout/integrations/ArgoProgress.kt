@@ -7,9 +7,10 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * A refresh asked from Lookout at [at], [hard] or not, with what the app said just before it:
- * when it was last compared ([reconciledAt]), its sync state and the revision it was compared with.
+ * when it was last compared ([reconciledAt]), its sync state, the revision it was compared with,
+ * and when its last operation started ([operationAt]).
  */
-data class ArgoRefreshAsk(val at: Instant, val hard: Boolean, val reconciledAt: String?, val sync: String, val revision: String?)
+data class ArgoRefreshAsk(val at: Instant, val hard: Boolean, val reconciledAt: String?, val sync: String, val revision: String?, val operationAt: String? = null)
 
 /** Where a refresh asked from Lookout stands. */
 sealed interface ArgoRefreshState {
@@ -89,8 +90,14 @@ object ArgoProgress {
   /** A refresh not done within this is told as late: the controller is busy, down, or cannot reach the source. */
   val REFRESH_WAIT: Duration = Duration.ofMinutes(2)
 
+  /**
+   * After a refresh found an app with auto-sync OutOfSync, how long its page waits for the sync
+   * Argo CD starts right after: the controller starts it on its next pass, within seconds.
+   */
+  val AUTO_SYNC_WAIT: Duration = Duration.ofSeconds(20)
+
   /** A refresh of [app], asked at [now]. */
-  fun ask(app: ArgoApp, hard: Boolean, now: Instant): ArgoRefreshAsk = ArgoRefreshAsk(now, hard, app.status.reconciledAt, app.sync, revision(app))
+  fun ask(app: ArgoApp, hard: Boolean, now: Instant): ArgoRefreshAsk = ArgoRefreshAsk(now, hard, app.status.reconciledAt, app.sync, revision(app), app.status.operationState?.startedAt)
 
   /**
    * Where [ask] stands on [app], as read after it at [now]. Done once the request has left the
@@ -110,8 +117,21 @@ object ArgoProgress {
     return if (Duration.between(ask.at, now) >= REFRESH_WAIT) ArgoRefreshState.Late else ArgoRefreshState.Waiting
   }
 
-  /** Whether [app] has an operation asked or running, or a refresh [ask] not done yet: what a page watches it for. */
-  fun inFlight(app: ArgoApp, ask: ArgoRefreshAsk?, now: Instant): Boolean = app.busy || (ask != null && refresh(app, ask, now) == ArgoRefreshState.Waiting)
+  /**
+   * Whether [app] has an operation asked or running, a refresh [ask] not done yet, or one done
+   * at [doneAt] (the phone's clock; [now] when not noted) that found the app OutOfSync with
+   * auto-sync on, for [AUTO_SYNC_WAIT] while no operation started since the ask: what a page
+   * watches it for.
+   */
+  fun inFlight(app: ArgoApp, ask: ArgoRefreshAsk?, now: Instant, doneAt: Instant? = null): Boolean {
+    if (app.busy) return true
+    if (ask == null) return false
+    return when (val r = refresh(app, ask, now)) {
+      ArgoRefreshState.Waiting -> true
+      ArgoRefreshState.Late -> false
+      is ArgoRefreshState.Done -> r.sync == "OutOfSync" && app.autoSync && app.status.operationState?.startedAt == ask.operationAt && Duration.between(doneAt ?: now, now) < AUTO_SYNC_WAIT
+    }
+  }
 
   /**
    * What the top of the page of [app] tells at [now], given what it [follow]s: the operation

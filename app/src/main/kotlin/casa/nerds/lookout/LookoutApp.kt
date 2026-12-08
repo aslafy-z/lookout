@@ -268,7 +268,7 @@ fun LookoutApp() {
                   }
               }
             }
-            entry<LogsKey> { key -> LogsScreen(key, onBack = backFrom(key)) }
+            entry<LogsKey> { key -> LogsScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<ShellKey> { key -> ShellScreen(key, onBack = backFrom(key)) }
             entry<SearchKey> { key -> SearchScreen(key.query, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<AlertsKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
