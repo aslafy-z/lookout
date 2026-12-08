@@ -81,7 +81,7 @@ class Updater(
   private val _error = steps.error
 
   /** Why the last check, download or install failed. */
-  val error: StateFlow<String?> = _error.asStateFlow()
+  val error: StateFlow<UpdateError?> = _error.asStateFlow()
 
   /** The versionCode whose toast the owner dismissed: that release only keeps the dot on the Settings gear. */
   val dismissed: StateFlow<Long> = steps.dismissed
@@ -172,6 +172,22 @@ class Updater(
     scope.launch { mutex.withLock { (_state.value as? UpdateState.Ready)?.let { installLocked(it.release, unattended = false) } } }
   }
 
+  /**
+   * Debug builds only, for screenshots of the toast: a local build finds no release, so this
+   * shows a made-up edge release [what] (`available`, `downloading` at 40 %, `installing`, or
+   * `failed`, a download cut by the network).
+   */
+  internal fun preview(what: String) {
+    val release = ReleaseManifest(187, "edge-187-3f2a9c1", Channel.EDGE.id, "lookout-edge.apk", "0".repeat(64), 1)
+    _error.value = if (what == "failed") UpdateError(UpdateError.Step.DOWNLOAD, context.getString(R.string.update_offline)) else null
+    _state.value =
+      when (what) {
+        "downloading" -> UpdateState.Downloading(release, 0.4f)
+        "installing" -> UpdateState.Installing(release)
+        else -> UpdateState.Available(release)
+      }
+  }
+
   /** Picks up the release found by an earlier process, unless it is the one now running. */
   private fun restore() {
     // A release in the settings or an APK in private files is never read: both are removed.
@@ -217,7 +233,7 @@ class Updater(
     }
 
   private fun installFailed(release: ReleaseManifest, why: String?) {
-    _error.value = context.getString(R.string.update_not_installed, release.versionName, why ?: context.getString(R.string.update_no_reason))
+    _error.value = UpdateError(UpdateError.Step.INSTALL, context.getString(R.string.update_not_installed, release.versionName, why ?: context.getString(R.string.update_no_reason)))
     steps.settle(release)
   }
 

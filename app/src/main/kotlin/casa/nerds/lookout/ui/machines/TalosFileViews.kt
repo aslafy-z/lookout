@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.talos.FileContent
 import casa.nerds.lookout.talos.FileKind
 import casa.nerds.lookout.talos.TalosFileGate
@@ -64,6 +65,7 @@ import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.ReadProblem
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.Selectable
@@ -247,11 +249,11 @@ fun CredentialsMark(why: Txt, modifier: Modifier = Modifier) {
  * what happened to the last try, or that this phone has no screen lock to ask for.
  */
 @Composable
-fun LockedFile(target: FileTarget, unlockable: Boolean, failure: String?) {
+fun LockedFile(target: FileTarget, unlockable: Boolean, failure: ReadFailure?) {
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
     FileFacts(target)
     if (!unlockable) Text(stringResource(R.string.files_credentials_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-    else if (failure != null) Selectable { Text(stringResource(R.string.files_not_shown, failure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp)) }
+    else if (failure != null) ReadProblem(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
   }
 }
 

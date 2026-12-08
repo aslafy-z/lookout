@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -98,7 +99,7 @@ import kotlinx.serialization.json.JsonObject
  * A YAML text being written: [base], the object it was opened on without what the API server
  * owns, the text and its selection, and its undo history. [text] is what it opens on.
  */
-class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base)) {
+class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghosts: YamlGhosts? = null) {
   var base by mutableStateOf(base)
     private set
 
@@ -119,7 +120,8 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base)) {
   private var revision by mutableStateOf(0)
 
   /** What a person typed or selected. A line break typed gets the indent of the line above. */
-  fun type(next: TextFieldValue) {
+  fun type(typed: TextFieldValue) {
+    val next = ghosts?.snap(value, typed) ?: typed
     val after = Typed(next.text, next.selection.min, next.selection.max)
     val indented = if (next.text != value.text) YamlTyping.newline(typed(), after) else null
     value = if (indented != null) TextFieldValue(indented.text, TextRange(indented.start)) else next
@@ -133,9 +135,10 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base)) {
 
   fun redo() = history.redo()?.let { show(it, record = false) }
 
-  /** The cursor at the start of line [line], counted from 1. */
+  /** The cursor at the start of line [line], counted from 1, or after its `key: ` when the line shows a hint. */
   fun goTo(line: Int) {
-    value = value.copy(selection = TextRange(YamlTyping.offsetOfLine(value.text, line)))
+    val at = ghosts?.of(value.text)?.firstOrNull { it.line == line }?.offset ?: YamlTyping.offsetOfLine(value.text, line)
+    value = value.copy(selection = TextRange(at))
   }
 
   /** Holds the text against [live], the object as the cluster has it now. Without [keepText] the text becomes that object's and the history starts again. */
@@ -188,7 +191,10 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
   // Nothing typed yet: the editor follows the cluster.
   LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
   val problem = bad?.let { b -> b.line to yamlProblemText(b.problem, b.line) }
-  YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null, onClose = onClose, onReview = { edited?.let(onReview) }) {
+  YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null, onClose = onClose, onReview = {
+    edited?.let(onReview)
+    null
+  }) {
     if (changed && !draft.untouched) {
       Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
@@ -218,11 +224,12 @@ internal fun yamlProblemText(p: YamlProblem, line: Int?): String =
 /**
  * The frame of a YAML editor over the full screen: [title] and [name] in its header with Close
  * and Find, the text with its line numbers, [problem] (the line, when known, and what is wrong) or else
- * [hint] above the keys, and Review, on only when [canReview]. [banner] shows under the header.
- * Leaving a text that was typed in asks first.
+ * [hint] above the keys, and Review, on only when [canReview]. Review calls [onReview], which
+ * returns the line to put the cursor on instead of going on, or null. [banner] shows under the
+ * header. Leaving a text that was typed in asks first.
  */
 @Composable
-internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int?, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Unit, banner: @Composable () -> Unit) {
+internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int?, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Int?, banner: @Composable () -> Unit) {
   var leaving by remember { mutableStateOf(false) }
   val close = { if (draft.untouched) onClose() else leaving = true }
   val find = rememberYamlFind(draft.value.text)
@@ -262,7 +269,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         banner()
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val focus = remember { FocusRequester() }
-        Editor(draft.value, draft::type, problem?.first, focus, find, Modifier.weight(1f))
+        Editor(draft.value, draft::type, draft.ghosts, problem?.first, focus, find, Modifier.weight(1f))
         if (problem == null && hint != null) {
           Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
         }
@@ -296,7 +303,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
               Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
               Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
             }
-            Button(enabled = canReview, onClick = onReview, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+            Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
           }
         }
       }
@@ -314,14 +321,24 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
 
 /** The text with its line numbers. Both scroll up and down together; the text alone scrolls sideways, so the numbers stay. */
 @Composable
-private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, badLine: Int?, focus: FocusRequester, find: YamlFind, modifier: Modifier) {
+private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ghosts: YamlGhosts?, badLine: Int?, focus: FocusRequester, find: YamlFind, modifier: Modifier) {
   val scheme = MaterialTheme.colorScheme
   val colors = LookoutTheme.colors
   val style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 20.sp, color = scheme.onSurface)
   val lineHeight = with(LocalDensity.current) { style.lineHeight.toPx() }
   val count = remember(value.text) { value.text.count { it == '\n' } + 1 }
   val numbers = remember(count) { (1..count).joinToString("\n") }
-  val highlight = remember(scheme) { VisualTransformation { TransformedText(highlightYaml(it.text, scheme), OffsetMapping.Identity) } }
+  val ghostStyle = SpanStyle(color = colors.textTertiary)
+  val highlight =
+    remember(scheme, ghosts, ghostStyle) {
+      VisualTransformation { t ->
+        val shown = ghosts?.of(t.text).orEmpty()
+        val mapping = ghosts?.mapping(t.text, shown) ?: OffsetMapping.Identity
+        // Find marks and the cursor's place are read on the drawn text, hints included.
+        find.mapping = mapping
+        TransformedText(ghosts?.drawn(highlightYaml(t.text, scheme), shown, ghostStyle) ?: highlightYaml(t.text, scheme), mapping)
+      }
+    }
   val pad = 8.dp
   val vertical = rememberScrollState()
   val sideways = rememberScrollState()
@@ -332,7 +349,7 @@ private fun Editor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, ba
   LaunchedEffect(vertical.viewportSize, focused) {
     val layout = find.layout
     if (!focused || layout == null || vertical.viewportSize == 0) return@LaunchedEffect
-    val cursor = layout.getCursorRect(value.selection.end.coerceIn(0, layout.layoutInput.text.length))
+    val cursor = layout.getCursorRect(find.mapping.originalToTransformed(value.selection.end).coerceIn(0, layout.layoutInput.text.length))
     scrollToShow(cursor.top + padPx, cursor.bottom + padPx, vertical.value, vertical.viewportSize)?.let { vertical.scrollTo(it) }
   }
   BoxWithConstraints(modifier.fillMaxWidth()) {

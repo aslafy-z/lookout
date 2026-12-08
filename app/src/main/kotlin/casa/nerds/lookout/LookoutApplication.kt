@@ -230,7 +230,7 @@ class LookoutApplication : Application() {
     theme = ThemeSetting(this)
     onboarding = Onboarding.of(this)
     updates = UpdateSettings(this)
-    updater = Updater(this, appScope, updates, UpdateClient(baseHttp))
+    updater = Updater(this, appScope, updates, UpdateClient(baseHttp, online = ::online))
     updater.start()
     // Shell session records may remain on disk from an install that stored them: nothing reads them.
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
@@ -293,7 +293,8 @@ class LookoutApplication : Application() {
 
   /** Deletes a kubeconfig file and everything kept for its contexts. */
   suspend fun removeKubeconfig(fileId: String) {
-    val gone = clusters.remove(fileId)
+    // A file that cannot be opened names no context: its Talos pairings are found by its id.
+    val gone = (clusters.remove(fileId) + talos.pairs.value.keys.filter { it.startsWith("$fileId/") }).distinct()
     forwards.stopClusters(gone)
     gone.forEach { clusterData.remove(it)?.close() }
     recents.forget(gone)

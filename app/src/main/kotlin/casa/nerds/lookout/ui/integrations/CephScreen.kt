@@ -153,7 +153,7 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
     return
   }
   val namespace = c.metadata.namespace
-  val pools = loaded(rememberRead("ceph-pools|$namespace") { CephReads.pools(kube(), namespace) })
+  val pools = loaded(rememberRead("ceph-pools|$namespace") { CephReads.pools(kube(), ::versionOf, namespace) })
   val parts = loaded(rememberRead("ceph-osds|$namespace") { CephReads.osdParts(kube(), namespace) })
   val nodes = loaded(app.data(cluster).nodes).value
   val series = rememberCephSeries()

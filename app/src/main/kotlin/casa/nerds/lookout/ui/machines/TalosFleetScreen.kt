@@ -107,7 +107,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   val revealed =
     // Asked once the machines are known: an unlock with nothing to read would be wasted.
     if (data != null && type != null && locked != null && !machines.isNullOrEmpty()) {
-      rememberLockedRead(listOf(key, read.map { it.address }), type, stringResource(R.string.talos_fleet_scope), data.demo) { unlock -> data.talosRevealEach(read.map { it.address.orEmpty() }, type, unlock) }
+      rememberLockedRead(listOf(key, read.map { it.address }), type, stringResource(R.string.talos_fleet_scope), data.demo, data::failure) { unlock -> data.talosRevealEach(read.map { it.address.orEmpty() }, type, unlock) }
     } else null
   val states =
     if (revealed != null) {

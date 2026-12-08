@@ -30,6 +30,14 @@ data class AmAlert(
   val firing: Boolean
     get() = !silenced && !inhibited
 
+  /**
+   * Firing and of a severity that asks for someone. Severity `none` marks alerts that always
+   * fire by design: the Watchdog of kube-prometheus-stack, which shows alerting works, and its
+   * InfoInhibitor, which serves inhibit rules.
+   */
+  val counted: Boolean
+    get() = firing && severity != "none"
+
   val summary: String?
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]
 
@@ -208,7 +216,14 @@ data class CephHealth(
 
 @Serializable data class ApiGroupList(val groups: List<ApiGroup> = emptyList())
 
-@Serializable data class ApiGroup(val name: String = "")
+/** A group of `/apis`: [versions] are all it serves, [preferredVersion] the one to read when nothing asks for another. */
+@Serializable
+data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = emptyList(), val preferredVersion: GroupVersion? = null) {
+  /** Every version served, the preferred one first. */
+  fun ordered(): List<String> = (listOfNotNull(preferredVersion?.version) + versions.map { it.version }).filter { it.isNotEmpty() }.distinct()
+}
+
+@Serializable data class GroupVersion(val version: String = "")
 
 @Serializable data class ServiceList(val items: List<ServiceItem> = emptyList())
 

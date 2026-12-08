@@ -56,6 +56,7 @@ import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.oidc.OidcConfig
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.store.StoredTalos
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
@@ -119,7 +120,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       return@Column
     }
     val now = System.currentTimeMillis() / 1000
-    val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now, demo = cluster.demo)
+    val talos = talosPaired(app, cluster.key) != null || (integrations as? ClusterIntegrations.Found)?.all.orEmpty().any { it.kind == IntegrationKind.TALOS }
+    val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now, talos = talos, demo = cluster.demo)
     val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
     // Deletes the stored credentials, not only the token.
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
@@ -156,7 +158,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             item {
               Column {
                 Section(stringResource(R.string.talos_title))
-                TalosRow(app, key.clusterKey, integrations, notRead = connection != null) { navigate(TalosKey) }
+                TalosRow(app, key.clusterKey) { navigate(TalosKey) }
               }
             }
           ClusterPart.NOT_IN_USE -> item { Text(stringResource(R.string.cluster_not_in_use), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp)) }
@@ -417,23 +419,22 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
 }
 
 @Composable
-private fun TalosRow(app: LookoutApplication, clusterKey: String, integrations: ClusterIntegrations, notRead: Boolean, onClick: () -> Unit) {
-  val found = (integrations as? ClusterIntegrations.Found)?.all
-  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
-  val configs by app.talos.configs.collectAsStateWithLifecycle()
-  val paired = configs.firstOrNull { it.key == pairs[clusterKey] }
+private fun TalosRow(app: LookoutApplication, clusterKey: String, onClick: () -> Unit) {
+  val paired = talosPaired(app, clusterKey)
   NavRow(
     // The state in one line: the context in use and the roles of its certificate, as the Talos page tells them.
     if (paired != null) stringResource(R.string.cluster_talos_paired, (listOf(paired.context) + paired.certificate?.roles.orEmpty()).joinToString()) else stringResource(R.string.talos_not_paired),
-    when {
-      paired != null -> ""
-      found.orEmpty().any { it.kind == IntegrationKind.TALOS } -> stringResource(R.string.settings_talos_unpaired)
-      found == null && notRead -> stringResource(R.string.cluster_not_read)
-      found == null -> stringResource(R.string.settings_integrations_looking)
-      else -> stringResource(R.string.talos_not_detected)
-    },
+    if (paired != null) "" else stringResource(R.string.settings_talos_unpaired),
     onClick = onClick,
   )
+}
+
+/** The talosconfig paired with the cluster [clusterKey], if any. */
+@Composable
+private fun talosPaired(app: LookoutApplication, clusterKey: String): StoredTalos? {
+  val pairs by app.talos.pairs.collectAsStateWithLifecycle()
+  val configs by app.talos.configs.collectAsStateWithLifecycle()
+  return configs.firstOrNull { it.key == pairs[clusterKey] }
 }
 
 /** Why the context cannot open, with its line in the file, then what to do about it. */

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.DiffLine
 import casa.nerds.lookout.kube.DiffMark
 import casa.nerds.lookout.kube.LineDiff
@@ -51,6 +52,8 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
@@ -102,12 +105,14 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
         }
         Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
         when (val a = action) {
-          is WriteAction.Scale ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              FilledTonalButton(onClick = { if (a.to > 0) action = a.copy(to = a.to - 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
-              Text(stringResource(R.string.write_replicas, a.from, a.to), style = MaterialTheme.typography.titleMedium)
-              FilledTonalButton(onClick = { action = a.copy(to = a.to + 1) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
-            }
+          is WriteAction.Scale -> {
+            a.autoscaler?.let { hold -> AutoscalerOwns(hold) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
+            Stepper(stringResource(R.string.write_replicas, a.from, a.to), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
+          }
+          is WriteAction.AutoscalerRange -> {
+            Stepper(stringResource(R.string.write_range_min, a.fromMin, a.min), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
+            Stepper(stringResource(R.string.write_range_max, a.fromMax, a.max), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
+          }
           is WriteAction.ArgoSync ->
             Options(
               Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
@@ -195,6 +200,29 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
   }
 }
 
+/** A count to step down or up, [shown] between its two buttons. */
+@Composable
+private fun Stepper(shown: String, down: () -> Unit, up: () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FilledTonalButton(onClick = down, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
+    Text(shown, style = MaterialTheme.typography.titleMedium)
+    FilledTonalButton(onClick = up, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+  }
+}
+
+/**
+ * What a Scale sheet says when an autoscaler sets the count: a scale here is undone at its next
+ * sync, and its range is what to change; [edit] turns the sheet to that change.
+ */
+@Composable
+private fun AutoscalerOwns(hold: AutoscalerHold, edit: () -> Unit) {
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
+    Text(stringResource(R.string.write_scale_autoscaled, hold.name, hold.min, hold.max), style = MaterialTheme.typography.bodyMedium)
+  }
+  TextButton(onClick = edit) { Text(stringResource(R.string.write_scale_edit_range)) }
+}
+
 /** What a refusal says to the person: the API server's or the app's own words, and for an object that changed under a YAML edit, where the text is. */
 internal fun said(context: Context, e: Throwable): String? = if (e is ObjectChangedException) context.getString(R.string.yaml_conflict) else e.message
 
@@ -240,6 +268,7 @@ fun labelOf(a: WriteAction): Int =
   when (a) {
     is WriteAction.Restart, is WriteAction.DatabaseRestart -> R.string.write_restart
     is WriteAction.Scale -> R.string.write_scale
+    is WriteAction.AutoscalerRange -> R.string.write_range
     is WriteAction.Delete -> if (a.force) R.string.delete_force else if (a.kind == "Pod" && a.group.isNullOrEmpty()) R.string.write_delete_pod else R.string.delete
     is WriteAction.DeleteNodeShell -> R.string.write_delete_pod
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
@@ -269,6 +298,7 @@ internal fun titleOf(a: WriteAction) =
   when (a) {
     is WriteAction.Restart -> R.string.write_restart_title
     is WriteAction.Scale -> R.string.write_scale_title
+    is WriteAction.AutoscalerRange -> R.string.write_range_title
     is WriteAction.Delete -> deleteTitle(a)
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_title
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
@@ -317,7 +347,8 @@ private fun detailOf(a: WriteAction): Int? =
 internal fun effectOf(a: WriteAction) =
   when (a) {
     is WriteAction.Restart -> R.string.write_restart_effect
-    is WriteAction.Scale -> R.string.write_scale_effect
+    is WriteAction.Scale -> if (a.autoscaler != null) R.string.write_scale_effect_autoscaled else R.string.write_scale_effect
+    is WriteAction.AutoscalerRange -> R.string.write_range_effect
     is WriteAction.Delete -> deleteEffect(a)
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_effect
     is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect

@@ -29,8 +29,8 @@ object YamlDrafts {
   /** The draft of [id], opened on [base] when there is none yet. */
   fun of(id: String, base: JsonObject): YamlDraft = drafts.getOrPut(id) { YamlDraft(base) }
 
-  /** The draft of [id], opened on [text] when there is none yet: a text of new objects, which has no object to start from. */
-  fun of(id: String, text: () -> String): YamlDraft = drafts.getOrPut(id) { YamlDraft(JsonObject(emptyMap()), text()) }
+  /** The draft of [id], [start] when there is none yet: a text of new objects, which has no object to start from. */
+  fun start(id: String, start: () -> YamlDraft): YamlDraft = drafts.getOrPut(id, start)
 
   fun drop(id: String) {
     drafts.remove(id)
