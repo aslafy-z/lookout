@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,6 +102,7 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
+import casa.nerds.lookout.ui.objects.ownerLink
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.TalosFleetKey
@@ -998,10 +998,10 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
             )
             removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onErrorContainer, navigate) }
           }
         }
       }
-      owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onErrorContainer, Modifier.padding(start = 26.dp), navigate) }
       if (log != null) {
         Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
           Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 3, modifier = Modifier.padding(12.dp))
@@ -1043,7 +1043,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-      owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, Modifier, navigate) }
+      owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
     TextButton(onClick = { navigate(podLogs(pod, preferPrevious = true)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
@@ -1059,16 +1059,16 @@ private fun NowUiState.Ready.ownerOf(item: AttentionItem): Owner? = (item as? At
  * that opens the workload.
  */
 @Composable
-private fun OwnerLine(owner: Owner, color: Color, modifier: Modifier, navigate: (NavKey) -> Unit) {
+private fun OwnerLine(owner: Owner, color: Color, navigate: (NavKey) -> Unit) {
   val target = owner.target ?: return
   val name = owner.label.text()
-  val open = stringResource(R.string.owner_open, name)
+  val line = stringResource(R.string.now_owner, name)
   Row(
-    modifier.clip(Corners.inset).clickable { navigate(target) }.semantics(mergeDescendants = true) { contentDescription = open }.heightIn(min = 48.dp).padding(end = 8.dp),
+    Modifier.clip(Corners.inset).ownerLink(line, stringResource(R.string.owner_open, name)) { navigate(target) }.heightIn(min = 48.dp).padding(end = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Text(stringResource(R.string.now_owner, name), style = MaterialTheme.typography.bodySmall, color = color)
+    Text(line, style = MaterialTheme.typography.bodySmall, color = color)
     Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
   }
 }
