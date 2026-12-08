@@ -201,8 +201,13 @@ class DemoApiTest {
   }
 
   @Test
-  fun refusesEveryWriteWithAPlainSentence() = runBlocking {
-    val refused = runCatching { kube.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = true) }.exceptionOrNull() as KubeApiException
+  fun answersADryRunAndRefusesEveryOtherWriteWithAPlainSentence() = runBlocking {
+    // A dry run is answered as the API server answers one, and leaves the object as it was.
+    val before = kube.raw("/apis/apps/v1/namespaces/media/deployments/jellyfin").toString()
+    assertEquals("PATCH", kube.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = true).method)
+    assertEquals(before, kube.raw("/apis/apps/v1/namespaces/media/deployments/jellyfin").toString())
+    assertEquals(404, (runCatching { kube.writes.apply(WriteAction.Restart("Deployment", "media", "sonarr"), dryRun = true) }.exceptionOrNull() as KubeApiException).code)
+    val refused = runCatching { kube.writes.apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = false) }.exceptionOrNull() as KubeApiException
     assertEquals(403, refused.code)
     // Worded in the app's language, as the gate words it: the gate refuses first, this stands behind it.
     assertEquals(Words.say(DemoApi.READ_ONLY), refused.message)

@@ -47,6 +47,18 @@ class WriteGateTest {
   }
 
   @Test
+  fun theDemoAnswersADryRunAndPlaysAChangeOnlyOnTheDayOfAStory() = runTest {
+    assertEquals(3, WriteGate(demo = true) { true }.write(dryRun = true, proof = null) { 3 })
+    var story = false
+    val gate = WriteGate(demo = true, plays = { story }) { false }
+    assertTrue(runCatching { gate.write(dryRun = false, proof = proof, now = NOW) { 4 } }.exceptionOrNull() is ReadOnlyException)
+    story = true
+    // Played, and still only behind the unlock.
+    assertTrue(runCatching { gate.write(dryRun = false, proof = null, now = NOW) { 4 } }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(4, gate.write(dryRun = false, proof = proof, now = NOW) { 4 })
+  }
+
+  @Test
   fun aChangeIsSentOnlyWithAFreshUnlockAndADryRunNeedsNone() = runTest {
     val gate = WriteGate { false }
     var sent = 0

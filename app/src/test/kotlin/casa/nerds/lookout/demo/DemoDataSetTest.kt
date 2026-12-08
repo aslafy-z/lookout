@@ -110,6 +110,16 @@ class DemoDataSetTest {
   }
 
   @Test
+  fun whatAnArgoAppManagesNamesIt() {
+    val managed = data.list("argoproj.io/v1alpha1/applications").orEmpty().sumOf { app -> (app["status"]!!.jsonObject["resources"] as? kotlinx.serialization.json.JsonArray).orEmpty().size }
+    val tracked = data.listKeys.flatMap { data.list(it).orEmpty() }.mapNotNull { it["metadata"]!!.jsonObject["annotations"]?.jsonObject?.get("argocd.argoproj.io/tracking-id")?.jsonPrimitive?.content }
+    assertTrue(managed > 30)
+    assertEquals(managed, tracked.size)
+    val workload = data.list("apps/v1/deployments").orEmpty().single { it["metadata"]!!.jsonObject["name"]!!.jsonPrimitive.content == "immich-machine-learning" }
+    assertEquals("media:apps/Deployment:media/immich-machine-learning", workload["metadata"]!!.jsonObject["annotations"]!!.jsonObject["argocd.argoproj.io/tracking-id"]!!.jsonPrimitive.content)
+  }
+
+  @Test
   fun holdsTheProblemsNowShows() = runBlocking {
     val states = kube.podSummaries().groupBy { it.state }
     assertTrue(states[PodState.FAIL].orEmpty().any { it.name.startsWith("immich-machine-learning") })

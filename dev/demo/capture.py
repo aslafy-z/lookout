@@ -8,7 +8,8 @@ what each kubelet's stats/summary tells of the claims' volumes (see kubelets). T
 log store kept of the runs a kubelet no longer has are made from the run before the current
 one (see history). The status of
 each autoscaler, disruption budget and quota is made from the pods held, and each VPA's from
-VPA_RECOMMENDATIONS (see policies).
+VPA_RECOMMENDATIONS (see policies). The tracking annotation of Argo CD is put on what each
+Application lists (see tracked).
 
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
@@ -421,6 +422,26 @@ def homelab_policies(lists):
             held.sort(key=lambda o: (o["metadata"]["namespace"], o["metadata"]["name"]))
 
 
+def tracked(lists):
+    """The tracking annotation of Argo CD on each resource an Application lists, as its controller
+    writes it (`<app>:<group>/<kind>:<namespace>/<name>`). The homelab runs the controller without
+    a repository to sync from, so the status of each Application is written by hand and nothing
+    marks what it manages: this does, from that status, the same at every run."""
+    held = {}
+    for objects in lists.values():
+        for o in objects:
+            held[(o.get("kind"), o["metadata"].get("namespace"), o["metadata"]["name"])] = o
+    for app in lists.get("argoproj.io/v1alpha1/applications", []):
+        name = app["metadata"]["name"]
+        for r in app.get("status", {}).get("resources", []):
+            ns = r.get("namespace") or app["spec"]["destination"].get("namespace")
+            target = held.get((r["kind"], ns, r["name"])) or held.get((r["kind"], None, r["name"]))
+            if target is None:
+                sys.exit(f"the Application {name} lists {r['kind']} {ns}/{r['name']}, which the capture does not hold")
+            target["metadata"].setdefault("annotations", {})["argocd.argoproj.io/tracking-id"] = f"{name}:{r.get('group', '')}/{r['kind']}:{ns}/{r['name']}"
+    return lists
+
+
 def policies(lists, captured_at):
     """The status of each autoscaler, budget and quota, made from the pods held as their
     controllers make it, the same at every run: an autoscaler reads the load AUTOSCALER_LOADS
@@ -689,7 +710,7 @@ def main():
         data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
-        data["lists"] = policies(data["lists"], data["capturedAt"])
+        data["lists"] = tracked(policies(data["lists"], data["capturedAt"]))
         data = vpa_discovery(data)
         write(data, [])
         return
@@ -707,7 +728,7 @@ def main():
         data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
-        data["lists"] = policies(data["lists"], data["capturedAt"])
+        data["lists"] = tracked(policies(data["lists"], data["capturedAt"]))
         data = vpa_discovery(data)
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"

@@ -24,11 +24,20 @@ import okhttp3.HttpUrl
  * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
  * A Service held answers the query of a log history as VictoriaLogs does, from the lines held.
- * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
- * even pretended. While [quiet] says so, the answers are those of [DemoQuiet]. With [machines]
- * above zero the node list holds that many made-up nodes more.
+ * Every list is allowed. A change asked as a dry run is answered as the API server answers one,
+ * with the object as the change would leave it, and nothing is kept. Every other change is
+ * refused with [READ_ONLY]: nothing is ever written. While [quiet] says so, the answers are
+ * those of [DemoQuiet]. With [machines] above zero the node list holds that many made-up nodes
+ * more. With a [story], the answers are those of its day, and the one change of its journey is
+ * played: answered as sent, and the day moves to its after ([DemoStory]).
  */
-class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { false }, private val machines: () -> Int = { 0 }, private val clock: () -> Instant = Instant::now) {
+class DemoApi(
+  private val data: DemoData,
+  private val quiet: () -> Boolean = { false },
+  private val machines: () -> Int = { 0 },
+  private val clock: () -> Instant = Instant::now,
+  private val story: () -> DemoStory? = { null },
+) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
   private var fleet: Pair<Int, List<JsonObject>> = 0 to emptyList()
@@ -39,15 +48,25 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     return fleet.second
   }
 
+  /** By how much each object was moved when it was last read by name: a dry run of a change to it moves it as much. */
+  private val readShifts = java.util.concurrent.ConcurrentHashMap<String, Duration>()
+
   /** One answer: [stays] keeps the stream open after [body], as a watch or a followed log does, until the call is left. */
   data class Answer(val code: Int, val body: String, val contentType: String = JSON, val stays: Boolean = false)
 
-  fun answer(method: String, url: HttpUrl, accept: String?, body: String?, upgrade: Boolean): Answer {
+  fun answer(method: String, url: HttpUrl, accept: String?, body: String?, upgrade: Boolean, contentType: String? = null): Answer {
     val path = url.pathSegments.filter { it.isNotEmpty() }
     if (method == "POST" && path == REVIEWS + "selfsubjectaccessreviews") return ok(review(body, allowed = true))
     if (method == "POST" && path == REVIEWS + "selfsubjectrulesreviews") return ok(rules(body))
-    if (method != "GET" || upgrade) return status(FORBIDDEN, Words.say(READ_ONLY), "Forbidden")
+    if (upgrade) return refused()
     val shift = Duration.ofSeconds(Duration.between(data.capturedAt, clock()).seconds)
+    if (method != "GET") {
+      return when {
+        path.firstOrNull() == "api" && path.size >= 2 -> change(method, path[1], path.drop(2), url, contentType, body, shift)
+        path.firstOrNull() == "apis" && path.size >= 3 -> change(method, "${path[1]}/${path[2]}", path.drop(3), url, contentType, body, shift)
+        else -> refused()
+      }
+    }
     return when {
       path == listOf("version") -> ok(data.version)
       path == listOf("api") || path == listOf("apis") -> discovery("/" + path.single(), accept)
@@ -62,17 +81,67 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     return doc?.let(::ok) ?: notFound()
   }
 
-  /** A path under one group version: a list, an object, or a subresource of one. */
-  private fun resource(groupVersion: String, rest: List<String>, url: HttpUrl, accept: String?, shift: Duration): Answer {
+  /** What a path under one group version names: a list, an object of it, or a subresource of one. */
+  private class Target(val namespace: String?, val plural: String, val name: String?, val sub: List<String>)
+
+  private fun target(rest: List<String>): Target? {
     // `namespaces/x/pods` is the pods of x; `namespaces/x` alone is the namespace x.
     val namespaced = rest.size >= 3 && rest[0] == "namespaces"
-    val namespace = if (namespaced) rest[1] else null
     val parts = if (namespaced) rest.drop(2) else rest
-    val plural = parts.firstOrNull() ?: return notFound()
-    val name = parts.getOrNull(1)
-    val sub = parts.drop(2)
-    val listed = data.list("$groupVersion/$plural")?.let { if (quiet()) DemoQuiet.list("$groupVersion/$plural", it, data.capturedAt) else it } ?: return notFound()
-    val objects = if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
+    return parts.firstOrNull()?.let { Target(if (namespaced) rest[1] else null, it, parts.getOrNull(1), parts.drop(2)) }
+  }
+
+  /** The objects of a list as the day has them: the story's, the quiet day's, or the capture's. */
+  private fun objects(groupVersion: String, plural: String, shift: Duration): List<JsonObject>? {
+    val key = "$groupVersion/$plural"
+    val listed = data.list(key)?.let { held -> story()?.list(key, held, data.capturedAt, shift) ?: if (quiet()) DemoQuiet.list(key, held, data.capturedAt) else held } ?: return null
+    return if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
+  }
+
+  /** Whether the answers are those of a day when nothing else is wrong: the quiet day, or a story's. */
+  private fun calm(): Boolean = quiet() || story() != null
+
+  /**
+   * A change: a dry run is answered with the object as the change would leave it, the change a
+   * story plays is answered the same way and moves its day on, and any other is refused.
+   */
+  private fun change(method: String, groupVersion: String, rest: List<String>, url: HttpUrl, contentType: String?, body: String?, shift: Duration): Answer {
+    val target = target(rest) ?: return refused()
+    val told = story()
+    val dryRun = url.queryParameter("dryRun") == "All"
+    val played = !dryRun && told?.plays(method, "$groupVersion/${target.plural}", target.namespace, target.name, body) == true
+    if (!dryRun && !played) return refused()
+    val objects = objects(groupVersion, target.plural, shift) ?: return notFound()
+    val held = target.name?.let { name -> objects.firstOrNull { meta(it, "name") == name && (target.namespace == null || meta(it, "namespace") == target.namespace) } }
+    // Moved as the last read of the object was, so a diff of the two shows the change alone.
+    val now = held?.let { DemoData.shifted(it, readShifts["$groupVersion/${target.plural}/${target.namespace}/${target.name}"] ?: shift) as JsonObject }
+    val sent = body?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+    val left =
+      when {
+        method == "POST" && target.name == null -> {
+          val name = sent?.let { meta(it, "name") }
+          if (name != null && objects.any { meta(it, "name") == name && meta(it, "namespace") == target.namespace }) return status(CONFLICT, "${target.plural} \"$name\" already exists", "AlreadyExists")
+          sent ?: return status(BAD_REQUEST, "the body of the request is not an object", "BadRequest")
+        }
+        now == null -> return status(NOT_FOUND, "${target.plural} \"${target.name}\" not found", "NotFound")
+        // An eviction, a binding: the pod they name is all the answer says.
+        method == "POST" || method == "DELETE" -> now
+        method == "PUT" -> sent ?: return status(BAD_REQUEST, "the body of the request is not an object", "BadRequest")
+        method == "PATCH" -> DemoPatch.apply(contentType, now, body.orEmpty()) ?: return status(UNPROCESSABLE, "the patch does not apply to ${target.plural} \"${target.name}\"", "Invalid")
+        else -> return refused()
+      }
+    if (played) told?.played(clock())
+    return Answer(if (method == "POST") CREATED else OK, left.toString())
+  }
+
+  /** A path under one group version: a list, an object, or a subresource of one. */
+  private fun resource(groupVersion: String, rest: List<String>, url: HttpUrl, accept: String?, shift: Duration): Answer {
+    val target = target(rest) ?: return notFound()
+    val namespace = target.namespace
+    val plural = target.plural
+    val name = target.name
+    val sub = target.sub
+    val objects = objects(groupVersion, plural, shift) ?: return notFound()
     if (name == null) return list(groupVersion, plural, objects, namespace, url, accept, shift)
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
     if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) {
@@ -80,10 +149,11 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
       return if (held && sub.drop(1) == LOGSQL) stored(url, shift) else proxied("$namespace/$name", sub.drop(1), shift)
     }
     obj ?: return status(NOT_FOUND, "$plural \"$name\" not found", "NotFound")
+    if (sub.isEmpty()) readShifts["$groupVersion/$plural/$namespace/$name"] = shift
     return when {
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
-      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (quiet()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
+      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (calm()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
       else -> notFound()
     }
   }
@@ -124,7 +194,7 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
       put("columnDefinitions", data.podTable["columnDefinitions"] ?: JsonArray(emptyList()))
       putJsonArray("rows") {
         pods.forEach { pod ->
-          val row = rows["${meta(pod, "namespace")}/${meta(pod, "name")}"] ?: return@forEach
+          val row = rows["${meta(pod, "namespace")}/${meta(pod, "name")}"] ?: story()?.row(pod) ?: return@forEach
           add(buildJsonObject {
             put("cells", row["cells"] ?: JsonArray(emptyList()))
             put("object", partial(pod))
@@ -169,7 +239,7 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     val end = time("end") ?: Instant.MAX
     val lines =
       data
-        .stored(namespace, { named(it) && !(quiet() && DemoQuiet.failing(it)) }, container)
+        .stored(namespace, { named(it) && (!(calm() && DemoQuiet.failing(it)) || story()?.stored(it) == true) }, container)
         .mapNotNull { stored ->
           val line = DemoData.shiftedLines(stored.line, shift)
           val at = line.substringBefore(' ')
@@ -194,7 +264,7 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
   /** What a service answered at the capture; anything else it was never asked for is not there. */
   private fun proxied(service: String, path: List<String>, shift: Duration): Answer {
     val at = "/" + path.joinToString("/")
-    return data.service(service, at)?.let { ok(if (quiet()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
+    return data.service(service, at)?.let { ok(if (calm()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
   }
 
   private fun firstContainer(pod: JsonObject): String? = (((pod["spec"] as? JsonObject)?.get("containers") as? JsonArray)?.firstOrNull() as? JsonObject)?.str("name")
@@ -224,6 +294,8 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
 
   private fun ok(element: JsonElement, shift: Duration = Duration.ZERO): Answer = Answer(OK, DemoData.shifted(element, shift).toString())
 
+  private fun refused(): Answer = status(FORBIDDEN, Words.say(READ_ONLY), "Forbidden")
+
   private fun notFound(): Answer = status(NOT_FOUND, "the server could not find the requested resource", "NotFound")
 
   private fun status(code: Int, message: String, reason: String): Answer =
@@ -241,14 +313,17 @@ class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { f
     )
 
   companion object {
-    /** What every change asked of the demo cluster gets. */
+    /** What a change asked of the demo cluster gets, unless it is a dry run. */
     val READ_ONLY: Txt = txt(R.string.demo_read_only)
 
     private const val JSON = "application/json"
     private const val OK = 200
+    private const val CREATED = 201
     private const val BAD_REQUEST = 400
     private const val FORBIDDEN = 403
     private const val NOT_FOUND = 404
+    private const val CONFLICT = 409
+    private const val UNPROCESSABLE = 422
     private const val RESOURCE_VERSION = "1"
     private val REVIEWS = listOf("apis", "authorization.k8s.io", "v1")
     private val LOGSQL = listOf("select", "logsql", "query")

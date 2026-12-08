@@ -227,10 +227,17 @@ package `casa.nerds.lookout`).
   as VictoriaLogs writes them), and every screen, Now and the integrations. A fake `KubeClient`
   would have skipped that code. `DemoData` holds what `dev/demo/capture.py`
   read of lookout-demo (`assets/demo/cluster.json`, one line of JSON) and
-  moves every time in an answer by the time since the capture. Every
-  change is refused twice: by `WriteGate`, which a `ClusterData` made for
+  moves every time in an answer by the time since the capture. The dry run
+  of a change is answered as an API server answers one: `DemoApi` gives the
+  object as the change would leave it (`DemoPatch` applies the three patch
+  types as far as Lookout writes them) and keeps nothing. Every change
+  itself is refused twice: by `WriteGate`, which a `ClusterData` made for
   the demo shuts whatever the read-only switch says, and by `DemoApi`,
-  which answers 403 to anything but a GET or an access review. The demo's
+  which answers 403 to anything but a GET, an access review or a dry run.
+  The one exception is the day of a `DemoStory` (the `demo_story` extra,
+  for the film of a README journey): the gate then lets a confirmed
+  operation through, and `DemoApi` plays the one change of the story (it
+  answers it as sent and its day moves on) and refuses every other. The demo's
   machines use the same seam one layer down: `TalosClient` runs over any
   `Grpc` channel, and `DemoHttp.talos` gives it one whose interceptor
   answers each gRPC call from `DemoTalos` (status in the headers, frames in

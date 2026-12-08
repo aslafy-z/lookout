@@ -112,6 +112,8 @@ class MainActivity : FragmentActivity() {
     // cluster never reads.
     intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
     if (intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
+    // The day a journey of the README is filmed on, from its start: `rollback` or `revert`; any other word ends it.
+    if (intent.hasExtra(DEMO_STORY)) app.demoStory = casa.nerds.lookout.demo.DemoStory.of(intent.getStringExtra(DEMO_STORY))
     // A large demo cluster, to look at Machines and to measure it: so many made-up nodes after the demo's own, and no more than [DEMO_MACHINES_MOST].
     intent.getIntExtra(DEMO_MACHINES, -1).takeIf { it >= 0 }?.let { app.demoMachines = it.coerceAtMost(DEMO_MACHINES_MOST) }
   }
@@ -160,6 +162,9 @@ class MainActivity : FragmentActivity() {
 
     /** Whether the demo cluster is the one of `DemoQuiet`, where nothing needs a person. */
     const val DEMO_QUIET = "demo_quiet"
+
+    /** The story the demo cluster is on the day of (`DemoStory`), by the name of its road. */
+    const val DEMO_STORY = "demo_story"
 
     /** How many made-up nodes the demo cluster lists after its six machines. */
     const val DEMO_MACHINES = "demo_machines"

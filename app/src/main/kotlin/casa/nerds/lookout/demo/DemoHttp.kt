@@ -89,7 +89,7 @@ object DemoHttp {
     override fun intercept(chain: Interceptor.Chain): Response {
       val request = chain.request()
       val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() }
-      val answer = api().answer(request.method, request.url, request.header("Accept"), body, upgrade = request.header("Upgrade") != null)
+      val answer = api().answer(request.method, request.url, request.header("Accept"), body, upgrade = request.header("Upgrade") != null, contentType = request.body?.contentType()?.toString())
       val bytes = Buffer().writeUtf8(answer.body)
       val source = if (answer.stays) OpenUntilLeft(bytes, chain.call()) else bytes
       return Response.Builder()

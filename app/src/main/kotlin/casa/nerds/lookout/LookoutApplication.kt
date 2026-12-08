@@ -22,6 +22,7 @@ import casa.nerds.lookout.data.ShellWindow
 import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.demo.DemoData
 import casa.nerds.lookout.demo.DemoHttp
+import casa.nerds.lookout.demo.DemoStory
 import casa.nerds.lookout.demo.DemoTalos
 import casa.nerds.lookout.store.MachinesViewStore
 import casa.nerds.lookout.talos.TalosClient
@@ -99,7 +100,7 @@ class LookoutApplication : Application() {
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {
-      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp)
+      ClusterData(CoroutineScope(SupervisorJob(appScope.coroutineContext[Job]) + ResourceRegistry() + diagnosis(cluster.key)), fetches, cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp)
     }
 
   /**
@@ -342,8 +343,14 @@ class LookoutApplication : Application() {
   /** Whether the demo cluster is on a day when nothing needs a person: set by the `demo_quiet` extra, for the pictures of a quiet Now. Only the demo cluster reads it. */
   @Volatile var demoQuiet: Boolean = false
 
+  /**
+   * The story the demo cluster is on the day of, if any: set by the `demo_story` extra, for the
+   * film of a journey, whose one change the demo then plays. Only the demo cluster reads it.
+   */
+  @Volatile var demoStory: DemoStory? = null
+
   /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock) } }
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoQuiet }, { demoMachines }, demoClock) { demoStory } } }
 
   /** What the demo's machines answer, read from the app's assets on their first call. */
   private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, demoClock) } }

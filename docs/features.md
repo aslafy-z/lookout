@@ -1588,7 +1588,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   on it as on a cluster: discovery, Now, workloads, pods with a few log
   lines per container, events, search, the integrations' pages. It is read
   only and offline: every change, shell and port-forward is refused with
-  "The demo cluster is read-only", and nothing reaches the network. Its
+  "The demo cluster is read-only", and nothing reaches the network. A
+  change is refused after its dry run, which the demo answers: the sheet
+  shows the request and what it would change, asks for the screen lock, and
+  then says the demo took nothing. What an Argo CD app manages names it, as
+  on a cluster where Argo CD syncs. Its
   Secrets hold obvious fakes (`demo-fake-<key>`). Its six machines answer
   as Talos machines with their own talosconfig paired: Machines, each
   machine's page and tabs, its resources (every type that holds no secrets, all
