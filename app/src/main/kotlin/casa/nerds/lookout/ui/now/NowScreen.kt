@@ -100,6 +100,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.timeLeft
+import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Shown
@@ -462,6 +463,10 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
           val days = Duration.between(now, line.ends).toDays().toInt()
           QuietRow(stringResource(R.string.now_kubeconfig_certificate_title), pluralStringResource(R.plurals.now_ahead_kubeconfig, days, days)) { navigate(ClusterKey(cluster)) }
         }
+        is ComingUp.Run ->
+          QuietRow(line.name, stringResource(R.string.now_ahead_run, line.kind, line.namespace, timeLeft(Duration.between(now, line.at).seconds), timeOfDay(line.at))) {
+            navigate(ObjectKey(line.kind, line.namespace, line.name, line.group))
+          }
         is ComingUp.Volume ->
           QuietRow(line.name, stringResource(R.string.now_volume_detail, line.namespace, line.percent, bytes(line.usedBytes.toDouble()), bytes(line.capacityBytes.toDouble()))) {
             navigate(ObjectKey("PersistentVolumeClaim", line.namespace, line.name))

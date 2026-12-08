@@ -232,7 +232,7 @@ def walk(theme):
     adb("shell", "am", "force-stop", PACKAGE)
     at_capture()
     adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ez", "demo_quiet", "true")
-    wait("Nothing needs you", "Coming up", "pg-main-1", "Changed lately")
+    wait("Nothing needs you", "Coming up", "recyclarr", "pg-main-1", "Changed lately")
     shot("now-quiet", theme)
 
 

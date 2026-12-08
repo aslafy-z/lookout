@@ -8,6 +8,7 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.CronRuns
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
@@ -60,5 +61,7 @@ class DemoQuietTest {
     val use = VolumeStats.read(kube, kube.listNodes().items.map { it.metadata.name }, claims)
     assertTrue(Attention.volumes(use).isEmpty())
     assertEquals(listOf("pg-main-1" to 78), QuietNow.volumes(use).map { it.name to it.percent })
+    val cronJobs = (kube.raw("/apis/batch/v1/cronjobs")["items"] as JsonArray).map { it as JsonObject }
+    assertEquals(listOf("recyclarr"), CronRuns.ahead(cronJobs, now).map { it.name })
   }
 }

@@ -231,7 +231,7 @@ restart the demo declines), `pod`, `object`, `pod-logs`, `argo`, `events`,
 debug build started with the `demo_quiet` extra (`--ez demo_quiet true`)
 answers as `demo/DemoQuiet.kt` says, the same data set without its failing
 workloads, its alerts and its failed Helm revision, with a certificate and a
-volume some way from their limit. The
+volume some way from their limit and a CronJob that runs every hour. The
 demo's data was captured at one moment (`capturedAt` of
 `assets/demo/cluster.json`): the app is started with that instant as the
 demo's clock (the `demo_now` extra, read by debug builds only) and the

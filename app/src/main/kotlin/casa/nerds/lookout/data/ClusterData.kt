@@ -352,6 +352,12 @@ class ClusterData(
   val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> =
     Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }.values.fold(emptyMap()) { all, some -> all + some } } }
 
+  /** The CronJobs as their list tells them, for the runs Now tells ahead. Schedules change seldom, so they are read seldom. */
+  val cronJobs: Resource<List<JsonObject>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      kube().let { kube -> kube.access.list(Listed("batch", "cronjobs")) { namespace -> items(kube.raw(KubeClient.collection("/apis/batch/v1", "cronjobs", namespace) + "?resourceVersion=0")) } }
+    }
+
   val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
 
   /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */

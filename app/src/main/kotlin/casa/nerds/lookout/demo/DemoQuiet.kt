@@ -14,7 +14,8 @@ import kotlinx.serialization.json.contentOrNull
  * itself stays as captured. The workloads that fail are gone with their pods and their events,
  * the Argo CD apps are synced and healthy, the failed Helm revision was never tried, no alert
  * fires, and what was close to its end has some time left: the certificate [CERTIFICATE] ends in
- * [CERTIFICATE_ENDS] and the volumes of [FILLS] are as full as it says.
+ * [CERTIFICATE_ENDS] and the volumes of [FILLS] are as full as it says. The CronJob [HOURLY]
+ * runs every hour, so one run is always coming up.
  */
 internal object DemoQuiet {
   /** The workloads that fail in the demo, by the start of the names of their objects. */
@@ -27,6 +28,9 @@ internal object DemoQuiet {
   private const val CERTIFICATE = "mqtt"
   private val CERTIFICATE_ENDS: Duration = Duration.ofDays(21)
   private val CERTIFICATE_RENEWS: Duration = Duration.ofDays(6)
+
+  private const val HOURLY = "recyclarr"
+  private const val HOURLY_SCHEDULE = "15 * * * *"
 
   /** How full the volumes that are items of Now in the demo are here, in percent, by claim. */
   private val FILLS = mapOf("pg-main-1" to 78, "immich-library" to 64)
@@ -43,6 +47,7 @@ internal object DemoQuiet {
           if (name(c) != CERTIFICATE) c
           else c.with("status") { it + ("notAfter" to JsonPrimitive(capturedAt.plus(CERTIFICATE_ENDS).toString())) + ("renewalTime" to JsonPrimitive(capturedAt.plus(CERTIFICATE_RENEWS).toString())) }
         }
+      "batch/v1/cronjobs" -> objects.map { c -> if (name(c) != HOURLY) c else c.with("spec") { it + ("schedule" to JsonPrimitive(HOURLY_SCHEDULE)) } }
       else -> objects
     }
 

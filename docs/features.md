@@ -173,13 +173,16 @@ opens on it, marked with the time it was read, while fresh data loads.
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
   them. While nothing needs a person ("Nothing needs you"), the room under
-  the tiles tells what comes next, from the lists Now already reads, in two
+  the tiles tells what comes next, from the lists Now reads, in two
   sections of at most five lines, six for both, each line opening the page of what it
-  names: "Coming up" (cert-manager Certificates that end within 30 days and
+  names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and
   are not an item, with when cert-manager plans to renew them; the
   kubeconfig's client certificate from 30 days before its end, until it is
   an item at 14; claims whose volume is 70 % full or more, until they are
-  an item at 85 %) and "Changed lately" (the last sync of each Argo CD app
+  an item at 85 %; the CronJobs that run within the hour, suspended ones
+  aside, with in how long and at what time, from their schedule (five
+  fields or a macro such as `@hourly`) and their time zone, UTC when they
+  name none) and "Changed lately" (the last sync of each Argo CD app
   and the latest deployed revision of each Helm release, within 7 days, the
   newest first). A section with nothing to tell is not shown, and both go
   as soon as an item is listed.

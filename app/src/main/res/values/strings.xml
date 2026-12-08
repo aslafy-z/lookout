@@ -236,6 +236,7 @@
         <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then.</item>
         <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then.</item>
     </plurals>
+    <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
     <string name="now_change_argo">Argo CD app · synced · %1$s</string>
     <string name="now_change_argo_revision">Argo CD app · synced to %1$s · %2$s</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d · %3$s</string>
