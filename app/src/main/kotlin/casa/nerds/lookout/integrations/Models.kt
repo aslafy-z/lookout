@@ -113,7 +113,9 @@ data class ArgoApp(
     get() = spec.syncPolicy?.automated != null
 }
 
-@Serializable data class ArgoMeta(val name: String = "", val namespace: String = "", val creationTimestamp: String? = null)
+/** [annotations] hold `argocd.argoproj.io/refresh` while a refresh is asked and the controller has not done it yet. */
+@Serializable
+data class ArgoMeta(val name: String = "", val namespace: String = "", val creationTimestamp: String? = null, val annotations: Map<String, String> = emptyMap())
 
 @Serializable
 data class ArgoSpec(
@@ -141,6 +143,8 @@ data class ArgoStatus(
   val resources: List<ArgoResource> = emptyList(),
   val history: List<ArgoHistory> = emptyList(),
   val operationState: ArgoOperation? = null,
+  /** When the controller last compared the app with its source, to the second. */
+  val reconciledAt: String? = null,
 )
 
 /** The revision the live state was compared with; an app with several sources has one of [revisions] per source. */
@@ -160,6 +164,12 @@ data class ArgoResource(
   val name: String = "",
   val status: String? = null,
   val health: ArgoHealth? = null,
+  /** A hook of the sync (a PreSync Job...), which the sync runs rather than applies. */
+  val hook: Boolean = false,
+  /** Its `argocd.argoproj.io/sync-wave`; Argo CD leaves out wave 0. */
+  val syncWave: Long? = null,
+  /** Live but no longer in the source: only a sync that prunes deletes it. */
+  val requiresPruning: Boolean = false,
 )
 
 /** One finished sync, as the app keeps it: what was deployed, from where, and who asked. */
@@ -178,9 +188,25 @@ data class ArgoHistory(
 @Serializable data class ArgoInitiator(val username: String? = null, val automated: Boolean = false)
 
 @Serializable
-data class ArgoOperation(val phase: String? = null, val message: String? = null, val startedAt: String? = null, val finishedAt: String? = null, val syncResult: ArgoSyncResult? = null)
+data class ArgoOperation(
+  val phase: String? = null,
+  val message: String? = null,
+  val startedAt: String? = null,
+  val finishedAt: String? = null,
+  val syncResult: ArgoSyncResult? = null,
+  /** The operation as it was asked: who asked, and what of the app a sync is limited to. */
+  val operation: ArgoOperationAsk? = null,
+)
 
-@Serializable data class ArgoSyncResult(val resources: List<ArgoSyncResource> = emptyList())
+@Serializable data class ArgoOperationAsk(val initiatedBy: ArgoInitiator? = null, val sync: ArgoSyncAsk? = null)
+
+/** A sync limited to [resources] when there are some; [syncOptions] are the ones it runs with. */
+@Serializable data class ArgoSyncAsk(val resources: List<ArgoSyncTarget> = emptyList(), val syncOptions: List<String> = emptyList())
+
+@Serializable data class ArgoSyncTarget(val group: String = "", val kind: String = "", val namespace: String? = null, val name: String = "")
+
+/** What a sync applied, and the revision it synced to; an app with several sources has one of [revisions] per source. */
+@Serializable data class ArgoSyncResult(val resources: List<ArgoSyncResource> = emptyList(), val revision: String? = null, val revisions: List<String> = emptyList())
 
 /**
  * What a sync did to one object: [status] is Synced, SyncFailed, Pruned or PruneSkipped. A hook

@@ -119,6 +119,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.integrations.ArgoProgress
+import casa.nerds.lookout.integrations.ArgoRefreshState
+import casa.nerds.lookout.integrations.DesignedObject
+import casa.nerds.lookout.ui.integrations.argoNotice
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -201,14 +205,22 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
         val projectApps = d.argoProject?.scope?.let { rememberProjectApps(it) }
-        val designed = designedOverview(d.designed, readOnly, navigate) { pending = it }
+        // An Argo CD app being refreshed or synced is told by its watch; without one, by the last read of the page.
+        val argoLive by viewModel.argo.live.collectAsStateWithLifecycle()
+        val argoFollow by viewModel.argo.follow.collectAsStateWithLifecycle()
+        val shownObject = argoLive?.designed ?: d.designed
+        val argoTold = (shownObject as? DesignedObject.Application)?.let { ArgoProgress.told(it.app, argoFollow, Instant.now()) }
+        val argoLine = argoNotice(argoTold)
+        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow) { pending = it }
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
         val ask =
           @Composable { action: WriteAction, primary: Boolean ->
             // A file of Velero is read on a read-only cluster too: there the page gives the velero command instead of a request.
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || action is WriteAction.VeleroDownload, menu = inMenu(action)) {
+            // A refresh asked here turns its button until Argo CD has done it.
+            val busy = action is WriteAction.ArgoRefresh && argoTold?.refresh == ArgoRefreshState.Waiting
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || action is WriteAction.VeleroDownload, menu = inMenu(action), busy = busy) {
               if (action is WriteAction.VeleroDownload) {
                 val file = VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())
                 when {
@@ -232,7 +244,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
         // A backup or a restore is opened to know how it went: its log comes first.
         val integration =
-          d.actions.map {
+          (argoLive?.actions ?: d.actions).map {
             ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate || (it is WriteAction.VeleroDownload && it.targets.first() in VeleroFiles.LOGS)))
           }
         val general =
@@ -279,8 +291,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val model = remember(d, context) { d.model(context) }
         val list = rememberLazyListState()
-        // A list resting at its top keeps its first row in place when a block comes above it: the rollout block is brought into view.
-        LaunchedEffect(rollout != null) { if (rollout != null && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
+        // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
+        // runs on an Argo CD app is brought into view.
+        val block = rollout != null || argoTold != null
+        LaunchedEffect(block) { if (block && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) notice = app.getString(R.string.oidc_no_browser) }
         PageBody(
@@ -345,7 +359,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             },
         ) {
-          ActionBar(actions, reason = dimmed, notice = notice)
+          // What runs on an Argo CD app is told over an older notice; once it ended, a newer notice wins.
+          val argoShown = argoLine?.takeIf { it.inFlight || notice == null }
+          ActionBar(actions, reason = dimmed, notice = argoShown?.text ?: notice, failed = argoShown?.failed == true, working = argoShown?.working == true)
           designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
@@ -394,6 +410,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     else -> null
                   }
                 notice = createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message
+                // A refresh or a sync of an Argo CD app is then followed: its line takes the place of the notice.
+                val followed =
+                  when (action) {
+                    is WriteAction.ArgoRefresh -> true.also { viewModel.argo.refreshAsked(action.hard) }
+                    is WriteAction.ArgoSync,
+                    is WriteAction.ArgoRollback -> true.also { viewModel.argo.syncAsked() }
+                    else -> false
+                  }
+                if (followed) notice = null
                 viewModel.refresh()
               }
             }

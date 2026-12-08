@@ -1,0 +1,143 @@
+package casa.nerds.lookout.ui.integrations
+
+import casa.nerds.lookout.data.WorkloadLive
+import casa.nerds.lookout.data.followObject
+import casa.nerds.lookout.integrations.Argo
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoFollow
+import casa.nerds.lookout.integrations.ArgoOpStage
+import casa.nerds.lookout.integrations.ArgoProgress
+import casa.nerds.lookout.integrations.DesignedObject
+import casa.nerds.lookout.kube.IntegrationWrites
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.WriteAction
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.JsonObject
+
+/** An Argo CD app as its watch told it last: its designed Overview and the actions its state allows. */
+class ArgoLive(val designed: DesignedObject.Application, val actions: List<WriteAction>)
+
+/**
+ * What the page of an Argo CD app follows of it: a refresh asked from the page until Argo CD has
+ * done it, and an operation while it is asked or runs, started from the page or by auto-sync.
+ * While one is in flight and the page collects [live], the app is watched ([watch], from
+ * `ClusterData`), and [reread] reads the rest of the page again: `true` when it may wait for the
+ * next read due, `false` for a read now. Once nothing is in flight the page is read once more and
+ * goes back to its normal poll. Where the cluster does not let the app be watched, the page is
+ * read every [gap] ms instead while something is in flight.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<WorkloadLive>?, private val path: (JsonObject) -> String?, private val reread: suspend (soon: Boolean) -> Unit, private val gap: Long) {
+
+  private val _follow = MutableStateFlow(ArgoFollow())
+
+  /** The refresh asked here and the operation the page saw run. */
+  val follow: StateFlow<ArgoFollow> = _follow.asStateFlow()
+
+  private val watching = MutableStateFlow(false)
+
+  /** The app as last read or watched. */
+  @Volatile private var latest: ArgoApp? = null
+
+  /** A sync or a rollback was asked from the page, and its operation has not been seen yet. */
+  private var syncAsked = false
+
+  /** The start of the operation on the app when a new one was asked: the next start that differs is the new one's. */
+  private var before: String? = null
+
+  /** A new operation was asked and has not been seen start yet. */
+  private var waiting = false
+
+  /** The app as its watch tells it while something is in flight and the page shows; null otherwise, and the page shows what it read. */
+  val live: StateFlow<ArgoLive?> =
+    watching
+      .flatMapLatest { on -> if (!on) flowOf(null) else followed() }
+      .stateIn(scope, SharingStarted.WhileSubscribed(), null)
+
+  private fun followed(): Flow<ArgoLive?> = flow {
+    while (true) {
+      val source = watch()
+      var refused = source == null
+      if (source != null) {
+        followObject({ source }, ::readLive, { inFlight(it.designed.app) })
+          .flowOn(Dispatchers.Default)
+          .collect { told ->
+            if (told == null) refused = true
+            else {
+              saw(told.designed.app)
+              emit(told)
+              reread(true)
+            }
+          }
+      }
+      if (refused) {
+        while (latest?.let(::inFlight) == true) {
+          delay(gap)
+          reread(false)
+        }
+      }
+      reread(false)
+      if (latest?.let(::inFlight) != true) break
+    }
+    emit(null)
+    watching.value = false
+  }
+
+  private fun readLive(obj: JsonObject): ArgoLive? {
+    val app = runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() ?: return null
+    val actions = path(obj)?.let { IntegrationWrites.actions(KnownVersions.ARGO, "Application", obj, it) }.orEmpty()
+    return ArgoLive(DesignedObject.Application(app, Argo.view(app)), actions)
+  }
+
+  private fun inFlight(app: ArgoApp): Boolean = ArgoProgress.inFlight(app, _follow.value.refresh, Instant.now())
+
+  /** The page read or watched [app]: notes the operation it runs, and watches it while something is in flight. */
+  fun saw(app: ArgoApp) {
+    latest = app
+    val op = app.status.operationState
+    val stage = ArgoProgress.sync(app)?.stage
+    if (stage == ArgoOpStage.ASKED && !waiting) {
+      waiting = true
+      before = op?.startedAt
+    }
+    val started = op?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    // An operation seen running is followed; so is the first one that starts after one was seen asked, even when it ended between two reads.
+    val new = waiting && stage != ArgoOpStage.ASKED && op?.startedAt != before
+    if (started != null && (new || stage == ArgoOpStage.RUNNING || stage == ArgoOpStage.TERMINATING) && started != _follow.value.followed) {
+      _follow.value = _follow.value.copy(followed = started, askedHere = syncAsked)
+      syncAsked = false
+      waiting = false
+    }
+    if (inFlight(app)) watching.value = true
+  }
+
+  /** A refresh, [hard] or not, was sent from the page: it is followed from the app as last read, and told over an operation that ended before it. */
+  fun refreshAsked(hard: Boolean) {
+    val app = latest ?: return
+    _follow.value = ArgoFollow(refresh = ArgoProgress.ask(app, hard, Instant.now()))
+    watching.value = true
+  }
+
+  /** A sync or a rollback was sent from the page: the operation that starts next is its own. */
+  fun syncAsked() {
+    syncAsked = true
+    waiting = true
+    before = latest?.status?.operationState?.startedAt
+    watching.value = true
+  }
+}
