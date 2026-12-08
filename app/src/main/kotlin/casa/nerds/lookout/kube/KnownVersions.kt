@@ -41,6 +41,13 @@ object KnownVersions {
       Known(IntegrationPages.GATEWAY, "Gateway", listOf("v1", "v1beta1")),
       Known(IntegrationPages.GATEWAY, "GatewayClass", listOf("v1", "v1beta1")),
       Known(IntegrationPages.GATEWAY, "HTTPRoute", listOf("v1", "v1beta1")),
+      // As the experimental channel v1.7.0 serves them: its v1alpha2 and v1alpha3 routes have the fields of v1.
+      Known(IntegrationPages.GATEWAY, "GRPCRoute", listOf("v1")),
+      Known(IntegrationPages.GATEWAY, "TLSRoute", listOf("v1", "v1alpha3", "v1alpha2")),
+      Known(IntegrationPages.GATEWAY, "TCPRoute", listOf("v1", "v1alpha2")),
+      Known(IntegrationPages.GATEWAY, "UDPRoute", listOf("v1", "v1alpha2")),
+      Known(IntegrationPages.GATEWAY, "ReferenceGrant", listOf("v1", "v1beta1")),
+      Known(EndpointSlices.GROUP, "EndpointSlice", listOf("v1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMSingle", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMCluster", listOf("v1beta1")),
       Known(IntegrationPages.VICTORIA_METRICS, "VMAgent", listOf("v1beta1")),

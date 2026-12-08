@@ -111,7 +111,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(target.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(stringResource(R.string.write_target, target.namespace, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.write_target, target.namespace, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.debug_next_to, target.container), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           CopyButton(target.pod) { target.pod }
@@ -165,13 +165,13 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
             try {
               if (reuse != null) {
                 val place = target.copy(container = reuse)
-                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse · ${cluster.context}"))
+                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse · ${app.clusters.nameOf(cluster)}"))
                 onDone(reuse)
               } else {
                 val chosen = image.trim()
                 val added = name
                 // The addition opens the new container's shell window too: its shell opens without a second prompt.
-                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container} · ${cluster.context}"))
+                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container} · ${app.clusters.nameOf(cluster)}"))
                 name = KubeDebug.newName()
                 app.shellSettings.setDebugImage(cluster.key, chosen)
                 starting = added

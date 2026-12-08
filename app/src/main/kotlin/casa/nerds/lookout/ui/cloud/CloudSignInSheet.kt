@@ -93,12 +93,12 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
       Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(cluster.cloud?.let { stringResource(R.string.cloud_sheet_title, it.short()) } ?: stringResource(R.string.oidc_sheet_title, cluster.context), style = MaterialTheme.typography.headlineSmall)
+      Text(cluster.cloud?.let { stringResource(R.string.cloud_sheet_title, it.short()) } ?: stringResource(R.string.oidc_sheet_title, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.headlineSmall)
       val found = plugin
       if (found == null) {
         Waiting(stringResource(R.string.cloud_reading))
       } else {
-        Text(stringResource(R.string.cloud_sheet_lead, cluster.context, found.provider.short()), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.cloud_sheet_lead, app.clusters.nameOf(cluster), found.provider.short()), style = MaterialTheme.typography.bodyMedium)
         Details(listOf(stringResource(R.string.cloud_card_details, found.command())))
         when (state) {
           is SignInState.Device -> {

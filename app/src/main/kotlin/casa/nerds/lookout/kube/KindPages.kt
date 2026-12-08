@@ -54,6 +54,9 @@ data class Entry(
   val look: Boolean = false,
 )
 
+/** A list of a kind's page under its own title, after the first one: the routes of a Gateway. [empty] is said when it has no entry. */
+data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null)
+
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
   OPEN,
@@ -76,8 +79,9 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle]. [needsLook] marks the headline amber: the state answers but asks for a look.
- * [limits] are the caps of the object against what it uses (a Karpenter NodePool's), as bars.
+ * [listTitle]. [lists] come after [entries], each under its own title. [needsLook] marks the
+ * headline amber: the state answers but asks for a look. [limits] are the caps of the object
+ * against what it uses (a Karpenter NodePool's), as bars.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -89,6 +93,7 @@ data class KindPage(
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
+  val lists: List<EntryList> = emptyList(),
   val needsLook: Boolean = false,
   val limits: List<QuotaUse> = emptyList(),
 )

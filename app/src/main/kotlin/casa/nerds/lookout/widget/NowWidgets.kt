@@ -45,19 +45,20 @@ object NowWidgets {
         val snapshot = app.nowSnapshots.read(cluster.key)
         val snoozes = app.snoozes.all.value[cluster.key].orEmpty()
         val trouble = statuses[cluster.key]?.trouble
-        withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1) }
+        withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1, name = app.clusters.nameOf(cluster)) }
       }
     return NowWidgetModels.of(reports, hidden)
   }
 
   /**
    * Keeps the widgets current with the app: drawn again whenever a snapshot is saved (by Now or
-   * in the background), a snooze changes, a cluster is put in use or removed, or the app lock
+   * in the background), a snooze changes, a cluster is put in use, renamed or removed, or the app lock
    * turns; and the background read scheduled as the widgets ask.
    */
   suspend fun follow(app: LookoutApplication) {
     NowRefreshJob.sync(app)
-    combine(app.nowSnapshots.changes, app.clusters.clusters, app.clusters.selected, app.lock.enabled, app.snoozes.all) { _, _, _, _, _ -> }
+    val clusters = combine(app.clusters.clusters, app.clusters.selected, app.clusters.names) { _, _, _ -> }
+    combine(app.nowSnapshots.changes, clusters, app.lock.enabled, app.snoozes.all) { _, _, _, _ -> }
       .collectLatest {
         delay(SETTLE)
         draw(app)

@@ -76,7 +76,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
   private var place = cluster?.let { ShellPlace(it.key, ExecTarget(key.namespace, key.pod, key.container)) }
   private var shell = key.shell
 
-  private val _state = MutableStateFlow(ShellUiState(cluster?.context.orEmpty(), unlocked = place?.let(app.shell::covers) == true, container = key.container, shell = key.shell))
+  private val _state = MutableStateFlow(ShellUiState(cluster?.let(app.clusters::nameOf).orEmpty(), unlocked = place?.let(app.shell::covers) == true, container = key.container, shell = key.shell))
   val state: StateFlow<ShellUiState> = _state.asStateFlow()
 
   private var session: ExecSession? = null

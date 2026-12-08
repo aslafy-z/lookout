@@ -86,7 +86,8 @@ object NowWidgetModels {
    * [cluster] on the widget from its saved [snapshot]: Now's list as Now shows it, [snoozes]
    * set aside. With [namesHidden] (the app lock is on) only the counts remain. [stored] are the
    * clusters on the phone, which the links must tell [cluster] apart from; [tagged] marks each
-   * item with the cluster, for a widget that reports on several.
+   * item with the cluster, for a widget that reports on several. [name] is what the cluster is
+   * called on the widget.
    */
   fun report(
     cluster: StoredCluster,
@@ -97,10 +98,11 @@ object NowWidgetModels {
     stored: List<StoredCluster> = listOf(cluster),
     trouble: ReadTrouble? = null,
     tagged: Boolean = false,
+    name: String = cluster.context,
   ): ClusterReport {
     val named = linkName(cluster, stored)
     val link = Links.text(LinkTarget.Now, named)
-    snapshot ?: return ClusterReport(cluster.context, link, null, 0, 0, emptyList(), null, trouble)
+    snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
     val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, certificate) }
     val shown =
@@ -110,9 +112,9 @@ object NowWidgetModels {
           is AttentionEntry.Group -> it.items
         }
       }
-    val tag = cluster.context.takeIf { tagged }
+    val tag = name.takeIf { tagged }
     val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, named), tag) }
-    return ClusterReport(cluster.context, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble)
+    return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble)
   }
 
   /** The widget of [reports]. One of several clusters opens Now on the cluster in use. */

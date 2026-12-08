@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -110,7 +111,7 @@ private fun ForwardCard(forward: PortForward, onStop: () -> Unit) {
       Selectable {
         Column {
           Text(forward.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-          Text(stringResource(R.string.write_target, forward.target.namespace, forward.cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(stringResource(R.string.write_target, forward.target.namespace, clusterName(forward.clusterKey, forward.cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           if (forward.target.service != null) {
             Text(stringResource(R.string.forward_to_pod, forward.target.pod, forward.target.port), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
