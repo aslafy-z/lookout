@@ -20,6 +20,7 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -100,10 +101,13 @@ class TalosClient(private val grpc: Grpc) {
     )
   }
 
-  /** Members as seen by [node], which must be a control plane machine. */
-  suspend fun etcdMembers(node: String?): List<TalosEtcdMember> {
+  /**
+   * Members as seen by [node], which must be a control plane machine. etcd answers the list
+   * only with a leader: without quorum it fails ("no leader") after several seconds.
+   */
+  suspend fun etcdMembers(node: String?, deadlineMs: Long? = null): List<TalosEtcdMember> {
     val request = Machine.EtcdMemberListRequest.getDefaultInstance().toByteArray()
-    val response = Machine.EtcdMemberListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdMemberList", request, headersFor(node)))
+    val response = Machine.EtcdMemberListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdMemberList", request, headersFor(node), deadlineMs))
     return response.messagesList.firstOrNull()?.membersList.orEmpty().map { m ->
       TalosEtcdMember(m.hostname, m.id, m.isLearner, m.clientUrlsList.firstOrNull()?.let { runCatching { java.net.URI(it).host?.trim('[', ']') }.getOrNull() })
     }
@@ -113,19 +117,45 @@ class TalosClient(private val grpc: Grpc) {
    * Every member [node] lists, each asked for its own status and alarms through its address:
    * what the etcd screen shows and the quorum guard counts. A member that does not answer
    * within [MEMBER_DEADLINE] ms comes back without a status, with why: one machine that is
-   * down does not hold back what the others say.
+   * down does not hold back what the others say. When the list does not answer within
+   * [LIST_DEADLINE] ms (no leader), each control plane the cluster discovered is asked for
+   * its own member instead ([EtcdMembers.listed] false); the list's failure stands when
+   * discovery names none.
    */
-  suspend fun etcdViews(node: String?): List<EtcdMemberView> = coroutineScope {
-    etcdMembers(node)
-      .map { m ->
-        async {
-          val at = m.address ?: node
-          runCatching { EtcdMemberView(m, etcdStatus(at, MEMBER_DEADLINE), runCatching { etcdAlarms(at, MEMBER_DEADLINE) }.getOrDefault(emptyList()), null) }
-            .getOrElse { EtcdMemberView(m, null, emptyList(), if (it is java.io.InterruptedIOException) txt(R.string.etcd_member_no_answer, MEMBER_DEADLINE / 1000) else it.message?.let(::raw) ?: txt(R.string.talos_api_unreachable)) }
-        }
+  suspend fun etcdViews(node: String?): EtcdMembers = coroutineScope {
+    // Asked at once, so the fallback costs no wait of its own; of the endpoint when [node] is silent.
+    val controlPlanes = async {
+      runCatching { list(CosiType.MEMBERS, node) }
+        .recoverCatching { if (node != null) list(CosiType.MEMBERS, null) else throw it }
+        .map { all -> all.map { it.spec(MemberSpec.serializer()) }.filter { TalosRoster.controlPlaneOf(it.machineType) == true } }
+    }
+    val listed =
+      try {
+        etcdMembers(node, LIST_DEADLINE)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        val machines = controlPlanes.await().getOrNull().orEmpty().mapNotNull { m -> TalosRoster.address(m.addresses)?.let { it to m.hostname } }
+        if (machines.isEmpty()) throw e
+        return@coroutineScope EtcdMembers(machines.map { (address, hostname) -> async { ownView(address, hostname) } }.map { it.await() }, listed = false)
       }
-      .map { it.await() }
+    controlPlanes.cancel()
+    EtcdMembers(listed.map { m -> async { view(m, m.address ?: node) } }.map { it.await() }, listed = true)
   }
+
+  /** [m] with its status and alarms as the member at [at] reports them, or why it did not answer. */
+  private suspend fun view(m: TalosEtcdMember, at: String?): EtcdMemberView =
+    runCatching { EtcdMemberView(m, etcdStatus(at, MEMBER_DEADLINE), runCatching { etcdAlarms(at, MEMBER_DEADLINE) }.getOrDefault(emptyList()), null) }
+      .getOrElse { EtcdMemberView(m, null, emptyList(), silence(it)) }
+
+  /** The member of the control plane at [address], known by what it says of itself: no list names it. */
+  private suspend fun ownView(address: String, hostname: String): EtcdMemberView =
+    runCatching { etcdStatus(address, MEMBER_DEADLINE) }
+      .map { s -> EtcdMemberView(TalosEtcdMember(hostname, s.memberId, s.isLearner, address), s, runCatching { etcdAlarms(address, MEMBER_DEADLINE) }.getOrDefault(emptyList()), null) }
+      .getOrElse { EtcdMemberView(TalosEtcdMember(hostname, 0, false, address), null, emptyList(), silence(it)) }
+
+  private fun silence(e: Throwable): Txt =
+    if (e is java.io.InterruptedIOException) txt(R.string.etcd_member_no_answer, MEMBER_DEADLINE / 1000) else e.message?.let(::raw) ?: txt(R.string.talos_api_unreachable)
 
   /**
    * Sends [op] and gives the machine's answer as it came. A change to the machine, and the Talos
@@ -374,6 +404,9 @@ class TalosClient(private val grpc: Grpc) {
 
     /** How long one etcd member is waited for when every member is asked at once. */
     private const val MEMBER_DEADLINE = 4_000L
+
+    /** How long etcd's member list is waited for before each control plane is asked for its own member. */
+    private const val LIST_DEADLINE = 4_000L
     private const val GRPC_NOT_FOUND = 5
 
     /** The watch version that adds the Bootstrapped and Errored events. */

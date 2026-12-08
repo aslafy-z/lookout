@@ -51,11 +51,13 @@ data class CephLine(val health: String, val fill: Int?, val warn: Boolean)
 object Views {
 
   /**
-   * etcd opens through a control plane, so only with a talosconfig paired and one in [nodes]:
-   * one that reports Talos when there is one, as the Talos API answers for no other.
+   * etcd opens through a control plane, so only with a talosconfig paired: one in [nodes] that
+   * reports Talos when there is one, as the Talos API answers for no other. While the nodes are
+   * [unread] it opens through the talosconfig's endpoint, which Talos wants a control plane.
    */
-  fun etcdKey(talosPaired: Boolean, nodes: List<KubeNode>?): EtcdKey? {
+  fun etcdKey(talosPaired: Boolean, nodes: List<KubeNode>?, unread: Boolean = false): EtcdKey? {
     if (!talosPaired) return null
+    if (nodes == null && unread) return EtcdKey(null)
     val controlPlanes = nodes?.filter { it.isControlPlane }.orEmpty()
     return (controlPlanes.firstOrNull { it.runsTalos } ?: controlPlanes.firstOrNull())?.let { EtcdKey(it.internalIp) }
   }
@@ -104,7 +106,7 @@ fun viewsOf(app: LookoutApplication, cluster: StoredCluster): Flow<List<View>> {
       .distinctUntilChanged()
   val etcd =
     paired
-      .flatMapLatest { talos -> if (!talos) flowOf(null) else data.nodes.state.map { it.value }.distinctUntilChanged { a, b -> a === b }.map { Views.etcdKey(true, it) } }
+      .flatMapLatest { talos -> if (!talos) flowOf(null) else data.nodes.state.map { Views.etcdKey(true, it.value, unread = it.error != null) } }
       .distinctUntilChanged()
   return combine(app.integrations.found, app.integrations.disabled, etcd) { found, disabled, key -> Views.list(found.orEmpty(), disabled, key) }.distinctUntilChanged().flowOn(Dispatchers.Default)
 }

@@ -140,6 +140,7 @@ What Lookout shows of Talos on this cluster, checked on the emulator on
 | Machines: every node, its role, Talos version and address | works | six machines, grouped by zone |
 | Services, and the restart of one | works | `kubelet` restarted on a worker |
 | etcd: members, quorum, leader, database size | works | three members, quorum 2 |
+| The Kubernetes API down: Machines and etcd from the Talos API alone | works | kube-apiserver given a missing image on every control plane (a `KubeAPIServerConfig` patch); etcd frozen (SIGSTOP) on two members for a lost quorum, its member list then fails with "no leader" |
 | Talos resources, of one machine and of every machine | works | `MachineStatuses`, `Diagnostics` over the six |
 | Files: a directory, a file | works | `/etc`, `/etc/hosts` |
 | Debug shell | works | its image comes through the cache |

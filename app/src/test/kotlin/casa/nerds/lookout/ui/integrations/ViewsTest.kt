@@ -69,6 +69,14 @@ class ViewsTest {
   }
 
   @Test
+  fun etcdOpensThroughTheEndpointWhileTheNodesCannotBeRead() {
+    assertEquals(EtcdKey(null), Views.etcdKey(true, null, unread = true))
+    assertNull(Views.etcdKey(false, null, unread = true))
+    // Nodes read before the API server went silent still name the control plane.
+    assertEquals(EtcdKey("10.0.0.1"), Views.etcdKey(true, listOf(node("cp", "10.0.0.1", cp = true)), unread = true))
+  }
+
+  @Test
   fun etcdOpensThroughAControlPlaneThatRunsTalosWhenThereIsOne() {
     val nodes = listOf(node("other", "10.0.0.1", cp = true, os = "Debian GNU/Linux 13"), node("talos", "10.0.0.2", cp = true, os = "Talos (v1.14.6)"))
     assertEquals(EtcdKey("10.0.0.2"), Views.etcdKey(true, nodes))

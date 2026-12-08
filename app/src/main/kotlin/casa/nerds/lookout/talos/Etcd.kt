@@ -23,6 +23,12 @@ data class EtcdMemberStatus(
 /** One member as the screen shows it: its list entry, and its status and alarms when it answered. */
 data class EtcdMemberView(val member: TalosEtcdMember, val status: EtcdMemberStatus?, val alarms: List<String>, val error: Txt?)
 
+/**
+ * etcd's members as read: from etcd's member list, or, when it does not answer (no leader), from
+ * what each control plane says of its own member ([listed] false).
+ */
+data class EtcdMembers(val views: List<EtcdMemberView>, val listed: Boolean = true)
+
 data class EtcdReading(
   val members: List<EtcdMemberView>,
   val quorum: Int,
@@ -30,6 +36,8 @@ data class EtcdReading(
   val tolerates: Int,
   val leader: String?,
   val findings: List<Txt>,
+  /** Whether etcd's member list answered; else [members] are the control planes, each as its own member says. */
+  val listed: Boolean = true,
 )
 
 object Etcd {
@@ -50,12 +58,15 @@ object Etcd {
   fun fragmented(s: EtcdMemberStatus): Boolean = s.dbSize > 0 && s.dbSize - s.dbSizeInUse >= FRAGMENTED_BYTES && 1 - s.dbSizeInUse.toDouble() / s.dbSize > FRAGMENTED
 
   /** Reads quorum, leadership and the troubles worth a sentence from the members' answers. */
+  fun read(read: EtcdMembers): EtcdReading = read(read.views).copy(listed = read.listed)
+
   fun read(members: List<EtcdMemberView>): EtcdReading {
     val voters = members.count { !it.member.isLearner }
     val quorum = voters / 2 + 1
     val answered = members.filter { it.status != null }
     val leaderId = answered.groupingBy { it.status!!.leader }.eachCount().maxByOrNull { it.value }?.key
-    val leader = members.firstOrNull { it.member.id == leaderId }?.member?.hostname
+    // 0 is no leader, and the id of a member known only by its machine.
+    val leader = leaderId?.takeIf { it != 0L }?.let { id -> members.firstOrNull { it.member.id == id }?.member?.hostname }
     val findings = buildList {
       val down = members.filter { it.status == null && !it.member.isLearner }
       if (down.isNotEmpty()) {

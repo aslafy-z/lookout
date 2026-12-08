@@ -57,6 +57,7 @@ import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.MachineKey
@@ -248,7 +249,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
           val alerts = if (detail != null) rememberFiringAlerts(nodeKey) else 0
           // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
-          val links = detail?.links.orEmpty()
+          // A control plane's etcd member, read through this machine: it opens with no Node too.
+          val etcd = Link(txt(R.string.link_member_of), "etcd", EtcdKey(address)).takeIf { talos && info.value?.runsEtcd == true }
+          val links = listOfNotNull(etcd) + detail?.links.orEmpty()
           if (alerts > 0 || links.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               if (alerts > 0) item { LinkChip(Link(txt(R.string.link_alerts), "$alerts", AlertsKey)) { navigate(AlertsKey) } }

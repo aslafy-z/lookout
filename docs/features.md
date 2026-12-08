@@ -1150,6 +1150,24 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
+  When the node list cannot be read (the API server silent, or refusing the
+  credentials) or the credentials may not list nodes, Machines lists the
+  machines from the Talos API alone under "Kubernetes is not read"
+  (`TalosRoster`, `ClusterData.talosRoster`): the cluster members the
+  endpoint discovered, etcd's members and the talosconfig's nodes, each
+  once, control planes first. A row has the machine's role and etcd
+  membership (a control plane etcd does not list is flagged), its Talos
+  version and address, its load, unhealthy services and the fleet's health
+  findings, and opens the machine's page on its Talos address, which stands
+  on Talos alone. Now says "Talos answers: Machines and etcd are still
+  available." under the failure while the Talos API answers, which opens
+  Machines, and its etcd tile opens through the talosconfig's endpoint.
+  etcd's member list answers only with a leader: without one (quorum lost)
+  it fails with "no leader" after several seconds, so it is given 4 s, and
+  each control plane the cluster discovered is then asked for its own
+  member's status (`TalosClient.etcdViews`). The etcd screen says so above
+  the cards; a member that does not answer keeps its card. A control
+  plane's page links to etcd by name.
   The page of the cluster in use has a Talos section of its own when a
   node reports Talos or a talosconfig is paired (none while discovery has
   not answered), right after how the cluster is reached and signed in to and
