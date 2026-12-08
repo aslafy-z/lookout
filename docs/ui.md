@@ -303,7 +303,8 @@ of a list on the left closes that list with what it opened.
 ### Section titles
 
 Every section title is a `SectionTitle` (`ui/components/SectionTitle.kt`):
-the section title slot in the secondary text color, 16 dp above it, and
+the section title slot in the first text color, so the sections of a page
+read before their rows, 16 dp above it, and
 what acts on the whole section (Copy, See all) at the end of its line. A
 screen does not style a title itself: five screens had five titles.
 A title that is data (a namespace, a zone) passes `mono = Mono`.

@@ -16,15 +16,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 /**
- * The title of a section of a page, the same on every page: in the secondary text color, since
- * it cannot be tapped, with room above it that sets the section apart. [mono] is for a title
+ * The title of a section of a page, the same on every page: in the first text color, so the
+ * sections of a page read before their rows, with room above it that sets the section apart. [mono] is for a title
  * that is data (a namespace, a zone). [trailing] holds what acts on the whole section (Copy,
  * See all), at the end of the line.
  */
 @Composable
 fun SectionTitle(title: String, modifier: Modifier = Modifier, mono: FontFamily? = null, trailing: (@Composable RowScope.() -> Unit)? = null) {
   Row(modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = if (trailing != null) 40.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(title, style = MaterialTheme.typography.titleSmall, fontFamily = mono, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).semantics { heading() })
+    Text(title, style = MaterialTheme.typography.titleSmall, fontFamily = mono, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).semantics { heading() })
     trailing?.invoke(this)
   }
 }
