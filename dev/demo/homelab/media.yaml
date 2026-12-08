@@ -102,3 +102,48 @@ spec:
             resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
             volumeMounts: [{name: config, mountPath: /config}]
           volumes: [{name: config, configMap: {name: recyclarr-config}}]
+---
+# Immich's server scales on CPU up to two replicas, and the demo's load keeps it there (capture.py, AUTOSCALER_LOADS).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: immich-server, namespace: media}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: immich-server}
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+  - type: Resource
+    resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies: [{type: Pods, value: 1, periodSeconds: 60}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: immich-server, namespace: media}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: immich-server}}
+---
+# What the media namespace may ask for: its memory nearly all asked for, its limits past what it may promise.
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: media, namespace: media}
+spec:
+  hard:
+    pods: "20"
+    persistentvolumeclaims: "10"
+    requests.cpu: "4"
+    requests.memory: 7680Mi
+    limits.memory: 14Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: media, namespace: media}
+spec:
+  limits:
+  - type: Container
+    default: {memory: 512Mi}
+    defaultRequest: {cpu: 100m, memory: 128Mi}
+    max: {memory: 8Gi}

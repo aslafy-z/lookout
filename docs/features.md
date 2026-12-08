@@ -307,7 +307,32 @@ opens on it, marked with the time it was read, while fresh data loads.
   copyable; a value longer than 3 lines folds to its size and lines until
   tapped), Secrets (keys and sizes; a value shows on Show and copies as
   sensitive content), Ingresses and
-  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs.
+  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs,
+  HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
+  each metric of any type, resource, pods, object or external, its current
+  value against its target, the conditions in plain words, can it scale,
+  are its metrics read, is it held at an end of its range, the last scale
+  and how its behavior lets the count move; the headline says what matters,
+  "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
+  maximum and a metric is past its target, its workload as a link),
+  PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
+  keeps and pods covered as tiles, its min available or max unavailable,
+  its selector, and the pods it covers, the failing first; when it lets
+  none go the headline says a drain waits, amber, and a row says why: too
+  few pods healthy, or a budget that keeps every pod it covers) and
+  Namespaces (Active, or Terminating with the amber glyph, for how long and
+  what holds it in the words of its conditions; pods ready of how many
+  and failing as tiles, the failing pods, the limits of its LimitRanges,
+  its ResourceQuotas, each resource a gray bar of what is used of the cap,
+  amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
+  kind, counted from Search's index, each kind opening Search on
+  `ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
+  autoscaler and the disruption budgets that cover its pods, one row each
+  opening their page, in the words of that page: the autoscaler's headline
+  with the amber glyph when it cannot scale, its metrics are not read or it
+  is held at its maximum past its target, else what it sets and its range
+  ("sets 2 replicas, 1 to 2"); a budget's headline, amber when it lets no
+  pod go.
   A published host opens in the browser from a control on its row: each host
   and path of an Ingress (https when a TLS section of the Ingress covers the
   host, else http; a path written as a pattern is left out), each hostname
@@ -773,11 +798,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   failures it survives, leader, database in use, raft progress, alarms, and
   what to look at. A context with no endpoint is reached on the cluster's API
   server host. Without Talos, Machines shows Kubernetes nodes only.
-  The page of the cluster in use has a Talos section of its own, right
-  after how the cluster is reached and signed in to and before access,
-  versions and integrations: one row, "Paired · lookout-demo, os:admin" (the
-  context and the roles of its certificate) or "Not paired" with whether the
-  nodes report Talos, which opens the Talos page. That page has three parts:
+  The page of the cluster in use has a Talos section of its own when a
+  node reports Talos or a talosconfig is paired (none while discovery has
+  not answered), right after how the cluster is reached and signed in to and
+  before access, versions and integrations: one row, "Paired · lookout-demo,
+  os:admin" (the context and the roles of its certificate) or "Not paired",
+  which opens the Talos page. A talosconfig for a cluster without that
+  section is added with Paste or Scan in Settings. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
@@ -1310,6 +1337,14 @@ of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
 what changed), new objects created from YAML, and what each integration's
 own tool does:
 
+- Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
+  autoscaler sets the replicas, between its min and max, and that a count
+  set here is undone at its next sync. "Change the autoscaler's range
+  instead" turns the sheet to Edit range, the same change the autoscaler's
+  own page offers: its min and max stepped apart (the min at least 1, at
+  most the max), dry run, the exact request (a merge patch of
+  `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
+  sent anyway goes as any other.
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
 - Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from
@@ -1533,9 +1568,39 @@ own tool does:
   custom resources included. It starts from three places: a row at the end
   of Search's browse page (an empty text), a row over a list of one kind or
   one namespace in Search (`kind:deploy`, `ns:shop`: a skeleton of that kind
-  with an empty name, in that namespace), and the menu of an object's page:
-  Create in this namespace on a Namespace, Duplicate as new on any other
-  object but a Secret. A duplicate is the object without what the API
+  in that namespace), and the menu of an object's page: Create in this
+  namespace on a Namespace, Duplicate as new on any other object but a
+  Secret. A skeleton is built from the kind's OpenAPI schema, read when the
+  editor opens (`/openapi/v3/apis/<group>/<version>`, the
+  CustomResourceDefinition where that is not served) and kept until the
+  cluster's cache is cleared: the fields the schema requires, all the way
+  down. A required object holds its required fields, a required list (or
+  one that must hold an item) one item built the same way, and a value its
+  default, else nothing: the key is written with an empty value, and a
+  hint drawn in gray after `key: ` says what goes there (`<image>`, or the
+  values it may take, `Exact | ImplementationSpecific | Prefix`). A hint is
+  not in the text: it is not copied, found, undone or sent. Typing a value
+  hides it, deleting the value back shows it again, and a tap anywhere on
+  its line puts the cursor after `key: `. Where a schema says a field is
+  exactly one, or at least one, of several, the first is written and a
+  comment names them all; a value with a default that may take a few
+  values names them in a comment beside it. A default list or object of an
+  optional field (an HTTPRoute's rule matching `/`) is written too, and a
+  comment over `spec` names its optional fields. Where the API server's
+  validation needs more than the schema says, Lookout adds it: a
+  container's image, a workload's pod template with an `app` label its
+  selector matches (one value to fill in both), `restartPolicy: Never` in a
+  Job's pods, a Service's port, an Ingress rule with a path and a backend
+  Service, a claim's access mode and size, an HTTPRoute's (or GRPCRoute's)
+  parent Gateway and backend with its port. While a value with a hint is
+  empty, a gray line names its line ("fill the values shown in gray, then
+  Review"); Review stays on, and a tap on it with one left sends nothing:
+  it shows that line as the problem, in red ("`image` needs a value"), and
+  puts the cursor on it. A value that holds `<` is a value like any other.
+  When the schema cannot be read (the demo cluster, an API server that
+  serves neither document, access refused), the skeleton
+  is the kind and an empty name, and a gray line over the text says so. A
+  duplicate is the object without what the API
   server and its controllers wrote: the fields Edit YAML leaves out, its
   owners, the `kubectl apply` copy and the annotations of the deployment,
   volume and binding controllers, a Service's cluster IPs and node ports, a
