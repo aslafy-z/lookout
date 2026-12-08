@@ -167,7 +167,7 @@ fun LookoutApp() {
     backStack.addAll(route.stack)
     tabs.requestScrollToPage(route.tab.ordinal)
   }
-  val pendingLink by app.pendingLink.collectAsStateWithLifecycle()
+  val pendingLink by app.links.pending.collectAsStateWithLifecycle()
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
   // What Now says about the last link, when it could not be followed.
   var linkNote by rememberSaveable { mutableStateOf<String?>(null) }
@@ -178,12 +178,14 @@ fun LookoutApp() {
     val data = app.currentData() ?: return route
     val kind = runCatching { data.kindOf(target.kind, target.group) }.getOrNull() ?: return route
     val group = kind.type.group.takeIf { !kind.builtIn && it.isNotEmpty() }
-    if (kind.kind == target.kind && group == target.group) return route
-    return Links.route(target.copy(kind = kind.kind, group = group))
+    val catalog = data.catalog.last.value.value
+    if (kind.kind == target.kind && group == target.group && catalog == null) return route
+    return Links.route(target.copy(kind = kind.kind, group = group), catalog)
   }
   // A link waits behind the lock and the first-run steps, and is read once the stored clusters are.
   LaunchedEffect(pendingLink, locked, onboarding) {
-    val link = pendingLink ?: return@LaunchedEffect
+    val incoming = pendingLink ?: return@LaunchedEffect
+    val link = incoming.text
     if (locked || onboarding != false) return@LaunchedEffect
     app.clusters.awaitLoaded()
     linkAsk = null
@@ -200,7 +202,7 @@ fun LookoutApp() {
         linkNote = app.getString(R.string.link_no_cluster, plan.name)
       }
     }
-    app.pendingLink.compareAndSet(link, null)
+    app.links.done(incoming)
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     NavigationSuiteScaffold(
@@ -253,7 +255,9 @@ fun LookoutApp() {
             entry<LicensesKey> { key -> LicensesScreen(onBack = backFrom(key)) }
             entry<TalosKey> { key -> TalosScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = open) }
             entry<ObjectKey> { key ->
-              when (val screen = integrationScreen(key)) {
+              // An integration kind the cluster serves at no version its screen knows opens on the generic page.
+              val catalog = remember(key) { app.clusters.selected.value?.let { app.data(it).catalog.last.value.value } }
+              when (val screen = integrationScreen(key, catalog)) {
                 is ArgoAppKey -> ArgoAppScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
                 CephKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key))
                 is CephClusterKey -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), wanted = screen)
@@ -306,8 +310,9 @@ fun LookoutApp() {
           predictivePopTransitionSpec = { pop() },
           entryProvider = { key -> ListDetailSceneStrategy.withPane(key, screens(key)) },
         )
-        // Above the tab bar, so it covers no header and no action.
-        UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        // Above the tab bar, so it covers no header and no action. Settings says the same in its
+        // Updates section, so the toast leaves it alone there.
+        if (backStack.lastOrNull() != SettingsKey) UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
       }
     }
     // Over the app, so Now is already loading behind the last step; under the lock.

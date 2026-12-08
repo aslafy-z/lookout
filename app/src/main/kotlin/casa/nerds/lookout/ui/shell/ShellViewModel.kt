@@ -8,6 +8,7 @@ import casa.nerds.lookout.data.ExecSession
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.ShellEvent
 import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.data.Unlocked
 import casa.nerds.lookout.data.batched
 import casa.nerds.lookout.navigation.ShellKey
 import kotlinx.coroutines.CancellationException
@@ -102,14 +103,15 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     }
   }
 
-  /** The owner confirmed again on this screen. */
-  fun unlock() {
-    place?.let(app.shell::unlock)
+  /** The owner confirmed again on this screen: [proof] opens the shell window of its container. */
+  suspend fun unlock(proof: Unlocked) {
+    val at = place ?: return
+    app.data(cluster ?: return).unlockShell(at.target, proof)
   }
 
   /**
    * Moves this screen to the debug container [name] of the same pod, where the next lines run.
-   * The owner has just confirmed for it, by adding it or by asking for it again.
+   * The debug container sheet opened its shell window, by adding it or with a new unlock.
    */
   fun useDebugContainer(name: String) {
     val from = place ?: return
@@ -118,8 +120,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     val next = from.copy(target = from.target.copy(container = name))
     place = next
     shell = DEBUG_SHELL
-    app.shell.unlock(next)
-    _state.update { it.copy(unlocked = true, container = name, shell = DEBUG_SHELL, noShell = false) }
+    _state.update { it.copy(unlocked = app.shell.covers(next), container = name, shell = DEBUG_SHELL, noShell = false) }
   }
 
   fun run(line: String) {

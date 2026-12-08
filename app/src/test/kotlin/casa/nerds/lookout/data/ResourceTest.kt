@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -44,7 +45,7 @@ class ResourceTest {
     fail = true
     resource.refresh(Priority.USER).await()
     assertEquals("nodes", resource.state.value.value)
-    assertEquals("timeout", resource.state.value.error)
+    assertEquals(raw("timeout"), resource.state.value.error?.sentence)
   }
 
   @Test
@@ -240,5 +241,29 @@ class ResourceTest {
     runCurrent()
     assertEquals("v2", resource.state.value.value)
     shown.cancel()
+  }
+
+  @Test
+  fun aPageThatReadsOnceTakesAFreshValueAsItIsAndReadsAnOldOneAgain() = runTest {
+    var reads = 0
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { ++reads }
+    assertEquals(1, resource.current())
+    advanceTimeBy(500)
+    assertEquals(1, resource.current())
+    advanceTimeBy(600)
+    assertEquals(2, resource.current())
+    assertEquals(2, reads)
+  }
+
+  @Test
+  fun aPageThatReadsOnceKeepsTheLastValueWhenTheReadFails() = runTest {
+    var fail = false
+    val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { if (fail) error("timeout") else "services" }
+    assertEquals("services", resource.current())
+    fail = true
+    advanceTimeBy(2_000)
+    assertEquals("services", resource.current())
+    val never = Resource<String>(backgroundScope, FetchQueue()) { error("timeout") }
+    assertNull(never.current())
   }
 }

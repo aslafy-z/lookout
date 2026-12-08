@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -32,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -51,6 +49,7 @@ import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -145,20 +144,12 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         FilterChip(selected = custom != null, onClick = { custom = custom ?: argv.joinToString(" ") }, label = { Text(stringResource(R.string.shell_custom)) })
       }
       custom?.let { typed ->
-        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-          Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-            NoImeLearning {
-              BasicTextField(
-                value = typed,
-                onValueChange = { custom = it },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-                modifier = Modifier.fillMaxWidth(),
-              )
-            }
-          }
+        NoImeLearning {
+          InsetField(
+            value = typed,
+            onValueChange = { custom = it },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+          )
         }
         Text(stringResource(if (terminal) R.string.shell_custom_hint_terminal else R.string.shell_custom_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
@@ -173,7 +164,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           !running -> stringResource(R.string.shell_check_stopped, name, status?.state?.waiting?.reason ?: status?.state?.terminated?.reason ?: "Waiting") to true
           loaded.value?.allowed == true -> stringResource(R.string.shell_check_ok, namespace, name) to false
           denied -> (loaded.value?.reason?.let { stringResource(R.string.shell_check_denied_reason, namespace, it) } ?: stringResource(R.string.shell_check_denied, namespace)) to true
-          loaded.error != null -> stringResource(R.string.shell_check_unknown, loaded.error, name) to false
+          loaded.error != null -> stringResource(R.string.shell_check_unknown, loaded.error.line(), name) to false
           else -> stringResource(R.string.shell_checking) to false
         }
       Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -187,10 +178,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           error = null
           scope.launch {
             try {
-              if (!app.shell.covers(place)) {
-                requireUnlock(context, title, "$namespace/${target.metadata.name} · $name · ${cluster.context}")
-                app.shell.unlock(place)
-              }
+              if (!app.shell.covers(place)) app.data(cluster).unlockShell(place.target, requireUnlock(context, title, "$namespace/${target.metadata.name} · $name · ${cluster.context}"))
               onDone(ShellKey(namespace, target.metadata.name, name, argv, terminal))
             } catch (e: Exception) {
               error = e.message

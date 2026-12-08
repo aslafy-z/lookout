@@ -40,8 +40,8 @@ data class Loaded<T>(
   val value: T? = null,
   /** Wall clock of the last successful read; 0 before the first. */
   val fetchedAt: Long = 0,
-  /** Why the latest read failed; [value] stays the last good one. */
-  val error: String? = null,
+  /** Why the latest read failed, put in its kind; [value] stays the last good one. */
+  val error: ReadFailure? = null,
   val refreshing: Boolean = false,
   /** [value] is kept current by a stream: it changes when the cluster does, without a poll. */
   val live: Boolean = false,
@@ -69,6 +69,9 @@ class Resource<T>(
 ) {
   private val _state = MutableStateFlow(Loaded<T>())
   val state: StateFlow<Loaded<T>> = Watched()
+
+  /** [state] without keeping the read polled: how the last read went, for a page that asks for none. */
+  val last: StateFlow<Loaded<T>> = _state
 
   private var watchers = 0
   private var polling: Job? = null
@@ -130,11 +133,24 @@ class Resource<T>(
               _state.update { it.copy(refreshing = false) }
               throw e
             }
-            _state.update { it.copy(error = e.message ?: e::class.simpleName, refreshing = false) }
+            val failure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
+            _state.update { it.copy(error = failure, refreshing = false) }
           }
         }
         .also { inFlight = it }
     }
+
+  /**
+   * The value for a page that reads it once and does not keep it polled: the last one while it
+   * is younger than the poll, else read again first at [priority]. A failed read gives the last
+   * value, null when there was none. Called outside a turn of the queue: the read takes its own.
+   */
+  suspend fun current(priority: Priority = Priority.USER): T? {
+    val last = _state.value
+    if (last.value != null && clock() - last.fetchedAt < poll) return last.value
+    refresh(priority).await()
+    return _state.value.value
+  }
 
   /** [_state], counting who collects it: the first collector starts the polling, the last one to leave stops it. */
   @OptIn(ExperimentalForInheritanceCoroutinesApi::class)

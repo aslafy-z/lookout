@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.Sent
@@ -28,8 +29,8 @@ object YamlDrafts {
   /** The draft of [id], opened on [base] when there is none yet. */
   fun of(id: String, base: JsonObject): YamlDraft = drafts.getOrPut(id) { YamlDraft(base) }
 
-  /** The draft of [id], opened on [text] when there is none yet: a text of new objects, which has no object to start from. */
-  fun of(id: String, text: () -> String): YamlDraft = drafts.getOrPut(id) { YamlDraft(JsonObject(emptyMap()), text()) }
+  /** The draft of [id], [start] when there is none yet: a text of new objects, which has no object to start from. */
+  fun start(id: String, start: () -> YamlDraft): YamlDraft = drafts.getOrPut(id, start)
 
   fun drop(id: String) {
     drafts.remove(id)
@@ -59,7 +60,7 @@ fun EditFlow(
   key: ObjectKey,
   cluster: String,
   gitOpsOwner: String?,
-  write: suspend (WriteAction, dryRun: Boolean) -> Sent,
+  write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   fields: suspend () -> List<SchemaField>,
   refresh: () -> Unit,
   onDone: (String?) -> Unit,

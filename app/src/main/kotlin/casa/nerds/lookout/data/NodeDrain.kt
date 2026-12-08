@@ -72,15 +72,19 @@ data class DrainState(
 /**
  * Drains one node as `kubectl drain` does: cordon, then one Eviction per pod, one after the
  * other, then re-reads of the node until the evicted pods are gone. Every request goes through
- * [write], so the read-only gate applies to each. [run] can be cancelled at any point and
- * called again: it goes on with what is left.
+ * [write], so the read-only gate applies to each. One [run] is one operation the owner
+ * confirmed: [confirm] takes its proof once, and its cordon and evictions go with the
+ * [Confirmed] operation. [run] can be cancelled at any point and called again with a new
+ * proof: it goes on with what is left.
  */
 class NodeDrain(
   private val node: String,
   private val readPlan: suspend () -> DrainPlan,
   /** The UIDs of the pods bound to the node now. */
   private val podsThere: suspend () -> Set<String>,
-  private val write: suspend (WriteAction, dryRun: Boolean) -> Sent,
+  private val write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
+  /** Runs one operation confirmed by a proof of the device unlock, as [WriteGate.confirmed]. */
+  private val confirm: suspend (Proof?, suspend (Confirmed) -> Unit) -> Unit,
   private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
   private val _state = MutableStateFlow(DrainState())
@@ -102,7 +106,7 @@ class NodeDrain(
     _state.update { it.copy(checked = false) }
     if (!plan.cordoned && _state.value.cordonRequest == null) {
       try {
-        val sent = write(WriteAction.Cordon(node, cordon = true), true)
+        val sent = write(WriteAction.Cordon(node, cordon = true), true, null)
         _state.update { it.copy(cordonRequest = sent, cordonRefused = null) }
       } catch (e: CancellationException) {
         throw e
@@ -117,7 +121,7 @@ class NodeDrain(
           val check =
             limit.withPermit {
               try {
-                write(evict(pod), true)
+                write(evict(pod), true, null)
                 DrainCheck(ok = true)
               } catch (e: CancellationException) {
                 throw e
@@ -139,19 +143,22 @@ class NodeDrain(
 
   /**
    * Cordons the node, evicts every pod still waiting, then watches the node until those the API
-   * server let go have left it. Returns with pods blocked or failed left as they are: [retry]
-   * and another call take them up. A read-only cluster or a refused cordon ends it at once.
+   * server let go have left it, all as one operation confirmed with [proof]. Returns with pods
+   * blocked or failed left as they are: [retry] and another call, with a new proof, take them
+   * up. A read-only cluster, a missing proof or a refused cordon ends it at once.
    */
-  suspend fun run(withBare: Boolean) {
+  suspend fun run(withBare: Boolean, proof: Proof?) = confirm(proof) { confirmed -> run(withBare, confirmed) }
+
+  private suspend fun run(withBare: Boolean, confirmed: Confirmed) {
     val plan = _state.value.plan ?: plan()
     if (!_state.value.cordoned) {
-      write(WriteAction.Cordon(node, cordon = true), false)
+      write(WriteAction.Cordon(node, cordon = true), false, confirmed)
       _state.update { it.copy(cordoned = true) }
     }
     val targets = plan.targets(withBare)
     while (true) {
       // Also the pods asked again while the others were stopping.
-      for (pod in targets) if (_state.value.step(pod) == DrainStep.WAITING) evictNow(pod)
+      for (pod in targets) if (_state.value.step(pod) == DrainStep.WAITING) evictNow(pod, confirmed)
       if (targets.none { _state.value.step(it) == DrainStep.LEAVING }) return
       pause(REREAD_MS)
       val there = podsThere()
@@ -159,17 +166,20 @@ class NodeDrain(
     }
   }
 
-  private suspend fun evictNow(pod: DrainPod) {
+  private suspend fun evictNow(pod: DrainPod, confirmed: Confirmed) {
     set(pod, PodDrain(DrainStep.EVICTING))
     val after =
       try {
-        write(evict(pod), false)
+        write(evict(pod), false, confirmed)
         PodDrain(DrainStep.LEAVING)
       } catch (e: CancellationException) {
         // Whether the request left is unknown: asked again, a pod that went answers 404.
         set(pod, PodDrain())
         throw e
       } catch (e: ReadOnlyException) {
+        set(pod, PodDrain())
+        throw e
+      } catch (e: NotUnlockedException) {
         set(pod, PodDrain())
         throw e
       } catch (e: KubeApiException) {

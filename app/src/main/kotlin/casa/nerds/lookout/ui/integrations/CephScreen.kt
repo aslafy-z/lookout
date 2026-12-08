@@ -70,6 +70,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.healthOf
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.machines.Note
@@ -151,7 +152,7 @@ private fun ClusterContent(c: CephCluster?, alone: Boolean, navigate: (NavKey) -
     return
   }
   val namespace = c.metadata.namespace
-  val pools = loaded(rememberRead("ceph-pools|$namespace") { CephReads.pools(kube(), namespace) })
+  val pools = loaded(rememberRead("ceph-pools|$namespace") { CephReads.pools(kube(), ::versionOf, namespace) })
   val parts = loaded(rememberRead("ceph-osds|$namespace") { CephReads.osdParts(kube(), namespace) })
   val nodes = loaded(app.data(cluster).nodes).value
   val series = rememberCephSeries()
@@ -304,7 +305,7 @@ private fun PgSection(series: CephSeries, derived: CephDerived?) {
             }
           }
         }
-        series.state.error?.let { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.metrics_stale, it), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
+        series.state.error?.let { Selectable(Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.metrics_stale, it.line()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn) } }
       }
     }
   }

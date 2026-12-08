@@ -9,6 +9,8 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.StatsSummary
+import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.Words
 import java.net.InetAddress
@@ -99,6 +101,18 @@ class DemoApiTest {
     assertEquals(404, (missing as KubeApiException).code)
     assertEquals("pods \"sonarr-1\" not found", missing.message)
     assertEquals(404, (runCatching { kube.raw("/apis/example.com/v1/widgets") }.exceptionOrNull() as KubeApiException).code)
+  }
+
+  @Test
+  fun answersAKubeletsSummaryThroughTheNodeProxy() = runBlocking {
+    now = captured.plus(Duration.ofDays(1))
+    val summary = kube.get(VolumeStats.path("worker-1"), StatsSummary.serializer())
+    assertEquals("jellyfin-config", summary.pods.single().volume.single().pvcRef?.name)
+    val volume = (kube.raw(VolumeStats.path("worker-1"))["pods"] as kotlinx.serialization.json.JsonArray)[0].jsonObject["volume"] as kotlinx.serialization.json.JsonArray
+    assertEquals("2026-12-08T09:59:00Z", volume[0].jsonObject["time"].string())
+    assertEquals(404, (runCatching { kube.raw(VolumeStats.path("worker-9")) }.exceptionOrNull() as KubeApiException).code)
+    assertEquals(404, (runCatching { kube.raw("/api/v1/nodes/worker-1/proxy/metrics") }.exceptionOrNull() as KubeApiException).code)
+    assertTrue(network.isEmpty())
   }
 
   @Test
@@ -256,6 +270,7 @@ class DemoApiTest {
           "media/jellyfin-1/jellyfin": "2026-12-07T09:59:00.123456789Z jellyfin is starting\n2026-12-07T09:59:30.123456789Z jellyfin is ready\n",
           "media/jellyfin-1/jellyfin/previous": "2026-12-07T09:54:00.000000001Z jellyfin was killed\n"
         },
+        "kubelets": {"worker-1": {"/stats/summary": {"node": {"nodeName": "worker-1"}, "pods": [{"podRef": {"name": "jellyfin-1", "namespace": "media"}, "volume": [{"time": "2026-12-07T09:59:00Z", "usedBytes": 9, "capacityBytes": 10, "name": "config", "pvcRef": {"name": "jellyfin-config", "namespace": "media"}}]}]}}},
         "services": {"monitoring/alertmanager:9093": {"/api/v2/alerts": [{"labels": {"alertname": "KubePodCrashLooping"}, "startsAt": "2026-12-07T07:00:00.000Z", "fingerprint": "f1", "status": {"state": "active"}}]}}
       }
       """

@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.data.Priority
@@ -106,12 +107,12 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
   val revealed =
     // Asked once the machines are known: an unlock with nothing to read would be wasted.
     if (data != null && type != null && locked != null && !machines.isNullOrEmpty()) {
-      rememberLockedRead(listOf(key, read.map { it.address }), type, stringResource(R.string.talos_fleet_scope), data.demo) { unlock -> data.talosRevealEach(read.map { it.address.orEmpty() }, type, unlock) }
+      rememberLockedRead(listOf(key, read.map { it.address }), type, stringResource(R.string.talos_fleet_scope), data.demo, data::failure) { unlock -> data.talosRevealEach(read.map { it.address.orEmpty() }, type, unlock) }
     } else null
   val states =
     if (revealed != null) {
       val answers = revealed.value
-      if (answers == null) emptyList() else read.map { m -> m to answers[m.address.orEmpty()].let { Loaded(value = it?.getOrNull(), error = it?.exceptionOrNull()?.let { e -> e.message ?: e::class.simpleName }) } }
+      if (answers == null) emptyList() else read.map { m -> m to answers[m.address.orEmpty()].let { Loaded(value = it?.getOrNull(), error = it?.exceptionOrNull()?.let { e -> data?.failure(e) ?: ReadFailure.of(e) }) } }
     } else reads.map { (m, resource) -> key(m.name) { m to resource.state.collectAsStateWithLifecycle().value } }
 
   // Each row and what the filter reads of it, built off the main thread when a machine answers.
@@ -175,7 +176,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
             shown.forEach { (m, state) ->
               val found = rows[m.name]
               item(key = "machine|${m.name}") { MachineHeader(m) { navigate(MachineKey(m.address, m.name)) } }
-              if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading)) }
+              if (state.error != null || found == null) item(key = "state|${m.name}") { StateLine(state, stringResource(R.string.talos_fleet_reading), detail = false) }
               else if (found.isEmpty()) item(key = "state|${m.name}") { Note(stringResource(R.string.talos_resources_none)) }
               items(found.orEmpty(), key = { "row|${m.name}|${it.resource.id}" }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(m.address, m.name, type.type, row.resource.id)) } }
             }

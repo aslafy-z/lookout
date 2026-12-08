@@ -3,16 +3,21 @@ package casa.nerds.lookout.ui.now
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
+import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.Snoozes
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.kube.WorkloadWarning
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.FleetSubject
@@ -77,7 +82,7 @@ sealed interface NowUiState {
     val firstFailureLog: String? = null,
     val summary: NowSummary = NowSummary(),
     /** Why pods or nodes could not be read on the last poll. */
-    val problem: String? = null,
+    val problem: ReadFailure? = null,
     /** Set while the screen shows a snapshot saved by an earlier run: when it was taken. */
     val savedAt: Long? = null,
     /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
@@ -90,6 +95,8 @@ sealed interface NowUiState {
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
     val claims: List<AttentionItem> = emptyList(),
+    /** Claims whose volume is nearly full, as the kubelets measure them. */
+    val volumes: List<AttentionItem> = emptyList(),
     val flux: List<AttentionItem> = emptyList(),
     /** Whether Helm is in use, which has a tile, and its releases that failed or stopped half way. */
     val helmOn: Boolean = false,
@@ -105,11 +112,13 @@ sealed interface NowUiState {
     val alertsOn: Map<String, List<String>> = emptyMap(),
     /** The stored cluster's key: what is kept per cluster on the device goes by it. */
     val key: String = "",
+    /** The kubeconfig's client certificate in its last days or over, from the stored kubeconfig, not from a read. */
+    val kubeconfigCertificate: List<AttentionItem> = emptyList(),
     /** [items] as Now lists them, snoozed ones aside and similar ones grouped; null until [items] is known. */
     val list: NowList? = null,
   ) : NowUiState {
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, kubeconfigCertificate) }
   }
 }
 
@@ -146,6 +155,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               shown
                 ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, key = cluster.key) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
+            current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000))
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
@@ -175,7 +185,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               refreshRequests.receive()
               try {
                 coroutineScope {
-                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.alertRules, *(followed + etcd).toTypedArray()) }
+                  launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, *(followed + etcd).toTypedArray()) }
                   launch { data.events.refresh() }
                 }
               } finally {
@@ -219,18 +229,21 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
 
   /**
    * Nodes, pods and the CronJobs of Jobs as the shared lists hold them: each part shows as it
-   * lands, and what needs a person is worked out off the main thread once all three are in.
+   * lands, and what needs a person is worked out off the main thread once all three are in. The
+   * workloads short of pods join when their counts land.
    */
   private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
     var cronJobs: Map<Pair<String, String>, String>? = null
     var warnings: Map<Pair<String, String>, String> = emptyMap()
+    var replicas: List<ReplicaCount> = emptyList()
+    var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
       val c = cronJobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings) }
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings, replicas, workloadWarnings) }
       update { it.copy(core = items, savedAt = null) }
     }
     launch {
@@ -242,14 +255,24 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val count = withContext(Dispatchers.Default) { EventFold.warningsSince(events, Instant.now().minus(Duration.ofHours(1))).size }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count)) }
         // A pod that does not start says why only in its events: the last warning goes on its card.
-        val last = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) }
-        if (last != warnings) {
+        // So does a StatefulSet, a DaemonSet or a ReplicaSet of its own that cannot create its pods.
+        val (last, lastOfWorkloads) = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) to EventFold.lastWorkloadWarnings(events) }
+        if (last != warnings || lastOfWorkloads != workloadWarnings) {
           warnings = last
+          workloadWarnings = lastOfWorkloads
           reassess()
         }
       }
     }
+    launch {
+      data.shortWorkloads.state.mapNotNull { it.value }.distinctUntilChanged().collect { counts ->
+        replicas = counts
+        reassess()
+      }
+    }
     launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims) } } }
+    // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
+    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use)) } } }
     launch {
       // Before the first answer nothing is known; a failed read keeps the last answer.
       data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)) } }
@@ -282,8 +305,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         pods = Attention.withDetails(light, whole)
         reassess()
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
-        val container = firstFailing.status.containerStatuses.maxByOrNull { it.restartCount }?.name?.takeIf { it.isNotEmpty() }
-        val log = runCatching { lastLogLine(data, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, container, previous = firstFailing.restarts > 0) }.getOrNull()
+        // The container and run its Logs opens on, so the line shown is the first one read there.
+        val target = PodLogs.target(firstFailing, preferPrevious = true)
+        val log = runCatching { lastLogLine(data, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, previous = target.previous) }.getOrNull()
         update { it.copy(firstFailureLog = log) }
       }
     }
@@ -367,7 +391,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
       .filter { it.value != null || it.error != null }
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
-        val firing = l.value?.second?.count { it.firing }
+        val firing = l.value?.second?.count { it.counted }
         // A read that failed keeps the alerts last listed, as it keeps the count.
         val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
         update { it.copy(summary = it.summary.copy(firingAlerts = firing), alerts = critical ?: it.alerts) }

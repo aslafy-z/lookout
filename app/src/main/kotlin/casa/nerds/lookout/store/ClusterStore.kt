@@ -1,11 +1,14 @@
 package casa.nerds.lookout.store
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import android.content.Context
+import android.content.SharedPreferences
 import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.kube.Auth
+import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.ExecPluginException
@@ -41,6 +44,8 @@ data class StoredCluster(
   val skipsTlsVerify: Boolean = false,
   /** The `proxy-url` of the cluster, its password masked. */
   val proxy: String? = null,
+  /** When the client certificate of the kubeconfig ends, for a context that signs in with one. */
+  val certificate: CertificateEnd? = null,
 ) {
   /** True when [problem] is an exec plugin Lookout does not know. */
   val execPlugin: Boolean
@@ -55,14 +60,41 @@ data class StoredCluster(
     get() = fileId == ClusterStore.DEMO_FILE
 }
 
-/** Imported kubeconfigs, encrypted at rest, and which context is in use. */
-class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox()) {
+/** A stored kubeconfig file Lookout cannot open: it stays on the phone, unlisted among the clusters, until removed. */
+data class UnreadableFile(
+  val fileId: String,
+  val why: Why,
+  /** When it was stored, in milliseconds since the epoch. */
+  val stored: Long,
+) {
+  enum class Why(@param:StringRes val reason: Int) {
+    /** The box does not open: the key that sealed it is gone (a restore to another phone, a reset) or the file is damaged. */
+    SEALED(R.string.cluster_unreadable_sealed),
 
-  private val dir = File(context.filesDir, "kubeconfigs").apply { mkdirs() }
-  private val prefs = context.getSharedPreferences("clusters", Context.MODE_PRIVATE)
+    /** It opens, but does not read as a kubeconfig with a context. */
+    NOT_KUBECONFIG(R.string.cluster_unreadable_not_kubeconfig),
+  }
+}
+
+/**
+ * Imported kubeconfigs, encrypted at rest, and which context is in use. The files are kept in
+ * [dir], sealed by [box]; the selection, the read-only set and the added namespaces in [prefs].
+ */
+class ClusterStore internal constructor(private val dir: File, private val prefs: SharedPreferences, private val box: SecretBox) {
+
+  constructor(context: Context, box: SecretBox = KeystoreBox()) : this(File(context.filesDir, "kubeconfigs"), context.getSharedPreferences("clusters", Context.MODE_PRIVATE), box)
+
+  init {
+    dir.mkdirs()
+  }
 
   private val _clusters = MutableStateFlow<List<StoredCluster>>(emptyList())
   val clusters: StateFlow<List<StoredCluster>> = _clusters.asStateFlow()
+
+  private val _unreadable = MutableStateFlow<List<UnreadableFile>>(emptyList())
+
+  /** The stored files that cannot be opened, to remove. */
+  val unreadable: StateFlow<List<UnreadableFile>> = _unreadable.asStateFlow()
 
   private val _selected = MutableStateFlow<StoredCluster?>(null)
   val selected: StateFlow<StoredCluster?> = _selected.asStateFlow()
@@ -143,10 +175,16 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
     _readOnly.value = keys
   }
 
-  /** Deletes the kubeconfig file [fileId] (all its contexts); returns their keys. Another cluster takes over if the selected one went. */
+  /**
+   * Deletes the kubeconfig file [fileId] (all its contexts); returns their keys. Another cluster
+   * takes over if the selected one went. The contexts of an [unreadable] file are not known: the
+   * keys returned are those kept here under its id.
+   */
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
-      val gone = _clusters.value.filter { it.fileId == fileId }.map { it.key }
+      val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
+      val kept = (_readOnly.value + _namespaces.value.keys).filter { it.startsWith("$fileId/") }
+      val gone = (listed + kept).distinct()
       if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").delete()
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
@@ -164,10 +202,16 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
     Kubeconfig.parse(box.open(File(dir, "$fileId.enc").readBytes()).decodeToString())
 
   private fun refresh() {
+    val unreadable = mutableListOf<UnreadableFile>()
     val all =
       dir.listFiles { f -> f.name.endsWith(".enc") }.orEmpty().sortedBy { it.lastModified() }.flatMap { file ->
         val id = file.name.removeSuffix(".enc")
-        val config = runCatching { read(id) }.getOrNull() ?: return@flatMap emptyList()
+        val opened = runCatching { box.open(file.readBytes()) }.getOrNull()
+        val config = opened?.let { runCatching { Kubeconfig.parse(it.decodeToString()) }.getOrNull() }?.takeIf { it.contexts.isNotEmpty() }
+        if (config == null) {
+          unreadable += UnreadableFile(id, if (opened == null) UnreadableFile.Why.SEALED else UnreadableFile.Why.NOT_KUBECONFIG, file.lastModified())
+          return@flatMap emptyList()
+        }
         config.contexts.map { named ->
           val resolved = runCatching { config.resolve(named.name) }
           val failure = resolved.exceptionOrNull()
@@ -183,10 +227,12 @@ class ClusterStore(context: Context, private val box: KeystoreBox = KeystoreBox(
             tlsServerName = resolved.getOrNull()?.tlsServerName,
             skipsTlsVerify = resolved.getOrNull()?.insecureSkipTlsVerify == true,
             proxy = resolved.getOrNull()?.proxy?.shown,
+            certificate = (resolved.getOrNull()?.auth as? Auth.ClientCertificate)?.let { CertificateEnd.kubeconfig(it.certificatePem) },
           )
         }
       } + listOfNotNull(StoredCluster(DEMO_FILE, DEMO_CONTEXT, server = null, problem = null).takeIf { prefs.getBoolean(KEY_DEMO, false) })
     _clusters.value = all
+    _unreadable.value = unreadable
     val wanted = prefs.getString(KEY_SELECTED, null)
     _selected.value = all.firstOrNull { it.key == wanted }
   }

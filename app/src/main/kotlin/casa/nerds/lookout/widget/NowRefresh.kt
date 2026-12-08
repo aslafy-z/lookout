@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -73,7 +74,8 @@ object NowRefresh {
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      if (session?.status?.value?.needsSignIn() == true) ReadTrouble.SIGN_IN else ReadTrouble.UNREACHABLE
+      // The kind Now gives the same failure.
+      if (session?.status?.value?.needsSignIn() == true) ReadTrouble.SIGN_IN else ReadTrouble.of(app.data(cluster).failure(e).kind)
     }
   }
 
@@ -81,7 +83,7 @@ object NowRefresh {
     val (found, disabled) = known
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
-    data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, priority = Priority.BACKGROUND)
+    data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
     val nodes = data.nodes.fresh(start)
     val lines = data.pods.fresh(start).map { it.asPod() }
     val warnings = async { data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } } }
@@ -119,6 +121,7 @@ object NowRefresh {
       cronJobs = data.cronJobsOfJobs.state.value.value.orEmpty(),
       warnings = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>()),
       claims = data.pendingClaims.state.value.value.orEmpty(),
+      replicas = data.shortWorkloads.state.value.value.orEmpty(),
       alerts = alerts.await(),
       apps = apps.await(),
       ceph = ceph.await(),
@@ -133,7 +136,7 @@ object NowRefresh {
   /** The value read at [start] or after, or the failure of that read. */
   private fun <T> Resource<T>.fresh(start: Long): T {
     val loaded = state.value
-    return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw IllegalStateException(loaded.error)
+    return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw loaded.error?.let(::ReadFailedException) ?: IllegalStateException("not read")
   }
 }
 

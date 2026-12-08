@@ -15,6 +15,7 @@ import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogStore
@@ -34,6 +35,7 @@ import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.Listed
@@ -45,11 +47,17 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
+import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.ReplicaCount
+import casa.nerds.lookout.kube.ServiceSelector
+import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
+import casa.nerds.lookout.kube.VolumeStats
+import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
@@ -113,6 +121,13 @@ interface Clients {
 
   /** Fails when no talosconfig is paired with the cluster. */
   suspend fun talos(): TalosClient
+
+  /**
+   * The version of [kind] in [group] Lookout's designed code reads on this cluster: the newest
+   * of [casa.nerds.lookout.kube.KnownVersions] it serves, or null. Takes no turn of the queue,
+   * so a read may ask it.
+   */
+  suspend fun versionOf(group: String, kind: String): String?
 }
 
 /** The resource a read asked for by id, or null when the machine has none under that id. */
@@ -129,13 +144,15 @@ data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<Str
 class ClusterData(
   private val scope: CoroutineScope,
   private val queue: FetchQueue,
-  key: String,
+  private val key: String,
   eventSnapshots: Snapshots<EventsSnapshot>,
   helmSnapshots: Snapshots<HelmSnapshot>,
   private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
   readOnly: () -> Boolean,
+  /** The shell window of the app, which a confirmed operation opens on a container of this cluster. */
+  private val shells: ShellWindow,
   /** The in-app demo cluster: canned answers, no writes, and no types that hold secrets. */
   val demo: Boolean = false,
   /** Makes the Talos client of a context: over TLS to its endpoint, or the demo's canned machines. */
@@ -150,8 +167,28 @@ class ClusterData(
 
   private val gate = WriteGate(demo, readOnly)
 
-  /** Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a read-only cluster. */
-  suspend fun write(action: WriteAction, dryRun: Boolean) = gate.pass { kube().writes.apply(action, dryRun) }
+  /**
+   * Sends [action], or checks it with a server-side dry run. Refused, dry run included, on a
+   * read-only cluster. A change is sent only with [proof]: a fresh [Unlocked] or the
+   * [Confirmed] operation it is part of.
+   * A failure on the way to the server or of its credentials is told as a read's is
+   * ([ReadFailure]); what the API server refuses keeps its words.
+   */
+  suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent =
+    try {
+      gate.write(dryRun, proof) { kube().writes.apply(action, dryRun, ::versionOf) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      throw writeFailure(e, failure(e))
+    }
+
+  /**
+   * Runs [operation] as one operation confirmed with [proof], a fresh [Unlocked] taken here: its
+   * changes, sent with the [Confirmed] it is given, pass while it runs and not after. Refused on
+   * a read-only cluster before the proof is taken.
+   */
+  suspend fun <T> confirmed(proof: Proof?, operation: suspend (Confirmed) -> T): T = gate.confirmed(proof) { operation(it) }
 
   /**
    * A drain of [node]: its plan from the node, the pods bound to it and the cluster's
@@ -173,37 +210,49 @@ class ClusterData(
               emptyList()
             }
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
-          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets)).copy(otherNodes = nodes?.let { Drain.otherSchedulable(node, it) }) }
+          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets), nodes) }
         }
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },
       write = ::write,
+      confirm = ::confirmed,
     )
 
   private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D$node"
 
-  private val sessions = ExecSessions(gate) { kube().exec }
+  private fun covers(target: ExecTarget) = shells.covers(ShellPlace(key, target))
+
+  private fun opened(target: ExecTarget, confirmed: Confirmed) = shells.open(ShellPlace(key, target), confirmed)
+
+  private val sessions = ExecSessions(gate, ::covers) { kube().exec }
+
+  /**
+   * Opens the shell window of [target] with [proof]: its shell runs commands until the window
+   * ends. Refused on a read-only cluster before the proof is taken.
+   */
+  suspend fun unlockShell(target: ExecTarget, proof: Proof?) = gate.confirmed(proof) { opened(target, it) }
 
   /**
    * Opens a line-mode shell session in [target], each line run as `shell + line`. Its commands
-   * skip the queue: a person waits on each one. Refused on a read-only cluster.
+   * skip the queue: a person waits on each one. Refused on a read-only cluster and outside the
+   * shell window of [target].
    */
   fun exec(target: ExecTarget, shell: List<String>): ExecSession = sessions.open(target, shell)
 
-  /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster. */
+  /** Opens [argv] in a terminal of its own in [target], outside the queue as well. Refused on a read-only cluster and outside the shell window of [target]. */
   suspend fun terminal(target: ExecTarget, argv: List<String>): TerminalSession = sessions.terminal(target, argv)
 
-  /** Debug containers, for a shell next to a container whose image has none; adding one passes the same gate as [write]. */
-  val debug = DebugContainers(gate) { kube().debug }
+  /** Debug containers, for a shell next to a container whose image has none; adding one passes the same gate as [write] and opens its shell window. */
+  val debug = DebugContainers(gate, ::opened) { kube().debug }
 
-  /** Node shell pods, for a shell on a machine itself; creating one passes the same gate as [write]. */
-  val nodeShells = NodeShells(gate) { kube().nodeShell }
+  /** Node shell pods, for a shell on a machine itself; creating one passes the same gate as [write] and opens its shell window. */
+  val nodeShells = NodeShells(gate, ::opened) { kube().nodeShell }
 
-  /** Port-forwards to pods of this cluster; starting one and every connection made to it pass the same gate as [write]. */
+  /** Port-forwards to pods of this cluster; starting one passes the same gate as [write], every connection made to it the read-only gate. */
   val forwards = ClusterForwards(key, gate) { kube().portForward }
 
-  /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling and running pass the same gate as [write]. */
-  val talosDebug = TalosDebugShells(gate, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
+  /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling passes the same gate as [write] and opens the machine's shell window, running needs it open. */
+  val talosDebug = TalosDebugShells(gate, ::covers, ::opened, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) })
 
   /** A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes the same gate as [write]. */
   val talosWrites = TalosWrites(gate) { talos().send(it) }
@@ -232,6 +281,9 @@ class ClusterData(
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
 
+  /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
+  fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
+
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }
 
@@ -241,6 +293,7 @@ class ClusterData(
     events.clear()
     helmHistory.clear()
     schemas.clear()
+    skeletons.clear()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
   }
 
@@ -265,7 +318,7 @@ class ClusterData(
    * changed them.
    */
   suspend fun namespacesChanged() {
-    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims) }
+    runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads, volumeUse) }
     runCatching { events.refresh() }
   }
 
@@ -275,47 +328,62 @@ class ClusterData(
   /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
   val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
 
+  /**
+   * The Deployments, StatefulSets, DaemonSets and ReplicaSets of their own short of available
+   * pods, from their Table lines, for Now to find those with no pod to blame. A Deployment says
+   * why in its conditions, read whole for at most [Attention.DETAILED] of them. A shortfall
+   * counts only past minutes, so the lines are read less often than the pods.
+   */
+  val shortWorkloads: Resource<List<ReplicaCount>> =
+    Resource(scope, queue, poll = WORKLOAD_POLL) {
+      val kube = kube()
+      val counts = coroutineScope { Replicas.PLURALS.map { (kind, plural) -> async { kube.access.list(Listed("apps", plural)) { kube.replicaCounts(kind, it) } } }.awaitAll() }.flatten().filter { it.short }
+      val (deployments, others) = counts.partition { it.workload.kind == "Deployment" }
+      val read =
+        coroutineScope {
+          deployments.take(Attention.DETAILED).map { c -> async { c.copy(conditions = runCatching { kube.workloadConditions(c.workload.kind, c.workload.namespace, c.workload.name) }.getOrDefault(emptyList())) } }.awaitAll()
+        }
+      read + others
+    }
+
   /** Which CronJob started each Job, so Now shows a CronJob's failed runs as one item. */
   val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> =
     Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }.values.fold(emptyMap()) { all, some -> all + some } } }
 
   val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
 
-  val argoApps: Resource<List<ArgoApp>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed("argoproj.io", "applications")) { Integrations.argoApps(kube, it) } } }
+  /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */
+  val argoApps: Resource<List<ArgoApp>> =
+    Resource(scope, queue) {
+      val version = versionOf(KnownVersions.ARGO, "Application") ?: return@Resource emptyList()
+      kube().let { kube -> kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) } }
+    }
 
-  val cephClusters: Resource<List<CephCluster>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed("ceph.rook.io", "cephclusters")) { Integrations.cephClusters(kube, it) } } }
+  /** The Rook CephClusters; none where the cluster serves them at no version Lookout knows. */
+  val cephClusters: Resource<List<CephCluster>> =
+    Resource(scope, queue) {
+      val version = versionOf(KnownVersions.CEPH, "CephCluster") ?: return@Resource emptyList()
+      kube().let { kube -> kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) } }
+    }
 
   /** The cert-manager Certificates that need a person. Certificates change slowly, so they are read seldom. */
   val certificateTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue, poll = SLOW_POLL) {
-      val list = listed(kube(), IntegrationPages.CERT_MANAGER, "v1", "certificates")
+      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CERT_MANAGER, "Certificate", "certificates")
       withContext(Dispatchers.Default) { Attention.certificates(list, Instant.now()) }
     }
 
   /** The CloudNativePG clusters that need a person. */
   val databaseTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
-      val list = listed(kube(), IntegrationPages.CNPG, "v1", "clusters")
+      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CNPG, "Cluster", "clusters")
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
     }
 
-  /**
-   * The Flux Kustomizations and HelmReleases that need a person. A cluster may run Flux without
-   * its helm-controller, or serve HelmReleases at their earlier version.
-   */
+  /** The Flux Kustomizations and HelmReleases that need a person. */
   val fluxTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
-      val kube = kube()
-      val kustomizations = listed(kube, IntegrationPages.FLUX_KUSTOMIZE, "v1", "kustomizations")
-      var releases = emptyList<JsonObject>()
-      for (version in listOf("v2", "v2beta2")) {
-        try {
-          releases = listed(kube, IntegrationPages.FLUX_HELM, version, "helmreleases")
-          break
-        } catch (e: KubeApiException) {
-          if (e.code != 404) throw e
-        }
-      }
+      val (kustomizations, releases) = IntegrationReads.flux(kube(), ::versionOf)
       withContext(Dispatchers.Default) {
         val now = Instant.now()
         (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
@@ -348,10 +416,6 @@ class ClusterData(
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
-  /** Every object of the namespaced kind [plural] of [group] the credentials may read, as JSON. */
-  private suspend fun listed(kube: KubeClient, group: String, version: String, plural: String): List<JsonObject> =
-    kube.access.list(Listed(group, plural)) { namespace -> items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, namespace))) }
-
   /**
    * The PersistentVolumeClaims that wait for a volume nothing will bring. The StorageClasses,
    * which tell a claim that waits for its first pod from one that is stuck, are read only when
@@ -369,6 +433,23 @@ class ClusterData(
           null
         }
       withContext(Dispatchers.Default) { Attention.claims(claims, classes, Instant.now()) }
+    }
+
+  /**
+   * How full the volumes of the bound claims are, from each kubelet's `stats/summary` through
+   * the API server (`nodes/proxy`, get): what Now and a claim's page show of a fill, with a
+   * metrics store or without. It costs a call per ready node, so it is read seldom, and no node
+   * is asked while no claim is bound.
+   */
+  val volumeUse: Resource<VolumeUse> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      val bound = kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }.filter { it.status.phase == "Bound" }
+      if (bound.isEmpty()) return@Resource VolumeUse()
+      val nodes = kube.access.list(Listed.NODES) { kube.listNodes().items }
+      val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
+      if (nodes.isNotEmpty() && ready.isEmpty()) return@Resource VolumeUse(unread = nodes.map { it.metadata.name }.sorted())
+      VolumeStats.read(kube, ready, bound)
     }
 
   /** Active alerts, silenced and inhibited ones included, of the Alertmanager in use. */
@@ -414,12 +495,12 @@ class ClusterData(
   }
 
   /**
-   * The request [write] is to the Alertmanager in use, sent when [send]: Alertmanager has no
-   * dry run, so the other case only builds it to be shown. Passes the same gate as [write]:
-   * refused, shown or sent, on a read-only cluster.
+   * The request [write] is to the Alertmanager in use, sent when [send] with [proof]:
+   * Alertmanager has no dry run, so the other case only builds it to be shown. Passes the same
+   * gate as [write]: refused, shown or sent, on a read-only cluster.
    */
-  suspend fun alertWrite(write: AlertWrite, send: Boolean): Sent =
-    gate.pass {
+  suspend fun alertWrite(write: AlertWrite, send: Boolean, proof: Proof?): Sent =
+    gate.write(dryRun = !send, proof = proof) {
       val kube = kube()
       val request = Silences.request(alertmanager(kube), write)
       if (send) kube.writes.toService(request) else request
@@ -478,7 +559,11 @@ class ClusterData(
   val metadata: Resource<MetadataIndex> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet"))
+      // A built-in kind of an integration (HTTPRoute) is read at the version Lookout knows that the cluster serves, and left out where it serves none.
+      val kinds =
+        (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet"))).mapNotNull { t ->
+          if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
+        }
       val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
       val refused = kinds.zip(results).filter { it.second.isFailure }.map { it.first.kind }
       // Kinds the cluster does not serve (no Gateway API, say) are skipped; all refused is a failure.
@@ -488,6 +573,16 @@ class ClusterData(
 
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
   val catalog: Resource<ApiCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
+
+  private val readingCatalog = Mutex()
+
+  /** The catalog read without a turn, once, for [versionOf] before [catalog] was ever read. */
+  @Volatile private var firstCatalog: ApiCatalog? = null
+
+  override suspend fun versionOf(group: String, kind: String): String? {
+    val known = catalog.last.value.value ?: firstCatalog ?: readingCatalog.withLock { firstCatalog ?: ApiCatalog(kube().discoverKinds()).also { firstCatalog = it } }
+    return known.version(group, kind)
+  }
 
   private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
 
@@ -508,9 +603,39 @@ class ClusterData(
       }
     }
 
+  private val skeletons = ConcurrentHashMap<String, SchemaSkeleton.Node.Fields>()
+
+  /**
+   * The fields a new object of [type] starts with ([SchemaSkeleton]), from the same documents as
+   * [schemaFields]: read when a creation of that kind starts, built off the main thread, and
+   * kept. The document of a group is read whole (1.6 MB for the core group, sent uncompressed),
+   * then dropped. Null when neither document describes the kind; a read that fails throws.
+   */
+  suspend fun skeleton(type: ResourceType): SchemaSkeleton.Node.Fields? {
+    val key = "${type.group}/${type.version}/${type.kind}"
+    skeletons[key]?.let { return it }
+    val built =
+      call(Priority.USER) { kube ->
+        val doc =
+          try {
+            kube.raw(SchemaFields.openApiPath(type.group, type.version))
+          } catch (e: KubeApiException) {
+            null
+          }
+        doc?.let { withContext(Dispatchers.Default) { SchemaSkeleton.fromOpenApi(it, type.group, type.version, type.kind) } }
+          ?: type.group.takeIf { it.isNotEmpty() }?.let {
+            val crd = kube.raw("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/${type.plural}.${type.group}")
+            withContext(Dispatchers.Default) { SchemaSkeleton.fromCrd(crd, type.version) }
+          }
+      }
+    built?.let { skeletons[key] = it }
+    return built
+  }
+
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
   suspend fun kindOf(kind: String, group: String?): ApiKind? {
-    ResourceTypes.forKind(kind)?.takeIf { group == null || it.group == group }?.let { return ApiKind(it, kind.lowercase(), emptyList()) }
+    // A built-in kind of an integration (HTTPRoute) is served at versions only the catalog knows.
+    ResourceTypes.forKind(kind)?.takeIf { (group == null || it.group == group) && KnownVersions.of(it.group, it.kind) == null }?.let { return ApiKind(it, kind.lowercase(), emptyList()) }
     val known = catalog.state.value.value ?: run {
       catalog.refresh(Priority.USER).await()
       catalog.state.value.value
@@ -518,6 +643,12 @@ class ClusterData(
     // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
     return known?.find(kind, group) ?: known?.resolve(kind, group)
   }
+
+  /**
+   * The Services of [namespace] by their selector, for the pages of pods and workloads to link
+   * those in front of them: one light read shared by every page of the namespace.
+   */
+  fun serviceSelectors(namespace: String): Resource<List<ServiceSelector>> = read("services|$namespace", SLOW_POLL) { kube().serviceSelectors(namespace) }
 
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
@@ -691,6 +822,9 @@ class ClusterData(
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** How often the workloads' counts are read while shown: a shortfall counts only past [Attention.SHORT_GRACE]. */
+    const val WORKLOAD_POLL = 2 * 60_000L
 
     /** CRDs come and go with installs, rarely. */
     const val CATALOG_POLL = 30 * 60_000L

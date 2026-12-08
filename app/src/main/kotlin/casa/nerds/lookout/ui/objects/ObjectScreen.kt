@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.machines.rememberVolumeFiles
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
@@ -56,8 +57,10 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.text.Txt
@@ -70,6 +73,7 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
@@ -94,7 +98,9 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Instant
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.kube.VolumeUse
 import kotlinx.coroutines.delay
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -124,6 +130,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   // The tab shown, kept here so a read that fails between two that answer does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
+  var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
@@ -154,16 +161,16 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Failed ->
         PullToRefreshBox(isRefreshing = pulling, onRefresh = viewModel::pull, modifier = Modifier.fillMaxSize()) {
           // Scrollable so a pull can read it again.
-          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
+          Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.failure.line(), color = MaterialTheme.colorScheme.error) } }
         }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
-          Text(stringResource(R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
+          Text(stringResource(if (s.deleted) R.string.delete_gone else R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
+          Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        s.logs?.let { logs -> ActionBar(listOf(PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) })) }
+        ActionBar(listOfNotNull(s.logs?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true) { navigate(logs) } }, PageAction(stringResource(R.string.back), ActionRole.READ, primary = s.logs == null, onClick = onBack)))
       }
       is ObjectUiState.Ready -> {
         val d = s.detail
@@ -176,6 +183,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
+        val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
+        val volumeUse = if (claim) rememberVolumeUse() else null
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -189,12 +198,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val actions =
           listOfNotNull(
             logPod?.let { pod ->
-              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
+              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
               val logs =
                 when {
-                  d.pod != null -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.problem != null && pod.restarts > 0)
+                  d.pod != null -> podLogs(pod, preferPrevious = false)
                   // One failing pod tells more than all of them merged.
-                  failing != null -> LogsKey(failing.metadata.namespace.orEmpty(), failing.metadata.name, previous = failing.restarts > 0)
+                  failing != null -> podLogs(failing, preferPrevious = true)
                   d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
                   else -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name)
                 }
@@ -210,19 +219,21 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
             createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
             if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
-            if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
-            d.pod?.let { pod -> ns?.let { ask(WriteAction.DeletePod(it, key.name, owned = pod.metadata.ownerReferences.isNotEmpty()), false) } },
+            if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
+            // An autoscaler's page changes its range, the count it keeps the workload within.
+            d.autoscaler?.takeIf { ns != null && key.kind == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
+            removal(d, ns, readOnly) { removing = it },
           ) +
             // On a page without logs, bringing a Flux object up to date is what it is opened for.
             d.actions.map { ask(it, logPod == null && it is WriteAction.FluxReconcile) }
         val dimmed =
           when {
             volumeFiles?.reason != null -> volumeFiles.reason
+            !readOnly && d.deleting != null && actions.any { it.role == ActionRole.DESTRUCTIVE && !it.enabled } -> stringResource(if (d.pod != null) R.string.delete_force_wait else R.string.delete_already)
             readOnly && actions.any { !it.enabled } -> stringResource(R.string.read_only_reason)
             shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
             else -> null
           }
-        val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         // metrics-server has no volume figures: a claim's tab needs a metrics store.
         val source = metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
@@ -239,7 +250,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Modifier.fillMaxSize(),
           browse = browse,
           pulling = pulling,
-          onPull = viewModel::pull,
+          // A pull on a claim's page asks the kubelets again too.
+          onPull = {
+            viewModel.pull()
+            volumeUse?.refresh(Priority.USER)
+          },
           overview = list,
           banners = {
             if (owner != null) {
@@ -248,6 +263,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             d.managedBy?.let { OwnedBanner(it) }
+            d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
@@ -271,6 +287,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               unfolded = unfolded,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
+              volumeUse = volumeUse,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
@@ -310,6 +327,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
           }
+          removing?.let { action ->
+            ConfirmDelete(action, viewModel.cluster.orEmpty(), owner, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel::write) { message ->
+              removing = null
+              if (message != null) {
+                notice = message
+                viewModel.refresh()
+              }
+            }
+          }
           pending?.let { action ->
             ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
               pending = null
@@ -326,9 +352,27 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   }
 }
 
-/** The objects the Overview of this page lists as rows: its pods, and the entries of its kind that open an object. */
+/**
+ * The removal a page offers: Delete pod on a pod, with its button, which becomes Force delete
+ * once the pod is being deleted (dimmed until its grace period is over); Delete, in the menu, on
+ * any other kind. None on a ReplicaSet a Deployment owns, whose page offers no change.
+ */
+@Composable
+private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask: (WriteAction.Delete) -> Unit): PageAction? {
+  if (d.managedBy != null || d.path.isEmpty()) return null
+  val key = d.key
+  val pod = d.pod
+  val delete = WriteAction.Delete(d.path, key.kind, key.group, namespace.orEmpty(), key.name, d.uid.ifEmpty { null }, owned = pod?.metadata?.ownerReferences?.isNotEmpty() == true)
+  if (pod != null && d.deleting != null) {
+    val force = delete.copy(force = true)
+    return PageAction(stringResource(labelOf(force)), ActionRole.DESTRUCTIVE, enabled = !readOnly && Deletes.forceable(d.deleting, Instant.now())) { ask(force) }
+  }
+  return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null) { ask(delete) }
+}
+
+/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscaler and budgets that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
-  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
@@ -363,6 +407,7 @@ private fun LazyListScope.kindOverview(
   unfolded: List<String>,
   onUnfold: (String) -> Unit,
   onDebug: (container: String) -> Unit,
+  volumeUse: Resource<VolumeUse>?,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
@@ -372,14 +417,34 @@ private fun LazyListScope.kindOverview(
     val stats = page.stats.filterNot { it.value == d.headline }
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
+    if (d.guards.isNotEmpty()) {
+      item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
+      rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = true, navigate, browse) }
+    }
+    if (d.quotas.isNotEmpty()) {
+      item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }
+      val named = d.quotas.distinctBy { it.quota }.size > 1
+      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named) }
+    }
+    if (d.failing.isNotEmpty()) {
+      item(key = "failing") { SectionTitle(stringResource(R.string.object_failing_pods, d.failing.size)) }
+      rowList("failing-rows", d.failing, cap) { p -> PodRow(p, navigate) }
+    }
+    // A claim's fill, between what it asks for and the pods that mount it.
+    if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
+      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse) } }
+    }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
       val open = "entries" in unfolded
-      // Search lists the pods that mount a claim and the Jobs of a CronJob; other lists unfold here.
-      val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, ObjectLists.entriesQuery(d.key), open, counted = false, { onUnfold("entries") }, navigate) }) else null
+      // Search lists the pods that mount a claim, the Jobs of a CronJob and all a namespace holds; other lists unfold here.
+      val query = ObjectLists.entriesQuery(d.key)
+      val more: (@Composable RowScope.() -> Unit)? =
+        if (entries.size > cap || (query != null && d.key.kind == "Namespace")) ({ SeeAll(entries.size, query, open, counted = d.key.kind == "Namespace", { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
       val glyphs = entries.any { it.ok != null }
-      rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+      // A namespace lists every kind it holds: Search lists the objects themselves.
+      rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     }
   }
@@ -388,7 +453,11 @@ private fun LazyListScope.kindOverview(
     // The shell sheet opens in the containers and sidecars that run, and a debug container goes next to one; a plain init container offers neither.
     val shells = d.pod?.runningContainers.orEmpty().toSet()
     val debug = d.pod?.let(::debugLabel) ?: R.string.debug_action
-    rowList("container-rows", d.containers) { c -> ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug) }
+    // A container's log, init ones included, opens on that container; on the run that ended when it waits to start again.
+    val logs: ((String) -> Unit)? = d.pod?.let { pod -> { name -> navigate(podLogs(pod, name)) } }
+    rowList("container-rows", d.containers) { c ->
+      ContainerRow(c, d.problem, onShell.takeIf { !readOnly && c.spec.title in shells }, onDebug.takeIf { !readOnly && c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) })
+    }
   }
   if (d.pods.isNotEmpty()) {
     // Past the cap, the pods of a workload or a Job open in Search, which pages through them.

@@ -219,6 +219,34 @@ class SearchTest {
   }
 
   @Test
+  fun isFailingTakesTheWorkloadsNowListsAsShortOfPods() {
+    val others =
+      listOf(
+        IndexedObject("Deployment", "shop", "web", uid = "d1"),
+        IndexedObject("Deployment", "shop", "api", uid = "d2"),
+        IndexedObject("ReplicaSet", "shop", "alone", uid = "r1"),
+        IndexedObject("ReplicaSet", "shop", "web-6d9f", uid = "r2", owners = listOf("d1")),
+      )
+    val now = java.time.Instant.parse("2026-12-07T23:00:00Z")
+    val quota = WorkloadCondition("ReplicaFailure", "True", "FailedCreate", "pods \"web-6d9f-x\" is forbidden: exceeded quota: q", "2026-12-07T22:00:00Z")
+    val replicas =
+      listOf(
+        ReplicaCount(WorkloadRef("Deployment", "shop", "web"), 3, 0, listOf(quota)),
+        ReplicaCount(WorkloadRef("ReplicaSet", "shop", "alone"), 2, 1),
+        // Short with nothing said: a rollout under way, not failing.
+        ReplicaCount(WorkloadRef("Deployment", "shop", "api"), 2, 1),
+      )
+    val warnings = mapOf(WorkloadRef("ReplicaSet", "shop", "alone") to WorkloadWarning("Error creating: admission webhook \"deny\" denied the request: no", now.minusSeconds(3600), now.minusSeconds(60)))
+    val index = Search.index(emptyList(), others, emptyMap(), replicas, warnings, now)
+    fun failing(q: String) = Search.search(index, Search.parse(q)).map { "${it.obj.kind}/${it.obj.name} ${it.obj.problem}" }
+    assertEquals(listOf("Deployment/web 0/3 exceeded quota: q", "ReplicaSet/alone 1/2 admission webhook \"deny\" denied the request: no"), failing("is:failing"))
+    assertEquals(listOf("Deployment/web 0/3 exceeded quota: q"), failing("is:failing kind:deploy"))
+    // Without `is:failing`, a ReplicaSet stays out of a search that does not ask for its kind.
+    assertEquals(emptyList<String>(), failing("alone"))
+    assertEquals(emptyList<String>(), Search.search(Search.index(emptyList(), others, emptyMap()), Search.parse("is:failing")))
+  }
+
+  @Test
   fun ofAndUsesComplete() {
     assertEquals("of:" to "dep", Search.completing("kind:pod of:dep"))
     assertEquals("uses:" to "pvc/da", Search.completing("uses:pvc/da"))

@@ -1,0 +1,96 @@
+{
+ "apiVersion": "apps/v1",
+ "kind": "Deployment",
+ "metadata": {
+  "annotations": {
+   "deployment.kubernetes.io/revision": "1",
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"metadata\":{\"annotations\":{},\"name\":\"web\",\"namespace\":\"nr-replicas\"},\"spec\":{\"replicas\":3,\"selector\":{\"matchLabels\":{\"app\":\"web\"}},\"template\":{\"metadata\":{\"labels\":{\"app\":\"web\"}},\"spec\":{\"containers\":[{\"command\":[\"sleep\",\"infinity\"],\"image\":\"busybox:1.36\",\"name\":\"web\"}],\"terminationGracePeriodSeconds\":1}}}}\n"
+  },
+  "creationTimestamp": "2026-12-07T22:34:57Z",
+  "generation": 1,
+  "name": "web",
+  "namespace": "nr-replicas",
+  "resourceVersion": "95408",
+  "uid": "18d70d25-7f3e-4933-a732-828fb9219485"
+ },
+ "spec": {
+  "progressDeadlineSeconds": 600,
+  "replicas": 3,
+  "revisionHistoryLimit": 10,
+  "selector": {
+   "matchLabels": {
+    "app": "web"
+   }
+  },
+  "strategy": {
+   "rollingUpdate": {
+    "maxSurge": "25%",
+    "maxUnavailable": "25%"
+   },
+   "type": "RollingUpdate"
+  },
+  "template": {
+   "metadata": {
+    "labels": {
+     "app": "web"
+    }
+   },
+   "spec": {
+    "containers": [
+     {
+      "command": [
+       "sleep",
+       "infinity"
+      ],
+      "image": "busybox:1.36",
+      "imagePullPolicy": "IfNotPresent",
+      "name": "web",
+      "resources": {},
+      "terminationMessagePath": "/dev/termination-log",
+      "terminationMessagePolicy": "File"
+     }
+    ],
+    "dnsPolicy": "ClusterFirst",
+    "restartPolicy": "Always",
+    "schedulerName": "default-scheduler",
+    "securityContext": {},
+    "terminationGracePeriodSeconds": 1
+   }
+  }
+ },
+ "status": {
+  "availableReplicas": 2,
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-07T22:34:57Z",
+    "lastUpdateTime": "2026-12-07T22:34:57Z",
+    "message": "Deployment does not have minimum availability.",
+    "reason": "MinimumReplicasUnavailable",
+    "status": "False",
+    "type": "Available"
+   },
+   {
+    "lastTransitionTime": "2026-12-07T22:34:57Z",
+    "lastUpdateTime": "2026-12-07T22:34:57Z",
+    "message": "pods \"web-69dfd6dd4-tqnj4\" is forbidden: exceeded quota: two-pods, requested: pods=1, used: pods=2, limited: pods=2",
+    "reason": "FailedCreate",
+    "status": "True",
+    "type": "ReplicaFailure"
+   },
+   {
+    "lastTransitionTime": "2026-12-07T22:34:57Z",
+    "lastUpdateTime": "2026-12-07T22:34:58Z",
+    "message": "ReplicaSet \"web-69dfd6dd4\" is progressing.",
+    "reason": "ReplicaSetUpdated",
+    "status": "True",
+    "type": "Progressing"
+   }
+  ],
+  "observedGeneration": 1,
+  "readyReplicas": 2,
+  "replicas": 2,
+  "terminatingReplicas": 0,
+  "unavailableReplicas": 1,
+  "updatedReplicas": 2
+ }
+}

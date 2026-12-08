@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +47,12 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.store.UnreadableFile
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.cloud.CloudSignInSheet
@@ -62,6 +67,7 @@ import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Instant
 import kotlinx.coroutines.launch
 
 /** The stored clusters (add one, open the page of one) and the settings of the app itself. */
@@ -70,6 +76,9 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val awsProfiles by app.awsProfiles.config.collectAsStateWithLifecycle()
+  val unreadable by app.clusters.unreadable.collectAsStateWithLifecycle()
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  var removing by remember { mutableStateOf<UnreadableFile?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
   val scope = rememberCoroutineScope()
@@ -82,8 +91,13 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       item {
         // The rows of a section share the page: a hairline between two, no card around any.
         Column {
-          FlatRows(clusters) { c -> ClusterRow(c) { navigate(ClusterKey(c.key)) } }
-          if (clusters.isNotEmpty()) Hairline()
+          FlatRows(clusters + unreadable) { row ->
+            when (row) {
+              is StoredCluster -> ClusterRow(row, inUse = row == selected, onUse = { app.clusters.select(row) }) { navigate(ClusterKey(row.key)) }
+              is UnreadableFile -> UnreadableRow(row) { removing = row }
+            }
+          }
+          if (clusters.isNotEmpty() || unreadable.isNotEmpty()) Hairline()
           AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
           awsProfiles?.let { config ->
             Hairline()
@@ -111,6 +125,34 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       about(navigate)
     }
   }
+
+  removing?.let { file ->
+    AlertDialog(
+      onDismissRequest = { removing = null },
+      title = { Text(stringResource(R.string.cluster_unreadable_remove_title)) },
+      text = { Text(stringResource(R.string.cluster_unreadable_remove_text)) },
+      confirmButton = {
+        TextButton(onClick = {
+          removing = null
+          app.appScope.launch { app.removeKubeconfig(file.fileId) }
+        }) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.error) }
+      },
+      dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.write_cancel)) } },
+    )
+  }
+}
+
+/** A stored kubeconfig that cannot be opened: when it was stored, why it cannot be opened, and Remove. */
+@Composable
+private fun UnreadableRow(file: UnreadableFile, onRemove: () -> Unit) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(R.string.cluster_unreadable_title), style = MaterialTheme.typography.titleMedium)
+      Text(stringResource(R.string.cluster_unreadable_stored, agoPhrase(Instant.ofEpochMilli(file.stored), Instant.now())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(stringResource(file.why.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  }
 }
 
 /**
@@ -137,18 +179,27 @@ internal fun Section(title: String) {
 }
 
 /**
- * A stored context, which opens its page: the place to put it in use, sign in, or remove it.
- * Which one is in use is for the pill of Now to tell.
+ * A stored context: its radio puts it in use, the rest of the row opens its page (sign in,
+ * remove, its settings). A context that cannot be read cannot be put in use.
  */
 @Composable
-private fun ClusterRow(cluster: StoredCluster, onOpen: () -> Unit) {
+private fun ClusterRow(cluster: StoredCluster, inUse: Boolean, onUse: () -> Unit, onOpen: () -> Unit) {
   val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
-  Row(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-      ClusterName(cluster)
-      ContextLine(cluster, status)
+  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Its own 48 dp target, apart from the row that opens the page.
+    RadioButton(
+      selected = inUse,
+      onClick = onUse,
+      enabled = cluster.problem == null,
+      modifier = Modifier.semantics { contentDescription = cluster.context },
+    )
+    Row(Modifier.weight(1f).clip(Corners.inset).clickable(onClick = onOpen).heightIn(min = 56.dp).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        ClusterName(cluster)
+        ContextLine(cluster, status)
+      }
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

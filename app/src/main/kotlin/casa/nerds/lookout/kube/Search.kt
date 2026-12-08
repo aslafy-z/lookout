@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.Helm
+import java.time.Instant
 
 /**
  * One searchable object: just enough to name it and open it. Pods also carry their machine, and
@@ -71,6 +72,7 @@ object Search {
       "route" to "HTTPRoute", "httproute" to "HTTPRoute",
       "no" to "Node", "node" to "Node",
       "ns" to "Namespace", "namespace" to "Namespace",
+      "hpa" to "HorizontalPodAutoscaler", "pdb" to "PodDisruptionBudget",
       "helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND,
     )
 
@@ -163,19 +165,36 @@ object Search {
   /**
    * The index of a cluster: its pods with their machine, address and problem, then [others] (the
    * metadata of every other indexed kind) with workloads marked failing through their pods and
-   * nodes carrying their addresses from [nodeAddresses].
+   * nodes carrying their addresses from [nodeAddresses]. A workload short of pods with no pod to
+   * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too.
    */
-  fun index(pods: List<PodSummary>, others: List<IndexedObject>, nodeAddresses: Map<String, List<String>>): List<IndexedObject> =
-    withProblems(pods.map { it.asPod() }, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty()) else it })
+  fun index(
+    pods: List<PodSummary>,
+    others: List<IndexedObject>,
+    nodeAddresses: Map<String, List<String>>,
+    replicas: List<ReplicaCount> = emptyList(),
+    workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
+    now: Instant = Instant.now(),
+  ): List<IndexedObject> {
+    val kubePods = pods.map { it.asPod() }
+    val short = Attention.shortWorkloads(replicas, kubePods, workloadWarnings, now).filterIsInstance<AttentionItem.ShortWorkload>().associateBy { it.workload }
+    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty()) else it }, short)
+  }
 
-  /** Pods with their machine and problem, and workloads marked failing through their pods. */
-  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>): List<IndexedObject> {
+  /** Pods with their machine and problem, and workloads marked failing through their pods or as [short] of them. */
+  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>, short: Map<WorkloadRef, AttentionItem.ShortWorkload>): List<IndexedObject> {
     val troubles = pods.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
     val byWorkload = troubles.groupBy({ it.first.workload }, { it.second })
     val workloads =
       others.map { o ->
-        val reasons = o.namespace?.let { byWorkload[WorkloadRef(o.kind, it, o.name)] }
-        if (reasons == null) o else o.copy(problem = "${reasons.size} pod${if (reasons.size > 1) "s" else ""} ${reasons.first()}")
+        val ref = o.namespace?.let { WorkloadRef(o.kind, it, o.name) }
+        val reasons = ref?.let { byWorkload[it] }
+        val shortOf = ref?.let { short[it] }
+        when {
+          reasons != null -> o.copy(problem = "${reasons.size} pod${if (reasons.size > 1) "s" else ""} ${reasons.first()}")
+          shortOf != null -> o.copy(problem = "${shortOf.available}/${shortOf.desired} ${shortOf.cause}")
+          else -> o
+        }
       }
     val problems = troubles.associate { it.first.metadata.uid to it.second }
     return pods.map { p ->
@@ -187,14 +206,15 @@ object Search {
    * Every match, best first. With no text, the order is by namespace, then kind, then name, for
    * browsing. [users] holds the pods (`namespace/name`) that read what `uses:` names, null while
    * they are read: nothing matches meanwhile. ReplicaSets are in the index for `of:` and show only
-   * where a query asks for them, by `of:` or by their kind.
+   * where a query asks for them, by `of:` or by their kind, or with `is:failing` for one that is
+   * (one of its own, a Deployment's is never marked).
    */
   fun search(index: List<IndexedObject>, query: SearchQuery, users: Set<String>? = null): List<SearchHit> {
     val owned = query.owner?.let { descendants(index, owners(index, query)) }
     val hits =
       index
         .asSequence()
-        .filter { it.kind != "ReplicaSet" || query.kind == "ReplicaSet" || query.owner != null }
+        .filter { it.kind != "ReplicaSet" || query.kind == "ReplicaSet" || query.owner != null || (query.failing && it.problem != null) }
         .filter { owned == null || it.uid in owned }
         .filter { query.uses == null || (it.kind == "Pod" && users != null && "${it.namespace}/${it.name}" in users) }
         .filter { query.namespace == null || it.namespace == query.namespace }
@@ -296,6 +316,7 @@ object Search {
     mapOf(
       "Namespace" to "ns", "Deployment" to "deploy", "StatefulSet" to "sts", "DaemonSet" to "ds", "Service" to "svc", "ConfigMap" to "cm",
       "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "CronJob" to "cronjob", "ReplicaSet" to "rs",
+      "HorizontalPodAutoscaler" to "hpa", "PodDisruptionBudget" to "pdb",
     )
 
   private val KUBECTL_VERBS = setOf("get", "describe", "logs", "edit", "delete", "exec", "rollout", "restart", "top", "port-forward")

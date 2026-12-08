@@ -194,7 +194,10 @@ Each line opens on its detail. The full description of every screen is in
   or one line on the card of the object the alert names when it is listed.
 - Slower trouble, each past a delay: nodes under memory, disk or PID
   pressure, nodes cordoned for over 1 h, pods stuck Terminating for over
-  10 min, claims Pending for over 5 min, Flux Kustomizations and
+  10 min, workloads short of pods with no pod to blame (a quota, a webhook,
+  a missing ServiceAccount), claims Pending for over 5 min, volumes of claims
+  85 % full or more (red from 95 %, or 95 % of their inodes), read from the
+  kubelets without a metrics store, Flux Kustomizations and
   HelmReleases not Ready or suspended for over 24 h, Helm releases failed
   or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.
@@ -266,8 +269,11 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Objects and integrations</b>: a page per kind, logs, metrics, Argo CD, alerts</summary>
 
 - A page per kind (workloads, Pods, Services, Nodes, PVCs, ConfigMaps,
-  Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs) with tabs for metrics,
-  events and YAML. Any other kind gets a generic page.
+  Secrets, Ingresses, HTTPRoutes, CronJobs, Jobs, HorizontalPodAutoscalers,
+  PodDisruptionBudgets, Namespaces) with tabs for metrics, events and YAML.
+  Any other kind gets a generic page. A workload names its autoscaler and
+  the budgets over its pods; a namespace shows its quotas used against
+  their caps.
 - A rollout in progress on a Deployment, StatefulSet or DaemonSet shows live
   on its page: new and old pods, progress, and why it is stuck when it is.
 - One log view for pods, workloads (pods merged by time) and Talos services,
@@ -302,10 +308,12 @@ Each line opens on its detail. The full description of every screen is in
   resume a Deployment's rollout, targeted edits shown as a diff before they are sent
   (one container's image, one environment variable, one request or limit,
   one key of a ConfigMap or a Secret, one plain field of a custom
-  resource's spec, one label or annotation), create objects from YAML (one
+  resource's spec, the size of a claim whose StorageClass lets it grow,
+  one label or annotation), create objects from YAML (one
   or several documents, every one dry run before any is sent, or a duplicate
-  of an object), delete a pod (its controller recreates it; a
-  pod nothing owns is gone for good, as the confirmation says), cordon,
+  of an object), delete an object of any kind (the confirmation counts
+  what goes with it; a Namespace or a CRD asks for its name; a pod nothing
+  owns is gone for good), force delete a pod stuck past its grace period, cordon,
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD

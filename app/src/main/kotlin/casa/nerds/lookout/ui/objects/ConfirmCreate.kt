@@ -46,6 +46,9 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Confirmed
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -59,13 +62,22 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmCreate(objects: List<NewObject>, cluster: String, write: suspend (WriteAction, dryRun: Boolean) -> Sent, onBack: () -> Unit, onOpen: (ObjectKey) -> Unit, onDone: () -> Unit) {
+fun ConfirmCreate(
+  objects: List<NewObject>,
+  cluster: String,
+  write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
+  /** Runs the requests of the batch as one operation confirmed by the device unlock: [ClusterData.confirmed]. */
+  confirm: suspend (Proof?, suspend (Confirmed) -> Unit) -> Unit,
+  onBack: () -> Unit,
+  onOpen: (ObjectKey) -> Unit,
+  onDone: () -> Unit,
+) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val batch = remember(objects) { CreateBatch(objects) }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
-  LaunchedEffect(batch) { batch.check(write) }
+  LaunchedEffect(batch) { batch.check { action, dryRun -> write(action, dryRun, null) } }
   val count = objects.size
   val title = if (count == 1) stringResource(R.string.create_title) else pluralStringResource(R.plurals.create_title_many, count, count)
 
@@ -106,8 +118,7 @@ fun ConfirmCreate(objects: List<NewObject>, cluster: String, write: suspend (Wri
             error = null
             scope.launch {
               try {
-                requireUnlock(context, title, cluster)
-                batch.send(write)
+                confirm(requireUnlock(context, title, cluster)) { confirmed -> batch.send { action, dryRun -> write(action, dryRun, confirmed) } }
               } catch (e: Exception) {
                 error = e.message
               } finally {

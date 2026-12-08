@@ -37,7 +37,9 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
 /**
  * One line of a kind's own list: a container, a group of rules, a job. [lines] is a block under
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
- * folded until asked for. [url] is the address a browser opens for it.
+ * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
+ * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
+ * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum).
  */
 data class Entry(
   val title: String,
@@ -48,6 +50,8 @@ data class Entry(
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val more: List<Pair<Txt, Txt>> = emptyList(),
   val url: String? = null,
+  val search: String? = null,
+  val look: Boolean = false,
 )
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
@@ -57,11 +61,11 @@ enum class RowTap {
   NONE,
 }
 
-/** An entry naming an object opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
+/** An entry naming an object or a search opens it, also when it has more to tell; one with more and nowhere to go unfolds. */
 val Entry.tap: RowTap
   get() =
     when {
-      target != null -> RowTap.OPEN
+      target != null || search != null -> RowTap.OPEN
       more.isNotEmpty() -> RowTap.UNFOLD
       else -> RowTap.NONE
     }
@@ -72,7 +76,7 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle].
+ * [listTitle]. [needsLook] marks the headline amber: the state answers but asks for a look.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -84,6 +88,7 @@ data class KindPage(
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
+  val needsLook: Boolean = false,
 )
 
 object KindPages {
@@ -312,14 +317,16 @@ object KindPages {
 
   /**
    * The containers of a Pod, init containers and sidecars first as its spec lists them, each with
-   * its status; one the kubelet reports and the spec does not name comes last.
+   * its status and whether the pod's deletion stopped it ([PodDeletion.stoppedBy]); one the
+   * kubelet reports and the spec does not name comes last.
    */
   fun podContainers(obj: JsonObject, pod: KubePod): List<PodContainer> {
     val statuses = (pod.status.initContainerStatuses + pod.status.containerStatuses).associateBy { it.name }
     val entries = containers(obj.at("spec"))
     val named = entries.mapTo(HashSet()) { it.title }
-    return entries.map { PodContainer(it, statuses[it.title]) } +
-      statuses.values.filter { it.name !in named }.map { PodContainer(Entry(it.name, it.image.takeIf { i -> i.isNotBlank() }?.let { i -> raw(shortImage(i)) }), it) }
+    fun row(spec: Entry, status: ContainerStatus?) = PodContainer(spec, status, stopped = status != null && PodDeletion.stoppedBy(pod, status))
+    return entries.map { row(it, statuses[it.title]) } +
+      statuses.values.filter { it.name !in named }.map { row(Entry(it.name, it.image.takeIf { i -> i.isNotBlank() }?.let { i -> raw(shortImage(i)) }), it) }
   }
 
   /**
@@ -412,13 +419,18 @@ private const val NO_BREAK = "\u00A0"
 
 /**
  * A container of a pod: what its spec says ([spec], as the page of a workload lists it: its
- * role, its image and what folds under it) and how it runs ([status], null until the kubelet
- * reports it).
+ * role, its image and what folds under it), how it runs ([status], null until the kubelet
+ * reports it), and whether it ended because its pod was asked to go ([stopped]).
  */
-data class PodContainer(val spec: Entry, val status: ContainerStatus?) {
-  /** What it does now in a word: the reason the kubelet gives, else Running or Waiting. */
+data class PodContainer(val spec: Entry, val status: ContainerStatus?, val stopped: Boolean = false) {
+  /** Cannot start, or ended in failure; an end the pod's deletion brought is none. */
+  val failing: Boolean
+    get() = status?.failing == true && !stopped
+
+  /** What it does now in a word: the reason the kubelet gives, else Running or Waiting; Stopped when the pod's deletion ended it. */
   val state: Txt
     get() {
+      if (stopped) return txt(R.string.container_stopped)
       val s = status?.state ?: return txt(R.string.container_waiting)
       val reason = s.waiting?.reason ?: s.terminated?.let { it.reason ?: if (it.failed) "Error" else "Completed" }
       return reason?.let(::raw) ?: txt(if (s.running != null) R.string.container_running else R.string.container_waiting)

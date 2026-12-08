@@ -1,0 +1,102 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "count": 15,
+   "eventTime": null,
+   "firstTimestamp": "2026-12-07T22:34:57Z",
+   "involvedObject": {
+    "apiVersion": "apps/v1",
+    "kind": "StatefulSet",
+    "name": "db",
+    "namespace": "nr-replicas",
+    "resourceVersion": "95345",
+    "uid": "462d3eed-11d8-4e77-8bbb-18db4e72f5ca"
+   },
+   "kind": "Event",
+   "lastTimestamp": "2026-12-07T22:36:19Z",
+   "message": "Create Pod db-0 in StatefulSet db failed error: pods \"db-0\" is forbidden: exceeded quota: two-pods, requested: pods=1, used: pods=2, limited: pods=2",
+   "metadata": {
+    "creationTimestamp": "2026-12-07T22:34:57Z",
+    "name": "db.18ef19937409a370",
+    "namespace": "nr-replicas",
+    "resourceVersion": "95544",
+    "uid": "9e990b02-fca4-45a3-a51c-e4db4fb55a3d"
+   },
+   "reason": "FailedCreate",
+   "reportingComponent": "statefulset-controller",
+   "reportingInstance": "",
+   "source": {
+    "component": "statefulset-controller"
+   },
+   "type": "Warning"
+  },
+  {
+   "apiVersion": "v1",
+   "count": 15,
+   "eventTime": null,
+   "firstTimestamp": "2026-12-07T22:34:57Z",
+   "involvedObject": {
+    "apiVersion": "apps/v1",
+    "kind": "ReplicaSet",
+    "name": "nosa-6d99d8cf8",
+    "namespace": "nr-replicas",
+    "resourceVersion": "95340",
+    "uid": "481e1a9e-fd66-4872-96d3-3ea8731419b9"
+   },
+   "kind": "Event",
+   "lastTimestamp": "2026-12-07T22:36:19Z",
+   "message": "Error creating: pods \"nosa-6d99d8cf8-\" is forbidden: error looking up service account nr-replicas/missing: serviceaccount \"missing\" not found",
+   "metadata": {
+    "creationTimestamp": "2026-12-07T22:34:57Z",
+    "name": "nosa-6d99d8cf8.18ef19936cf48bd6",
+    "namespace": "nr-replicas",
+    "resourceVersion": "95543",
+    "uid": "81a192ac-4c49-493c-8488-3c8dc85fdb94"
+   },
+   "reason": "FailedCreate",
+   "reportingComponent": "replicaset-controller",
+   "reportingInstance": "",
+   "source": {
+    "component": "replicaset-controller"
+   },
+   "type": "Warning"
+  },
+  {
+   "apiVersion": "v1",
+   "count": 1,
+   "eventTime": null,
+   "firstTimestamp": "2026-12-07T22:34:57Z",
+   "involvedObject": {
+    "apiVersion": "apps/v1",
+    "kind": "ReplicaSet",
+    "name": "web-69dfd6dd4",
+    "namespace": "nr-replicas",
+    "resourceVersion": "95335",
+    "uid": "178b68ae-2f8b-4106-b87e-854abfea5d16"
+   },
+   "kind": "Event",
+   "lastTimestamp": "2026-12-07T22:34:57Z",
+   "message": "Error creating: pods \"web-69dfd6dd4-tqnj4\" is forbidden: exceeded quota: two-pods, requested: pods=1, used: pods=2, limited: pods=2",
+   "metadata": {
+    "creationTimestamp": "2026-12-07T22:34:57Z",
+    "name": "web-69dfd6dd4.18ef19936e62fa30",
+    "namespace": "nr-replicas",
+    "resourceVersion": "95352",
+    "uid": "265a518f-e479-45ba-bcdd-c9686ba5b341"
+   },
+   "reason": "FailedCreate",
+   "reportingComponent": "replicaset-controller",
+   "reportingInstance": "",
+   "source": {
+    "component": "replicaset-controller"
+   },
+   "type": "Warning"
+  }
+ ],
+ "kind": "List",
+ "metadata": {
+  "resourceVersion": ""
+ }
+}

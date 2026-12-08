@@ -23,7 +23,7 @@ sealed interface TerminalEvent {
  * A shell in a terminal of its own: one command that lives as long as the session, fed what the
  * person types. Nothing of it is stored.
  */
-class TerminalSession internal constructor(private val gate: WriteGate, private val tty: Tty) {
+class TerminalSession internal constructor(private val gate: WriteGate, private val covered: () -> Boolean, private val tty: Tty) {
   /**
    * Connects when collected, once, and gives what the terminal prints, then how the command
    * ended. A refused upgrade or a dropped connection ends it with a problem. Cancelling the
@@ -50,10 +50,12 @@ class TerminalSession internal constructor(private val gate: WriteGate, private 
 
   /**
    * Sends what was typed; false when no connection is open to take it. Throws on a cluster
-   * turned read-only since the session opened, before anything is sent.
+   * turned read-only since the session opened, or once its shell window closed, before
+   * anything is sent.
    */
   fun write(bytes: ByteArray): Boolean {
     gate.check()
+    if (!covered()) throw NotUnlockedException()
     return tty.write(bytes)
   }
 

@@ -18,7 +18,6 @@ import casa.nerds.lookout.R
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -61,40 +60,33 @@ class Updater(
   private val client: UpdateClient,
 ) {
   private val prefs = context.getSharedPreferences(UpdateSettings.PREFS, Context.MODE_PRIVATE)
+  private val notifications = context.getSystemService(NotificationManager::class.java)
+  private val installed = settings.installed
+
   /**
    * The release found and its downloaded APK are cache: clearing the app's cache forgets them,
    * and Android may reclaim the space (the next check finds and downloads it again).
    */
-  private val dir = File(context.cacheDir, "updates")
-  private val releaseFile = File(dir, "release.json")
-  private val notifications = context.getSystemService(NotificationManager::class.java)
-  private val installed = settings.installed
+  private val steps = UpdateSteps(File(context.cacheDir, "updates"), prefs, client, installed, settings.available, onForget = { notifications.cancel(NOTIFY_READY) })
 
   /** One check, download or install at a time. */
   private val mutex = Mutex()
 
-  private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+  private val _state = steps.state
   val state: StateFlow<UpdateState> = _state.asStateFlow()
 
-  private val _lastCheck = MutableStateFlow(prefs.getLong(KEY_LAST_CHECK, 0).takeIf { it > 0 })
-
   /** When GitHub was last asked, in epoch milliseconds. */
-  val lastCheck: StateFlow<Long?> = _lastCheck.asStateFlow()
+  val lastCheck: StateFlow<Long?> = steps.lastCheck
 
-  private val _error = MutableStateFlow<String?>(null)
+  private val _error = steps.error
 
   /** Why the last check, download or install failed. */
-  val error: StateFlow<String?> = _error.asStateFlow()
-
-  private val _dismissed = MutableStateFlow(prefs.getLong(KEY_DISMISSED, 0))
+  val error: StateFlow<UpdateError?> = _error.asStateFlow()
 
   /** The versionCode whose toast the owner dismissed: that release only keeps the dot on the Settings gear. */
-  val dismissed: StateFlow<Long> = _dismissed.asStateFlow()
+  val dismissed: StateFlow<Long> = steps.dismissed
 
-  fun dismiss(release: ReleaseManifest) {
-    prefs.edit().putLong(KEY_DISMISSED, release.versionCode).apply()
-    _dismissed.value = release.versionCode
-  }
+  fun dismiss(release: ReleaseManifest) = steps.dismiss(release)
 
   @Volatile private var visibleActivities = 0
 
@@ -109,7 +101,7 @@ class Updater(
       // A store install or a local build: nothing is checked, scheduled or installed, and what
       // an earlier build left behind goes.
       UpdateJob.cancel(context)
-      scope.launch { forget() }
+      scope.launch { steps.forget() }
       return
     }
     notifications.createNotificationChannel(NotificationChannel(NOTIFICATIONS, context.getString(R.string.updates_section), NotificationManager.IMPORTANCE_LOW))
@@ -160,10 +152,9 @@ class Updater(
   suspend fun auto() =
     mutex.withLock {
       if (!settings.enabled.value) return@withLock
-      val last = _lastCheck.value
-      if (last == null || System.currentTimeMillis() - last !in 0 until CHECK_EVERY_MS) checkLocked()
+      if (steps.checkDue()) steps.check()
       (_state.value as? UpdateState.Available)?.let { found ->
-        if (!context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) downloadLocked(found.release)
+        if (!context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) steps.download(found.release)
       }
       (_state.value as? UpdateState.Ready)?.let { ready ->
         if (visibleActivities == 0 && installsSilently()) installLocked(ready.release, unattended = true) else notifyReady(ready.release, again = false)
@@ -171,96 +162,45 @@ class Updater(
     }
 
   /** Asks GitHub now. */
-  suspend fun check() = mutex.withLock { checkLocked() }
+  suspend fun check() = mutex.withLock { steps.check() }
 
   /** Downloads the release found, on any network. */
-  suspend fun download() = mutex.withLock { (_state.value as? UpdateState.Available)?.let { downloadLocked(it.release) } }
+  suspend fun download() = mutex.withLock { (_state.value as? UpdateState.Available)?.let { steps.download(it.release) } }
 
   /** Hands the downloaded release to Android, which asks to confirm unless [installsSilently]. */
   fun install() {
     scope.launch { mutex.withLock { (_state.value as? UpdateState.Ready)?.let { installLocked(it.release, unattended = false) } } }
   }
 
-  private fun apkOf(release: ReleaseManifest) = File(dir, "${release.sha256}.apk")
-
-  private fun settle(release: ReleaseManifest) {
-    _state.value = if (apkOf(release).exists()) UpdateState.Ready(release) else UpdateState.Available(release)
+  /**
+   * Debug builds only, for screenshots of the toast: a local build finds no release, so this
+   * shows a made-up edge release [what] (`available`, `downloading` at 40 %, `installing`, or
+   * `failed`, a download cut by the network).
+   */
+  internal fun preview(what: String) {
+    val release = ReleaseManifest(187, "edge-187-3f2a9c1", Channel.EDGE.id, "lookout-edge.apk", "0".repeat(64), 1)
+    _error.value = if (what == "failed") UpdateError(UpdateError.Step.DOWNLOAD, context.getString(R.string.update_offline)) else null
+    _state.value =
+      when (what) {
+        "downloading" -> UpdateState.Downloading(release, 0.4f)
+        "installing" -> UpdateState.Installing(release)
+        else -> UpdateState.Available(release)
+      }
   }
 
   /** Picks up the release found by an earlier process, unless it is the one now running. */
   private fun restore() {
-    val channel = installed.channel
     // A release in the settings or an APK in private files is never read: both are removed.
     prefs.edit().remove(KEY_RELEASE).apply()
     File(context.noBackupFilesDir, "updates").deleteRecursively()
-    val release = runCatching { releaseFile.readText() }.getOrNull()?.let { text -> channel?.let { runCatching { ReleaseManifest.parse(text, it) }.getOrNull() } }
-    if (release != null && release.isNewerThan(installed.versionCode)) settle(release) else forget()
-  }
-
-  private fun forget() {
-    prefs.edit().remove(KEY_NOTIFIED).apply()
-    dir.deleteRecursively()
-    notifications.cancel(NOTIFY_READY)
-    _state.value = UpdateState.Idle
-  }
-
-  private suspend fun checkLocked() {
-    if (!settings.available) return
-    val channel = installed.channel ?: return
-    val before = _state.value
-    _state.value = UpdateState.Checking
-    _error.value = null
-    val now = System.currentTimeMillis()
-    prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
-    _lastCheck.value = now
-    try {
-      val release = client.latest(channel)
-      if (release != null && release.isNewerThan(installed.versionCode)) {
-        dir.mkdirs()
-        releaseFile.writeText(release.encode())
-        dir.listFiles()?.filter { it != apkOf(release) && it != releaseFile }?.forEach(File::delete)
-        settle(release)
-      } else {
-        forget()
-      }
-    } catch (e: UpdateException) {
-      _error.value = e.message
-    } finally {
-      // A check that failed or was cancelled (its screen was left) leaves what was known before it.
-      if (_state.value == UpdateState.Checking) _state.value = before
-    }
-  }
-
-  private suspend fun downloadLocked(release: ReleaseManifest, again: Boolean = false) {
-    _state.value = UpdateState.Downloading(release, 0f)
-    _error.value = null
-    var newer: ReleaseManifest? = null
-    var checked = false
-    try {
-      dir.mkdirs()
-      client.download(release, apkOf(release)) { _state.value = UpdateState.Downloading(release, it) }
-    } catch (e: ReleaseGone) {
-      // A newer build replaced it since the check: read the release again and take that one, once.
-      if (!again) {
-        checked = true
-        checkLocked()
-        newer = (_state.value as? UpdateState.Available)?.release?.takeIf { it.versionCode != release.versionCode }
-      }
-      if (newer == null) _error.value = e.message
-    } catch (e: UpdateException) {
-      _error.value = e.message
-    } finally {
-      // Also when cut short, the state leaves Downloading; a fresh check already set its own.
-      if (newer == null && !checked) settle(release)
-    }
-    newer?.let { downloadLocked(it, again = true) }
+    steps.restore()
   }
 
   private suspend fun installLocked(release: ReleaseManifest, unattended: Boolean) =
     withContext(Dispatchers.IO) {
       _state.value = UpdateState.Installing(release)
       _error.value = null
-      val apk = apkOf(release)
+      val apk = steps.apkOf(release)
       val installer = context.packageManager.packageInstaller
       // A session left at its confirmation would wait there next to the new one.
       session?.let { runCatching { installer.abandonSession(it) } }
@@ -293,8 +233,8 @@ class Updater(
     }
 
   private fun installFailed(release: ReleaseManifest, why: String?) {
-    _error.value = context.getString(R.string.update_not_installed, release.versionName, why ?: context.getString(R.string.update_no_reason))
-    settle(release)
+    _error.value = UpdateError(UpdateError.Step.INSTALL, context.getString(R.string.update_not_installed, release.versionName, why ?: context.getString(R.string.update_no_reason)))
+    steps.settle(release)
   }
 
   /** What Android answered to the session committed by [installLocked]. A successful install ends the process instead. */
@@ -312,11 +252,11 @@ class Updater(
         } else {
           // Nobody is there to confirm: drop the session and leave the install to a tap.
           runCatching { context.packageManager.packageInstaller.abandonSession(result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)) }
-          settle(release)
+          steps.settle(release)
           notifyReady(release, again = true)
         }
       }
-      PackageInstaller.STATUS_FAILURE_ABORTED -> settle(release)
+      PackageInstaller.STATUS_FAILURE_ABORTED -> steps.settle(release)
       else -> installFailed(release, result.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
   }
@@ -329,13 +269,13 @@ class Updater(
   private fun leaveUnansweredConfirm() {
     if (!confirming) return
     confirming = false
-    (_state.value as? UpdateState.Installing)?.let { settle(it.release) }
+    (_state.value as? UpdateState.Installing)?.let { steps.settle(it.release) }
   }
 
   /** Says once per release that it waits for a tap; [again] repeats it. */
   private fun notifyReady(release: ReleaseManifest, again: Boolean) {
-    if (!again && prefs.getLong(KEY_NOTIFIED, 0) == release.versionCode) return
-    prefs.edit().putLong(KEY_NOTIFIED, release.versionCode).apply()
+    if (!again && prefs.getLong(UpdateSteps.KEY_NOTIFIED, 0) == release.versionCode) return
+    prefs.edit().putLong(UpdateSteps.KEY_NOTIFIED, release.versionCode).apply()
     val open = Intent(context, MainActivity::class.java).setAction(ACTION_INSTALL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     notifications.notify(
       NOTIFY_READY,
@@ -374,10 +314,7 @@ class Updater(
     private const val NOTIFICATIONS = "updates"
     private const val NOTIFY_READY = 1
     private const val NOTIFY_DONE = 2
-    private const val KEY_LAST_CHECK = "last-check"
     private const val KEY_RELEASE = "release"
-    private const val KEY_NOTIFIED = "notified"
     private const val KEY_UNATTENDED = "unattended"
-    private const val KEY_DISMISSED = "toast-dismissed"
   }
 }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,7 +64,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.settings.SettingsGear
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
@@ -83,7 +86,7 @@ import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
-import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
@@ -97,6 +100,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.breakable
 import casa.nerds.lookout.ui.settings.ClusterPickRow
@@ -113,6 +117,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /**
  * [sheet] says whether the cluster sheet is open: the pill opens it, and so does whoever holds it.
@@ -301,8 +306,8 @@ private fun NowContent(
       val count = s.list?.count
       Text(
         when (count) {
-          // Nothing is read before a sign-in, so "Checking" would never end.
-          null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else R.string.now_checking)
+          // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
+          null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else if (s.problem != null) R.string.now_not_read else R.string.now_checking)
           0 -> stringResource(R.string.now_quiet)
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
@@ -316,7 +321,16 @@ private fun NowContent(
       }
       // A cluster nobody is signed in to says so with its sign-in, not with the error of each read.
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-      if (!signedOut) s.problem?.let { Text(stringResource(R.string.events_failed, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
+      // One sentence with the next step; the failure in its own words is on the cluster page, a tap away.
+      if (!signedOut) {
+        s.problem?.let {
+          Text(
+            it.line(R.string.events_failed),
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_problem_open)) { navigate(ClusterKey(s.key)) }.padding(horizontal = 16.dp, vertical = 4.dp),
+          )
+        }
+      }
     }
     item {
       Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -506,6 +520,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         navigate(if (n == 1) ObjectKey("Pod", item.workload.namespace, item.pods.first()) else ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
       }
     }
+    is AttentionItem.ShortWorkload -> {
+      val detail = stringResource(R.string.now_short_detail, item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
+      SimpleRow(health, nested, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name))
+      }
+    }
     is AttentionItem.PendingClaim -> {
       val why =
         when {
@@ -514,6 +534,14 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           else -> stringResource(R.string.now_claim_class, item.storageClass)
         }
       SimpleRow(health, nested, item.name, stringResource(R.string.now_claim_detail, item.namespace, ago(instant(item.since), now), why), note = note, onSnooze = onSnooze) {
+        navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
+      }
+    }
+    is AttentionItem.VolumeFilling -> {
+      val fill = stringResource(R.string.now_volume_detail, item.namespace, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
+      val inodes = item.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { stringResource(R.string.now_volume_inodes, it) }
+      val pods = item.pods.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_volume_pods, it.joinToString()) }
+      SimpleRow(health, nested, item.name, listOfNotNull(listOfNotNull(fill, inodes).joinToString(" · "), pods).joinToString("\n"), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("PersistentVolumeClaim", item.namespace, item.name))
       }
     }
@@ -558,6 +586,19 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         navigate(ObjectKey("Cluster", item.namespace, item.name, IntegrationPages.CNPG))
       }
+    is AttentionItem.KubeconfigCertificate -> {
+      val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
+      val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
+      val detail =
+        when {
+          item.ended -> stringResource(R.string.now_kubeconfig_certificate_ended, day)
+          left == 0 -> stringResource(R.string.now_kubeconfig_certificate_today)
+          else -> pluralStringResource(R.plurals.now_kubeconfig_certificate_soon, left, left)
+        }
+      // The certificate shows on the page of the cluster it signs in to: the one in use.
+      val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value
+      SimpleRow(health, nested, stringResource(R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { cluster?.let { navigate(ClusterKey(it.key)) } }
+    }
     is AttentionItem.AlertRules -> {
       val detail =
         if (item.total == 0) stringResource(R.string.now_rules_down, item.engine)
@@ -605,7 +646,9 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
+    ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
+    ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
@@ -673,6 +716,9 @@ private fun SnoozeButton(tint: Color, onClick: () -> Unit, modifier: Modifier = 
 /** A group names this many namespaces or objects, then counts the rest. */
 private const val SHOWN_IN_GROUP = 3
 
+private val PILL_WIDTH = 264.dp
+private val PILL_HEIGHT = 56.dp
+
 @Composable
 private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: () -> Unit) {
   Surface(
@@ -680,9 +726,10 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
     shape = Corners.pill,
     color = MaterialTheme.colorScheme.surfaceContainer,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+    // One size for every cluster, one line per text: switching cluster never resizes it.
+    modifier = Modifier.padding(start = 16.dp, top = 12.dp).size(width = PILL_WIDTH, height = PILL_HEIGHT),
   ) {
-    Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(start = 8.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.size(36.dp)) {
         Box(contentAlignment = Alignment.Center) {
           Icon(painterResource(R.drawable.ic_fleet), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -690,11 +737,11 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
       }
       Column {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(name, style = MaterialTheme.typography.titleSmall)
+          Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
           if (demo) DemoTag()
         }
-        if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (demo) Text(stringResource(R.string.demo_where), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
       }
     }
   }
@@ -741,7 +788,7 @@ private fun FailingCard(item: AttentionItem.FailingWorkload, log: String?, note:
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(
-          onClick = { navigate(LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.restarts > 0)) },
+          onClick = { navigate(podLogs(pod, preferPrevious = true)) },
           colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         ) {
           Text(stringResource(R.string.now_logs))
@@ -775,7 +822,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
       if (log != null) Text(log, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
-    TextButton(onClick = { navigate(LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name, previous = pod.restarts > 0)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
+    TextButton(onClick = { navigate(podLogs(pod, preferPrevious = true)) }, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.now_logs)) }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }

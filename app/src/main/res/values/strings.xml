@@ -10,6 +10,7 @@
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>
     <string name="now_saved_at">As of %1$s · refreshing…</string>
     <string name="now_checking">Checking…</string>
+    <string name="now_not_read">Cluster not read</string>
     <string name="now_quiet">Nothing needs you</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -78,6 +79,11 @@
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
+    <string name="now_volume_detail">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
+    <string name="now_volume_inodes">inodes %1$d %% used</string>
+    <string name="now_volume_pods">Mounted by %1$s</string>
+    <string name="now_group_volumes">%1$d claims filling up</string>
+    <string name="now_group_volumes_full">%1$d claims nearly full</string>
     <string name="now_flux_detail">Flux %1$s · %2$s · %3$s</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>
@@ -113,6 +119,8 @@
         <item quantity="one">Not ready for %2$s · %3$s in %4$s</item>
         <item quantity="other">%1$d pods not ready, the first for %2$s · %3$s in %4$s</item>
     </plurals>
+    <string name="now_short_detail">%1$d of %2$d available for %3$s · %4$s in %5$s</string>
+    <string name="now_group_short">%1$d workloads short of pods</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>
@@ -180,7 +188,7 @@
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
-    <string name="drain_nowhere">No other node is Ready and schedulable: the evicted pods stay Pending until this node is uncordoned or another node joins.</string>
+    <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
     <string name="events_state_failed">%1$s · not reachable</string>
@@ -196,7 +204,30 @@
     <string name="talos_title">Talos</string>
     <string name="metrics_none">No metrics found, or they are turned off</string>
     <string name="metrics_source_generic">metrics</string>
-    <string name="events_failed">Cannot reach the cluster: %1$s</string>
+    <string name="events_failed">Cannot read the cluster: %1$s</string>
+    <string name="read_offline">This phone is offline. Lookout reads again once it is back.</string>
+    <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
+    <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
+    <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
+    <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
+    <string name="read_server_expired">The server\'s certificate has expired: it has to be renewed on the cluster.</string>
+    <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
+    <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
+    <string name="read_certificate_ended">The kubeconfig\'s client certificate has ended, so the cluster refuses it: import a new kubeconfig.</string>
+    <string name="read_sign_in">The cluster refused the sign-in: sign in again on the cluster page.</string>
+    <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
+    <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
+    <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
+    <string name="now_problem_open">Open the cluster page</string>
+    <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
+    <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
+    <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
+    <plurals name="now_kubeconfig_certificate_soon">
+        <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
+        <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
+    </plurals>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
@@ -258,6 +289,11 @@
     <string name="object_annotations">Annotations</string>
     <string name="updates_toast">Lookout %1$s is ready</string>
     <string name="updates_toast_update">Update</string>
+    <string name="updates_toast_downloading">Downloading Lookout %1$s</string>
+    <string name="updates_toast_percent">%1$d%%</string>
+    <string name="updates_toast_progress">Download of the update, %1$d%% done</string>
+    <string name="updates_toast_installing">Installing Lookout %1$s…</string>
+    <string name="updates_toast_installing_progress">Installing the update</string>
     <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
@@ -290,6 +326,8 @@
     <string name="cluster_tls_server_name">TLS server name</string>
     <string name="cluster_tls_server_name_unchecked">TLS server name, certificate not checked</string>
     <string name="cluster_proxy">Proxy</string>
+    <string name="cluster_certificate">Client certificate</string>
+    <string name="cluster_not_read">Not read</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
@@ -297,6 +335,12 @@
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
+    <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
+    <string name="cluster_unreadable_stored">Stored %1$s</string>
+    <string name="cluster_unreadable_sealed">The key that locked it on this phone is gone, as after a restore from a backup. Remove it and import the kubeconfig again.</string>
+    <string name="cluster_unreadable_not_kubeconfig">It no longer reads as a kubeconfig. Remove it and import the kubeconfig again.</string>
+    <string name="cluster_unreadable_remove_title">Remove this kubeconfig?</string>
+    <string name="cluster_unreadable_remove_text">Deletes the file from the phone. It cannot be opened, so the clusters it held cannot be named.</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
@@ -340,7 +384,6 @@
     <string name="about_license_unknown">license not stated</string>
     <string name="settings_about_text">Kubeconfigs and talosconfigs stay on this phone, encrypted with an Android Keystore key; writes need the screen lock.</string>
     <string name="tab_search">Search</string>
-    <string name="talos_not_detected">No node of this cluster reports Talos. A talosconfig can still be added for its machines.</string>
     <string name="talos_paired">Paired</string>
     <string name="talos_not_paired">Not paired</string>
     <string name="talos_none_reported">No node of this cluster reports Talos.</string>
@@ -350,13 +393,13 @@
     <string name="talos_none">None</string>
     <string name="talos_none_text">Kubernetes nodes only.</string>
     <string name="talos_reached_api_server">The address of this cluster\'s API server.</string>
-    <string name="talos_certificate_until">valid until %1$s</string>
-    <plurals name="talos_certificate_soon">
+    <string name="certificate_until">valid until %1$s</string>
+    <plurals name="certificate_soon">
         <item quantity="one">expires in %1$d day</item>
         <item quantity="other">expires in %1$d days</item>
     </plurals>
-    <string name="talos_certificate_today">expires today</string>
-    <string name="talos_certificate_over">expired on %1$s</string>
+    <string name="certificate_today">expires today</string>
+    <string name="certificate_over">expired on %1$s</string>
     <string name="talos_guide">How to reach Talos from a phone</string>
     <string name="talos_remove_one">Deletes this context from the phone. Its talosconfig file stays, with %1$s.</string>
     <string name="talos_remove_last">Deletes this context from the phone, and its talosconfig file with it: it holds no other context.</string>
@@ -477,6 +520,7 @@
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
+    <string name="container_stopped">Stopped</string>
     <plurals name="container_state">
         <item quantity="one">%1$s · %2$d restart</item>
         <item quantity="other">%1$s · %2$d restarts</item>
@@ -507,6 +551,7 @@
         <item quantity="other">%1$s, %2$d pods</item>
     </plurals>
     <string name="logs_follow">Follow</string>
+    <string name="logs_following_some">Following %1$d of %2$d pods, failing and newest first. Tap another pod to follow it.</string>
     <string name="logs_history">History</string>
     <string name="logs_history_from">from %1$s</string>
     <string name="logs_history_empty">No lines in %1$s for the last %2$s.</string>
@@ -597,6 +642,7 @@
     <string name="integration_single_binary">single binary</string>
     <string name="integration_talos_machines">Kubernetes reports Talos %3$s on %1$d of %2$d nodes.</string>
     <string name="integrations_cluster_changed">The cluster changed during discovery</string>
+    <string name="integration_version_unknown">%1$s serves %2$s, a version Lookout does not know yet</string>
     <string name="view_argo_apps">Argo CD apps</string>
     <string name="integration_off">%1$s is turned off for this cluster. Its switch is on the cluster\'s page in Settings.</string>
     <string name="fleet_integrations">Integrations</string>
@@ -860,10 +906,80 @@
     <string name="write_confirm">Confirm with screen lock</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
+    <string name="delete">Delete</string>
+    <string name="delete_force">Force delete</string>
+    <string name="delete_title">Delete this %1$s?</string>
+    <string name="delete_force_title">Force delete this pod?</string>
+    <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
+    <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
+    <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
+    <string name="delete_effect_claim">The claim is deleted; its volume follows its reclaim policy.</string>
+    <string name="delete_force_effect">The API server forgets the pod now, without waiting for its node to say the containers stopped.</string>
+    <string name="delete_force_warning">Its containers may still run on the node, out of sight. A StatefulSet may start a pod of the same name elsewhere meanwhile: two pods with one identity.</string>
+    <plurals name="delete_force_finalizers">
+        <item quantity="one">The finalizer %1$s still holds it: a force delete does not clear finalizers.</item>
+        <item quantity="other">The finalizers %1$s still hold it: a force delete does not clear finalizers.</item>
+    </plurals>
+    <string name="delete_force_wait">Force delete opens once its grace period is over.</string>
+    <string name="delete_already">Being deleted already.</string>
+    <string name="delete_type_name">Type %1$s to confirm</string>
+    <string name="delete_goes">What goes with it</string>
+    <string name="delete_counting">Counting what goes with it…</string>
+    <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
+    <plurals name="delete_owned">
+        <item quantity="one">It owns %1$d object, deleted after it: %2$s.</item>
+        <item quantity="other">It owns %1$d objects, deleted after it: %2$s.</item>
+    </plurals>
+    <string name="delete_owned_none">It owns no object Lookout indexes.</string>
+    <plurals name="delete_namespace_holds">
+        <item quantity="one">%1$d object goes with it: %2$s.</item>
+        <item quantity="other">%1$d objects go with it: %2$s.</item>
+    </plurals>
+    <string name="delete_namespace_empty">Lookout indexes no object in it.</string>
+    <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
+    <plurals name="delete_crd_objects">
+        <item quantity="one">Its one %2$s goes with it.</item>
+        <item quantity="other">All %1$d objects of kind %2$s go with it.</item>
+    </plurals>
+    <string name="delete_crd_none">No %1$s exists: no object goes with it.</string>
+    <string name="delete_crd_objects_more">More than %1$d objects of kind %2$s go with it.</string>
+    <plurals name="delete_claim_mounted">
+        <item quantity="one">The pod %1$s still mounts it: the claim stays until that pod is gone.</item>
+        <item quantity="other">The pods %1$s still mount it: the claim stays until they are gone.</item>
+    </plurals>
+    <string name="delete_claim_volume_delete">Its volume %1$s and the data on it are deleted with it (reclaim policy Delete).</string>
+    <string name="delete_claim_volume_retain">Its volume %1$s stays, with its data, as Released (reclaim policy Retain).</string>
+    <string name="delete_claim_volume_policy">Its volume %1$s follows its reclaim policy, %2$s.</string>
+    <string name="delete_claim_volume_unknown">Its volume %1$s follows a reclaim policy Lookout could not read.</string>
+    <string name="delete_detail">Sent with propagationPolicy Background, as kubectl deletes: the object goes first, then the garbage collector deletes what it owns. The delete is held to the uid this page read, so an object that took the name since stays.</string>
+    <string name="delete_done">Deleted: %1$s</string>
+    <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
+    <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
+    <plurals name="delete_stays_held">
+        <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
+        <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
+    </plurals>
+    <string name="delete_gone">Deleted</string>
+    <string name="delete_gone_what">This %1$s was deleted from the cluster.</string>
+    <string name="object_deleting">Being deleted for %1$s</string>
+    <plurals name="object_deleting_held">
+        <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
+        <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
+    </plurals>
+    <string name="error_not_unlocked">Not sent: a change needs the screen lock confirmed right before it.</string>
     <string name="edit">Edit</string>
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>
     <string name="edit_resources">Requests and limits</string>
+    <string name="edit_size">Size</string>
+    <string name="edit_field_size">Storage</string>
+    <string name="edit_size_note">A claim grows and never shrinks back.</string>
+    <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
+    <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
+    <string name="edit_refused_size_unbound">Only a bound claim can grow.</string>
+    <string name="edit_refused_size_quantity">%1$s is not a size. Write it as 20Gi or 500Gi.</string>
+    <string name="edit_refused_size_same">The claim asks for %1$s already.</string>
+    <string name="edit_refused_size_smaller">A claim never shrinks: give more than %1$s.</string>
     <string name="edit_data">Data key</string>
     <string name="edit_field">Spec field</string>
     <string name="edit_field_reading">Reading the schema of this kind.</string>
@@ -928,6 +1044,14 @@
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>
     <string name="create_bad_kind">Line %1$d: this cluster serves no %2$s in %3$s.</string>
     <string name="create_bad_twice">Line %1$d: document %2$d creates this object already.</string>
+    <string name="create_empty_hint">Line %1$d: fill the values shown in gray, then Review.</string>
+    <string name="create_bad_empty">Line %1$d: %2$s needs a value.</string>
+    <string name="create_reading_schema">Reading the schema of %1$s…</string>
+    <string name="create_schema_unread">The schema of %1$s could not be read: fill its fields yourself.</string>
+    <string name="skeleton_optional">optional: %1$s</string>
+    <string name="skeleton_choices">one of: %1$s</string>
+    <string name="skeleton_one_of">exactly one of: %1$s</string>
+    <string name="skeleton_any_of">at least one of: %1$s</string>
     <string name="create_title">Create this object?</string>
     <plurals name="create_title_many">
         <item quantity="one">Create this object?</item>
@@ -980,6 +1104,8 @@
     <string name="write_edit_field_title">Change this field?</string>
     <string name="write_edit_field_remove_title">Remove this field?</string>
     <string name="write_edit_field_effect">Changes one field of the spec. What reconciles this kind acts on it.</string>
+    <string name="write_edit_size_title">Give this claim more room?</string>
+    <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
@@ -1254,7 +1380,7 @@
     <string name="drain_unlock">Unlock and drain</string>
     <string name="drain_stop">Stop</string>
     <string name="drain_stop_note">Stop sends no further eviction. The node stays cordoned, and pods already evicted go on stopping.</string>
-    <string name="drain_continue">Continue</string>
+    <string name="drain_continue">Unlock and continue</string>
     <string name="drain_close">Close</string>
     <string name="drain_retry">Retry</string>
     <string name="drain_step_waiting">Waiting its turn</string>
@@ -1541,6 +1667,8 @@
     <string name="error_no_cluster">No cluster selected</string>
     <string name="error_kind_not_served">This cluster serves no %1$s</string>
     <string name="error_kind_not_served_in">This cluster serves no %1$s in %2$s</string>
+    <string name="error_kind_version_unknown">This cluster serves %1$s at a version Lookout does not know yet</string>
+    <string name="object_version_unknown">Lookout\'s page for %1$s does not know version %2$s yet; showing the object as it is.</string>
 
     <!-- Object pages: headline and problem -->
     <string name="object_containers_ready">%1$d of %2$d containers ready</string>
@@ -1551,6 +1679,15 @@
     </plurals>
     <string name="object_ready_of">%1$d of %2$d ready</string>
     <string name="object_claim_not_bound">Not bound: no volume holds this claim yet.</string>
+    <string name="claim_use">Used</string>
+    <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
+    <string name="claim_use_full">Nearly full: writes will soon fail</string>
+    <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
+    <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>
+    <string name="claim_use_refused">Not known: these credentials may not read the kubelets (nodes/proxy).</string>
+    <string name="claim_use_unread">Not measured: %1$s did not answer.</string>
+    <string name="claim_use_none">The kubelet measures nothing for this volume type.</string>
+    <string name="claim_use_failed">Not read: %1$s</string>
     <string name="object_no_endpoint">No endpoint</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
@@ -1582,6 +1719,7 @@
     <!-- Kind pages: the title of a kind's own list -->
     <string name="container_init">init</string>
     <string name="container_sidecar">sidecar</string>
+    <string name="container_debug">debug</string>
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
@@ -1842,6 +1980,7 @@
     <string name="intg_parent_accepted">accepted</string>
     <string name="intg_weight">weight %1$s</string>
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
+    <string name="intg_gateway_unread">%1$s: not read (%2$s)</string>
     <plurals name="intg_replicas">
         <item quantity="one">%1$d replica</item>
         <item quantity="other">%1$d replicas</item>
@@ -1978,6 +2117,8 @@
     <string name="config_line">Line %1$d: %2$s</string>
     <string name="config_empty">The file is empty</string>
     <string name="config_unreadable">The file cannot be read</string>
+    <string name="config_character">YAML does not allow the character U+%1$s</string>
+    <string name="config_fix_character">Delete it, or copy the file again from the original.</string>
     <string name="config_yaml_syntax">Line %1$d, column %2$d is not valid YAML</string>
     <string name="config_field_missing">this entry has no %1$s</string>
     <string name="config_field_unreadable">%1$s cannot be read</string>
@@ -2140,6 +2281,9 @@
     <string name="update_apk_hash">%1$s does not match its SHA-256, so it was dropped</string>
     <string name="update_apk_not_stored">Cannot store %1$s</string>
     <string name="update_download_failed">Downloading %1$s failed: %2$s</string>
+    <string name="update_offline">This phone is offline: try again once it is back.</string>
+    <string name="update_no_name">GitHub\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="update_no_answer">GitHub does not answer: check the VPN, or the network on the way.</string>
     <string name="update_rate_limit">GitHub refused the request (rate limit): try again in an hour</string>
     <string name="update_read_failed">Reading %1$s failed: %2$s</string>
     <string name="update_not_installed">Android did not install %1$s: %2$s</string>
@@ -2276,8 +2420,14 @@
     </plurals>
     <string name="widget_as_of_unreachable">As of %1$s · unreachable</string>
     <string name="widget_as_of_sign_in">As of %1$s · sign in needed</string>
+    <string name="widget_as_of_offline">As of %1$s · offline</string>
+    <string name="widget_as_of_credentials">As of %1$s · credentials refused</string>
+    <string name="widget_as_of_certificate">As of %1$s · certificate problem</string>
+    <string name="widget_as_of_forbidden">As of %1$s · not allowed</string>
     <string name="widget_never_unreachable">The cluster did not answer.</string>
     <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
+    <string name="widget_never_credentials">The cluster refused the credentials. Open Lookout to see why.</string>
+    <string name="widget_never_certificate">The server\'s certificate was refused. Open Lookout to see why.</string>
     <plurals name="widget_clusters">
         <item quantity="one">%1$d cluster</item>
         <item quantity="other">%1$d clusters</item>
@@ -2286,6 +2436,10 @@
     <string name="widget_cluster_unreachable">%1$s unreachable</string>
     <string name="widget_cluster_sign_in">%1$s: sign in</string>
     <string name="widget_cluster_not_read">%1$s not read</string>
+    <string name="widget_cluster_offline">%1$s offline</string>
+    <string name="widget_cluster_credentials">%1$s: credentials refused</string>
+    <string name="widget_cluster_certificate">%1$s: certificate problem</string>
+    <string name="widget_cluster_forbidden">%1$s: not allowed</string>
     <string name="widget_not_read">Not read yet</string>
     <string name="widget_setup_title">Widget</string>
     <string name="widget_setup_cluster">Clusters</string>
@@ -2430,4 +2584,110 @@
     <string name="cloud_signed_in">Signed in to %1$s</string>
     <string name="cloud_renews_at">Token renews at %1$s</string>
     <string name="cloud_identity">Identity</string>
+
+    <!-- The page of a HorizontalPodAutoscaler -->
+    <string name="hpa_cannot_scale">Cannot scale</string>
+    <plurals name="hpa_metrics_unread">
+        <item quantity="one">%1$d replica, metrics not read</item>
+        <item quantity="other">%1$d replicas, metrics not read</item>
+    </plurals>
+    <string name="hpa_at_max_over">At max %1$d of %2$d, %3$s %4$s of %5$s</string>
+    <string name="hpa_at_max">At max %1$d of %2$d</string>
+    <string name="hpa_scaling">Scaling %1$d → %2$d</string>
+    <plurals name="hpa_steady_metric">
+        <item quantity="one">%1$d replica, %2$s %3$s of %4$s</item>
+        <item quantity="other">%1$d replicas, %2$s %3$s of %4$s</item>
+    </plurals>
+    <plurals name="hpa_steady">
+        <item quantity="one">%1$d replica</item>
+        <item quantity="other">%1$d replicas</item>
+    </plurals>
+    <string name="hpa_metric_of">%1$s of %2$s</string>
+    <string name="hpa_metric_unknown">not read</string>
+    <string name="hpa_metric_per_pod">per pod</string>
+    <string name="hpa_metric_container">container %1$s</string>
+    <string name="hpa_metric_external">outside the cluster</string>
+    <string name="hpa_no_because">no, %1$s</string>
+    <string name="hpa_metrics_read">read</string>
+    <string name="hpa_metrics_not_read">not read, %1$s</string>
+    <string name="hpa_held_at_min">held at its minimum</string>
+    <string name="hpa_held_at_max">held at its maximum</string>
+    <string name="hpa_behavior_off">never</string>
+    <string name="hpa_behavior_window">waits %1$s</string>
+    <string name="hpa_policy_percent">%1$d %% per %2$s</string>
+    <plurals name="hpa_policy_pods">
+        <item quantity="one">%1$d pod per %2$s</item>
+        <item quantity="other">%1$d pods per %2$s</item>
+    </plurals>
+    <string name="hpa_policy_most">the most of %1$s</string>
+    <string name="hpa_policy_least">the least of %1$s</string>
+    <string name="list_metrics">Metrics</string>
+    <string name="stat_desired">desired</string>
+    <string name="stat_min">min</string>
+    <string name="stat_max">max</string>
+    <string name="label_can_scale">Can scale</string>
+    <string name="label_metrics">Metrics</string>
+    <string name="label_range">Range</string>
+    <string name="label_last_scale">Last scale</string>
+    <string name="label_scale_up">Scale up</string>
+    <string name="label_scale_down">Scale down</string>
+
+    <!-- The page of a PodDisruptionBudget -->
+    <string name="pdb_no_pod">Covers no pod</string>
+    <string name="pdb_blocked">No disruption allowed: a drain waits</string>
+    <plurals name="pdb_allowed">
+        <item quantity="one">%1$d disruption allowed</item>
+        <item quantity="other">%1$d disruptions allowed</item>
+    </plurals>
+    <string name="pdb_why_every_pod">it keeps every pod it covers, so no eviction passes</string>
+    <string name="pdb_why_unhealthy">%1$d healthy, %2$d kept: one waits until another pod is healthy</string>
+    <string name="pdb_every_pod">every pod of its namespace</string>
+    <string name="pdb_no_selector">no pod</string>
+    <string name="list_pods_covered">Pods covered</string>
+    <string name="stat_allowed">allowed</string>
+    <string name="stat_healthy">healthy</string>
+    <string name="stat_must_stay_healthy">kept healthy</string>
+    <string name="stat_pods_covered">pods covered</string>
+    <string name="label_min_available">Min available</string>
+    <string name="label_max_unavailable">Max unavailable</string>
+    <string name="label_evictions">Evictions</string>
+    <string name="label_unhealthy_pods">Unhealthy pods</string>
+
+    <!-- The page of a Namespace -->
+    <string name="list_holds">What it holds</string>
+    <plurals name="ns_objects">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <string name="stat_pods_ready">pods ready</string>
+    <string name="stat_failing">failing</string>
+    <string name="label_limits_for">%1$s limits</string>
+    <string name="limit_default">default %1$s</string>
+    <string name="limit_default_request">default request %1$s</string>
+    <string name="limit_min">min %1$s</string>
+    <string name="limit_max">max %1$s</string>
+    <string name="limit_ratio">limit at most %1$s × request</string>
+    <string name="object_quotas">Quotas</string>
+    <string name="object_failing_pods">Failing pods (%1$d)</string>
+    <string name="quota_full">Nearly full: the API server refuses what asks for more</string>
+    <string name="quota_from">quota %1$s</string>
+
+    <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
+    <string name="object_guards">Autoscaler and budgets</string>
+    <string name="guard_autoscaler">autoscaler</string>
+    <string name="guard_budget">disruption budget</string>
+    <string name="guard_row">%1$s · %2$s</string>
+    <plurals name="hpa_row_sets">
+        <item quantity="one">sets %1$d replica, %2$d to %3$d</item>
+        <item quantity="other">sets %1$d replicas, %2$d to %3$d</item>
+    </plurals>
+    <string name="write_scale_autoscaled">The autoscaler %1$s sets the replicas, between %2$d and %3$d: a count set here is undone at its next sync.</string>
+    <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
+    <string name="write_scale_effect_autoscaled">Changes how many pods run until the autoscaler sets them again.</string>
+    <string name="write_range">Edit range</string>
+    <string name="write_range_title">Change the autoscaler\'s range?</string>
+    <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>
+    <string name="write_range_min">Min %1$d → %2$d</string>
+    <string name="write_range_max">Max %1$d → %2$d</string>
+    <string name="write_range_invalid">The minimum must be at least 1 and at most the maximum</string>
 </resources>

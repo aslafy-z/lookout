@@ -22,6 +22,7 @@ class TerminalSessionTest {
 
   private val server = MockWebServer()
   private var readOnly = false
+  private var covered = true
   private val target = ExecTarget("media", "web-1", "app")
 
   @Before fun start() = server.start()
@@ -29,7 +30,7 @@ class TerminalSessionTest {
   @After fun stop() = server.close()
 
   private fun sessions() =
-    ExecSessions(WriteGate { readOnly }) { KubeExec(server.url("").toString().trimEnd('/'), OkHttpClient()) }
+    ExecSessions(WriteGate { readOnly }, { covered }) { KubeExec(server.url("").toString().trimEnd('/'), OkHttpClient()) }
 
   /** A shell that prints a prompt, echoes what is typed with a secret after it, and exits with [code] once "exit" is typed. */
   private fun shell(code: Int): MockResponse =
@@ -106,5 +107,18 @@ class TerminalSessionTest {
     server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"pods \"web-1\" is forbidden"}"""))
     val session = sessions().terminal(target, listOf("sh"))
     assertEquals(TerminalEvent.End(null, "pods \"web-1\" is forbidden"), session.events.first())
+  }
+
+  @Test
+  fun aTerminalOpensOnlyInAnOpenShellWindowAndTypingStopsWhenItCloses() = runTest {
+    covered = false
+    assertTrue(runCatching { sessions().terminal(target, listOf("sh")) }.exceptionOrNull() is NotUnlockedException)
+    assertEquals(0, server.requestCount)
+    covered = true
+    server.enqueue(shell(code = 0))
+    val session = sessions().terminal(target, listOf("sh"))
+    session.events.first()
+    covered = false
+    assertTrue(runCatching { session.write("rm -rf /data\n".toByteArray()) }.exceptionOrNull() is NotUnlockedException)
   }
 }

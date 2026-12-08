@@ -2,6 +2,8 @@ package casa.nerds.lookout.integrations
 
 import android.content.Context
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.text.checkTxt
@@ -15,9 +17,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
-/** What discovery read, kept per cluster so the integrations are known at once next time. */
+/**
+ * What discovery read, kept per cluster so the integrations are known at once next time.
+ * [versions] are the versions each API group serves, null when kept by an earlier Lookout that
+ * did not read them.
+ */
 @Serializable
-private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null, val nodeOs: List<String>? = null, val helm: HelmSeen? = null)
+private data class Seen(val groups: Set<String>? = null, val services: List<ServiceInfo>? = null, val nodeOs: List<String>? = null, val helm: HelmSeen? = null, val versions: Map<String, List<String>>? = null)
 
 /** Integrations found in the selected cluster, and which ones the user turned off. */
 class Integrations(context: Context) {
@@ -26,10 +32,13 @@ class Integrations(context: Context) {
   private val seenPrefs = context.getSharedPreferences("discovery", Context.MODE_PRIVATE)
   private val _found = MutableStateFlow<List<Integration>?>(null)
   val found: StateFlow<List<Integration>?> = _found.asStateFlow()
-  private val _problem = MutableStateFlow<String?>(null)
+  private val _problem = MutableStateFlow<ReadFailure?>(null)
 
-  /** Why the last discovery could not read the API groups or the services. */
-  val problem: StateFlow<String?> = _problem.asStateFlow()
+  /** Why the last discovery could not read the API groups or the services, put in its kind. */
+  val problem: StateFlow<ReadFailure?> = _problem.asStateFlow()
+
+  /** Puts a failure of discovery in its kind as the reads of the cluster in use do; set by the application. */
+  @Volatile var diagnose: (Throwable) -> ReadFailure = { ReadFailure.of(it) }
   @Volatile private var seen = Seen()
   private val _disabled = MutableStateFlow<Set<String>>(emptySet())
   val disabled: StateFlow<Set<String>> = _disabled.asStateFlow()
@@ -47,7 +56,7 @@ class Integrations(context: Context) {
   val known: StateFlow<Known> = _known.asStateFlow()
 
   /** What is known of the integrations of [cluster], the one in use. */
-  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: String?)
+  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: ReadFailure?)
 
   private fun publish() {
     _known.value = Known(cluster, _found.value, _disabled.value, _problem.value)
@@ -133,7 +142,7 @@ class Integrations(context: Context) {
    */
   suspend fun discover(client: KubeClient): List<Integration> = coroutineScope {
     val target = cluster
-    val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups.map { it.name }.toSet() } }
+    val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups } }
     val services =
       async { runCatching { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items }.map { ServiceInfo(it.metadata.namespace, it.metadata.name, it.spec.ports.map { p -> p.port }, it.metadata.labels.filterKeys { k -> k.startsWith("app.kubernetes.io/") }) } } }
     val nodes = async { runCatching { client.access.list(Listed.NODES) { client.listNodes().items }.map { it.status.nodeInfo.osImage } } }
@@ -146,9 +155,9 @@ class Integrations(context: Context) {
     // before the first cluster was put in use (null) can only be about that one.
     checkTxt(target == null || cluster == target) { txt(R.string.integrations_cluster_changed) }
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull() ?: h.exceptionOrNull()
-    _problem.value = failure?.let { it.message ?: it::class.simpleName }
+    _problem.value = failure?.let(diagnose)
     publish()
-    seen = Seen(g.getOrNull() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs, h.getOrNull() ?: seen.helm)
+    seen = Seen(g.getOrNull()?.map { it.name }?.toSet() ?: seen.groups, s.getOrNull() ?: seen.services, n.getOrNull() ?: seen.nodeOs, h.getOrNull() ?: seen.helm, g.getOrNull()?.associate { it.name to it.ordered() } ?: seen.versions)
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
     val all = integrationsOf(seen)
@@ -159,7 +168,7 @@ class Integrations(context: Context) {
   }
 
   private fun integrationsOf(seen: Seen) =
-    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty()) + Discovery.fromHelm(seen.helm)).map { Mimir.withTenant(it, _mimirTenant.value) }
+    (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions) + Discovery.fromHelm(seen.helm)).map { Mimir.withTenant(it, _mimirTenant.value) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
@@ -171,10 +180,12 @@ class Integrations(context: Context) {
     suspend fun silences(client: KubeClient, am: Integration): List<AmSilence> =
       client.get(am.service!!.proxyPath("/api/v2/silences"), ListSerializer(AmSilence.serializer()))
 
-    /** Every Argo CD Application, or those of [namespace]. */
-    suspend fun argoApps(client: KubeClient, namespace: String? = null): List<ArgoApp> = client.get(KubeClient.collection("/apis/argoproj.io/v1alpha1", "applications", namespace), ArgoAppList.serializer()).items
+    /** Every Argo CD Application served at [version], or those of [namespace]. */
+    suspend fun argoApps(client: KubeClient, version: String, namespace: String? = null): List<ArgoApp> =
+      client.get(KubeClient.collection("/apis/${KnownVersions.ARGO}/$version", "applications", namespace), ArgoAppList.serializer()).items
 
-    /** Every Rook CephCluster, or those of [namespace]. */
-    suspend fun cephClusters(client: KubeClient, namespace: String? = null): List<CephCluster> = client.get(KubeClient.collection("/apis/ceph.rook.io/v1", "cephclusters", namespace), CephClusterList.serializer()).items
+    /** Every Rook CephCluster served at [version], or those of [namespace]. */
+    suspend fun cephClusters(client: KubeClient, version: String, namespace: String? = null): List<CephCluster> =
+      client.get(KubeClient.collection("/apis/${KnownVersions.CEPH}/$version", "cephclusters", namespace), CephClusterList.serializer()).items
   }
 }

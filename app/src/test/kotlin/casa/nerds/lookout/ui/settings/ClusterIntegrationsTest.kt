@@ -1,8 +1,10 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.text.raw
@@ -16,7 +18,7 @@ class ClusterIntegrationsTest {
   private val certManager = Integration(IntegrationKind.CERT_MANAGER, raw("cert-manager.io"))
   private val talos = Integration(IntegrationKind.TALOS, raw("Talos"))
 
-  private fun known(cluster: String?, found: List<Integration>?, disabled: Set<String> = emptySet(), problem: String? = null) = Integrations.Known(cluster, found, disabled, problem)
+  private fun known(cluster: String?, found: List<Integration>?, disabled: Set<String> = emptySet(), problem: ReadFailure? = null) = Integrations.Known(cluster, found, disabled, problem)
 
   @Test
   fun anotherClustersPageListsNothingOfTheClusterInUse() {
@@ -27,9 +29,10 @@ class ClusterIntegrationsTest {
   @Test
   fun justPutInUseTheClusterWaitsForItsOwnIntegrations() {
     // Selected, while discovery still holds what the cluster used before had.
-    assertEquals(ClusterIntegrations.Looking(null), ClusterIntegrations.of("b", inUse = "b", known("a", listOf(argo, ceph), problem = "timeout")))
+    assertEquals(ClusterIntegrations.Looking(null), ClusterIntegrations.of("b", inUse = "b", known("a", listOf(argo, ceph), problem = ReadFailure.of(java.net.SocketTimeoutException("timeout")))))
     assertEquals(ClusterIntegrations.Looking(null), ClusterIntegrations.of("b", inUse = "b", known("b", null)))
-    assertEquals(ClusterIntegrations.Looking("forbidden"), ClusterIntegrations.of("b", inUse = "b", known("b", null, problem = "forbidden")))
+    val forbidden = ReadFailure.of(KubeApiException(403, "forbidden"))
+    assertEquals(ClusterIntegrations.Looking(forbidden), ClusterIntegrations.of("b", inUse = "b", known("b", null, problem = forbidden)))
   }
 
   @Test

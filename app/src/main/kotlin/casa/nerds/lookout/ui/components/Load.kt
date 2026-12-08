@@ -77,7 +77,7 @@ private fun <T> loadOf(resource: Resource<T>?): Load<T> {
   if (resource == null) return Load.Failed(stringResource(R.string.load_no_cluster))
   val loaded by resource.state.collectAsStateWithLifecycle()
   val value = loaded.value
-  val error = loaded.error
+  val error = loaded.error?.line()
   return when {
     value != null -> Load.Ready(value, error)
     error != null -> Load.Failed(error)

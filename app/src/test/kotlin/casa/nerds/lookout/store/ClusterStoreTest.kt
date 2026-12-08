@@ -1,0 +1,246 @@
+package casa.nerds.lookout.store
+
+import casa.nerds.lookout.kube.KubeconfigException
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ClusterStoreTest {
+  @get:Rule val folder = TemporaryFolder()
+
+  private val prefs = FakePrefs()
+  private val dir: File
+    get() = File(folder.root, "kubeconfigs")
+
+  /** A store over the same files and settings, as the app makes at each start. */
+  private suspend fun store() = ClusterStore(dir, prefs, FakeBox()).also { it.load() }
+
+  /** A kubeconfig of [contexts] (name to server), each its own cluster, all signing in with [token]. */
+  private fun kubeconfig(current: String, vararg contexts: Pair<String, String>, token: String = "abc123", dangling: String? = null) =
+    buildString {
+      appendLine("apiVersion: v1")
+      appendLine("kind: Config")
+      appendLine("current-context: $current")
+      appendLine("clusters:")
+      contexts.forEach { (name, server) -> append("- name: $name\n  cluster:\n    server: $server\n") }
+      appendLine("users:")
+      append("- name: robot\n  user:\n    token: $token\n")
+      appendLine("contexts:")
+      contexts.forEach { (name, _) -> append("- name: $name\n  context: {cluster: $name, user: robot}\n") }
+      // A context whose cluster the file does not hold.
+      dangling?.let { append("- name: $it\n  context: {cluster: nowhere, user: robot}\n") }
+    }
+
+  private val lab = "lab" to "https://10.0.0.1:6443"
+  private val home = "home" to "https://10.0.0.2:6443"
+  private val work = "work" to "https://k8s.example.com"
+
+  private fun files() = dir.list().orEmpty().sorted()
+
+  @Test
+  fun anImportIsSealedOnDiskAndItsCurrentContextIsPutInUse() = runTest {
+    val s = store()
+    assertEquals(listOf("lab", "home"), s.import(kubeconfig("home", lab, home, token = "s3cret-token")))
+    assertEquals(listOf("lab", "home"), s.clusters.value.map { it.context })
+    assertEquals("home", s.selected.value?.context)
+    val file = dir.listFiles()!!.single()
+    assertTrue(file.name.endsWith(".enc"))
+    val onDisk = file.readBytes().decodeToString()
+    assertFalse(onDisk.contains("s3cret-token"))
+    assertFalse(onDisk.contains("10.0.0.2"))
+    // The next start reads the same clusters and keeps the one in use.
+    val again = store()
+    assertEquals(s.clusters.value, again.clusters.value)
+    assertEquals("home", again.selected.value?.context)
+    assertEquals("https://10.0.0.2:6443", again.resolve(again.selected.value!!).server)
+  }
+
+  @Test
+  fun aSecondFileDoesNotTakeOverTheClusterInUse() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    s.import(kubeconfig("work", work))
+    assertEquals("lab", s.selected.value?.context)
+    assertEquals(2, files().size)
+    s.select(s.clusters.value.single { it.context == "work" })
+    assertEquals("work", store().selected.value?.context)
+  }
+
+  @Test
+  fun theSameContextsOnTheSameServersReplaceTheFileAndKeepWhatIsKeptPerCluster() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, token = "old"))
+    val before = s.clusters.value.single()
+    s.setReadOnly(before.key, true)
+    s.setNamespaces(before.key, listOf("apps", "apps", "web"))
+    s.import(kubeconfig("lab", lab, token = "new"))
+    val after = s.clusters.value.single()
+    assertEquals(before.key, after.key)
+    assertEquals(1, files().size)
+    assertEquals(setOf(before.key), s.readOnly.value)
+    assertEquals(mapOf(before.key to listOf("apps", "web")), s.namespaces.value)
+    // Another server under the same context name is another cluster.
+    s.import(kubeconfig("lab", "lab" to "https://10.9.9.9:6443"))
+    assertEquals(2, files().size)
+    assertEquals(2, s.clusters.value.map { it.fileId }.distinct().size)
+  }
+
+  @Test
+  fun aFileThatHoldsNoContextOrNoYamlIsRefusedAndNothingIsStored() = runTest {
+    val s = store()
+    assertTrue(runCatching { s.import("apiVersion: v1\nkind: Config\nclusters: []\n") }.exceptionOrNull() is KubeconfigException)
+    assertTrue(runCatching { s.import("{{ not yaml") }.isFailure)
+    assertEquals(emptyList<String>(), files())
+    assertEquals(emptyList<StoredCluster>(), s.clusters.value)
+    assertNull(s.selected.value)
+  }
+
+  @Test
+  fun removingTheFileInUseHandsOverAndForgetsWhatWasKeptForIt() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    s.import(kubeconfig("work", work))
+    val labFile = s.selected.value!!.fileId
+    val gone = s.clusters.value.filter { it.fileId == labFile }.map { it.key }
+    gone.forEach { s.setReadOnly(it, true) }
+    s.setNamespaces(gone.first(), listOf("apps"))
+    val workKey = s.clusters.value.single { it.context == "work" }.key
+    s.setReadOnly(workKey, true)
+
+    assertEquals(gone, s.remove(labFile))
+    assertEquals(listOf("work"), s.clusters.value.map { it.context })
+    assertEquals("work", s.selected.value?.context)
+    assertEquals(setOf(workKey), s.readOnly.value)
+    assertEquals(emptyMap<String, List<String>>(), s.namespaces.value)
+    assertEquals(1, files().size)
+    // As the next start reads them.
+    val again = store()
+    assertEquals(setOf(workKey), again.readOnly.value)
+    assertEquals(emptyMap<String, List<String>>(), again.namespaces.value)
+    assertEquals("work", again.selected.value?.context)
+  }
+
+  @Test
+  fun removingAFileNotInUseLeavesTheSelection() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    s.import(kubeconfig("work", work))
+    s.remove(s.clusters.value.single { it.context == "work" }.fileId)
+    assertEquals("lab", s.selected.value?.context)
+  }
+
+  @Test
+  fun removingTheLastFileLeavesNoneInUse() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    s.remove(s.selected.value!!.fileId)
+    assertNull(s.selected.value)
+    assertEquals(emptyList<StoredCluster>(), s.clusters.value)
+    assertNull(store().selected.value)
+  }
+
+  @Test
+  fun theDemoIsAddedOnceAndAnImportTakesOverFromIt() = runTest {
+    val s = store()
+    s.addDemo()
+    s.addDemo()
+    assertEquals(listOf(ClusterStore.DEMO_CONTEXT), s.clusters.value.map { it.context })
+    assertTrue(s.selected.value!!.demo)
+    s.import(kubeconfig("lab", lab))
+    assertEquals("lab", s.selected.value?.context)
+    assertTrue(store().clusters.value.any { it.demo })
+    s.remove(ClusterStore.DEMO_FILE)
+    assertFalse(s.clusters.value.any { it.demo })
+    assertFalse(store().clusters.value.any { it.demo })
+    assertEquals("lab", s.selected.value?.context)
+  }
+
+  @Test
+  fun aContextThatCannotOpenIsListedWithItsProblemAndNotPutInUse() = runTest {
+    val s = store()
+    s.import(kubeconfig("broken", lab, dangling = "broken"))
+    val broken = s.clusters.value.single { it.context == "broken" }
+    assertNotNull(broken.problem)
+    assertNull(broken.server)
+    assertEquals("lab", s.selected.value?.context)
+    // A file of no usable context puts nothing in use.
+    s.remove(broken.fileId)
+    s.import("apiVersion: v1\nkind: Config\ncurrent-context: broken\nclusters: []\nusers: []\ncontexts:\n- name: broken\n  context: {cluster: nowhere, user: robot}\n")
+    assertEquals(listOf("broken"), s.clusters.value.map { it.context })
+    assertNull(s.selected.value)
+  }
+
+  @Test
+  fun aFileThatCannotBeOpenedIsLeftOutAndTheOthersLoad() = runTest {
+    store().import(kubeconfig("lab", lab))
+    // Sealed by another key (the Keystore lost its own), and sealed but no kubeconfig.
+    File(dir, "11111111-1111-1111-1111-111111111111.enc").writeBytes("junk".toByteArray())
+    File(dir, "22222222-2222-2222-2222-222222222222.enc").writeBytes(FakeBox().seal("{{ not yaml".toByteArray()))
+    // Left behind by a write cut short: not a stored file.
+    File(dir, "33333333-3333-3333-3333-333333333333.tmp").writeBytes(FakeBox().seal(kubeconfig("work", work).toByteArray()))
+    val s = store()
+    assertEquals(listOf("lab"), s.clusters.value.map { it.context })
+    assertEquals("lab", s.selected.value?.context)
+    assertEquals(
+      listOf("11111111-1111-1111-1111-111111111111" to UnreadableFile.Why.SEALED, "22222222-2222-2222-2222-222222222222" to UnreadableFile.Why.NOT_KUBECONFIG),
+      s.unreadable.value.map { it.fileId to it.why }.sortedBy { it.first },
+    )
+  }
+
+  @Test
+  fun anUnreadableFileIsRemovedWithWhatWasKeptForItsContexts() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    val lost = "11111111-1111-1111-1111-111111111111"
+    // Sealed by a key the Keystore no longer holds, after a context of it was set read-only and given namespaces.
+    File(dir, "$lost.enc").writeBytes("junk".toByteArray())
+    s.setReadOnly("$lost/old", true)
+    s.setNamespaces("$lost/old", listOf("apps"))
+    val labKey = s.clusters.value.single().key
+    s.setReadOnly(labKey, true)
+    val again = store()
+    assertEquals(listOf(lost), again.unreadable.value.map { it.fileId })
+    assertEquals(listOf("$lost/old"), again.remove(lost))
+    assertFalse(File(dir, "$lost.enc").exists())
+    assertEquals(emptyList<UnreadableFile>(), again.unreadable.value)
+    assertEquals(setOf(labKey), again.readOnly.value)
+    assertEquals(emptyMap<String, List<String>>(), again.namespaces.value)
+    // The cluster in use stays, and the next start finds nothing to list.
+    assertEquals("lab", again.selected.value?.context)
+    assertEquals(emptyList<UnreadableFile>(), store().unreadable.value)
+  }
+
+  @Test
+  fun withNoFileNothingIsInUseAndAForgottenSelectionIsDropped() = runTest {
+    assertEquals(emptyList<StoredCluster>(), store().clusters.value)
+    prefs.edit().putString("selected", "gone/lab").apply()
+    val s = store()
+    assertNull(s.selected.value)
+    // Nothing in use: the next import is put in use.
+    s.import(kubeconfig("lab", lab))
+    assertEquals("lab", s.selected.value?.context)
+    assertNotEquals("gone/lab", s.selected.value?.key)
+  }
+
+  @Test
+  fun theReadOnlySwitchIsKeptPerClusterAcrossStarts() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    val (a, b) = s.clusters.value.map { it.key }
+    s.setReadOnly(a, true)
+    s.setReadOnly(b, true)
+    s.setReadOnly(b, false)
+    assertEquals(setOf(a), s.readOnly.value)
+    assertEquals(setOf(a), store().readOnly.value)
+    s.setNamespaces(a, emptyList())
+    assertEquals(emptyMap<String, List<String>>(), store().namespaces.value)
+  }
+}

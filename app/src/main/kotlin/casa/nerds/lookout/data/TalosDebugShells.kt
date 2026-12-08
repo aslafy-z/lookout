@@ -15,37 +15,45 @@ import kotlinx.coroutines.flow.flow
  * The debug containers of one cluster's Talos machines: a root shell on a machine through the
  * Talos API, where a privileged pod is not wanted or Kubernetes is down. The Talos API has no
  * dry run. Pulling the image and running the container both pass the [gate], so a read-only
- * cluster refuses them before anything is sent.
+ * cluster refuses them before anything is sent. The pull takes a proof of the device unlock and
+ * opens the machine's shell window; the container runs only while that window is open.
  */
 class TalosDebugShells(
   private val gate: WriteGate,
+  private val covers: (ExecTarget) -> Boolean,
+  private val opened: (ExecTarget, Confirmed) -> Unit,
   private val pulls: suspend (TalosDebugRun) -> Flow<Image.ImageServicePullResponse>,
   private val ttys: suspend (TalosDebugRun, image: String) -> Tty,
 ) {
   /**
-   * Pulls the image of [run] onto its machine: how far the pull is, each time the machine says,
-   * the last state holding the name the image is stored under. Fails in a few words, a refusal
-   * naming the role it takes.
+   * Pulls the image of [run] onto [machine] with [proof]: how far the pull is, each time the
+   * machine says, the last state holding the name the image is stored under. Once pulled, the
+   * machine's shell window opens in the same confirmed operation. Fails in a few words, a
+   * refusal naming the role it takes.
    */
-  fun pull(run: TalosDebugRun): Flow<PullState> = flow {
-    gate.check()
-    var state = PullState()
-    emit(state)
-    flow { emitAll(pulls(run)) }
-      .catch { throw TxtException(TalosDebug.failure(it)) }
-      .collect {
-        state = state.fold(it)
-        emit(state)
-      }
+  fun pull(run: TalosDebugRun, machine: String, proof: Proof?): Flow<PullState> = flow {
+    gate.confirmed(proof) { confirmed ->
+      gate.send(confirmed)
+      var state = PullState()
+      emit(state)
+      flow { emitAll(pulls(run)) }
+        .catch { throw TxtException(TalosDebug.failure(it)) }
+        .collect {
+          state = state.fold(it)
+          emit(state)
+        }
+      opened(target(machine), confirmed)
+    }
   }
 
   /**
-   * A terminal session in the debug container of [run], made from [image] as the pull named
-   * it. It connects, and the container is created, when its events are collected.
+   * A terminal session in the debug container of [run] on [machine], made from [image] as the
+   * pull named it. It connects, and the container is created, when its events are collected.
+   * Refused outside the machine's open shell window.
    */
-  suspend fun terminal(run: TalosDebugRun, image: String): TerminalSession {
-    gate.check()
-    return TerminalSession(gate, ttys(run, image))
+  suspend fun terminal(run: TalosDebugRun, machine: String, image: String): TerminalSession {
+    pass(gate, covers, target(machine))
+    return TerminalSession(gate, { covers(target(machine)) }, ttys(run, image))
   }
 
   companion object {

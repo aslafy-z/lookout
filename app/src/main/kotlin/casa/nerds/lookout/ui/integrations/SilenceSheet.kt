@@ -1,7 +1,9 @@
 package casa.nerds.lookout.ui.integrations
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,6 +31,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +63,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
@@ -67,7 +72,7 @@ import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
-typealias AlertSend = suspend (AlertWrite, send: Boolean) -> Sent
+typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
 
 private val DURATIONS = listOf(R.string.silence_1h to Duration.ofHours(1), R.string.silence_4h to Duration.ofHours(4), R.string.silence_24h to Duration.ofHours(24))
 
@@ -172,18 +177,20 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
         Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (m.isRegex) {
           // Only a regular expression is worth typing: an exact value comes from the alert.
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
-            val label = stringResource(R.string.silence_regex_of, m.name)
-            BasicTextField(
-              value = m.value,
-              onValueChange = { onChange(m.copy(value = it)) },
-              singleLine = true,
-              textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = MaterialTheme.colorScheme.onSurface),
-              cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp).semantics { contentDescription = label },
-            )
-          }
+          val label = stringResource(R.string.silence_regex_of, m.name)
+          val fill = MaterialTheme.colorScheme.surface
+          val frame = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+          BasicTextField(
+            value = m.value,
+            onValueChange = { onChange(m.copy(value = it)) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            // The frame is part of the field, so the keyboard opening keeps all of it in view, not only the line of text.
+            decorationBox = { text -> Box(Modifier.background(fill, Corners.inset).border(1.dp, frame, Corners.inset).padding(horizontal = 8.dp, vertical = 12.dp)) { text() } },
+          )
         } else {
           Text(m.value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
         }
@@ -223,12 +230,14 @@ private fun AlertWriteSheet(
 
   LaunchedEffect(action) {
     error = null
-    if (action != null) runCatching { write(action, false) }.onSuccess { request = action to it }.onFailure { error = it.message }
+    if (action != null) runCatching { write(action, false, null) }.onSuccess { request = action to it }.onFailure { error = it.message }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
 
-  ModalBottomSheet(onDismissRequest = { onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+  // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
+  val pinned by rememberUpdatedState(busy)
+  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(title, style = MaterialTheme.typography.headlineSmall)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -262,8 +271,7 @@ private fun AlertWriteSheet(
           error = null
           scope.launch {
             try {
-              requireUnlock(context, title, "$alertmanager · $cluster")
-              write(confirmed, true)
+              write(confirmed, true, requireUnlock(context, title, "$alertmanager · $cluster"))
               onDone(done)
             } catch (e: Exception) {
               error = e.message
@@ -276,7 +284,7 @@ private fun AlertWriteSheet(
       ) {
         Text(stringResource(R.string.write_confirm))
       }
-      TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+      TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
 }

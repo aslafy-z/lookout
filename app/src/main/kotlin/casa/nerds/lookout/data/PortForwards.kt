@@ -56,8 +56,10 @@ data class PortForward(
 }
 
 /**
- * The port-forwards of one cluster: starting one passes the [gate], so a read-only cluster
- * refuses it before a port is opened, and so does every connection made to it later.
+ * The port-forwards of one cluster: starting one passes the [gate] with a proof of the device
+ * unlock, so a read-only cluster or a missing proof refuses it before a port is opened. Every
+ * connection made to it later passes the read-only gate: the forward is the operation the
+ * owner confirmed.
  */
 class ClusterForwards(private val clusterKey: String, private val gate: WriteGate, private val tunnels: suspend () -> KubePortForward) {
   /**
@@ -65,10 +67,8 @@ class ClusterForwards(private val clusterKey: String, private val gate: WriteGat
    * [forwards] until stopped there. [localPort] is tried first when given (0 leaves the choice to the system), then the target's
    * own number; when neither is free the system picks one.
    */
-  fun start(forwards: PortForwards, target: ForwardTarget, localPort: Int? = null): PortForward {
-    gate.check()
-    return forwards.start(clusterKey, clusterKey.substringAfter('/'), target, localPort, gate::check, tunnels)
-  }
+  suspend fun start(forwards: PortForwards, target: ForwardTarget, proof: Proof?, localPort: Int? = null): PortForward =
+    gate.write(dryRun = false, proof = proof) { forwards.start(clusterKey, clusterKey.substringAfter('/'), target, localPort, gate::check, tunnels) }
 }
 
 /**

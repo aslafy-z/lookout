@@ -8,13 +8,23 @@ import casa.nerds.lookout.kube.Sent
  * none. Adding one is a write like any other, checked first with a server-side dry run and
  * refused, dry run included, on a read-only cluster. It cannot be undone.
  */
-class DebugContainers(private val gate: WriteGate, private val debug: suspend () -> KubeDebug) {
+class DebugContainers(private val gate: WriteGate, private val opened: (ExecTarget, Confirmed) -> Unit, private val debug: suspend () -> KubeDebug) {
 
   /** The debug container Lookout added next to [target]'s container that runs now, if there is one. */
   suspend fun running(target: ExecTarget): String? = debug().running(target.namespace, target.pod, target.container)
 
-  /** Adds the debug container [name] running [image] next to [target]'s container, or with [dryRun] has the API server check that it would. */
-  suspend fun add(target: ExecTarget, name: String, image: String, dryRun: Boolean): Sent = gate.pass { debug().add(target.namespace, target.pod, target.container, name, image, dryRun) }
+  /**
+   * Adds the debug container [name] running [image] next to [target]'s container, or with
+   * [dryRun] has the API server check that it would. An addition is sent only with [proof],
+   * and opens the shell window of the new container in the same confirmed operation.
+   */
+  suspend fun add(target: ExecTarget, name: String, image: String, dryRun: Boolean, proof: Proof?): Sent =
+    if (dryRun) gate.write(dryRun = true, proof = null) { debug().add(target.namespace, target.pod, target.container, name, image, dryRun = true) }
+    else
+      gate.confirmed(proof) { confirmed ->
+        gate.send(confirmed)
+        debug().add(target.namespace, target.pod, target.container, name, image, dryRun = false).also { opened(target.copy(container = name), confirmed) }
+      }
 
   /** Returns once the debug container [name] of [target]'s pod runs, or fails with why it does not. */
   suspend fun awaitRunning(target: ExecTarget, name: String) = debug().awaitRunning(target.namespace, target.pod, name)

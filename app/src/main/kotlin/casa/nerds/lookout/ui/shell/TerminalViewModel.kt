@@ -8,6 +8,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.data.Unlocked
 import casa.nerds.lookout.data.TerminalEvent
 import casa.nerds.lookout.data.TerminalSession
 import casa.nerds.lookout.navigation.ShellKey
@@ -95,14 +96,15 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
     connect()
   }
 
-  /** The owner confirmed again on this screen. */
-  fun unlock() {
-    place?.let(app.shell::unlock)
+  /** The owner confirmed again on this screen: [proof] opens the shell window of its container. */
+  suspend fun unlock(proof: Unlocked) {
+    val at = place ?: return
+    app.data(cluster ?: return).unlockShell(at.target, proof)
   }
 
   /**
    * Moves this screen to the debug container [name] of the same pod and opens a shell there.
-   * The owner has just confirmed for it, by adding it or by asking for it again.
+   * The debug container sheet opened its shell window, by adding it or with a new unlock.
    */
   fun useDebugContainer(name: String) {
     val from = place ?: return
@@ -110,8 +112,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
     val next = from.copy(target = from.target.copy(container = name))
     place = next
     shell = DEBUG_SHELL
-    app.shell.unlock(next)
-    _state.update { it.copy(unlocked = true, container = name, shell = DEBUG_SHELL, noShell = false) }
+    _state.update { it.copy(unlocked = app.shell.covers(next), container = name, shell = DEBUG_SHELL, noShell = false) }
     connect()
   }
 
@@ -129,7 +130,7 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
         var open: TerminalSession? = null
         val end =
           try {
-            val opened = key.talos?.let { app.data(cluster).talosDebug.terminal(it.run, it.image) } ?: app.data(cluster).terminal(at.target, argv)
+            val opened = key.talos?.let { app.data(cluster).talosDebug.terminal(it.run, it.machine, it.image) } ?: app.data(cluster).terminal(at.target, argv)
             open = opened
             session = opened
             size?.let { (columns, rows) -> opened.resize(columns, rows) }

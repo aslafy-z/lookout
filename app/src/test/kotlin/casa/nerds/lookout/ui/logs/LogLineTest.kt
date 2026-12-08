@@ -13,7 +13,7 @@ class LogLineTest {
 
   @Test
   fun parsesTheTimestampTheApiAdds() {
-    val l = LogLine.parse("2026-12-04T17:46:54.271705141Z started", "web-1")
+    val l = LogLine.parse("2026-12-04T17:46:54.271705141Z started", "web-1", java.time.ZoneOffset.UTC, java.time.LocalDate.of(2026, 12, 4))
     assertEquals("17:46:54", l.time)
     assertEquals("started", l.text)
     assertEquals("web-1", l.source)
@@ -80,7 +80,19 @@ class LogLineTest {
   @Test
   fun showsThePhonesTimeZone() {
     TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"))
-    assertEquals("23:05:47", LogLine.parse("2026-12-04T22:05:47.159Z hello").time)
+    assertEquals("23:05:47", LogLine.parse("2026-12-04T22:05:47.159Z hello", today = java.time.LocalDate.of(2026, 12, 4)).time)
+  }
+
+  @Test
+  fun aLiveLineOfAnotherDayCarriesItsDate() {
+    // A container quiet for days still sends its last lines: their time alone would read as today.
+    val zone = java.time.ZoneId.of("Europe/Paris")
+    val today = java.time.LocalDate.of(2026, 12, 6)
+    fun time(stamp: String) = LogLine.parse("$stamp started", "web-1", zone, today).time
+    assertEquals("11-20 17:48:49", time("2026-11-20T16:48:49Z"))
+    assertEquals("09:15:00", time("2026-12-06T08:15:00Z"))
+    // The evening before in UTC is already today in Paris.
+    assertEquals("00:30:00", time("2026-12-05T23:30:00Z"))
   }
 
   @Test

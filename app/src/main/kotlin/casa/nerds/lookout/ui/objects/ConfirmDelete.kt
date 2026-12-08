@@ -1,0 +1,215 @@
+package casa.nerds.lookout.ui.objects
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Proof
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.kube.DeleteScope
+import casa.nerds.lookout.kube.Deletes
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.line
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.launch
+
+/**
+ * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
+ * server-side dry run and the exact request, then the screen lock, whose proof the data layer
+ * demands. A Namespace or a CRD asks for its name to be typed. A force delete of a pod warns that
+ * its containers may still run, and names the [finalizers] it leaves in place. While the request
+ * is out the sheet cannot be swiped away. [onDone] gets what the API server answered, in words,
+ * or null when cancelled.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfirmDelete(
+  action: WriteAction.Delete,
+  cluster: String,
+  gitOpsOwner: String?,
+  finalizers: List<String>,
+  scope: suspend () -> DeleteScope,
+  write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
+  onDone: (String?) -> Unit,
+) {
+  val context = LocalContext.current
+  val coroutines = rememberCoroutineScope()
+  var check by remember { mutableStateOf<String?>(null) }
+  var checkFailed by remember { mutableStateOf(false) }
+  var request by remember { mutableStateOf<Sent?>(null) }
+  var goes by remember { mutableStateOf<DeleteScope?>(null) }
+  var goesFailed by remember { mutableStateOf<ReadFailure?>(null) }
+  var typed by remember { mutableStateOf("") }
+  var busy by remember { mutableStateOf(false) }
+  var error by remember { mutableStateOf<String?>(null) }
+  val typing = Deletes.typed(action.kind, action.group)
+
+  LaunchedEffect(action) {
+    runCatching { write(action, true, null) }
+      .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
+      .onFailure { check = said(context, it); checkFailed = true }
+  }
+  // A force delete is of a pod already being deleted: what goes with it went with the first delete.
+  LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
+
+  val pinned by rememberUpdatedState(busy)
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !pinned })
+  ModalBottomSheet(onDismissRequest = { if (!pinned) onDone(null) }, sheetState = sheet) {
+    // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
+    Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind), style = MaterialTheme.typography.headlineSmall)
+        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(16.dp)) {
+            Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+            Text(if (action.namespace.isEmpty()) stringResource(R.string.write_target_cluster, cluster) else stringResource(R.string.write_target, action.namespace, cluster), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+        }
+        Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
+        if (action.force) {
+          Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+          if (finalizers.isNotEmpty()) Text(pluralStringResource(R.plurals.delete_force_finalizers, finalizers.size, finalizers.joinToString()), style = MaterialTheme.typography.bodyMedium)
+        } else {
+          Goes(action, goes, goesFailed)
+        }
+        if (gitOpsOwner != null) Text(stringResource(R.string.write_gitops, gitOpsOwner), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Details(listOf(stringResource(R.string.delete_detail)))
+        request?.let { sent ->
+          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Selectable {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                  sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+                }
+              }
+            }
+          }
+        }
+      }
+      // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
+      Selectable(enabled = checkFailed) { Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (typing) {
+        OutlinedTextField(
+          value = typed,
+          onValueChange = { typed = it },
+          enabled = !busy,
+          singleLine = true,
+          label = { Text(stringResource(R.string.delete_type_name, action.name)) },
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+          textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono),
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      Button(
+        enabled = !busy && check != null && !checkFailed && (!typing || typed == action.name),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+        onClick = {
+          busy = true
+          error = null
+          coroutines.launch {
+            try {
+              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
+              onDone(deleted(context, action, write(action, false, unlocked)))
+            } catch (e: Exception) {
+              error = said(context, e)
+            } finally {
+              busy = false
+            }
+          }
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+      ) {
+        Text(stringResource(R.string.write_confirm))
+      }
+      TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+    }
+  }
+}
+
+/** What goes with the delete, as its lines, or that it is being counted. */
+@Composable
+private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(stringResource(R.string.delete_goes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      when {
+        scope != null -> {
+          Deletes.summary(action.kind, action.group, scope).forEach { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
+          // A CRD's objects are counted by listing them; what a namespace holds and what an object owns come from the index.
+          if (!(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        failed != null -> Selectable { Text(failed.line(R.string.delete_count_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        else -> Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+  }
+}
+
+/** What the page says once the API server took the delete: gone, or still there and why. */
+private fun deleted(context: Context, action: WriteAction.Delete, sent: Sent): String {
+  val stays = sent.stays ?: return context.getString(R.string.delete_done, action.name)
+  val pod = action.kind == "Pod" && action.group.isNullOrEmpty()
+  return if (stays.isEmpty()) context.getString(if (pod) R.string.delete_stays else R.string.delete_stays_cleanup, action.name) else context.resources.getQuantityString(R.plurals.delete_stays_held, stays.size, action.name, stays.joinToString())
+}
+
+/** The title of a delete's sheet, for the screen lock prompt and the sheets that name it. */
+@StringRes
+internal fun deleteTitle(a: WriteAction.Delete): Int = if (a.force) R.string.delete_force_title else if (a.kind == "Pod" && a.group.isNullOrEmpty()) R.string.write_delete_pod_title else R.string.delete
+
+/** The one line that says what a delete of [a] does. */
+@StringRes
+internal fun deleteEffect(a: WriteAction.Delete): Int {
+  val builtIn = a.group.isNullOrEmpty()
+  return when {
+    a.force -> R.string.delete_force_effect
+    a.kind == "Pod" && builtIn -> if (a.owned) R.string.write_delete_pod_effect else R.string.write_delete_pod_effect_bare
+    a.kind == "Namespace" && builtIn -> R.string.delete_effect_namespace
+    a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim
+    Deletes.typed(a.kind, a.group) -> R.string.delete_effect_crd
+    else -> R.string.delete_effect
+  }
+}

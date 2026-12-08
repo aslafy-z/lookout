@@ -40,7 +40,7 @@ suspend fun <T> talosCall(block: suspend () -> T): T =
   try {
     withTimeout(TIMEOUT) { block() }
   } catch (e: TimeoutCancellationException) {
-    throw TxtException(txt(R.string.talos_api_no_answer, TIMEOUT / 1000))
+    throw TxtException(txt(R.string.talos_api_no_answer, TIMEOUT / 1000), e)
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
@@ -52,7 +52,8 @@ fun <T> Flow<T>.talosWorded(): Flow<T> = catch { e -> throw if (e is Exception &
 
 /** [e], the failure of a Talos call, in a few words; one Lookout already worded stays as it is. */
 private fun talosFailure(e: Exception): Exception {
-  if (e is GrpcException) return TxtException(grpcFailure(e.code, e.message.orEmpty()))
+  // The cause stays: a read's failure is put in its kind from it (`ReadFailure`).
+  if (e is GrpcException) return TxtException(grpcFailure(e.code, e.message.orEmpty()), e)
   if (e is TxtException) return e
   val m = e.message.orEmpty()
   return TxtException(
@@ -62,6 +63,7 @@ private fun talosFailure(e: Exception): Exception {
       "no route to host" in m -> txt(R.string.talos_api_unreachable_why, "no route to host")
       "Failed to connect" in m -> txt(R.string.talos_api_unreachable_why, txt(R.string.talos_api_no_connection_to, m.substringAfter("Failed to connect to ").trimStart('/').take(60)))
       else -> talosSaid(m.substringAfterLast("desc = ").trim('"', ' ').take(120))
-    }
+    },
+    e,
   )
 }

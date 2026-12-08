@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,9 +8,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -65,7 +63,8 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
-  val debug = remember { app.data(cluster).debug }
+  val data = remember { app.data(cluster) }
+  val debug = data.debug
   // A name serves once: a container that was added keeps it, whether or not it then starts.
   var name by remember { mutableStateOf(KubeDebug.newName()) }
   var image by remember { mutableStateOf(app.shellSettings.debugImage(cluster.key) ?: KubeDebug.DEFAULT_IMAGE) }
@@ -86,7 +85,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
     if (running == null || reuse != null || image.isBlank()) return@LaunchedEffect
     // The image is being typed: the API server is asked once it stands still.
     delay(CHECK_AFTER_MS)
-    runCatching { debug.add(target, name, image.trim(), dryRun = true) }
+    runCatching { debug.add(target, name, image.trim(), dryRun = true, proof = null) }
       .onSuccess {
         request = it
         check = context.getString(R.string.write_dry_run_ok)
@@ -123,20 +122,12 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
       } else {
         Text(stringResource(R.string.debug_warning), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(R.string.debug_image), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-          Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-            BasicTextField(
-              value = image,
-              onValueChange = { image = it },
-              enabled = !busy,
-              singleLine = true,
-              textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
-              cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-              keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
-              modifier = Modifier.fillMaxWidth(),
-            )
-          }
-        }
+        InsetField(
+          value = image,
+          onValueChange = { image = it },
+          enabled = !busy,
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
+        )
         request?.let { sent ->
           Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
@@ -173,13 +164,14 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
           scope.launch {
             try {
               if (reuse != null) {
-                if (!app.shell.covers(ShellPlace(cluster.key, target.copy(container = reuse)))) requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse · ${cluster.context}")
+                val place = target.copy(container = reuse)
+                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, "${target.namespace}/${target.pod} · $reuse · ${cluster.context}"))
                 onDone(reuse)
               } else {
                 val chosen = image.trim()
                 val added = name
-                requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container} · ${cluster.context}")
-                debug.add(target, added, chosen, dryRun = false)
+                // The addition opens the new container's shell window too: its shell opens without a second prompt.
+                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container} · ${cluster.context}"))
                 name = KubeDebug.newName()
                 app.shellSettings.setDebugImage(cluster.key, chosen)
                 starting = added

@@ -6,8 +6,14 @@ import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.ServiceRef
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.ServiceSelectors
+import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosCatalog
@@ -89,11 +95,31 @@ class DemoDataSetTest {
   }
 
   @Test
+  fun linksTheServiceInFrontOfAWorkloadsPods() = runBlocking {
+    val deployment = data.list("apps/v1/deployments").orEmpty().single { it["metadata"]!!.jsonObject["name"]!!.jsonPrimitive.content == "immich-server" }
+    val labels = deployment["spec"]!!.jsonObject["template"]!!.jsonObject["metadata"]!!.jsonObject["labels"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
+    assertEquals(listOf("immich-server"), ServiceSelectors.matching(kube.serviceSelectors("media"), labels))
+  }
+
+  @Test
   fun holdsTheProblemsNowShows() = runBlocking {
     val states = kube.podSummaries().groupBy { it.state }
     assertTrue(states[PodState.FAIL].orEmpty().any { it.name.startsWith("immich-machine-learning") })
     assertTrue(states[PodState.PENDING].orEmpty().any { it.name.startsWith("frigate") && it.unscheduled })
     assertTrue(data.list("v1/events").orEmpty().any { (it["type"] as? JsonPrimitive)?.content == "Warning" })
+  }
+
+  @Test
+  fun holdsAVolumeFillingUpAndOneNearlyFull() = runBlocking {
+    val claims = kube.get("/api/v1/persistentvolumeclaims", ClaimList.serializer()).items
+    val use = VolumeStats.read(kube, kube.listNodes().items.map { it.metadata.name }, claims)
+    assertEquals(emptyList<String>(), use.unread)
+    val items = Attention.volumes(use).map { it as AttentionItem.VolumeFilling }
+    assertEquals(listOf("pg-main-1" to Severity.FAIL, "immich-library" to Severity.WARN), items.map { it.name to it.severity })
+    assertEquals(2, items.last().pods.size)
+    // Every claim a running pod mounts reports its own size, not the host's disk.
+    assertTrue(use.fills.values.none { it.shared })
+    assertTrue(use.fills.size >= 15)
   }
 
   @Test

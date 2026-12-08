@@ -1,0 +1,106 @@
+{
+  "node": {
+    "nodeName": "lookout-control-plane",
+    "startTime": "2026-12-05T15:53:30Z"
+  },
+  "pods": [
+    {
+      "podRef": {
+        "name": "vmsingle-lookout-79bc5869d6-5v7wd",
+        "namespace": "monitoring",
+        "uid": "7653ae58-3a69-4572-8447-97ea603cc228"
+      },
+      "startTime": "2026-12-07T05:06:03Z",
+      "volume": [
+        {
+          "time": "2026-12-07T23:13:49Z",
+          "availableBytes": 3999987712,
+          "capacityBytes": 4000000000,
+          "usedBytes": 12288,
+          "inodesFree": 999991,
+          "inodes": 1000000,
+          "inodesUsed": 9,
+          "name": "scrape"
+        },
+        {
+          "time": "2026-12-07T23:13:49Z",
+          "availableBytes": 3999987712,
+          "capacityBytes": 4000000000,
+          "usedBytes": 12288,
+          "inodesFree": 999991,
+          "inodes": 1000000,
+          "inodesUsed": 9,
+          "name": "kube-api-access-dvk4d"
+        },
+        {
+          "time": "2026-12-07T23:13:49Z",
+          "availableBytes": 37500000000,
+          "capacityBytes": 250000000000,
+          "usedBytes": 212500000000,
+          "inodesFree": 12500000,
+          "inodes": 15000000,
+          "inodesUsed": 2500000,
+          "name": "data",
+          "pvcRef": {
+            "name": "vmsingle-data",
+            "namespace": "monitoring"
+          }
+        }
+      ]
+    },
+    {
+      "podRef": {
+        "name": "vlsingle-lookout-7fb7ff8cdb-rw4zt",
+        "namespace": "logging",
+        "uid": "b4b48858-b51c-454d-b125-efda42794594"
+      },
+      "startTime": "2026-12-07T05:06:07Z",
+      "volume": [
+        {
+          "time": "2026-12-07T23:13:57Z",
+          "availableBytes": 37500000000,
+          "capacityBytes": 250000000000,
+          "usedBytes": 212500000000,
+          "inodesFree": 12500000,
+          "inodes": 15000000,
+          "inodesUsed": 2500000,
+          "name": "data",
+          "pvcRef": {
+            "name": "vlsingle-data",
+            "namespace": "logging"
+          }
+        },
+        {
+          "time": "2026-12-07T23:13:57Z",
+          "availableBytes": 3999987712,
+          "capacityBytes": 4000000000,
+          "usedBytes": 12288,
+          "inodesFree": 999991,
+          "inodes": 1000000,
+          "inodesUsed": 9,
+          "name": "kube-api-access-g8s56"
+        }
+      ]
+    },
+    {
+      "podRef": {
+        "name": "slow-db-1",
+        "namespace": "rollout",
+        "uid": "336cdd42-843e-47a4-aa47-9eaba69c273f"
+      },
+      "startTime": "2026-12-07T05:06:19Z",
+      "volume": [
+        {
+          "time": "2026-12-07T23:13:29Z",
+          "availableBytes": 3999987712,
+          "capacityBytes": 4000000000,
+          "usedBytes": 12288,
+          "inodesFree": 999991,
+          "inodes": 1000000,
+          "inodesUsed": 9,
+          "name": "kube-api-access-glg76"
+        }
+      ]
+    }
+  ]
+}

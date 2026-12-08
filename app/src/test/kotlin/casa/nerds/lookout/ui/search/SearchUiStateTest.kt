@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.talos.Definitions
+import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
@@ -49,7 +50,7 @@ class SearchUiStateTest {
     val s = searchUiState("c", idx, null, "cephcluster", 50, cat, CustomList(kind, objects, null), talos = false)
     assertEquals(listOf("rook-ceph", "grafana-dashboard-cephcluster"), s.hits.map { it.obj.name })
     assertEquals(null, s.kindFilter)
-    assertEquals(null, searchUiState("c", idx, null, "cephcluster", 50, cat, CustomList(kind, null, "forbidden"), talos = false).problem)
+    assertEquals(null, searchUiState("c", idx, null, "cephcluster", 50, cat, CustomList(kind, null, raw("forbidden")), talos = false).problem)
   }
 
   private val withReleases =
@@ -200,10 +201,10 @@ class SearchUiStateTest {
     val reading = talos("talos:members", types = TalosTypes(null, null))
     assertTrue(reading.indexing)
     assertFalse(talos("members", types = TalosTypes(null, null)).indexing)
-    val failed = talos("talos:members", types = TalosTypes(null, "Talos API: no answer in 10 s"))
+    val failed = talos("talos:members", types = TalosTypes(null, raw("Talos API: no answer in 10 s")))
     assertFalse(failed.indexing)
-    assertEquals("Talos API: no answer in 10 s", failed.problem)
-    assertEquals(null, talos("members", types = TalosTypes(null, "Talos API: no answer in 10 s")).problem)
+    assertEquals(raw("Talos API: no answer in 10 s"), failed.problem)
+    assertEquals(null, talos("members", types = TalosTypes(null, raw("Talos API: no answer in 10 s"))).problem)
   }
 
   private val family =
@@ -224,6 +225,14 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun completionsIgnoreTheCaseAKeyboardPutsIn() {
+    // A phone keyboard corrects `pvc` into `PVC`; Kubernetes names and kinds are lower case.
+    assertEquals(listOf("uses:cm/web-config"), family("uses:CM/").completions)
+    assertEquals(listOf("of:deploy/web", "of:rs/web-1"), family("of:We").completions)
+    assertEquals(listOf("kind:deploy"), family("kind:Dep").completions)
+  }
+
+  @Test
   fun anOwnerThatIsNotThereIsSaidAndListsNothing() {
     val s = family("kind:pod of:deploy/gone ")
     assertEquals("deploy/gone", s.notFound)
@@ -238,6 +247,6 @@ class SearchUiStateTest {
     val read = family("uses:cm/web-config ", UsesRead(setOf("media/web-1-a"), null))
     assertFalse(read.indexing)
     assertEquals(listOf("web-1-a"), read.hits.map { it.obj.name })
-    assertEquals("forbidden", family("uses:cm/web-config ", UsesRead(null, "forbidden")).problem)
+    assertEquals(raw("forbidden"), family("uses:cm/web-config ", UsesRead(null, raw("forbidden"))).problem)
   }
 }

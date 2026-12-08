@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class TalosLogState(val lines: List<LogLine> = emptyList(), val loading: Boolean = true, val error: String? = null, val follow: Boolean = false, val filter: String = "")
+data class TalosLogState(val lines: List<LogLine> = emptyList(), val loading: Boolean = true, val error: ReadFailure? = null, val follow: Boolean = false, val filter: String = "")
 
 /**
  * A Talos service's log, or the kernel's, read through the Talos API as one followed stream: it
@@ -81,7 +82,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
-          _state.update { it.copy(follow = false, loading = false, error = e.message ?: e::class.simpleName) }
+          _state.update { it.copy(follow = false, loading = false, error = app.failure(e)) }
         }
       }
   }

@@ -3,7 +3,9 @@
 
 Reads the cluster through `kubectl proxy`, as Lookout reads it, and writes what the in-app demo
 answers with to app/src/main/assets/demo/cluster.json: discovery, every listable kind, the
-pod table, a few log lines per container, and the alerts and silences of the Alertmanager.
+pod table, a few log lines per container, the alerts and silences of the Alertmanager, and
+what each kubelet's stats/summary tells of the claims' volumes (see kubelets). The status of
+each autoscaler, disruption budget and quota is made from the pods held (see policies).
 
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
@@ -29,10 +31,11 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,6 +68,30 @@ TALOS_KERNELS = {"v1.14.6": "6.18.63-talos"}
 CONTROL_PLANE_DISK = 256_060_514_304
 WORKER_DISKS = (512_110_190_592, 1_000_204_886_016)
 TALOS_PARTITIONS = 1 << 30
+# How full the volume of a claim is, in percent: the volumes of the demo homelab are host paths
+# in Docker, which a kubelet measures as the host's disk, so each claim reports a fill of its
+# own size instead. Two need a person: the photo library filling up, a database nearly full.
+# Any other claim takes one between FILL_LOW and FILL_HIGH, from its name.
+VOLUME_FILLS = {("media", "immich-library"): 91.3, ("databases", "pg-main-1"): 96.2}
+FILL_LOW, FILL_HIGH = 12, 64
+# What ext4 keeps for itself of a volume, and the bytes it gives each inode.
+FILESYSTEM_SHARE = 0.984
+BYTES_PER_INODE = 16384
+# The CPU each autoscaler of the homelab reads, in percent of what its pods ask for: the demo
+# has no metrics-server, so an autoscaler reports this load instead. Immich's server is held at
+# its maximum past its target. An autoscaler missing here stops the capture.
+AUTOSCALER_LOADS = {("media", "immich-server"): 92}
+# How long before the capture the autoscalers last scaled and the conditions of the autoscalers
+# and budgets last moved: after the homelab was made.
+AUTOSCALER_SETTLED = timedelta(minutes=8)
+# The kinds of the homelab's manifests a capture older than them is brought up to (see policies).
+POLICY_LISTS = {
+    "HorizontalPodAutoscaler": "autoscaling/v2/horizontalpodautoscalers",
+    "PodDisruptionBudget": "policy/v1/poddisruptionbudgets",
+    "ResourceQuota": "v1/resourcequotas",
+    "LimitRange": "v1/limitranges",
+}
+WORKLOAD_LISTS = {"Deployment": "apps/v1/deployments", "StatefulSet": "apps/v1/statefulsets"}
 
 
 def proxy():
@@ -236,6 +263,198 @@ def own_logs(logs, pods, nodes):
     return out
 
 
+def quantity(text):
+    """A storage quantity of a claim (20Gi, 4Ti, 500M) in bytes."""
+    units = {"Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50, "k": 10**3, "M": 10**6, "G": 10**9, "T": 10**12, "P": 10**15}
+    match = re.fullmatch(r"(\d+)([A-Za-z]*)", text)
+    if not match or match.group(2) not in units and match.group(2):
+        sys.exit(f"no size known for {text!r}")
+    return int(match.group(1)) * units.get(match.group(2), 1)
+
+
+def millicores(text):
+    """A CPU quantity (500m, 2) in thousandths of a core."""
+    return int(text[:-1]) if text.endswith("m") else int(float(text) * 1000)
+
+
+def cores_text(millis):
+    """Thousandths of a core as the API server writes them: whole cores bare, the rest in m."""
+    return str(millis // 1000) if millis % 1000 == 0 else f"{millis}m"
+
+
+def bytes_text(n):
+    """Bytes as the API server writes a sum of binary quantities: the largest unit that holds it whole."""
+    for unit, size in (("Ti", 1 << 40), ("Gi", 1 << 30), ("Mi", 1 << 20), ("Ki", 1 << 10)):
+        if n and n % size == 0:
+            return f"{n // size}{unit}"
+    return str(n)
+
+
+def live(pod):
+    """A pod a quota still counts and a budget may still expect: not ended."""
+    return pod.get("status", {}).get("phase") not in ("Succeeded", "Failed")
+
+
+def ready(pod):
+    conditions = pod.get("status", {}).get("conditions") or []
+    return pod.get("status", {}).get("phase") == "Running" and any(c["type"] == "Ready" and c["status"] == "True" for c in conditions)
+
+
+def selects(selector, labels):
+    """Whether a selector of matchLabels picks these labels; any other form stops the capture."""
+    if set(selector) - {"matchLabels"}:
+        sys.exit(f"no reading of the selector {selector}: use matchLabels in the homelab's budgets")
+    return all(labels.get(k) == v for k, v in (selector.get("matchLabels") or {}).items())
+
+
+def container_sum(pods, field, resource, parse):
+    return sum(parse(((c.get("resources") or {}).get(field) or {}).get(resource, "0")) for p in pods for c in p["spec"]["containers"])
+
+
+def homelab_policies(lists):
+    """The autoscalers, budgets, quotas and limit ranges of the homelab's manifests the lists
+    lack, as the API server holds them (with the defaults it sets on an autoscaler's behavior):
+    a rewrite brings a capture made before them up to the manifests. Their ids come from their
+    names, their age from their namespace's, the same at every run."""
+    try:
+        import yaml
+    except ImportError:
+        sys.exit("reading the homelab's manifests needs PyYAML (pip install pyyaml)")
+    namespaces = {n["metadata"]["name"]: n for n in lists["v1/namespaces"]}
+    for path in sorted((ROOT / "dev/demo/homelab").glob("*.yaml")):
+        for doc in yaml.safe_load_all(path.read_text()):
+            if not doc or doc.get("kind") not in POLICY_LISTS:
+                continue
+            held = lists.setdefault(POLICY_LISTS[doc["kind"]], [])
+            meta = doc["metadata"]
+            if any(o["metadata"]["name"] == meta["name"] and o["metadata"].get("namespace") == meta["namespace"] for o in held):
+                continue
+            ns = meta["namespace"]
+            doc["metadata"] = {
+                **meta,
+                "uid": str(uuid.uuid5(uuid.NAMESPACE_URL, f"lookout-demo/{doc['kind']}/{ns}/{meta['name']}")),
+                "creationTimestamp": namespaces[ns]["metadata"]["creationTimestamp"],
+                "resourceVersion": "1",
+                "generation": 1,
+            }
+            if doc["kind"] == "HorizontalPodAutoscaler":
+                behavior = doc["spec"].setdefault("behavior", {})
+                behavior.setdefault("scaleUp", {"stabilizationWindowSeconds": 0, "selectPolicy": "Max", "policies": [{"type": "Pods", "value": 4, "periodSeconds": 15}, {"type": "Percent", "value": 100, "periodSeconds": 15}]})
+                behavior.setdefault("scaleDown", {"selectPolicy": "Max", "policies": [{"type": "Percent", "value": 100, "periodSeconds": 15}]}).setdefault("selectPolicy", "Max")
+            held.append(doc)
+            held.sort(key=lambda o: (o["metadata"]["namespace"], o["metadata"]["name"]))
+
+
+def policies(lists, captured_at):
+    """The status of each autoscaler, budget and quota, made from the pods held as their
+    controllers make it, the same at every run: an autoscaler reads the load AUTOSCALER_LOADS
+    gives it (the demo has no metrics-server), a budget counts the ready pods its selector picks,
+    a quota sums what the namespace's pods ask for. The homelab's are added first where the
+    capture predates them (see homelab_policies)."""
+    homelab_policies(lists)
+    pods = lists.get("v1/pods", [])
+    moved = (datetime.fromisoformat(captured_at.replace("Z", "+00:00")) - AUTOSCALER_SETTLED).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for hpa in lists.get(POLICY_LISTS["HorizontalPodAutoscaler"], []):
+        ns, name, spec = hpa["metadata"]["namespace"], hpa["metadata"]["name"], hpa["spec"]
+        load = AUTOSCALER_LOADS.get((ns, name))
+        if load is None:
+            sys.exit(f"no load known for the autoscaler {ns}/{name}: add it to AUTOSCALER_LOADS")
+        if [(m["type"], m.get("resource", {}).get("name"), m.get("resource", {}).get("target", {}).get("type")) for m in spec["metrics"]] != [("Resource", "cpu", "Utilization")]:
+            sys.exit(f"the autoscaler {ns}/{name} scales on more than CPU utilization: say what the others read")
+        ref = spec["scaleTargetRef"]
+        target = next(w for w in lists[WORKLOAD_LISTS[ref["kind"]]] if w["metadata"]["namespace"] == ns and w["metadata"]["name"] == ref["name"])
+        current = target["spec"]["replicas"]
+        low, high = spec.get("minReplicas", 1), spec["maxReplicas"]
+        wanted = -(-current * load // spec["metrics"][0]["resource"]["target"]["averageUtilization"])
+        request = sum(millicores(((c.get("resources") or {}).get("requests") or {}).get("cpu", "0")) for c in target["spec"]["template"]["spec"]["containers"])
+        limited = wanted > high or wanted < low
+        condition = lambda kind, status, reason, message: {"type": kind, "status": status, "reason": reason, "message": message, "lastTransitionTime": moved}
+        hpa["status"] = {
+            "currentReplicas": current,
+            "desiredReplicas": max(low, min(high, wanted)),
+            "lastScaleTime": moved,
+            "currentMetrics": [{"type": "Resource", "resource": {"name": "cpu", "current": {"averageUtilization": load, "averageValue": cores_text(request * load // 100)}}}],
+            "conditions": [
+                condition("AbleToScale", "True", "ReadyForNewScale", "recommended size matches current size"),
+                condition("ScalingActive", "True", "ValidMetricFound", "the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)"),
+                condition("ScalingLimited", "True", "TooManyReplicas", "the desired replica count is more than the maximum replica count") if limited
+                else condition("ScalingLimited", "False", "DesiredWithinRange", "the desired count is within the acceptable range"),
+            ],
+        }
+    for pdb in lists.get(POLICY_LISTS["PodDisruptionBudget"], []):
+        ns, spec = pdb["metadata"]["namespace"], pdb["spec"]
+        picked = [p for p in pods if p["metadata"]["namespace"] == ns and live(p) and selects(spec["selector"], p["metadata"].get("labels") or {})]
+        healthy = sum(1 for p in picked if ready(p))
+        if not all(isinstance(spec.get(k, 0), int) for k in ("minAvailable", "maxUnavailable")):
+            sys.exit(f"the budget {ns}/{pdb['metadata']['name']} counts in percent: write it in pods")
+        desired = spec["minAvailable"] if "minAvailable" in spec else len(picked) - spec["maxUnavailable"]
+        allowed = max(0, healthy - desired)
+        pdb["status"] = {
+            "observedGeneration": 1,
+            "currentHealthy": healthy,
+            "desiredHealthy": desired,
+            "expectedPods": len(picked),
+            "disruptionsAllowed": allowed,
+            "conditions": [{"type": "DisruptionAllowed", "status": "True" if allowed else "False", "reason": "SufficientPods" if allowed else "InsufficientPods", "message": "", "observedGeneration": 1, "lastTransitionTime": moved}],
+        }
+    for quota in lists.get(POLICY_LISTS["ResourceQuota"], []):
+        ns, hard = quota["metadata"]["namespace"], quota["spec"]["hard"]
+        counted = [p for p in pods if p["metadata"]["namespace"] == ns and live(p)]
+        claims = [c for c in lists.get("v1/persistentvolumeclaims", []) if c["metadata"]["namespace"] == ns]
+        sums = {
+            "pods": lambda: str(len(counted)),
+            "persistentvolumeclaims": lambda: str(len(claims)),
+            "requests.cpu": lambda: cores_text(container_sum(counted, "requests", "cpu", millicores)),
+            "limits.cpu": lambda: cores_text(container_sum(counted, "limits", "cpu", millicores)),
+            "requests.memory": lambda: bytes_text(container_sum(counted, "requests", "memory", quantity)),
+            "limits.memory": lambda: bytes_text(container_sum(counted, "limits", "memory", quantity)),
+        }
+        if set(hard) - set(sums):
+            sys.exit(f"the quota {ns}/{quota['metadata']['name']} caps {sorted(set(hard) - set(sums))}: say how they are summed")
+        quota["status"] = {"hard": dict(hard), "used": {k: sums[k]() for k in hard}}
+    return lists
+
+
+def kubelets(lists, captured_at):
+    """The stats/summary of each node, cut to what Lookout reads of it: the volumes of the
+    claims its running pods mount. Made from the claims and pods held, not read from the cluster:
+    a host path in Docker would report the host's disk. Each claim reports its own size, less
+    what ext4 keeps, filled as VOLUME_FILLS says, the same at every run."""
+    claims = {(c["metadata"]["namespace"], c["metadata"]["name"]): c for c in lists.get("v1/persistentvolumeclaims", [])}
+    # Every kubelet answers, the ones without such a pod with no pod.
+    out = {n["metadata"]["name"]: {"node": {"nodeName": n["metadata"]["name"]}, "pods": []} for n in lists.get("v1/nodes", [])}
+    for pod in sorted(lists.get("v1/pods", []), key=lambda p: (p["metadata"]["namespace"], p["metadata"]["name"])):
+        node, ns = pod["spec"].get("nodeName"), pod["metadata"]["namespace"]
+        if not node or pod.get("status", {}).get("phase") != "Running":
+            continue
+        volumes = []
+        for volume in pod["spec"].get("volumes") or []:
+            name = (volume.get("persistentVolumeClaim") or {}).get("claimName")
+            claim = claims.get((ns, name))
+            if not claim or claim.get("status", {}).get("phase") != "Bound":
+                continue
+            fill = VOLUME_FILLS.get((ns, name))
+            if fill is None:
+                fill = FILL_LOW + hashlib.sha256(f"{ns}/{name}".encode()).digest()[0] % (FILL_HIGH - FILL_LOW)
+            capacity = int(quantity(claim["status"]["capacity"]["storage"]) * FILESYSTEM_SHARE) // 4096 * 4096
+            used = int(capacity * fill / 100) // 4096 * 4096
+            inodes = capacity // BYTES_PER_INODE
+            volumes.append({
+                "time": captured_at,
+                "availableBytes": capacity - used,
+                "capacityBytes": capacity,
+                "usedBytes": used,
+                "inodesFree": inodes - inodes * int(fill) // 400,
+                "inodes": inodes,
+                "inodesUsed": inodes * int(fill) // 400,
+                "name": volume["name"],
+                "pvcRef": {"name": name, "namespace": ns},
+            })
+        if volumes:
+            out[node]["pods"].append({"podRef": {"name": pod["metadata"]["name"], "namespace": ns, "uid": pod["metadata"].get("uid", "")}, "volume": volumes})
+    return {node: {"/stats/summary": summary} for node, summary in sorted(out.items())}
+
+
 def without_schema(obj):
     for version in obj.get("spec", {}).get("versions", []):
         version.pop("schema", None)
@@ -358,6 +577,8 @@ def main():
         data = json.loads(OUT.read_text())
         data["lists"]["v1/nodes"] = [own_node(n) for n in data["lists"]["v1/nodes"]]
         data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
+        data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
+        data["lists"] = policies(data["lists"], data["capturedAt"])
         write(data, [])
         return
     process, base = proxy()
@@ -372,6 +593,8 @@ def main():
         }
         data["lists"], releases = lists(base, discovery)
         data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
+        data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
+        data["lists"] = policies(data["lists"], data["capturedAt"])
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
         data["services"] = {f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}}

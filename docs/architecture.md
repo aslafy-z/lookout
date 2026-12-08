@@ -32,7 +32,23 @@ package `casa.nerds.lookout`).
 - Every write goes through `ClusterData.write` and
   `ui/objects/ConfirmWrite.kt`: a server-side dry run, the exact request on
   screen, then the device unlock. `data/WriteGate.kt` refuses every write and
-  every shell on a cluster set read-only, before anything is sent. An edit
+  every shell on a cluster set read-only, before anything is sent. The unlock
+  is a requirement of the data layer, not a step of the sheets:
+  `requireUnlock` (`ui/components/Unlock.kt`, the only maker, held by
+  `UnlockSourceTest`) hands over an `Unlocked` proof, and every door that
+  changes a cluster or runs something in it takes one (`ClusterData.write`,
+  `alertWrite`, `confirmed`, `unlockShell`, `drain(..).run`,
+  `nodeShells.create`, `debug.add`, `forwards.start`, `talosDebug.pull`,
+  `talosWrites.send`). `WriteGate.confirmed` checks the read-only switch,
+  then takes the proof once, within 60 s of the prompt, and runs one
+  operation with a `Confirmed` that lets its requests through until it
+  returns: a drain's cordon and evictions, or a drain then a reboot, take
+  one proof; the next attempt takes a new one. Dry runs need none. A shell
+  runs only in a container whose shell window (`data/ShellWindow.kt`) a
+  confirmed operation opened: unlocking it, creating a node shell pod,
+  adding a debug container or pulling a Talos debug image.
+  `WriteDoorsTest` lists every door and fails on a new one without a proof,
+  or on a screen that calls a sending client itself. An edit
   of an object is one more `WriteAction` on that path, from
   `ui/objects/EditFlow.kt`: `Edit`, a patch of one field
   (`kube/ObjectEdits.kt`), or `EditYaml`, the whole object written as YAML
@@ -44,7 +60,7 @@ package `casa.nerds.lookout`).
   by `ClusterData.schemaFields`) are `Edit`s sent as that same JSON Patch.
   A change
   to an Alertmanager (a silence, its expiry) goes through
-  `ClusterData.alertWrite`, behind the same gate and the same unlock;
+  `ClusterData.alertWrite`, behind the same gate and the same proof;
   Alertmanager has no dry run, so its request is only built to be shown.
   A debug shell on a Talos machine (`ClusterData.talosDebug`, an image pull
   and a container run through the Talos API) passes the same gate and the
@@ -54,10 +70,11 @@ package `casa.nerds.lookout`).
   reboot, etcd leadership handed over). A drain (`ClusterData.drain`,
   `data/NodeDrain.kt`) is a cordon and one Eviction per pod, every one of
   them a `WriteAction` through `ClusterData.write`, dry run first, under one
-  unlock for the whole drain. A port-forward (`ClusterData.forwards`,
+  proof for each run of the drain. A port-forward (`ClusterData.forwards`,
   `data/PortForwards.kt`) reaches inside the cluster as a shell does, so it
-  passes the same gate when it starts and at every connection made to it,
-  and the same unlock; a cluster set read-only loses its forwards at once.
+  starts only with a proof and passes the read-only gate when it starts and
+  at every connection made to it; a cluster set read-only loses its
+  forwards at once.
 - Nothing reads a cluster in the background, with one exception the owner
   chose: the home-screen widget. Placing a widget is the opt-in; its setup
   can turn the reads off. While at least one widget is on the home screen,
@@ -99,6 +116,25 @@ package `casa.nerds.lookout`).
   (`ui/machines/TalosFileTransfer.kt`).
 - Derivation runs off the main thread, and streams (logs, watch events) are
   batched (`data/Batching.kt`).
+- Designed code for an integration kind is scoped to the CRD versions it
+  was written against. `kube/KnownVersions.kt` is the one list: per group
+  and kind, the versions that code knows, newest first. The API catalog
+  (`ApiCatalog`, from discovery) keeps every version each kind is served
+  at, the group's preferred one first; the generic page reads the
+  preferred one. `Clients.versionOf(group, kind)` (`ClusterData`) gives the
+  newest known version the cluster serves, or null; it takes no turn of
+  the queue, so a read may ask it. Every designed read (Now's lists, the
+  Argo CD and Ceph screens), write (`KubeWrites.apply`) and page
+  (`ObjectViewModel`, `navigation/Routes.kt`) asks it instead of writing a
+  version in a path. Null means: the object opens on the generic page with
+  a line that says Lookout's page does not know that version, no action is
+  offered, Now's read of the kind is skipped (an empty list, not a
+  failure), and discovery lists an integration whose groups serve none of
+  its kinds at a known version as found but unread. A new designed kind
+  adds its line to `KnownVersions.all` with its page; a new version of a
+  CRD is added there once the page has been checked against it
+  (`UnknownFieldsTest` holds the pages to objects with fields they do not
+  know).
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,
   `LookoutTheme.colors`). Light and dark both exist, and `ContrastTest` holds
   both palettes to WCAG contrast.

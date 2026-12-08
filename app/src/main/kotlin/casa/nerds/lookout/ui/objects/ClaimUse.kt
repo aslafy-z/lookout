@@ -1,0 +1,103 @@
+package casa.nerds.lookout.ui.objects
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.ClaimFill
+import casa.nerds.lookout.kube.VolumeUse
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.ProgressBar
+import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.USAGE_WARN
+import casa.nerds.lookout.ui.components.bytes
+import casa.nerds.lookout.ui.components.line
+import casa.nerds.lookout.ui.theme.LookoutTheme
+import casa.nerds.lookout.ui.theme.Mono
+import java.util.Locale
+
+/** The read of the claims' fill of the cluster in use, shared with Now; null without a cluster. */
+@Composable
+internal fun rememberVolumeUse(): Resource<VolumeUse>? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  return app.data(cluster).volumeUse
+}
+
+/**
+ * How full the volume of the claim [claim] of [namespace] is, as the kubelet measures it: a bar
+ * and what is used of what, the inodes where the filesystem counts them, and which node and pod
+ * it was measured through. While it is not measured it says why in one gray line: the
+ * credentials may not read the kubelets, or a kubelet did not answer, or the volume type has no
+ * stats; a read that failed whole says why in the words of [casa.nerds.lookout.data.ReadFailure].
+ * Nothing shows for a claim no pod [mounted], or before the first answer.
+ */
+@Composable
+internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>) {
+  val loaded: Loaded<VolumeUse> = read.state.collectAsStateWithLifecycle().value
+  val use = loaded.value
+  val fill = use?.of(namespace, claim)
+  val line =
+    when {
+      fill != null -> null
+      !mounted -> return
+      use == null && loaded.error != null -> stringResource(R.string.claim_use_failed, loaded.error.line())
+      use == null -> return
+      use.refused -> stringResource(R.string.claim_use_refused)
+      use.unread.isNotEmpty() -> stringResource(R.string.claim_use_unread, use.unread.joinToString())
+      else -> stringResource(R.string.claim_use_none)
+    }
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SectionTitle(stringResource(R.string.claim_use))
+    if (fill == null) {
+      Text(line.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+      Fill(fill)
+    }
+  }
+}
+
+@Composable
+private fun Fill(fill: ClaimFill) {
+  Selectable {
+    Column {
+      Text(whole(fill.percent), fontFamily = Mono, style = MaterialTheme.typography.bodyLarge)
+      Text(stringResource(R.string.machine_used_of, bytes(fill.usedBytes.toDouble()), bytes(fill.capacityBytes.toDouble())), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+  val inodes = fill.inodePercent
+  // The bar says what the glyph under it says: red where Now lists the claim as red.
+  val full = !fill.shared && (fill.percent >= Attention.VOLUME_FULL || (inodes ?: 0.0) >= Attention.VOLUME_FULL)
+  ProgressBar({ (fill.percent / 100).toFloat() }, warnFrom = USAGE_WARN, failing = full)
+  if (inodes != null) {
+    Selectable { Text(stringResource(R.string.claim_use_inodes, whole(inodes), count(fill.inodesUsed!!), count(fill.inodes!!)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  }
+  if (full) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      HealthGlyph(Health.FAIL, size = 10.dp)
+      Text(stringResource(R.string.claim_use_full), style = MaterialTheme.typography.bodySmall)
+    }
+  }
+  if (fill.shared) Text(stringResource(R.string.claim_use_shared), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  Text(stringResource(R.string.claim_use_source, fill.node, fill.pod), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+}
+
+/** A share in whole percent, cut down as Now cuts it, so both say the same number. */
+private fun whole(percent: Double): String = "${percent.toInt()} %"
+
+private fun count(n: Long): String = String.format(Locale.ROOT, "%,d", n)

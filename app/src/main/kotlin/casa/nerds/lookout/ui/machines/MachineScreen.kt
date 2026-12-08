@@ -70,8 +70,10 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.NodeMetrics
 import casa.nerds.lookout.ui.components.PageAction
+import casa.nerds.lookout.ui.components.ReadProblem
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.rememberRead
@@ -201,7 +203,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         s is ObjectUiState.Failed ->
           PullToRefreshBox(isRefreshing = nodePulling, onRefresh = pull, modifier = Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Selectable(Modifier.padding(16.dp)) { Text(s.message, color = MaterialTheme.colorScheme.error) } }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ReadProblem(s.failure, Modifier.padding(16.dp)) }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -226,7 +228,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   else -> txt(R.string.machine_no_node)
                 }
               headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
-              val problem = detail?.problem?.text() ?: (s as? ObjectUiState.Failed)?.message
+              val problem = detail?.problem?.text() ?: (s as? ObjectUiState.Failed)?.failure?.line()
               if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
               // The Talos version is told here and nowhere else on the page: by the machine itself
               // when it answers, else as its Node names its image.
@@ -411,11 +413,19 @@ private const val ETCD = "etcd"
 @Composable
 fun <T> loaded(resource: Resource<T>?): Loaded<T> = resource?.state?.collectAsStateWithLifecycle()?.value ?: Loaded()
 
-/** The state of one read on one line: why it failed, or [reading] while it has not answered. */
+/**
+ * The state of one read: why it failed, or [reading] while it has not answered. On the page of
+ * the machine, the failure's own words unfold under it ([detail]); a row of a list says only
+ * its sentence.
+ */
 @Composable
-fun StateLine(state: Loaded<*>, reading: String) {
+fun StateLine(state: Loaded<*>, reading: String, detail: Boolean = true) {
   val error = state.error
-  if (error != null) Selectable { Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } else Note(reading)
+  when {
+    error == null -> Note(reading)
+    detail -> ReadProblem(error)
+    else -> Selectable { Text(error.line(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+  }
 }
 
 @Composable

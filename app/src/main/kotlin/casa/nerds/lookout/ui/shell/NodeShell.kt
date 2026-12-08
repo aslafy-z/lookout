@@ -3,7 +3,6 @@ package casa.nerds.lookout.ui.shell
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,10 +10,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +35,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -106,7 +104,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
     if (running == null || reuse != null || !filled) return@LaunchedEffect
     // The fields are being typed: the API server is asked once they stand still.
     delay(CHECK_AFTER_MS)
-    runCatching { data.nodeShells.create(namespace.trim(), name, node, image.trim(), dryRun = true) }
+    runCatching { data.nodeShells.create(namespace.trim(), name, node, image.trim(), dryRun = true, proof = null) }
       .onSuccess {
         request = it
         check = context.getString(R.string.write_dry_run_ok)
@@ -203,17 +201,14 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
             try {
               val argv = ShellChoice.command(NODE_SHELL, terminal)
               if (reuse != null && place != null) {
-                if (!app.shell.covers(place)) {
-                  requireUnlock(context, title, "$node · ${cluster.context}")
-                  app.shell.unlock(place)
-                }
+                if (!app.shell.covers(place)) data.unlockShell(place.target, requireUnlock(context, title, "$node · ${cluster.context}"))
                 onOpen(ShellKey(reuse.namespace, reuse.name, KubeNodeShell.CONTAINER, argv, terminal, node))
               } else {
                 val ns = namespace.trim()
                 val chosen = image.trim()
                 val created = name
-                requireUnlock(context, title, "$node · ${cluster.context}")
-                data.nodeShells.create(ns, created, node, chosen, dryRun = false)
+                // The creation opens the new pod's shell window too: its shell opens without a second prompt.
+                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, "$node · ${cluster.context}"))
                 suffix = KubeNodeShell.newSuffix()
                 stuck = null
                 starting = created
@@ -225,8 +220,6 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
                 }
                 // Kept once they gave a pod that runs: a mistyped image is not offered again.
                 app.shellSettings.setNodeShell(cluster.key, ns, chosen)
-                // The owner has just confirmed for this pod: its shell opens without a second prompt.
-                app.shell.unlock(ShellPlace(cluster.key, ExecTarget(ns, created, KubeNodeShell.CONTAINER)))
                 onOpen(ShellKey(ns, created, KubeNodeShell.CONTAINER, argv, terminal, node))
               }
             } catch (e: Exception) {
@@ -250,20 +243,12 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
 @Composable
 internal fun Field(label: String, value: String, enabled: Boolean, keyboard: KeyboardType, onChange: (String) -> Unit) {
   Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-    Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-      BasicTextField(
-        value = value,
-        onValueChange = onChange,
-        enabled = enabled,
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = keyboard),
-        modifier = Modifier.fillMaxWidth(),
-      )
-    }
-  }
+  InsetField(
+    value = value,
+    onValueChange = onChange,
+    enabled = enabled,
+    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = keyboard),
+  )
 }
 
 /**

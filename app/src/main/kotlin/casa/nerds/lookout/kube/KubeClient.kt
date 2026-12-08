@@ -1,9 +1,11 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
@@ -11,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -109,6 +112,23 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /**
+   * Every Deployment, StatefulSet or DaemonSet ([kind]), or those of [namespace], by how many
+   * pods it wants and has available: its Table line, without its spec.
+   */
+  suspend fun replicaCounts(kind: String, namespace: String? = null): List<ReplicaCount> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url(server + collection("/apis/apps/v1", Replicas.PLURALS.getValue(kind), namespace) + "?includeObject=Metadata&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        Replicas.parse(kind, response.body.string())
+      }
+    }
+
+  /** The conditions of the Deployment, StatefulSet or DaemonSet [kind] named [name]. */
+  suspend fun workloadConditions(kind: String, namespace: String, name: String): List<WorkloadCondition> =
+    get("/apis/apps/v1/namespaces/${enc(namespace)}/${Replicas.PLURALS.getValue(kind)}/${enc(name)}", WorkloadConditions.serializer()).status.conditions
+
+  /**
    * Names and labels of every object of [type], or of those of [namespace], without their spec
    * or status: the API answers with PartialObjectMetadata, which keeps the search index small.
    */
@@ -160,6 +180,16 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
+  /** The Services of [namespace] by their selector, from their Table lines without the objects. */
+  suspend fun serviceSelectors(namespace: String): List<ServiceSelector> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url(server + collection("/api/v1", "services", namespace) + "?includeObject=None&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        ServiceSelectors.parse(response.body.string())
+      }
+    }
+
   /** Any object as raw JSON, for the YAML view. [path] is its API path. */
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
 
@@ -183,7 +213,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   /**
    * Every listable kind of the cluster. Aggregated discovery answers in two calls however many
-   * CRDs there are; an older API server is asked group by group.
+   * CRDs there are; an older API server is asked group by group, each version of a group, the
+   * preferred one first.
    */
   suspend fun discoverKinds(): List<ApiKind> = coroutineScope {
     val core = async { raw("/api", ApiCatalog.AGGREGATED) }
@@ -192,15 +223,12 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     val b = ApiCatalog.fromAggregated(groups.await())
     if (a != null && b != null) return@coroutineScope a + b
     val coreKinds = async { ApiCatalog.fromResourceList("", "v1", raw("/api/v1")) }
-    val list = raw("/apis")["groups"] as? kotlinx.serialization.json.JsonArray
-    val versions: List<Pair<String, String>> =
-      list.orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { g ->
-        val name = (g["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-        val version = ((g["preferredVersion"] as? JsonObject)?.get("version") as? kotlinx.serialization.json.JsonPrimitive)?.content
-        if (name == null || version == null) null else name to version
+    val list = get("/apis", ApiGroupList.serializer()).groups
+    // A version whose server is down (a broken aggregated API) is skipped, not fatal.
+    val perGroup =
+      list.map { g ->
+        async { ApiCatalog.merged(g.ordered().map { v -> async { runCatching { ApiCatalog.fromResourceList(g.name, v, raw("/apis/${g.name}/$v")) }.getOrDefault(emptyList()) } }.awaitAll()) }
       }
-    // A group whose server is down (a broken aggregated API) is skipped, not fatal.
-    val perGroup = versions.map { (name, version) -> async { runCatching { ApiCatalog.fromResourceList(name, version, raw("/apis/$name/$version")) }.getOrDefault(emptyList()) } }
     coreKinds.await() + perGroup.awaitAll().flatten()
   }
 
@@ -219,7 +247,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   fun followLogs(namespace: String, pod: String, container: String?, tailLines: Int, since: java.time.Instant? = null): Flow<String> = callbackFlow {
     val path = logPath(namespace, pod, container, previous = false, tailLines = tailLines, follow = true, since = since)
     val call = watchHttp.newCall(request(path))
-    launch(Dispatchers.IO) {
+    launch(STREAMS) {
       try {
         call.execute().use { response ->
           if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -228,7 +256,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         }
         close()
       } catch (e: Exception) {
-        close(e)
+        close(unlessLeft(e))
       }
     }
     awaitClose { call.cancel() }
@@ -246,6 +274,14 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   private fun enc(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 
   /**
+   * The failure of a stream's read, or none when the collector left: its leaving cancels the
+   * call, and the read fails with "Socket closed". Passed on, that failure could reach a
+   * collector cancelled in the middle of a line and leave it failed rather than cancelled, an
+   * uncaught exception.
+   */
+  private fun CoroutineScope.unlessLeft(e: Exception): Exception? = e.takeIf { isActive }
+
+  /**
    * Streams watch events from [path] (a collection URL) starting after [resourceVersion].
    * The flow ends when the server closes the watch; callers restart it.
    */
@@ -257,7 +293,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         if (resourceVersion != null) append("&resourceVersion=").append(resourceVersion)
       }
       val call = watchHttp.newCall(request(url))
-      launch(Dispatchers.IO) {
+      launch(STREAMS) {
         try {
           call.execute().use { response ->
             if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -270,7 +306,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
           }
           close()
         } catch (e: Exception) {
-          close(e)
+          close(unlessLeft(e))
         }
       }
       awaitClose { call.cancel() }
@@ -286,6 +322,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
+    /**
+     * Where an open stream (a followed log, a watch) blocks on its next line, one thread each for
+     * as long as it is open. A view of Dispatchers.IO beyond its 64 threads, so streams never
+     * hold the threads every read needs; the screens that open streams cap how many they open.
+     */
+    private val STREAMS = Dispatchers.IO.limitedParallelism(256)
+
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {
       ignoreUnknownKeys = true
@@ -346,7 +389,8 @@ sealed interface WatchEvent<out T> {
   data class Error(val code: Int, val message: Txt) : WatchEvent<Nothing>
 }
 
-class KubeApiException(val code: Int, message: String) : IOException(message) {
+/** [proxied]: the answer came through the API server's proxy, from a service or a pod behind it. */
+class KubeApiException(val code: Int, message: String, val proxied: Boolean = false) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
@@ -356,7 +400,7 @@ class KubeApiException(val code: Int, message: String) : IOException(message) {
         runCatching { KubeClient.json.decodeFromString(ServiceError.serializer(), body).error }.getOrNull()
           ?: body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(300)
       val message = status ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
-      return KubeApiException(response.code, message)
+      return KubeApiException(response.code, message, proxied = "/proxy" in response.request.url.encodedPath)
     }
   }
 }
