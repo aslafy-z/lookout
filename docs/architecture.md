@@ -116,6 +116,25 @@ package `casa.nerds.lookout`).
   (`ui/machines/TalosFileTransfer.kt`).
 - Derivation runs off the main thread, and streams (logs, watch events) are
   batched (`data/Batching.kt`).
+- Designed code for an integration kind is scoped to the CRD versions it
+  was written against. `kube/KnownVersions.kt` is the one list: per group
+  and kind, the versions that code knows, newest first. The API catalog
+  (`ApiCatalog`, from discovery) keeps every version each kind is served
+  at, the group's preferred one first; the generic page reads the
+  preferred one. `Clients.versionOf(group, kind)` (`ClusterData`) gives the
+  newest known version the cluster serves, or null; it takes no turn of
+  the queue, so a read may ask it. Every designed read (Now's lists, the
+  Argo CD and Ceph screens), write (`KubeWrites.apply`) and page
+  (`ObjectViewModel`, `navigation/Routes.kt`) asks it instead of writing a
+  version in a path. Null means: the object opens on the generic page with
+  a line that says Lookout's page does not know that version, no action is
+  offered, Now's read of the kind is skipped (an empty list, not a
+  failure), and discovery lists an integration whose groups serve none of
+  its kinds at a known version as found but unread. A new designed kind
+  adds its line to `KnownVersions.all` with its page; a new version of a
+  CRD is added there once the page has been checked against it
+  (`UnknownFieldsTest` holds the pages to objects with fields they do not
+  know).
 - Colors come from theme tokens only (`MaterialTheme.colorScheme`,
   `LookoutTheme.colors`). Light and dark both exist, and `ContrastTest` holds
   both palettes to WCAG contrast.

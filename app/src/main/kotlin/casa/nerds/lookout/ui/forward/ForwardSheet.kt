@@ -49,6 +49,7 @@ import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.kube.ForwardPort
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -124,7 +125,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      error = e.message ?: e::class.simpleName
+      error = app.data(cluster).failure(e).told().resolve(context.resources)
     }
   }
 

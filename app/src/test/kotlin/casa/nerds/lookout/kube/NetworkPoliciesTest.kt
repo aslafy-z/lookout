@@ -250,23 +250,21 @@ class NetworkPoliciesTest {
   @Test
   fun aPolicyIsReadInAVersionItsPageKnows() {
     // A newer version served next to a known one: the known one is read.
-    assertEquals("v2", NetworkPolicies.version(NetworkPolicies.CILIUM, listOf("v3", "v2")))
-    // Only versions it does not know: none, and the object gets the generic page.
-    assertNull(NetworkPolicies.version(NetworkPolicies.CILIUM, listOf("v3")))
-    assertNull(NetworkPolicies.version(NetworkPolicies.CALICO, listOf("v4")))
-    assertEquals("v1", NetworkPolicies.version(NetworkPolicies.CALICO_CRD, listOf("v1")))
+    assertEquals("v2", KnownVersions.pick(NetworkPolicies.CILIUM, "CiliumNetworkPolicy", listOf("v3", "v2")))
+    assertEquals("v1", KnownVersions.pick(NetworkPolicies.CALICO_CRD, "GlobalNetworkPolicy", listOf("v1")))
+    assertEquals("v1", KnownVersions.pick(NetworkPolicies.KUBERNETES, "NetworkPolicy", listOf("v1")))
     assertNull(NetworkPolicies.read(NetworkPolicies.CILIUM, "CiliumEgressGatewayPolicy", obj("cilium", "api-l7")))
   }
 
-  private fun kind(kind: String, group: String, served: List<String>) = ApiKind(ResourceType(kind, group, served.first(), kind.lowercase() + "s", namespaced = true), kind.lowercase(), emptyList(), served)
-
   @Test
-  fun aPolicyServedOnlyInAnUnknownVersionGetsTheGenericPage() {
-    assertNull(NetworkPolicies.typeFor(kind("CiliumNetworkPolicy", NetworkPolicies.CILIUM, listOf("v3"))))
-    assertEquals("v2", NetworkPolicies.typeFor(kind("CiliumNetworkPolicy", NetworkPolicies.CILIUM, listOf("v3", "v2")))!!.version)
-    assertEquals("v3", NetworkPolicies.typeFor(kind("NetworkPolicy", NetworkPolicies.CALICO, listOf("v3")))!!.version)
-    // Kinds that are no policy keep the version the cluster prefers.
-    assertEquals("v9", NetworkPolicies.typeFor(kind("Widget", "example.com", listOf("v9")))!!.version)
+  fun aPolicyServedOnlyInAnUnknownVersionGetsTheGenericPage() = kotlinx.coroutines.runBlocking {
+    val served = ResourceType("CiliumNetworkPolicy", NetworkPolicies.CILIUM, "v3", "ciliumnetworkpolicies", namespaced = true)
+    val versions = mapOf(NetworkPolicies.CILIUM to listOf("v3"), NetworkPolicies.CALICO to listOf("v4"))
+    val versionOf: VersionOf = { g, k -> KnownVersions.pick(g, k, versions[g].orEmpty()) }
+    val read = KnownVersions.pageRead(served, versionOf)
+    assertEquals(false, read.designed)
+    assertEquals("Lookout's page for CiliumNetworkPolicy does not know version v3 yet; showing the object as it is.", read.note?.en())
+    assertEquals(false, KnownVersions.pageRead(served.copy(kind = "GlobalNetworkPolicy", group = NetworkPolicies.CALICO, version = "v4"), versionOf).designed)
   }
 
   @Test

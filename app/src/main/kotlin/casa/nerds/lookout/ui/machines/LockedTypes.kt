@@ -21,11 +21,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Button
-import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.ReadProblem
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
 import casa.nerds.lookout.ui.components.canUnlock
@@ -54,7 +55,7 @@ class LockedRead<T> internal constructor(
   var value: T? by mutableStateOf(null)
     internal set
 
-  var failure: String? by mutableStateOf(null)
+  var failure: ReadFailure? by mutableStateOf(null)
     internal set
 
   var opening: Boolean by mutableStateOf(false)
@@ -70,10 +71,11 @@ class LockedRead<T> internal constructor(
  * The read of [type] for one screen, [where] naming what it is read on in the prompt: [read] is
  * handed the unlock to ask before it sends anything. It runs when the screen opens, once, then at
  * each [LockedRead.open]. The window stays out of screenshots and of the recent apps while a
- * value shows. Nothing runs in the [demo] cluster or on a phone without a screen lock.
+ * value shows. Nothing runs in the [demo] cluster or on a phone without a screen lock. [failure]
+ * puts a failed read in its kind.
  */
 @Composable
-fun <T> rememberLockedRead(key: Any?, type: TalosType, where: String, demo: Boolean, read: suspend (unlock: suspend () -> Unit) -> T): LockedRead<T> {
+fun <T> rememberLockedRead(key: Any?, type: TalosType, where: String, demo: Boolean, failure: (Throwable) -> ReadFailure, read: suspend (unlock: suspend () -> Unit) -> T): LockedRead<T> {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val openable = remember { !demo && canUnlock(context) }
@@ -90,7 +92,7 @@ fun <T> rememberLockedRead(key: Any?, type: TalosType, where: String, demo: Bool
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
-          state.failure = e.message ?: e::class.simpleName
+          state.failure = failure(e)
         } finally {
           state.opening = false
         }
@@ -123,7 +125,7 @@ fun LockedType(why: Txt, demo: Boolean, read: LockedRead<*>, modifier: Modifier 
     when {
       demo -> Text(stringResource(R.string.talos_locked_demo), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
       !read.openable -> Text(stringResource(R.string.talos_locked_no_lock), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-      failure != null -> Selectable { Text(stringResource(R.string.files_not_shown, failure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp)) }
+      failure != null -> ReadProblem(failure, Modifier.padding(top = 12.dp), other = R.string.files_not_shown)
     }
     if (showable && read.openable) Button(onClick = { read.open() }, enabled = !read.opening, modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.object_show)) }
   }

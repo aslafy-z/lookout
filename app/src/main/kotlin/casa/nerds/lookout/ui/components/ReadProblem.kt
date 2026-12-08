@@ -6,18 +6,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.theme.Mono
 
-/**
- * The one plain sentence of a failed read: its kind's, with the next step. A failure of no
- * known kind is told in its own words, after [other] when given ("Cannot read the cluster: …").
- */
+/** The one plain sentence of a failed read, [ReadFailure.told], in words. */
 @Composable
-fun ReadFailure.line(@StringRes other: Int? = null): String =
-  if (kind == FailureKind.OTHER && other != null) stringResource(other, said.text()) else sentence.text()
+fun ReadFailure.line(@StringRes other: Int? = null): String = told(other).text()
 
 /**
  * A failed read on the page of the thing that failed: its sentence in the failing color and,

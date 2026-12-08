@@ -28,27 +28,7 @@ object NetworkPolicies {
       CALICO_CRD to setOf("NetworkPolicy", "GlobalNetworkPolicy"),
     )
 
-  /**
-   * The versions each reader was built and tested for, the first preferred. A version not listed
-   * here may have changed a field the reader relies on: its objects get the generic page.
-   */
-  val VERSIONS: Map<String, List<String>> = mapOf(KUBERNETES to listOf("v1"), CILIUM to listOf("v2"), CALICO to listOf("v3"), CALICO_CRD to listOf("v1"))
-
   fun isPolicy(group: String, kind: String): Boolean = KINDS[group]?.contains(kind) == true
-
-  /** The version to read a policy of [group] in for its page: the first known one among [served]; null when none is. */
-  fun version(group: String, served: List<String>): String? = VERSIONS[group]?.firstOrNull { it in served }
-
-  /**
-   * The type to read an object of [kind] in for its page: for a policy, in the first version
-   * Lookout knows that the cluster serves, even when it prefers a newer one; null when it serves
-   * none Lookout knows, and the object then gets the generic page. Any other kind as the cluster
-   * prefers it.
-   */
-  fun typeFor(kind: ApiKind): ResourceType? {
-    if (!isPolicy(kind.type.group, kind.kind)) return kind.type
-    return version(kind.type.group, kind.served)?.let { kind.type.copy(version = it) }
-  }
 
   /** The kinds of policy a pod's page asks for, by group. */
   val POD_KINDS: List<Pair<String, String>> =

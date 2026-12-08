@@ -88,7 +88,7 @@ class ApiCatalogTest {
     val kinds = ApiCatalog(ApiCatalog.fromAggregated(doc)!!)
     val cilium = kinds.find("CiliumNetworkPolicy", "cilium.io")!!
     assertEquals("v3", cilium.type.version)
-    assertEquals(listOf("v3", "v2"), cilium.served)
+    assertEquals(listOf("v3", "v2"), cilium.versions)
     // Calico's NetworkPolicy has a group as long as Kubernetes's: the kind without a group is Kubernetes's.
     assertEquals("networking.k8s.io", kinds.find("NetworkPolicy", null)!!.type.group)
   }
