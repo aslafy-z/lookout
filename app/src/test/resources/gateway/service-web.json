@@ -1,0 +1,47 @@
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Service\",\"metadata\":{\"annotations\":{},\"name\":\"web\",\"namespace\":\"gwfx-apps\"},\"spec\":{\"ports\":[{\"name\":\"http\",\"port\":80,\"targetPort\":8080},{\"name\":\"https\",\"port\":443,\"targetPort\":8443}],\"selector\":{\"app\":\"web\"}}}\n"
+    },
+    "creationTimestamp": "2026-12-08T01:01:18Z",
+    "name": "web",
+    "namespace": "gwfx-apps",
+    "resourceVersion": "757",
+    "uid": "f90325f4-16d1-4a6a-9366-e32edd5915ab"
+  },
+  "spec": {
+    "clusterIP": "10.96.128.154",
+    "clusterIPs": [
+      "10.96.128.154"
+    ],
+    "internalTrafficPolicy": "Cluster",
+    "ipFamilies": [
+      "IPv4"
+    ],
+    "ipFamilyPolicy": "SingleStack",
+    "ports": [
+      {
+        "name": "http",
+        "port": 80,
+        "protocol": "TCP",
+        "targetPort": 8080
+      },
+      {
+        "name": "https",
+        "port": 443,
+        "protocol": "TCP",
+        "targetPort": 8443
+      }
+    ],
+    "selector": {
+      "app": "web"
+    },
+    "sessionAffinity": "None",
+    "type": "ClusterIP"
+  },
+  "status": {
+    "loadBalancer": {}
+  }
+}

@@ -227,7 +227,7 @@ internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, bro
   var all by rememberSaveable(e.title + "all") { mutableStateOf(false) }
   var open by rememberSaveable(e.title + "open") { mutableStateOf(false) }
   val lines = e.lines?.text()
-  val health = e.ok?.let { if (it) Health.OK else Health.FAIL } ?: Health.PENDING.takeIf { glyphs }
+  val health = if (e.warn) Health.WARN else e.ok?.let { if (it) Health.OK else Health.FAIL } ?: Health.PENDING.takeIf { glyphs }
   ListRow(
     onClick = { if (folds) open = !open else target?.let(navigate) },
     enabled = e.tap != RowTap.NONE,

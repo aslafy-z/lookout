@@ -37,7 +37,8 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
 /**
  * One line of a kind's own list: a container, a group of rules, a job. [lines] is a block under
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
- * folded until asked for. [url] is the address a browser opens for it.
+ * folded until asked for. [url] is the address a browser opens for it. [ok] is its health when
+ * it tells one; [warn] says it answers and needs a look (amber), whatever [ok] says.
  */
 data class Entry(
   val title: String,
@@ -48,7 +49,11 @@ data class Entry(
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val more: List<Pair<Txt, Txt>> = emptyList(),
   val url: String? = null,
+  val warn: Boolean = false,
 )
+
+/** A list of a kind's page under its own title, after the first one: the routes of a Gateway. [empty] is said when it has no entry. */
+data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null)
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
@@ -72,7 +77,7 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle].
+ * [listTitle]. [lists] come after [entries], each under its own title.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -84,6 +89,7 @@ data class KindPage(
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
+  val lists: List<EntryList> = emptyList(),
 )
 
 object KindPages {

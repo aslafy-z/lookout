@@ -16,7 +16,11 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.DesignedVersions
 import casa.nerds.lookout.kube.Endpoint
+import casa.nerds.lookout.kube.EndpointSlices
+import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.IntegrationPages
@@ -139,6 +143,8 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
+  /** One gray line at the top of the Overview: the designed page of the kind does not know the version the cluster serves. */
+  val note: Txt? = null,
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -282,8 +288,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
-          val type = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
-          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type) } }
+          val kind = data.kindOf(key.kind, key.group) ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+          // A designed page reads its kind in a version it knows, even when a newer one is served.
+          val pick = DesignedVersions.pick(kind.type.group, kind.kind, kind.versions)
+          val type = kind.type.copy(version = pick.version)
+          val gatewayTypes =
+            if (type.group != GatewayPages.GROUP || !pick.designed) emptyMap()
+            else (GatewayPages.ROUTE_KINDS + "Gateway" + "ReferenceGrant").mapNotNull { k -> data.kindOf(k, GatewayPages.GROUP)?.let(DesignedVersions::typeFor)?.let { k to it } }.toMap()
+          val detail = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, type, pick, gatewayTypes) } }
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
@@ -307,7 +319,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
   }
 
-  private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
+  /**
+   * Reads the object in [type] and what its page needs besides it. [pick] says whether its
+   * designed page knows the version read; [gatewayTypes] are the kinds of the Gateway API a page
+   * of that group reads besides its object, in the versions their pages know.
+   */
+  private suspend fun load(client: KubeClient, type: ResourceType, pick: DesignedVersions.Pick, gatewayTypes: Map<String, ResourceType>): ObjectDetail = coroutineScope {
     val ns = key.namespace
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
@@ -366,6 +383,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var note: Txt? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -449,11 +467,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         facts = ObjectFacts.service(raw)
         urls = ObjectFacts.serviceUrls(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
-        endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }?.let(ObjectLists::endpoints)
-        val eps = endpoints.orEmpty()
+        val slices = endpointSlices.await()
+        val all = slices?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
+        val eps = all.orEmpty()
         headline = if (eps.isEmpty()) txt(R.string.object_no_endpoint) else txt(R.string.object_endpoints_ready, eps.count { it.ready }, eps.size)
+        // The table of every endpoint is on the page of its slice: the Service lists its slices and the endpoints not ready.
+        endpoints = eps.filter { !it.ready }
+        slices?.let { page = KindPage(listTitle = txt(R.string.list_endpoint_slices), entries = EndpointSlices.rows(it)) }
         // A selector that matches no ready pod is a Service that drops its traffic.
-        if (selector.isNotEmpty() && endpoints != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
+        if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
       }
       else -> {
         // Any other kind, CRDs included: the condition most kinds report, or else the phase.
@@ -463,8 +485,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
-        // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))?.let { designed ->
+        // Kinds of the integrations without a screen get their own page, with its reading of the state,
+        // when it knows the version read; else the plain page says why it has none.
+        if (!pick.designed) note = txt(R.string.page_version_unknown, key.kind, pick.known.joinToString(), type.version)
+        val designedPage =
+          when {
+            !pick.designed -> null
+            type.group == DesignedVersions.DISCOVERY && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
+            type.group == GatewayPages.GROUP -> GatewayPages.of(key.kind, raw, GatewayReads.related(client, key.kind, raw, gatewayTypes))
+            else -> IntegrationPages.of(type.group, key.kind, raw)
+          }
+        // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
+        if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
+        designedPage?.let { designed ->
           page = designed
           designed.headline?.let {
             headline = it
@@ -506,7 +539,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
-      page = page?.let { it.copy(entries = ObjectLists.entries(it.entries)) },
+      page = page?.let { it.copy(entries = ObjectLists.entries(it.entries), lists = it.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }) },
+      note = note,
       urls = urls,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
       path = type.path(key.namespace, key.name),
@@ -519,20 +553,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
     )
-  }
-
-  /** The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on. One that cannot be read is left out. */
-  private suspend fun gateways(client: KubeClient, type: ResourceType, route: JsonObject): List<JsonObject> = coroutineScope {
-    if (type.group != IntegrationPages.GATEWAY || key.kind != "HTTPRoute") return@coroutineScope emptyList()
-    // A Gateway is served in the version its routes are.
-    val gateway = type.copy(kind = "Gateway", plural = "gateways")
-    (route.path("spec", "parentRefs") as? kotlinx.serialization.json.JsonArray).orEmpty()
-      .mapNotNull { it as? JsonObject }
-      .filter { (it.path("kind")?.str() ?: "Gateway") == "Gateway" && (it.path("group")?.str() ?: IntegrationPages.GATEWAY) == IntegrationPages.GATEWAY }
-      .mapNotNull { ref -> ref.path("name")?.str()?.let { (ref.path("namespace")?.str() ?: key.namespace) to it } }
-      .distinct()
-      .map { (namespace, name) -> async { runCatching { client.raw(gateway.path(namespace, name)) }.getOrNull() } }
-      .mapNotNull { it.await() }
   }
 
   companion object {
