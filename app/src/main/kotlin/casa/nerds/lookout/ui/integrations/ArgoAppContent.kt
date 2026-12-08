@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import casa.nerds.lookout.ui.components.Button
@@ -31,9 +27,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.objects.rowList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppView
@@ -61,7 +60,6 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
-import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.StatusPill
@@ -71,9 +69,6 @@ import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
-import kotlinx.serialization.json.JsonObject
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import casa.nerds.lookout.ui.theme.Corners
 
 /** Kinds stay folded while nothing in them needs a look once an app manages more resources than this. */
@@ -82,86 +77,98 @@ private const val UNFOLDED_RESOURCES = 30
 private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 /**
- * An app's page: its two states, whether its project's sync windows keep it from syncing now,
- * its project, what Argo CD says is wrong, its sources, what the last sync did to each object,
- * the resources it manages by kind, and its history. [projects] are the AppProjects of the app's
- * project name, as read. A history row opens a sheet whose Rollback hands the entry to
- * [onRollback]; [readOnly] dims it with the reason.
+ * The Overview of an Argo CD app's page, above the sections every object has: the operation
+ * under way and whether auto-sync is on, what its health check says, whether its project's sync
+ * windows keep it from syncing now, its project, what Argo CD says is wrong, its sources, what
+ * the last sync did to each object, the resources it manages by kind, and its history. Its two
+ * states are the page's headline. The AppProjects of the app's project name are read here. A
+ * history row opens a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it
+ * with the reason.
  */
 @Composable
-fun ArgoAppContent(argoApp: Resource<ArgoApp>?, projects: JsonObject?, readOnly: Boolean, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit) {
-  LoadContent(argoApp) { a ->
-    val view by produceState<ArgoAppView?>(null, a) { value = withContext(Dispatchers.Default) { Argo.view(a) } }
-    val v = view ?: return@LoadContent
-    val now = Instant.now()
-    val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
-    var allResults by remember { mutableStateOf(false) }
-    val folded = remember { mutableStateMapOf<String, Boolean>() }
-    var opened by remember { mutableStateOf<Long?>(null) }
-    val open: (String, String?, String, String) -> Unit = { kind, namespace, name, group -> navigate(ObjectKey(kind, namespace, name, group.ifEmpty { null })) }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      item(key = "state") {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusPill(a.sync, healthOf(a.sync))
-            StatusPill(a.health, healthOf(a.health))
-            if (a.autoSync) StatusPill(stringResource(R.string.argo_auto_sync), Health.PENDING)
-            if (a.busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
+internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
+  // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
+  val projectName = a.spec.project
+  val projects =
+    rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else versionOf(ArgoProjects.GROUP, ArgoProjects.KIND)?.let { kube().raw(ArgoProjects.namedPath(it, projectName)) } }
+      ?.let { it.state.collectAsStateWithLifecycle().value.value }
+  val now = Instant.now()
+  val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
+  val allResults = rememberSaveable { mutableStateOf(false) }
+  val folded = remember { mutableStateMapOf<String, Boolean>() }
+  var opened by remember { mutableStateOf<Long?>(null) }
+  val open: (String, String?, String, String) -> Unit = { kind, namespace, name, group -> navigate(ObjectKey(kind, namespace, name, group.ifEmpty { null })) }
+  val health = a.status.health.message?.takeIf { it.isNotBlank() }
+  val block = project?.block
+  return DesignedOverview(
+    items = {
+      if (a.autoSync || a.busy || health != null || block != null) {
+        item(key = "argo-state") {
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (a.autoSync || a.busy) {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (a.autoSync) StatusPill(stringResource(R.string.argo_auto_sync), Health.PENDING)
+                if (a.busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
+              }
+            }
+            health?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            block?.let { WindowLine(it) }
           }
-          a.status.health.message?.takeIf { it.isNotBlank() }?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-          project?.block?.let { WindowLine(it) }
         }
       }
-      project?.let { p -> item(key = "project") { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }
-      itemsIndexed(v.conditions, key = { i, _ -> "c-$i" }) { _, c -> ConditionCard(c, now) }
-      if (v.sources.size > 1) item(key = "sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
-      itemsIndexed(v.sources, key = { i, _ -> "s-$i" }) { _, s -> SourceCard(s) }
-      a.status.operationState?.let { op -> item(key = "op") { OperationCard(op, now) } }
+      project?.let { p -> item(key = "argo-project") { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }
+      itemsIndexed(v.conditions, key = { i, _ -> "argo-c-$i" }) { _, c -> ConditionCard(c, now) }
+      if (v.sources.size > 1) item(key = "argo-sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
+      itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
+      a.status.operationState?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
       if (v.results.isNotEmpty()) {
         val quiet = v.results.size - v.failed
-        item(key = "results") {
+        item(key = "argo-results") {
           CopySectionTitle(if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size), stringResource(R.string.argo_sync_results_copy)) {
             Argo.resultsText(v.results)
           }
         }
         // The failed ones always show; the rest only say that they went well, so they wait behind a row.
-        val shown = if (allResults || v.failed == 0) v.results else v.results.take(v.failed)
-        itemsIndexed(shown, key = { i, _ -> "sr-$i" }) { _, r -> SyncResultRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
+        val all = allResults.value
+        val shown = if (all || v.failed == 0) v.results else v.results.take(v.failed)
+        rowList("argo-sr", shown) { r -> SyncResultRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
         if (v.failed > 0 && quiet > 0) {
-          item(key = "results-more") { FoldRow(stringResource(if (allResults) R.string.argo_sync_results_hide else R.string.argo_sync_results_show, quiet), allResults) { allResults = !allResults } }
+          item(key = "argo-results-more") { FoldRow(stringResource(if (all) R.string.argo_sync_results_hide else R.string.argo_sync_results_show, quiet), all) { allResults.value = !all } }
         }
       }
       val total = v.groups.sumOf { it.resources.size }
-      item(key = "resources") {
+      item(key = "argo-resources") {
         if (total == 0) SectionTitle(stringResource(R.string.argo_resources, total)) else CopySectionTitle(stringResource(R.string.argo_resources, total), stringResource(R.string.argo_resources_copy)) { Argo.resourcesText(v.groups) }
       }
       v.groups.forEach { g ->
         val id = "${g.group}/${g.kind}"
         val unfolded = !(folded[id] ?: (g.troubled == 0 && total > UNFOLDED_RESOURCES))
-        item(key = "g-$id") { GroupRow(g, unfolded) { folded[id] = unfolded } }
-        if (unfolded) items(g.resources, key = { "r-$id/${it.namespace}/${it.name}" }) { r -> ResourceRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
+        item(key = "argo-g-$id") { GroupRow(g, unfolded) { folded[id] = unfolded } }
+        if (unfolded) rowList("argo-r-$id", g.resources) { r -> ResourceRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
       }
       if (v.history.isNotEmpty()) {
-        item(key = "history") { SectionTitle(stringResource(R.string.argo_history)) }
-        itemsIndexed(v.history, key = { _, h -> "h-${h.id}" }) { i, h -> HistoryRow(h, current = i == 0, now) { opened = h.id } }
+        item(key = "argo-history") { SectionTitle(stringResource(R.string.argo_history)) }
+        rowList("argo-h", v.history) { h -> HistoryRow(h, current = h === v.history.first(), now) { opened = h.id } }
       }
-      if (a.autoSync) item(key = "hint") { Text(stringResource(R.string.argo_rollback_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
-    }
-    v.history.firstOrNull { it.id == opened }?.let { entry ->
-      val reason =
-        when {
-          readOnly -> stringResource(R.string.read_only_reason)
-          a.autoSync -> stringResource(R.string.argo_rollback_hint)
-          a.busy -> stringResource(R.string.argo_rollback_busy)
-          Argo.sources(entry).isEmpty() -> stringResource(R.string.argo_rollback_no_source)
-          else -> null
+      if (a.autoSync) item(key = "argo-hint") { Text(stringResource(R.string.argo_rollback_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    },
+    sheets = {
+      v.history.firstOrNull { it.id == opened }?.let { entry ->
+        val reason =
+          when {
+            readOnly -> stringResource(R.string.read_only_reason)
+            a.autoSync -> stringResource(R.string.argo_rollback_hint)
+            a.busy -> stringResource(R.string.argo_rollback_busy)
+            Argo.sources(entry).isEmpty() -> stringResource(R.string.argo_rollback_no_source)
+            else -> null
+          }
+        HistorySheet(entry, reason, now, onDismiss = { opened = null }) {
+          opened = null
+          onRollback(entry)
         }
-      HistorySheet(entry, reason, now, onDismiss = { opened = null }) {
-        opened = null
-        onRollback(entry)
       }
-    }
-  }
+    },
+  )
 }
 
 /** Why the project's sync windows keep the app from syncing now, in a sentence. */
@@ -183,7 +190,7 @@ private fun WindowLine(block: SyncBlock) {
 /** The app's project by name; a tap opens its page. */
 @Composable
 private fun ProjectRow(name: String, onClick: () -> Unit) {
-  Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+  Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(stringResource(R.string.argo_app_project), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
@@ -202,7 +209,7 @@ private fun CopySectionTitle(title: String, copyLabel: String, copy: () -> Strin
 @Composable
 private fun ConditionCard(c: ArgoCondition, now: Instant) {
   val error = Argo.isError(c)
-  Surface(shape = Corners.card, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+  Surface(shape = Corners.card, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     val content = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -222,7 +229,7 @@ private fun ConditionCard(c: ArgoCondition, now: Instant) {
 @Composable
 private fun SourceCard(line: ArgoSourceLine) {
   val s = line.source
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
         Column {
@@ -242,7 +249,7 @@ private fun SourceCard(line: ArgoSourceLine) {
 /** How the last operation ended, when, and what Argo CD said of it. */
 @Composable
 private fun OperationCard(op: ArgoOperation, now: Instant) {
-  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
       Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

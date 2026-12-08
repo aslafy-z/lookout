@@ -12,8 +12,11 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
+import casa.nerds.lookout.integrations.DesignedObject
+import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.KnownVersions
@@ -52,7 +55,7 @@ import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.YamlView
 import androidx.navigation3.runtime.NavKey
-import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.LogsKey
@@ -152,6 +155,8 @@ data class ObjectDetail(
   val versionNote: Txt? = null,
   /** The roles of an Argo CD AppProject, and which apps are in it. */
   val argoProject: ArgoProjectView? = null,
+  /** An object of an integration whose Overview Lookout designed (an Argo CD app, a CephCluster, a Ceph pool), as read. */
+  val designed: DesignedObject? = null,
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -324,7 +329,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
           ObjectUiState.Ready(
-            detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ArgoAppKey(a.metadata.namespace, a.metadata.name)) } ?: l })
+            detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l })
           )
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
@@ -406,6 +411,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
     var argoProject: ArgoProjectView? = null
+    var designedObject: DesignedObject? = null
     var podLabels: Map<String, String>? = null
     var servicesAt = 0
 
@@ -513,6 +519,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           links += designedPage.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
         if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
+        designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
+        when (val d = designedObject) {
+          is DesignedObject.Application -> {
+            headline = DesignedObjects.argoHeadline(d.app)
+            needsLook = Argo.rank(d.app) < 2
+          }
+          // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
+          is DesignedObject.CephPool -> {
+            val cluster = data?.cephClusters?.state?.value?.value?.firstOrNull { it.metadata.namespace == d.row.namespace }
+            links += Link(txt(R.string.ceph_pool_cluster), d.row.namespace, cluster?.let { ObjectKey("CephCluster", it.metadata.namespace, it.metadata.name, KnownVersions.CEPH) } ?: CephKey)
+          }
+          else -> Unit
+        }
       }
     }
     val deleting = raw.path("metadata", "deletionTimestamp")?.str()
@@ -557,6 +576,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       uid = uid,
       deleting = deleting,
       argoProject = argoProject,
+      designed = designedObject,
       managedBy = managedBy,
       actions = actions,
       edits =

@@ -78,7 +78,6 @@ import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
-import casa.nerds.lookout.navigation.ArgoAppKey
 import casa.nerds.lookout.ui.integrations.argoHealthLabel
 import casa.nerds.lookout.ui.integrations.argoSyncLabel
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -88,6 +87,7 @@ import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.SettingsKey
@@ -576,7 +576,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.namespace, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.namespace, item.revision)
       SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { navigate(HelmReleaseKey(item.namespace, item.name)) }
     }
-    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { navigate(ArgoAppKey(item.namespace, item.name)) }
+    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { navigate(ObjectKey("Application", item.namespace, item.name, KnownVersions.ARGO)) }
     is AttentionItem.Storage -> SimpleRow(health, nested, itemName(item), item.message ?: "", note = note, onSnooze = onSnooze) { navigate(CephKey) }
     is AttentionItem.Certificate ->
       SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {

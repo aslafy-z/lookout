@@ -718,7 +718,6 @@
     <string name="silence_matcher">matcher</string>
     <string name="argo_title">Argo CD</string>
     <string name="argo_summary">%1$d applications, %2$d need a look</string>
-    <string name="argo_app_subtitle">Argo CD application</string>
     <string name="argo_auto_sync">auto-sync</string>
     <string name="argo_busy">operation running</string>
     <string name="argo_summary_filtered">%1$d of %2$d applications</string>
@@ -907,7 +906,6 @@
     <string name="ceph_pool_classes">Storage classes</string>
     <string name="ceph_pool_classes_none">No StorageClass provisions from it.</string>
     <string name="ceph_pool_classes_reading">Reading the storage classes…</string>
-    <string name="ceph_pool_unknown_kind">Lookout has no page for the kind %1$s.</string>
 
     <string name="write_restart">Restart</string>
     <string name="write_scale">Scale</string>

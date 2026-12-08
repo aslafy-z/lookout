@@ -286,7 +286,9 @@ Each line opens on its detail. The full description of every screen is in
   manifest, notes, and the values, hidden until asked for like a Secret's.
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
-  source), its resources by kind, each opening its object, and its history.
+  source), its resources by kind, each opening its object, and its history,
+  on its object page with Events and YAML, as a CephCluster and a Ceph
+  pool have.
   An AppProject's page says in words what its apps may deploy and where,
   which sync windows are open now, its roles and its apps.
 - Alerts grouped by name, filtered by severity, silenced or inhibited; an

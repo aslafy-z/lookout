@@ -2,6 +2,8 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoProjects
+import casa.nerds.lookout.integrations.CephPoolKind
+import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -78,6 +80,7 @@ object IntegrationPages {
       FLUX_KUSTOMIZE -> if (kind == "Kustomization") kustomization(obj) else null
       FLUX_HELM -> if (kind == "HelmRelease") helmRelease(obj) else null
       ArgoProjects.GROUP -> if (kind == ArgoProjects.KIND) ArgoProjects.page(obj, now) else null
+      KnownVersions.CEPH -> CephPoolKind.of(kind)?.let { CephPools.page(it, obj) }
       else -> null
     }
 
