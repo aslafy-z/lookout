@@ -77,10 +77,11 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
   var request by remember(action) { mutableStateOf<Sent?>(null) }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
+  val steps = ConfirmSteps(write) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster") }
 
   LaunchedEffect(action) {
     check = null
-    runCatching { write(action, true, null) }
+    runCatching { steps.check(action) }
       .onSuccess { request = it; check = context.getString(R.string.write_dry_run_ok); checkFailed = false }
       .onFailure { check = said(context, it); checkFailed = true }
   }
@@ -167,15 +168,14 @@ fun ConfirmWrite(initial: WriteAction, cluster: String, gitOpsOwner: String?, wr
       Selectable(enabled = checkFailed) { Text(check ?: stringResource(R.string.write_checking), style = MaterialTheme.typography.bodySmall, color = if (checkFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
       error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       Button(
-        enabled = !busy && check != null && !checkFailed && !(action.let { it is WriteAction.Scale && it.to == it.from }),
+        enabled = canSend(action, passed = check != null && !checkFailed, busy = busy),
         onClick = {
           busy = true
           error = null
           val confirmed = action
           scope.launch {
             try {
-              val unlocked = requireUnlock(context, context.getString(titleOf(confirmed)), "${listOf(confirmed.namespace, confirmed.name).filter { it.isNotEmpty() }.joinToString("/")} · $cluster")
-              write(confirmed, false, unlocked)
+              steps.send(confirmed)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               error = said(context, e)

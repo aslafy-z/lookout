@@ -162,8 +162,7 @@ class ClusterData(
    */
   suspend fun write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked? = null): Sent =
     try {
-      if (action is WriteAction.Delete || action is WriteAction.DeleteNodeShell) gate.passUnlocked(dryRun, unlocked) { kube().writes.apply(action, dryRun) }
-      else gate.pass { kube().writes.apply(action, dryRun) }
+      gate.write(action, dryRun, unlocked) { kube().writes.apply(action, dryRun) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -296,10 +295,10 @@ class ClusterData(
   val pods: Resource<List<PodSummary>> = Resource(scope, queue) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
 
   /**
-   * The Deployments, StatefulSets and DaemonSets short of available pods, from their Table lines,
-   * for Now to find those with no pod to blame. A Deployment says why in its conditions, read
-   * whole for at most [Attention.DETAILED] of them. A shortfall counts only past minutes, so the
-   * lines are read less often than the pods.
+   * The Deployments, StatefulSets, DaemonSets and ReplicaSets of their own short of available
+   * pods, from their Table lines, for Now to find those with no pod to blame. A Deployment says
+   * why in its conditions, read whole for at most [Attention.DETAILED] of them. A shortfall
+   * counts only past minutes, so the lines are read less often than the pods.
    */
   val shortWorkloads: Resource<List<ReplicaCount>> =
     Resource(scope, queue, poll = WORKLOAD_POLL) {

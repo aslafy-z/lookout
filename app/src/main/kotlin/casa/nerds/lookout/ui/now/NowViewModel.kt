@@ -255,7 +255,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
         val count = withContext(Dispatchers.Default) { EventFold.warningsSince(events, Instant.now().minus(Duration.ofHours(1))).size }
         update { it.copy(summary = it.summary.copy(warningsLastHour = count)) }
         // A pod that does not start says why only in its events: the last warning goes on its card.
-        // So does a StatefulSet or a DaemonSet that cannot create its pods.
+        // So does a StatefulSet, a DaemonSet or a ReplicaSet of its own that cannot create its pods.
         val (last, lastOfWorkloads) = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) to EventFold.lastWorkloadWarnings(events) }
         if (last != warnings || lastOfWorkloads != workloadWarnings) {
           warnings = last

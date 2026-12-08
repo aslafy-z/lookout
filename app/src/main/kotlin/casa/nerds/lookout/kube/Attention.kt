@@ -379,8 +379,8 @@ object Attention {
    * its grace, that tells why. One item per workload, the broken first, then the oldest. What
    * keeps it short must be said: a Deployment says it in its conditions, its ReplicaSet failing
    * to create pods (ReplicaFailure) for over [SHORT_GRACE] or its rollout past its deadline
-   * (ProgressDeadlineExceeded, a grace of its own); a StatefulSet or a DaemonSet in its last
-   * warning event ([warnings]), begun over [SHORT_GRACE] ago and seen within [WARNING_STALE].
+   * (ProgressDeadlineExceeded, a grace of its own); a StatefulSet, a DaemonSet or a ReplicaSet
+   * of its own in its last warning event ([warnings]), begun over [SHORT_GRACE] ago and seen within [WARNING_STALE].
    * Short with nothing said is a rollout or a scale-up under way, and is not listed.
    */
   fun shortWorkloads(counts: List<ReplicaCount>, pods: List<KubePod>, warnings: Map<WorkloadRef, WorkloadWarning>, now: Instant): List<AttentionItem> {

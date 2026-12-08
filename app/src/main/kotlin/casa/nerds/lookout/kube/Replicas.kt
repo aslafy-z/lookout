@@ -8,8 +8,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 /**
- * A Deployment, StatefulSet or DaemonSet by how many pods it wants ([desired]) and how many it
- * has available, as the API's Table view prints them. [conditions] are those of its status, read
+ * A Deployment, StatefulSet, DaemonSet or ReplicaSet of its own by how many pods it wants
+ * ([desired]) and how many it has available, as the API's Table view prints them. [conditions] are those of its status, read
  * whole only for a Deployment short of pods: its ReplicaSet's failure to create them shows there.
  */
 data class ReplicaCount(val workload: WorkloadRef, val desired: Int, val available: Int, val conditions: List<WorkloadCondition> = emptyList()) {
@@ -31,12 +31,13 @@ data class WorkloadWarning(val message: String, val firstSeen: java.time.Instant
 object Replicas {
 
   /** The kinds counted, by the plural their API path takes. */
-  val PLURALS = mapOf("Deployment" to "deployments", "StatefulSet" to "statefulsets", "DaemonSet" to "daemonsets")
+  val PLURALS = mapOf("Deployment" to "deployments", "StatefulSet" to "statefulsets", "DaemonSet" to "daemonsets", "ReplicaSet" to "replicasets")
 
   /**
    * The rows of a Table answer for [kind]. A Deployment prints its wanted count in Ready
    * ("2/3") and what is available in Available, a StatefulSet only Ready, a DaemonSet Desired
-   * and Available.
+   * and Available, a ReplicaSet Desired and Ready. A ReplicaSet a controller owns (a
+   * Deployment's) is left out: its owner is counted, and says why it is short.
    */
   fun parse(kind: String, text: String): List<ReplicaCount> {
     val table = KubeClient.json.decodeFromString(Table.serializer(), text)
@@ -45,9 +46,15 @@ object Replicas {
     return table.rows.mapNotNull { row ->
       fun cell(name: String) = columns.indexOf(name).takeIf { it >= 0 }?.let { row.cells.getOrNull(it) }
       val name = row.source?.metadata?.name ?: (cell("Name") as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+      if (kind == "ReplicaSet" && row.source?.metadata?.ownerReferences.orEmpty().any { it.controller == true }) return@mapNotNull null
       val ready = (cell("Ready") as? JsonPrimitive)?.contentOrNull?.split('/')
-      val desired = (if (kind == "DaemonSet") cell("Desired").number() else ready?.getOrNull(1)?.toIntOrNull()) ?: return@mapNotNull null
-      val available = (if (kind == "StatefulSet") ready?.getOrNull(0)?.toIntOrNull() else cell("Available").number()) ?: 0
+      val desired = (if (kind == "DaemonSet" || kind == "ReplicaSet") cell("Desired").number() else ready?.getOrNull(1)?.toIntOrNull()) ?: return@mapNotNull null
+      val available =
+        when (kind) {
+          "StatefulSet" -> ready?.getOrNull(0)?.toIntOrNull()
+          "ReplicaSet" -> cell("Ready").number()
+          else -> cell("Available").number()
+        } ?: 0
       ReplicaCount(WorkloadRef(kind, row.source?.metadata?.namespace.orEmpty(), name), desired, available)
     }
   }
@@ -79,5 +86,7 @@ object Replicas {
 
   @Serializable private class RowObject(val metadata: Meta = Meta())
 
-  @Serializable private class Meta(val name: String? = null, val namespace: String? = null)
+  @Serializable private class Meta(val name: String? = null, val namespace: String? = null, val ownerReferences: List<Owner> = emptyList())
+
+  @Serializable private class Owner(val controller: Boolean? = null)
 }

@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.demo.DemoApi
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -64,4 +65,8 @@ class WriteGate(private val demo: Boolean = false, private val readOnly: () -> B
     if (!dryRun && unlocked?.take(now) != true) throw NotUnlockedException()
     return action()
   }
+
+  /** Passes the write of [action]: a delete as [passUnlocked], any other change as [pass]. */
+  suspend fun <T> write(action: WriteAction, dryRun: Boolean, unlocked: Unlocked?, now: Long = Unlocked.now(), send: suspend () -> T): T =
+    if (action is WriteAction.Delete || action is WriteAction.DeleteNodeShell) passUnlocked(dryRun, unlocked, now, send) else pass(send)
 }

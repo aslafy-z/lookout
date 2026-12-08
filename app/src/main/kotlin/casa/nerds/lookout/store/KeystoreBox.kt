@@ -9,20 +9,27 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Seals small blobs at rest and opens them again. */
+interface SecretBox {
+  fun seal(plain: ByteArray): ByteArray
+
+  fun open(box: ByteArray): ByteArray
+}
+
 /**
  * Encrypts small blobs (kubeconfigs, talosconfigs) with an AES key that never leaves the
  * Android Keystore. Output layout: 4-byte IV length, IV, ciphertext with GCM tag.
  */
-class KeystoreBox(private val alias: String = "lookout-credentials") {
+class KeystoreBox(private val alias: String = "lookout-credentials") : SecretBox {
 
-  fun seal(plain: ByteArray): ByteArray {
+  override fun seal(plain: ByteArray): ByteArray {
     val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
     val iv = cipher.iv
     val sealed = cipher.doFinal(plain)
     return ByteBuffer.allocate(4 + iv.size + sealed.size).putInt(iv.size).put(iv).put(sealed).array()
   }
 
-  fun open(box: ByteArray): ByteArray {
+  override fun open(box: ByteArray): ByteArray {
     val buffer = ByteBuffer.wrap(box)
     val iv = ByteArray(buffer.int).also { buffer.get(it) }
     val sealed = ByteArray(buffer.remaining()).also { buffer.get(it) }
