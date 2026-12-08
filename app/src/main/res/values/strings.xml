@@ -436,7 +436,7 @@
     </plurals>
     <string name="fleet_paste">Paste</string>
     <string name="import_scan">Scan</string>
-    <string name="import_unknown">This is not a kubeconfig or a talosconfig.</string>
+    <string name="import_unknown">This is not a kubeconfig, a talosconfig or an AWS config.</string>
     <string name="import_rancher_routes">Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but the phone must reach the cluster\'s own address.</string>
     <string name="import_unreadable">Lookout could not read what was shared.</string>
     <string name="import_too_large">This is too large to be a kubeconfig or a talosconfig.</string>
@@ -447,10 +447,51 @@
     <string name="import_replaces_talos">It replaces what is stored for the contexts already on this phone.</string>
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>
+    <string name="settings_aws_title">AWS profiles</string>
+    <plurals name="settings_aws_text">
+        <item quantity="one">%1$d profile from ~/.aws, which EKS sign-ins start from.</item>
+        <item quantity="other">%1$d profiles from ~/.aws, which EKS sign-ins start from.</item>
+    </plurals>
+    <plurals name="settings_aws_keys">
+        <item quantity="one">%1$d holds an access key, kept encrypted.</item>
+        <item quantity="other">%1$d hold access keys, kept encrypted.</item>
+    </plurals>
+    <string name="import_title_aws">Add these AWS profiles?</string>
+    <string name="import_aws_text">Stored encrypted on this phone. The sign-in of an EKS cluster whose kubeconfig names one of them starts from it.</string>
+    <string name="import_replaces_aws">It replaces the AWS file imported before. The sign-in of an EKS cluster whose kubeconfig names one of these profiles starts from it.</string>
+    <plurals name="import_aws_keys">
+        <item quantity="one">%1$d profile holds an access key: it is kept encrypted and never shown.</item>
+        <item quantity="other">%1$d profiles hold access keys: they are kept encrypted and never shown.</item>
+    </plurals>
+    <plurals name="aws_imported">
+        <item quantity="one">Imported %1$d AWS profile.</item>
+        <item quantity="other">Imported %1$d AWS profiles.</item>
+    </plurals>
+    <plurals name="aws_skipped_lines">
+        <item quantity="one">Line %1$s was skipped: it is not a section, a setting or a comment.</item>
+        <item quantity="other">Lines %1$s were skipped: they are not sections, settings or comments.</item>
+    </plurals>
+    <string name="aws_no_profile">This AWS file has no profile.</string>
+    <string name="aws_no_profile_fix">A profile starts with [default] or [profile name] in ~/.aws/config, and with [name] in ~/.aws/credentials.</string>
+    <string name="aws_way_missing_keys">Access key of profile %1$s, in ~/.aws/credentials, not imported</string>
+    <string name="aws_way_missing_keys_role">Access key of profile %1$s, in ~/.aws/credentials, not imported, assuming %2$s</string>
+    <string name="aws_profile_two_roles">Profile %1$s assumes a role and the kubeconfig asks for another on top of it (%2$s). Lookout assumes one role only.</string>
+    <string name="aws_profile_mfa">Profile %1$s asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.</string>
+    <string name="aws_profile_external_id">Profile %1$s assumes its role with an external ID, which Lookout does not send.</string>
+    <string name="aws_profile_credential_source">Profile %1$s assumes its role with the credentials of the machine it runs on (credential_source %2$s), which a phone does not have.</string>
+    <string name="aws_profile_web_identity">Profile %1$s signs in with a web identity token file, which lives on the machine that runs it.</string>
+    <string name="aws_profile_role_no_source">Profile %1$s has a role_arn but no source_profile to assume it with.</string>
+    <string name="aws_profile_source_missing">Profile %1$s assumes its role with profile %2$s, which is not in the imported files.</string>
+    <string name="aws_profile_role_chain">Profile %1$s assumes its role with profile %2$s, which assumes a role itself. Lookout assumes one role only.</string>
+    <string name="aws_profile_process">Profile %1$s gets its credentials from a program (credential_process), which a phone cannot run.</string>
+    <string name="aws_profile_sso_session_missing">Profile %1$s names the sso-session %2$s, which is not in the imported config.</string>
+    <string name="aws_profile_sso_incomplete">Profile %1$s lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).</string>
+    <string name="aws_profile_sso_no_role">Profile %1$s names no account and role of IAM Identity Center (sso_account_id, sso_role_name).</string>
+    <string name="aws_profile_nothing">Profile %1$s holds no credentials: no access key, IAM Identity Center or role.</string>
     <string name="scan_title">Scan a QR code</string>
-    <string name="scan_hint">Point the camera at the code of a kubeconfig or a talosconfig. No codes yet? Make them on the computer, below.</string>
+    <string name="scan_hint">Point the camera at the code of a kubeconfig, a talosconfig or an AWS config. No codes yet? Make them on the computer, below.</string>
     <string name="scan_parts">%1$d of %2$d codes read. Show the next one.</string>
-    <string name="scan_not_config">This code holds no kubeconfig or talosconfig.</string>
+    <string name="scan_not_config">This code holds no kubeconfig, talosconfig or AWS config.</string>
     <string name="scan_unreadable">Lookout cannot read this code.</string>
     <string name="scan_other_file">This code belongs to another file.</string>
     <string name="scan_damaged">These codes do not make a file. Scan them again.</string>
@@ -461,8 +502,8 @@
     <string name="scan_pc_command">the command</string>
     <string name="scan_pc_send">Send the command to the computer</string>
     <string name="scan_pc_run">In a terminal on the computer that has the kubeconfig (Linux, macOS, or Windows in WSL), run:</string>
-    <string name="scan_pc_then">It asks what to send (a context, all of them, or the talosconfig), then shows it as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
-    <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
+    <string name="scan_pc_then">It asks what to send (a context, all of them, the talosconfig or the AWS config), then shows it as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
+    <string name="fleet_paste_unknown">No kubeconfig, talosconfig or AWS config in the clipboard.</string>
     <string name="fleet_remove">Remove</string>
     <string name="fleet_remove_title">Remove %1$s?</string>
     <plurals name="fleet_remove_text">
@@ -746,7 +787,6 @@
     <string name="silence_matcher">matcher</string>
     <string name="argo_title">Argo CD</string>
     <string name="argo_summary">%1$d applications, %2$d need a look</string>
-    <string name="argo_app_subtitle">Argo CD application</string>
     <string name="argo_auto_sync">auto-sync</string>
     <string name="argo_busy">operation running</string>
     <string name="argo_summary_filtered">%1$d of %2$d applications</string>
@@ -788,6 +828,67 @@
     <string name="argo_resources">Resources %1$d</string>
     <string name="argo_history">Last syncs</string>
     <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
+    <string name="argo_app_project">Project</string>
+    <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
+    <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
+    <string name="argo_app_window_outside">Outside the project\'s allow windows: syncs wait for the next one.</string>
+    <string name="argo_app_window_outside_manual">Outside the project\'s allow windows: only manual syncs run until the next one.</string>
+    <string name="argo_project_deny_open">Deny window open</string>
+    <string name="argo_project_outside_allow">Outside its allow windows</string>
+    <string name="argo_project_repos">Source repositories</string>
+    <string name="argo_project_any_repo">Any repository</string>
+    <string name="argo_project_source_namespaces">Apps from namespaces</string>
+    <string name="argo_project_destinations">Destinations</string>
+    <string name="argo_project_cluster_kinds">Cluster-scoped kinds</string>
+    <string name="argo_project_namespaced_kinds">Namespaced kinds</string>
+    <string name="argo_project_cluster_none">May create no cluster-scoped kind</string>
+    <string name="argo_project_cluster_any">May create any cluster-scoped kind</string>
+    <string name="argo_project_cluster_any_except">May create any cluster-scoped kind except %1$s</string>
+    <string name="argo_project_namespaced_none">May create no namespaced kind</string>
+    <string name="argo_project_namespaced_any">May create any namespaced kind</string>
+    <string name="argo_project_namespaced_any_except">May create any namespaced kind except %1$s</string>
+    <string name="argo_project_only">May create only %1$s</string>
+    <string name="argo_project_only_except">May create only %1$s, except %2$s</string>
+    <string name="argo_project_any_kind">any kind</string>
+    <string name="argo_project_any_core_kind">any core kind</string>
+    <string name="argo_project_any_kind_of">any kind of %1$s</string>
+    <string name="argo_project_kind_named">%1$s named %2$s</string>
+    <string name="argo_project_orphaned">Orphaned resources</string>
+    <string name="argo_project_orphaned_on">Monitored</string>
+    <string name="argo_project_orphaned_warn">Monitored, a warning on the app</string>
+    <plurals name="argo_project_orphaned_ignored">
+        <item quantity="one">%1$d ignored</item>
+        <item quantity="other">%1$d ignored</item>
+    </plurals>
+    <string name="argo_project_signature_keys">Signature keys</string>
+    <plurals name="argo_project_keys">
+        <item quantity="one">Commits signed with %1$d key</item>
+        <item quantity="other">Commits signed with one of %1$d keys</item>
+    </plurals>
+    <string name="argo_project_windows">Sync windows %1$d</string>
+    <string name="argo_project_roles">Roles %1$d</string>
+    <string name="argo_project_policies">Policies</string>
+    <plurals name="argo_project_policy_count">
+        <item quantity="one">%1$d policy</item>
+        <item quantity="other">%1$d policies</item>
+    </plurals>
+    <string name="argo_project_apps">Apps %1$d</string>
+    <string name="argo_project_no_apps">No app in this project.</string>
+    <string name="argo_window_open">Open now</string>
+    <string name="argo_window_open_until">Open now, closes in %1$s</string>
+    <string name="argo_window_opens_in">Opens in %1$s</string>
+    <string name="argo_window_closed">Closed</string>
+    <string name="argo_window_unreadable">Argo CD cannot read its schedule</string>
+    <string name="argo_window_note">Note</string>
+    <string name="argo_window_lasts">Lasts</string>
+    <string name="argo_window_apps">Apps</string>
+    <string name="argo_window_namespaces">ns</string>
+    <string name="argo_window_clusters">Clusters</string>
+    <string name="argo_window_applies">Match</string>
+    <string name="argo_window_no_app">no app</string>
+    <string name="argo_window_all_lists">every list</string>
+    <string name="argo_window_manual">Manual</string>
+    <string name="argo_window_manual_allowed">syncs allowed</string>
     <string name="ceph_subtitle">Rook</string>
     <string name="ceph_capacity">%1$s of %2$s used · %3$s free</string>
     <string name="ceph_osds">OSDs</string>
@@ -874,7 +975,6 @@
     <string name="ceph_pool_classes">Storage classes</string>
     <string name="ceph_pool_classes_none">No StorageClass provisions from it.</string>
     <string name="ceph_pool_classes_reading">Reading the storage classes…</string>
-    <string name="ceph_pool_unknown_kind">Lookout has no page for the kind %1$s.</string>
 
     <string name="write_restart">Restart</string>
     <string name="write_scale">Scale</string>
@@ -924,6 +1024,19 @@
         <item quantity="other">%1$d objects go with it: %2$s.</item>
     </plurals>
     <string name="delete_namespace_empty">Lookout indexes no object in it.</string>
+    <plurals name="delete_argo_cascade">
+        <item quantity="one">Argo CD will also delete the %1$d resource this app deployed: %2$s.</item>
+        <item quantity="other">Argo CD will also delete the %1$d resources this app deployed: %2$s.</item>
+    </plurals>
+    <plurals name="delete_argo_keeps">
+        <item quantity="one">The %1$d resource this app deployed stays in the cluster: %2$s. Argo CD deletes them only with its resources finalizer, which this app does not have.</item>
+        <item quantity="other">The %1$d resources this app deployed stay in the cluster: %2$s. Argo CD deletes them only with its resources finalizer, which this app does not have.</item>
+    </plurals>
+    <string name="delete_argo_keeps_none">This app lists no deployed resource, and has no resources finalizer: nothing it deployed is deleted with it.</string>
+    <plurals name="delete_argo_more_kinds">
+        <item quantity="one">%1$s, %2$d more kind</item>
+        <item quantity="other">%1$s, %2$d more kinds</item>
+    </plurals>
     <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
     <plurals name="delete_crd_objects">
         <item quantity="one">Its one %2$s goes with it.</item>
@@ -2039,6 +2152,60 @@
     <string name="link_job">job</string>
     <string name="link_node">node</string>
 
+    <!-- The page of a VerticalPodAutoscaler and its row on a workload's page (kube/VpaPages.kt) -->
+    <string name="label_updates">Updates</string>
+    <string name="label_recommendation">Recommendation</string>
+    <string name="label_confidence">Confidence</string>
+    <string name="label_pods_matched">Pods matched</string>
+    <string name="label_config">Config</string>
+    <string name="label_min_replicas">Min replicas</string>
+    <string name="label_recommenders">Recommenders</string>
+    <string name="label_hpa">HPA</string>
+    <string name="label_uncapped">Uncapped</string>
+    <string name="label_allowed">Allowed</string>
+    <string name="label_controls">Controls</string>
+    <string name="vpa_state_unsupported">Cannot work</string>
+    <string name="vpa_state_no_pods">No pods matched</string>
+    <string name="vpa_state_waiting">No recommendation yet</string>
+    <string name="vpa_row">%1$s · %2$s</string>
+    <string name="vpa_row_waiting">no recommendation yet</string>
+    <string name="vpa_state_off">Recommends only</string>
+    <string name="vpa_state_initial">Sets requests when pods start</string>
+    <string name="vpa_state_recreate">Applies by recreating pods</string>
+    <string name="vpa_state_in_place_or_recreate">Applies in place, else by recreating pods</string>
+    <string name="vpa_state_in_place">Applies in place</string>
+    <string name="vpa_mode_off">Off: recommends only, changes no pod</string>
+    <string name="vpa_mode_initial">Initial: sets requests when a pod is created, never after</string>
+    <string name="vpa_mode_recreate">Recreate: evicts pods to give them new requests</string>
+    <string name="vpa_mode_auto">Auto: evicts pods to give them new requests, as Recreate</string>
+    <string name="vpa_mode_in_place_or_recreate">InPlaceOrRecreate: resizes running pods, evicts them when it cannot</string>
+    <string name="vpa_mode_in_place">InPlace: resizes running pods, never evicts</string>
+    <string name="vpa_provided">provided</string>
+    <string name="vpa_not_yet">not yet</string>
+    <string name="vpa_low_confidence">low, too little history yet</string>
+    <string name="vpa_none_matched">none</string>
+    <string name="vpa_unsupported">not supported</string>
+    <string name="vpa_fights">%1$s scales on %2$s too: they fight</string>
+    <string name="vpa_cpu">CPU</string>
+    <string name="vpa_memory">memory</string>
+    <string name="vpa_gap">%1$s requests %2$s, VPA targets %3$s</string>
+    <string name="vpa_gap_unset">%1$s has no request, VPA targets %2$s</string>
+    <string name="vpa_range">target %1$s, from %2$s to %3$s</string>
+    <string name="vpa_requests">requests %1$s</string>
+    <string name="vpa_no_request">no request</string>
+    <string name="vpa_container_off">Off for this container</string>
+    <string name="vpa_every_container">Every container without a policy of its own</string>
+    <string name="vpa_every_container_off">Off for every container without a policy of its own</string>
+    <string name="vpa_allowed_between">%1$s %2$s to %3$s</string>
+    <string name="vpa_allowed_from">%1$s from %2$s</string>
+    <string name="vpa_allowed_up_to">%1$s up to %2$s</string>
+    <string name="vpa_requests_only">requests only</string>
+    <string name="vpa_requests_and_limits">requests and limits</string>
+    <string name="now_vpa_oom">%1$s · %2$s · %3$s OOMKilled %4$s</string>
+    <string name="now_vpa_oom_limit">Memory limit %1$s, VPA targets %2$s</string>
+    <string name="now_vpa_oom_request">Memory request %1$s, VPA targets %2$s</string>
+    <string name="now_group_oom_below_target">%1$d workloads killed for memory below their VPA target</string>
+
     <!-- Why an edit or a change is refused before anything is sent (kube/ObjectEdits.kt and the writes) -->
     <string name="edit_conflict">This object changed since the page read it, so nothing was sent. Close this, look at it again, then redo the edit.</string>
     <string name="edit_refused_no_change">Nothing differs from the object as it is now: there is nothing to send.</string>
@@ -2522,6 +2689,7 @@
     <string name="cloud_method_aws_keys">Access key</string>
     <string name="cloud_method_aws_keys_role">Access key, assuming %1$s</string>
     <string name="cloud_method_aws_sso">IAM Identity Center, role %1$s in account %2$s</string>
+    <string name="cloud_method_aws_sso_role">IAM Identity Center, role %1$s in account %2$s, assuming %3$s</string>
     <string name="cloud_method_google">Google account</string>
     <string name="cloud_method_azure_user">Microsoft Entra ID account</string>
     <string name="cloud_method_azure_spn">Service principal</string>
@@ -2534,7 +2702,11 @@
     <string name="cloud_kept">Kept on this phone only, encrypted with a key of its keystore. Lookout never shows it again, and Sign out on the cluster\'s page deletes it.</string>
     <string name="cloud_aws_keys">Access key</string>
     <string name="cloud_aws_sso">IAM Identity Center</string>
-    <string name="cloud_aws_profile">On the laptop, this cluster used the AWS profile %1$s: its settings are in ~/.aws/config.</string>
+    <string name="cloud_aws_profile">On the laptop, this cluster used the AWS profile %1$s. Import ~/.aws/config and Lookout starts from its settings.</string>
+    <string name="cloud_aws_profile_from">From the AWS profile %1$s, imported from ~/.aws.</string>
+    <string name="cloud_aws_profile_missing_keys">The AWS profile %1$s uses the access key of profile %2$s, kept in ~/.aws/credentials, which was not imported. Enter it below, or import that file too.</string>
+    <string name="cloud_aws_profile_instead">Enter an access key or IAM Identity Center values below instead.</string>
+    <string name="cloud_aws_other">Enter other credentials</string>
     <string name="cloud_aws_keys_text">An access key of an IAM user or role the cluster lets in, through an access entry or the aws-auth ConfigMap.</string>
     <string name="cloud_field_aws_key_id">Access key ID</string>
     <string name="cloud_field_aws_secret">Secret access key</string>
@@ -2796,7 +2968,7 @@
     <string name="quota_from">quota %1$s</string>
 
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
-    <string name="object_guards">Autoscaler and budgets</string>
+    <string name="object_guards">Autoscalers and budgets</string>
     <string name="guard_autoscaler">autoscaler</string>
     <string name="guard_budget">disruption budget</string>
     <string name="guard_row">%1$s · %2$s</string>

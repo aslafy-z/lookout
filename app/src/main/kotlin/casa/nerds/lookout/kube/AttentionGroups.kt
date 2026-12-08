@@ -34,6 +34,7 @@ object ReasonClass {
   const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
   const val DATABASE = "database"
+  const val OOM_BELOW_TARGET = "oom-below-target"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
   const val SCRAPE = "scrape"
@@ -99,6 +100,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.Storage -> ItemId("CephCluster", "", "", ReasonClass.STORAGE)
       is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
       is AttentionItem.Database -> ItemId("Cluster", namespace, name, ReasonClass.DATABASE)
+      is AttentionItem.OomBelowTarget -> ItemId(kind, namespace, workload, ReasonClass.OOM_BELOW_TARGET)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Scrape -> ItemId(kind, namespace, name, ReasonClass.SCRAPE)
@@ -152,6 +154,7 @@ val AttentionItem.trouble: String
       is AttentionItem.Storage -> health
       is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING
       is AttentionItem.Database -> if (failing) Reason.FAILING else Reason.DEGRADED
+      is AttentionItem.OomBelowTarget -> ReasonClass.OOM_BELOW_TARGET
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.

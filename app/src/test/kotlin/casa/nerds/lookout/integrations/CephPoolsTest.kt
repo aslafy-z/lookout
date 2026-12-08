@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -46,7 +47,7 @@ class CephPoolsTest {
       "status":{"phase":"Progressing","message":"waiting for the gateway deployment","endpoints":{"insecure":["http://rook-ceph-rgw-objects.rook-ceph.svc:80"],"secure":["https://rook-ceph-rgw-objects.rook-ceph.svc:443"]}}}"""
     )
 
-  private fun CephPoolPage.rowsEn() = rows.map { it.first.en() to it.second.en() }
+  private fun KindPage.rowsEn() = rows.map { it.first.en() to it.second.en() }
 
   @Test
   fun aReplicatedBlockPool() {
@@ -54,6 +55,7 @@ class CephPoolsTest {
     assertEquals("3 replicas · host · ssd", row.summary?.en())
     assertFalse(row.troubled)
     val page = CephPools.page(CephPoolKind.BLOCK, replicated)
+    assertEquals("Ready", page.headline?.en())
     assertNull(page.problem)
     assertEquals(
       listOf(
@@ -67,14 +69,13 @@ class CephPoolsTest {
       ),
       page.rowsEn(),
     )
-    assertEquals(listOf(CephCondition("Ready", "True", "ReconcileSucceeded", "Reconcile succeeded")), page.conditions)
   }
 
   @Test
   fun anErasureCodedPoolThatFailsSaysWhy() {
     assertEquals("Erasure coding 4+2 · zone", CephPools.row(CephPoolKind.BLOCK, erasure).summary?.en())
     val page = CephPools.page(CephPoolKind.BLOCK, erasure)
-    assertTrue(page.troubled)
+    assertEquals("Failure", page.headline?.en())
     assertEquals("ReconcileFailed: failed to create pool: erasure code profile needs 6 OSDs in 6 zones", page.problem?.en())
     assertEquals(listOf("Replication" to "Erasure coding 4+2", "Failure domain" to "zone", "Quota" to "10.0 GiB"), page.rowsEn())
   }
@@ -122,6 +123,7 @@ class CephPoolsTest {
     val bare = json("""{"metadata":{"namespace":"rook-ceph","name":"new"},"spec":{"replicated":{"size":2}}}""")
     assertFalse(CephPools.row(CephPoolKind.BLOCK, bare).troubled)
     assertNull(CephPools.page(CephPoolKind.BLOCK, bare).problem)
+    assertNull("no phase: the object page words its state as for any kind", CephPools.page(CephPoolKind.BLOCK, bare).headline)
   }
 
   @Test

@@ -39,7 +39,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
  * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
  * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
- * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum).
+ * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum, a VPA an HPA fights).
  */
 data class Entry(
   val title: String,

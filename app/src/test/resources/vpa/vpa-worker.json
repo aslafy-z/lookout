@@ -1,0 +1,57 @@
+{
+    "apiVersion": "autoscaling.k8s.io/v1",
+    "kind": "VerticalPodAutoscaler",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"autoscaling.k8s.io/v1\",\"kind\":\"VerticalPodAutoscaler\",\"metadata\":{\"annotations\":{},\"name\":\"worker\",\"namespace\":\"vpa-lab\"},\"spec\":{\"targetRef\":{\"apiVersion\":\"apps/v1\",\"kind\":\"Deployment\",\"name\":\"worker\"},\"updatePolicy\":{\"updateMode\":\"InPlaceOrRecreate\"}}}\n"
+        },
+        "creationTimestamp": "2026-12-08T00:59:20Z",
+        "generation": 1,
+        "name": "worker",
+        "namespace": "vpa-lab",
+        "resourceVersion": "112995",
+        "uid": "ac5f0393-9c12-48bf-bd8c-2aea709c05c2"
+    },
+    "spec": {
+        "targetRef": {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "worker"
+        },
+        "updatePolicy": {
+            "updateMode": "InPlaceOrRecreate"
+        }
+    },
+    "status": {
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-12-08T00:59:32Z",
+                "status": "True",
+                "type": "RecommendationProvided"
+            }
+        ],
+        "recommendation": {
+            "containerRecommendations": [
+                {
+                    "containerName": "worker",
+                    "lowerBound": {
+                        "cpu": "15m",
+                        "memory": "104857600"
+                    },
+                    "target": {
+                        "cpu": "25m",
+                        "memory": "262144k"
+                    },
+                    "uncappedTarget": {
+                        "cpu": "25m",
+                        "memory": "262144k"
+                    },
+                    "upperBound": {
+                        "cpu": "80m",
+                        "memory": "500Mi"
+                    }
+                }
+            ]
+        }
+    }
+}

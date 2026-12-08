@@ -82,7 +82,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   for it, and `StringsTest` fails on a string of `strings.xml` nothing names.
 - An object of an integration opens on the screen that knows it
   (`navigation/Routes.kt`); integration kinds without a screen get a page in
-  `kube/IntegrationPages.kt`.
+  `kube/IntegrationPages.kt`, and a richer designed Overview on the object
+  page through `integrations/DesignedObjects.kt` and
+  `ui/integrations/DesignedOverview.kt` (Argo CD apps, Ceph).
 
 ## Conventions
 

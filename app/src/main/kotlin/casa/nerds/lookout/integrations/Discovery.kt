@@ -24,6 +24,7 @@ enum class IntegrationKind(val title: String) {
   CERT_MANAGER("cert-manager"),
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
+  VERTICAL_POD_AUTOSCALER("Vertical Pod Autoscaler"),
   PROMETHEUS_OPERATOR("Prometheus operator"),
   VM_OPERATOR("VictoriaMetrics operator"),
   TALOS("Talos Linux");
@@ -73,6 +74,7 @@ object Discovery {
       "cert-manager.io" to IntegrationKind.CERT_MANAGER,
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
+      "autoscaling.k8s.io" to IntegrationKind.VERTICAL_POD_AUTOSCALER,
       "monitoring.coreos.com" to IntegrationKind.PROMETHEUS_OPERATOR,
       "operator.victoriametrics.com" to IntegrationKind.VM_OPERATOR,
     )

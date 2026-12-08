@@ -39,6 +39,7 @@ data class NowReads(
   val ceph: List<CephCluster>? = null,
   val certificates: List<AttentionItem>? = null,
   val databases: List<AttentionItem>? = null,
+  val vpas: List<AttentionItem>? = null,
   val flux: List<AttentionItem>? = null,
   val scrapes: List<AttentionItem>? = null,
   /** The integration [scrapes] was read under, whose failure keeps the last snapshot's. */
@@ -63,6 +64,7 @@ data class NowReads(
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
     if (IntegrationKind.CERT_MANAGER in failed) s = s.copy(certificates = previous.certificates)
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
+    if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
     if (scrapeKind != null && scrapeKind in failed) s = s.copy(scrapes = previous.scrapes)
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
@@ -109,6 +111,7 @@ data class NowReads(
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
+      vpas = vpas.orEmpty(),
       scrapes = scrapes.orEmpty(),
     )
   }

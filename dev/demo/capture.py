@@ -5,7 +5,8 @@ Reads the cluster through `kubectl proxy`, as Lookout reads it, and writes what 
 answers with to app/src/main/assets/demo/cluster.json: discovery, every listable kind, the
 pod table, a few log lines per container, the alerts and silences of the Alertmanager, and
 what each kubelet's stats/summary tells of the claims' volumes (see kubelets). The status of
-each autoscaler, disruption budget and quota is made from the pods held (see policies).
+each autoscaler, disruption budget and quota is made from the pods held, and each VPA's from
+VPA_RECOMMENDATIONS (see policies).
 
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
@@ -90,7 +91,24 @@ POLICY_LISTS = {
     "PodDisruptionBudget": "policy/v1/poddisruptionbudgets",
     "ResourceQuota": "v1/resourcequotas",
     "LimitRange": "v1/limitranges",
+    "VerticalPodAutoscaler": "autoscaling.k8s.io/v1/verticalpodautoscalers",
 }
+# What each VerticalPodAutoscaler of the homelab recommends, by container, and whether it says its
+# confidence is low: the demo runs no recommender. A VPA missing here stops the capture.
+VPA_RECOMMENDATIONS = {
+    ("media", "immich-server"): (
+        {"immich-server": {"lowerBound": {"cpu": "400m", "memory": "1536Mi"}, "target": {"cpu": "750m", "memory": "2662Mi"}, "upperBound": {"cpu": "1800m", "memory": "4Gi"}, "uncappedTarget": {"cpu": "750m", "memory": "2662Mi"}}},
+        False,
+    ),
+    ("home", "home-assistant"): (
+        {"home-assistant": {"lowerBound": {"cpu": "60m", "memory": "900Mi"}, "target": {"cpu": "120m", "memory": "1434Mi"}, "upperBound": {"cpu": "900m", "memory": "3Gi"}, "uncappedTarget": {"cpu": "120m", "memory": "1434Mi"}}},
+        True,
+    ),
+}
+# The kinds of the VPA's group as discovery serves the schemaless CRDs of dev/fixtures/lib.sh: a
+# capture older than the homelab's VPAs is brought up to them (see vpa_discovery).
+VPA_GROUP = "autoscaling.k8s.io"
+VPA_KINDS = [("VerticalPodAutoscaler", "verticalpodautoscalers", True), ("VerticalPodAutoscalerCheckpoint", "verticalpodautoscalercheckpoints", False)]
 WORKLOAD_LISTS = {"Deployment": "apps/v1/deployments", "StatefulSet": "apps/v1/statefulsets"}
 
 
@@ -412,7 +430,41 @@ def policies(lists, captured_at):
         if set(hard) - set(sums):
             sys.exit(f"the quota {ns}/{quota['metadata']['name']} caps {sorted(set(hard) - set(sums))}: say how they are summed")
         quota["status"] = {"hard": dict(hard), "used": {k: sums[k]() for k in hard}}
+    for vpa in lists.get(POLICY_LISTS["VerticalPodAutoscaler"], []):
+        ns, name = vpa["metadata"]["namespace"], vpa["metadata"]["name"]
+        if (ns, name) not in VPA_RECOMMENDATIONS:
+            sys.exit(f"no recommendation known for the VPA {ns}/{name}: add it to VPA_RECOMMENDATIONS")
+        containers, low = VPA_RECOMMENDATIONS[(ns, name)]
+        conditions = [{"type": "RecommendationProvided", "status": "True", "lastTransitionTime": moved}]
+        if low:
+            conditions.append({"type": "LowConfidence", "status": "True", "lastTransitionTime": moved})
+        vpa["status"] = {"conditions": conditions, "recommendation": {"containerRecommendations": [{"containerName": c, **r} for c, r in containers.items()]}}
     return lists
+
+
+def vpa_discovery(data):
+    """Discovery and the lists of the VPA's group where the homelab has a VPA the capture predates."""
+    if not data["lists"].get(POLICY_LISTS["VerticalPodAutoscaler"]):
+        return data
+    version = "v1"
+    for _, plural, _ in VPA_KINDS:
+        data["lists"].setdefault(f"{VPA_GROUP}/{version}/{plural}", [])
+    aggregated = data["aggregated"]["/apis"]["items"]
+    if not any(g["metadata"]["name"] == VPA_GROUP for g in aggregated):
+        verbs = ["delete", "deletecollection", "get", "list", "patch", "create", "update", "watch"]
+        resources = []
+        for kind, plural, status in VPA_KINDS:
+            kind_of = {"group": VPA_GROUP, "kind": kind, "version": version}
+            resource = {"resource": plural, "responseKind": kind_of, "scope": "Namespaced", "singularResource": kind.lower(), "verbs": verbs}
+            if status:
+                resource["subresources"] = [{"responseKind": kind_of, "subresource": "status", "verbs": ["get", "patch", "update"]}]
+            resources.append(resource)
+        aggregated.append({"metadata": {"name": VPA_GROUP}, "versions": [{"freshness": "Current", "resources": resources, "version": version}]})
+    groups = data["documents"]["/apis"]["groups"]
+    if not any(g["name"] == VPA_GROUP for g in groups):
+        served = {"groupVersion": f"{VPA_GROUP}/{version}", "version": version}
+        groups.append({"name": VPA_GROUP, "preferredVersion": served, "versions": [served]})
+    return data
 
 
 def kubelets(lists, captured_at):
@@ -579,6 +631,7 @@ def main():
         data["logs"] = own_logs(data["logs"], data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = policies(data["lists"], data["capturedAt"])
+        data = vpa_discovery(data)
         write(data, [])
         return
     process, base = proxy()
@@ -595,6 +648,7 @@ def main():
         data["logs"] = own_logs(logs(base, data["lists"]["v1/pods"]), data["lists"]["v1/pods"], data["lists"]["v1/nodes"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = policies(data["lists"], data["capturedAt"])
+        data = vpa_discovery(data)
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
         data["services"] = {f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}}

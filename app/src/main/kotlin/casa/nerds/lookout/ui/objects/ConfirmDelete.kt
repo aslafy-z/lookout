@@ -57,7 +57,8 @@ import kotlinx.coroutines.launch
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
  * server-side dry run and the exact request, then the screen lock, whose proof the data layer
- * demands. A Namespace or a CRD asks for its name to be typed. A force delete of a pod warns that
+ * demands. A Namespace or a CRD asks for its name to be typed, and so does an Argo CD
+ * Application whose delete takes what it deployed, which the sheet says first, in red. A force delete of a pod warns that
  * its containers may still run, and names the [finalizers] it leaves in place. While the request
  * is out the sheet cannot be swiped away. [onDone] gets what the API server answered, in words,
  * or null when cancelled.
@@ -83,7 +84,8 @@ fun ConfirmDelete(
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
-  val typing = Deletes.typed(action.kind, action.group)
+  // An Argo CD app's name is typed while its delete may take what it deployed: until the read says it does not.
+  val typing = Deletes.typed(action.kind, action.group) || (Deletes.argoApplication(action.kind, action.group) && goes.let { it == null || (it.argoResources != null && it.argoCascade) })
 
   LaunchedEffect(action) {
     runCatching { write(action, true, null) }
@@ -107,6 +109,7 @@ fun ConfirmDelete(
           }
         }
         Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
+        goes?.let(Deletes::argoWarning)?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           if (finalizers.isNotEmpty()) Text(pluralStringResource(R.plurals.delete_force_finalizers, finalizers.size, finalizers.joinToString()), style = MaterialTheme.typography.bodyMedium)
