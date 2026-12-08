@@ -418,7 +418,7 @@ private fun LazyListScope.kindOverview(
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
     if (d.guards.isNotEmpty()) {
       item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
-      rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = false, navigate, browse) }
+      rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = true, navigate, browse) }
     }
     if (d.quotas.isNotEmpty()) {
       item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }

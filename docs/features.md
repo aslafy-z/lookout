@@ -324,7 +324,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   kind, counted from Search's index, each kind opening Search on
   `ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
   autoscaler and the disruption budgets that cover its pods, one row each
-  opening their page; their numbers stay there.
+  opening their page, in the words of that page: the autoscaler's headline
+  with the amber glyph when it cannot scale, its metrics are not read or it
+  is held at its maximum past its target, else what it sets and its range
+  ("sets 2 replicas, 1 to 2"); a budget's headline, amber when it lets no
+  pod go.
   A published host opens in the browser from a control on its row: each host
   and path of an Ingress (https when a TLS section of the Ingress covers the
   host, else http; a path written as a pattern is left out), each hostname

@@ -2609,9 +2609,12 @@
 
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
     <string name="object_guards">Autoscaler and budgets</string>
-    <string name="guard_autoscaler">autoscaler, sets the replica count</string>
+    <string name="guard_autoscaler">autoscaler</string>
     <string name="guard_budget">disruption budget</string>
-    <string name="guard_budget_blocked">disruption budget, evictions wait now</string>
+    <plurals name="hpa_row_sets">
+        <item quantity="one">sets %1$d replica, %2$d to %3$d</item>
+        <item quantity="other">sets %1$d replicas, %2$d to %3$d</item>
+    </plurals>
     <string name="write_scale_autoscaled">The autoscaler %1$s sets the replicas, between %2$d and %3$d: a count set here is undone at its next sync.</string>
     <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
     <string name="write_scale_effect_autoscaled">Changes how many pods run until the autoscaler sets them again.</string>

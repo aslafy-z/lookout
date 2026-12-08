@@ -478,15 +478,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         links += templateLinks(raw, key.kind, ns)
         if (type.group == "apps") {
-          val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)?.let(Autoscalers::hold)
-          autoscaler = hpa
+          val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
+          autoscaler = hpa?.let(Autoscalers::hold)
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-          guards =
-            listOfNotNull(hpa?.let { Entry(it.name, txt(R.string.guard_autoscaler), target = Ref("HorizontalPodAutoscaler", ns, it.name)) }) +
-              Budgets.covering(budgetList.await(), templateLabels).map { b ->
-                val name = b.path("metadata", "name")?.str().orEmpty()
-                Entry(name, txt(if (Budgets.blocks(b)) R.string.guard_budget_blocked else R.string.guard_budget), target = Ref("PodDisruptionBudget", ns, name))
-              }
+          guards = listOfNotNull(hpa?.let(Autoscalers::row)) + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
         }
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }

@@ -111,6 +111,35 @@ class PolicyPagesTest {
   }
 
   @Test
+  fun aWorkloadsRowOfItsAutoscalerSaysWhatItsPageSays() {
+    // At its maximum past its target: the page's headline, amber.
+    val held = Autoscalers.row(atMax())
+    assertTrue(held.look)
+    assertEquals("autoscaler · At max 4 of 4, CPU 92 % of 70 %", held.detail!!.en())
+    assertEquals(Ref("HorizontalPodAutoscaler", "hp-lab", "web"), held.target)
+    // Metrics not read: amber too, with the page's words.
+    assertTrue(Autoscalers.row(json("hpa-unread.json")).look)
+    assertEquals("autoscaler · 2 replicas, metrics not read", Autoscalers.row(json("hpa-unread.json")).detail!!.en())
+    // Room left: what it sets and its range, a gray dot.
+    val roomy = atMax().let { JsonObject(it + ("spec" to JsonObject(it["spec"]!!.jsonObject + ("maxReplicas" to Json.parseToJsonElement("10"))))) }
+    val fine = Autoscalers.row(roomy)
+    assertFalse(fine.look)
+    assertEquals(true, fine.ok)
+    assertEquals("autoscaler · sets 4 replicas, 2 to 10", fine.detail!!.en())
+  }
+
+  @Test
+  fun aWorkloadsRowOfABudgetSaysWhatItsPageSays() {
+    val blocked = Budgets.row(json("pdb-blocked.json"))
+    assertTrue(blocked.look)
+    assertEquals("disruption budget · No disruption allowed: a drain waits", blocked.detail!!.en())
+    val allowed = Budgets.row(json("pdb-allowed.json"))
+    assertFalse(allowed.look)
+    assertEquals("disruption budget · 1 disruption allowed", allowed.detail!!.en())
+    assertEquals(Ref("PodDisruptionBudget", "hp-lab", "api"), allowed.target)
+  }
+
+  @Test
   fun theAutoscalerOfAWorkloadIsTheOneThatTargetsIt() {
     val hpa = json("hpa-unread.json")
     assertEquals(hpa, Autoscalers.targeting(listOf(hpa), "Deployment", "web"))

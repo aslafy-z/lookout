@@ -97,25 +97,8 @@ object Autoscalers {
     val reading = active?.at("status")?.text() != "False"
     val metrics = metrics(hpa)
     val over = metrics.firstOrNull { it.over }
-    val shown = over ?: metrics.firstOrNull { it.current != null }
     val atMax = current >= max
-    var problem: Txt? = null
-    val headline =
-      when {
-        able?.at("status")?.text() == "False" -> {
-          problem = said(able)
-          txt(R.string.hpa_cannot_scale)
-        }
-        !reading -> {
-          problem = said(active)
-          plural(R.plurals.hpa_metrics_unread, current, current)
-        }
-        atMax && over != null -> txt(R.string.hpa_at_max_over, current, max, shortName(over.name), over.current.orEmpty(), over.target)
-        atMax -> txt(R.string.hpa_at_max, current, max)
-        desired != current && desired > 0 -> txt(R.string.hpa_scaling, current, desired)
-        shown != null -> plural(R.plurals.hpa_steady_metric, current, current, shortName(shown.name), shown.current.orEmpty(), shown.target)
-        else -> plural(R.plurals.hpa_steady, current, current)
-      }
+    val state = state(hpa, metrics)
     val stats =
       listOfNotNull(
         stat("$current", R.string.stat_current),
@@ -137,7 +120,49 @@ object Autoscalers {
       )
     val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of)) }
     val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it })
-    return KindPage(stats, rows, txt(R.string.list_metrics), entries, headline, problem, links, needsLook = atMax && over != null && reading)
+    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, needsLook = state.atMaxOver)
+  }
+
+  /**
+   * What [hpa] says of itself, the one place its words are decided: its page's headline and
+   * problem line, and the line of its row on the page of the workload it scales. [trouble]: it
+   * cannot scale, its metrics are not read, or it is held at its maximum with a metric past its
+   * target; [atMaxOver] is the last alone, the look of its page (the other two have a problem line).
+   */
+  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val atMaxOver: Boolean, val line: Txt)
+
+  /** The row of [hpa] on the page of the workload it scales: its state in a line, amber when in [State.trouble], opening its page. */
+  fun row(hpa: JsonObject): Entry {
+    val name = hpa.at("metadata", "name")?.text().orEmpty()
+    val state = state(hpa)
+    return Entry(name, joined(" · ", txt(R.string.guard_autoscaler), state.line), ok = true.takeUnless { state.trouble }, look = state.trouble, target = Ref("HorizontalPodAutoscaler", hpa.at("metadata", "namespace")?.text(), name))
+  }
+
+  fun state(hpa: JsonObject, metrics: List<AutoscalerMetric> = metrics(hpa)): State {
+    val status = hpa.at("status")
+    val min = hpa.at("spec").int("minReplicas", 1)
+    val max = hpa.at("spec").int("maxReplicas", 1)
+    val current = status.int("currentReplicas")
+    val desired = status.int("desiredReplicas")
+    val conditions = (status?.at("conditions") as? JsonArray).orEmpty().associateBy { it.at("type")?.text() }
+    val able = conditions["AbleToScale"]?.takeIf { it.at("status")?.text() == "False" }
+    val unread = conditions["ScalingActive"]?.takeIf { it.at("status")?.text() == "False" }
+    val over = metrics.firstOrNull { it.over }
+    val shown = over ?: metrics.firstOrNull { it.current != null }
+    val atMaxOver = able == null && unread == null && current >= max && over != null
+    val headline =
+      when {
+        able != null -> txt(R.string.hpa_cannot_scale)
+        unread != null -> plural(R.plurals.hpa_metrics_unread, current, current)
+        atMaxOver -> txt(R.string.hpa_at_max_over, current, max, shortName(over!!.name), over.current.orEmpty(), over.target)
+        current >= max -> txt(R.string.hpa_at_max, current, max)
+        desired != current && desired > 0 -> txt(R.string.hpa_scaling, current, desired)
+        shown != null -> plural(R.plurals.hpa_steady_metric, current, current, shortName(shown.name), shown.current.orEmpty(), shown.target)
+        else -> plural(R.plurals.hpa_steady, current, current)
+      }
+    val trouble = able != null || unread != null || atMaxOver
+    val line = if (trouble) headline else plural(R.plurals.hpa_row_sets, current, current, min, max)
+    return State(headline, said(able ?: unread), trouble, atMaxOver, line)
   }
 
   /**
@@ -187,6 +212,23 @@ object Budgets {
   /** Whether [pdb] lets no pod go now while it covers some: a drain or an eviction of them waits. */
   fun blocks(pdb: JsonObject): Boolean = pdb.at("status").int("expectedPods") > 0 && pdb.at("status").int("disruptionsAllowed") == 0
 
+  /** The row of [pdb] on the page of a workload whose pods it covers: its headline in a line, amber when it [blocks], opening its page. */
+  fun row(pdb: JsonObject): Entry {
+    val name = pdb.at("metadata", "name")?.text().orEmpty()
+    val blocked = blocks(pdb)
+    return Entry(name, joined(" · ", txt(R.string.guard_budget), headline(pdb)), ok = true.takeUnless { blocked }, look = blocked, target = Ref("PodDisruptionBudget", pdb.at("metadata", "namespace")?.text(), name))
+  }
+
+  /** What [pdb] says of itself, the one place its words are decided: its page's headline and the line of its row on a workload's page. */
+  fun headline(pdb: JsonObject): Txt {
+    val allowed = pdb.at("status").int("disruptionsAllowed")
+    return when {
+      pdb.at("status").int("expectedPods") == 0 -> txt(R.string.pdb_no_pod)
+      blocks(pdb) -> txt(R.string.pdb_blocked)
+      else -> plural(R.plurals.pdb_allowed, allowed, allowed)
+    }
+  }
+
   /**
    * The page of [pdb] and the [pods] its selector picks: how many may go now, how many are
    * healthy of how many must stay, and the pods themselves, the failing first. When none may go,
@@ -201,12 +243,7 @@ object Budgets {
     val needed = status.int("desiredHealthy")
     val expected = status.int("expectedPods")
     val blocked = blocks(pdb)
-    val headline =
-      when {
-        expected == 0 -> txt(R.string.pdb_no_pod)
-        blocked -> txt(R.string.pdb_blocked)
-        else -> plural(R.plurals.pdb_allowed, allowed, allowed)
-      }
+    val headline = headline(pdb)
     val stats =
       listOf(
         stat("$allowed", R.string.stat_allowed, blocked),
