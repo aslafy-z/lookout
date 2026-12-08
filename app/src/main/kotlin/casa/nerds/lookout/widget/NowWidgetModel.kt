@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
@@ -100,7 +101,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(cluster.context, link, null, 0, 0, emptyList(), null, trouble)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, etcd, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, certificate) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, etcd, talos, fleet, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, vpas, certificate) }
     val shown =
       Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
         when (it) {
@@ -167,6 +168,7 @@ object NowWidgetModels {
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.Certificate -> obj("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER)
       is AttentionItem.Database -> obj("Cluster", item.namespace, item.name, IntegrationPages.CNPG)
+      is AttentionItem.OomBelowTarget -> obj(Vpas.KIND, item.namespace, item.vpa, Vpas.GROUP)
       // Ceph, etcd and the Talos versions open on screens no link names.
       // The cluster page, where the certificate shows, has no link.
       is AttentionItem.KubeconfigCertificate,

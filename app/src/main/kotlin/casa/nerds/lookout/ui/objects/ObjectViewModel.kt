@@ -13,6 +13,8 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
@@ -139,6 +141,10 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
+  /** The autoscalers of a workload, one row each, opening their pages. */
+  val guards: List<Entry> = emptyList(),
+  /** Why a kind with a designed page opens on the generic one: the version it was read in is not one the page knows. */
+  val versionNote: Txt? = null,
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -307,7 +313,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
   }
 
-  private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
+  private suspend fun load(client: KubeClient, found: ResourceType): ObjectDetail = coroutineScope {
+    val type = knownVersion(client, found)
     val ns = key.namespace
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
@@ -330,6 +337,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
     val eventList = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items }.getOrDefault(emptyList()) }
+    // The VerticalPodAutoscaler of a workload; a cluster without one, or that does not let them be listed, has none.
+    val sizedByVpa = ns != null && type.group == "apps" && key.kind in VPA_TARGETS
+    val vpaList = async { if (sizedByVpa) items(runCatching { client.raw(Vpas.listPath(ns)) }.getOrNull()) else emptyList() }
+    // A VPA's page compares its targets with the pods of its workload, and looks for an HPA that fights it.
+    val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
+    val namespacePodsOfVpa = async { if (vpaPage) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
+    val hpaList = async { if (vpaPage) hpas(client, ns!!) else emptyList() }
     // Whether a claim may grow is its StorageClass's to say, named on the claim.
     val expansion =
       async {
@@ -366,6 +380,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var guards: List<Entry> = emptyList()
+    var versionNote: Txt? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -413,6 +429,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           else -> KindPages.workload(raw, key.kind)
         }
         links += templateLinks(raw, key.kind, ns)
+        if (sizedByVpa) Vpas.targeting(vpaList.await(), key.kind, key.name)?.let { vpa -> guards = listOf(Vpas.row(vpa, pods, hpas(client, ns!!))) }
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
       }
@@ -464,13 +481,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))?.let { designed ->
-          page = designed
-          designed.headline?.let {
-            headline = it
-            problem = designed.problem
+        val designed =
+          if (vpaPage) {
+            val target = Vpas.target(raw)
+            val targetPods = namespacePodsOfVpa.await().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }
+            Vpas.page(raw, targetPods, hpaList.await()).also { if (it == null) versionNote = txt(R.string.object_version_unknown, raw.path("apiVersion")?.str().orEmpty()) }
+          } else IntegrationPages.of(type.group, key.kind, raw, gateways = gateways(client, type, raw))
+        designed?.let {
+          page = it
+          it.headline?.let { h ->
+            headline = h
+            problem = it.problem
           }
-          links += designed.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+          needsLook = it.needsLook
+          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
       }
     }
@@ -512,6 +536,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
+      guards = guards,
+      versionNote = versionNote,
       managedBy = managedBy,
       actions = actions,
       edits =
@@ -520,6 +546,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         },
     )
   }
+
+  /**
+   * [type] in a version its designed page knows: a kind whose page is written for some versions
+   * only is read in one of them when the cluster serves it, even where it prefers a newer one.
+   */
+  private suspend fun knownVersion(client: KubeClient, type: ResourceType): ResourceType {
+    if (type.group != Vpas.GROUP || type.kind != Vpas.KIND || type.version in Vpas.VERSIONS) return type
+    val served = runCatching { (client.raw("/apis/${type.group}")["versions"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.path("version")?.str() } }.getOrDefault(emptyList())
+    return Vpas.version(served)?.let { type.copy(version = it) } ?: type
+  }
+
+  /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */
+  private suspend fun hpas(client: KubeClient, namespace: String): List<JsonObject> = items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$namespace/horizontalpodautoscalers") }.getOrNull())
 
   /** The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on. One that cannot be read is left out. */
   private suspend fun gateways(client: KubeClient, type: ResourceType, route: JsonObject): List<JsonObject> = coroutineScope {
@@ -544,6 +583,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose page lists the pods their label selector picks. */
     private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
+    /** The kinds whose page names the VerticalPodAutoscaler that sizes their pods. */
+    private val VPA_TARGETS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
 
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
@@ -593,6 +635,9 @@ private fun JsonObject.path(vararg keys: String): JsonElement? {
 private fun JsonElement.str(): String? = (this as? JsonPrimitive)?.contentOrNull
 
 private fun JsonElement.int(): Int? = (this as? JsonPrimitive)?.intOrNull
+
+/** The items of a list as the API server answers it; none when it was not read. */
+private fun items(list: JsonObject?): List<JsonObject> = (list?.get("items") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
 /** Conditions that say whether an object of any kind is working, in the order they are looked for. */
 private val STATUS_CONDITIONS = setOf("Ready", "Available", "Healthy", "Synced", "Established")

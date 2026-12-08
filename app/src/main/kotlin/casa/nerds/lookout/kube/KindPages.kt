@@ -37,7 +37,8 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
 /**
  * One line of a kind's own list: a container, a group of rules, a job. [lines] is a block under
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
- * folded until asked for. [url] is the address a browser opens for it.
+ * folded until asked for. [url] is the address a browser opens for it. [look] says it answers
+ * and needs a look: its row takes the amber glyph.
  */
 data class Entry(
   val title: String,
@@ -48,6 +49,7 @@ data class Entry(
   val facts: List<Pair<Txt, Txt>> = emptyList(),
   val more: List<Pair<Txt, Txt>> = emptyList(),
   val url: String? = null,
+  val look: Boolean = false,
 )
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
@@ -72,7 +74,7 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle].
+ * [listTitle]. [needsLook] marks the headline amber: the state answers but asks for a look.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -84,6 +86,7 @@ data class KindPage(
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
+  val needsLook: Boolean = false,
 )
 
 object KindPages {

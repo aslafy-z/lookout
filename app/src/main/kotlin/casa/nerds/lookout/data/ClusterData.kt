@@ -33,6 +33,7 @@ import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
@@ -356,6 +357,21 @@ class ClusterData(
     Resource(scope, queue) {
       val list = listed(kube(), IntegrationPages.CNPG, "v1", "clusters")
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
+    }
+
+  /**
+   * The workloads with a container killed for memory below the target of their
+   * VerticalPodAutoscaler. Pods are read whole only in the namespaces of a VPA, and of those only
+   * where the shared pod lines, when read, show a restart.
+   */
+  val vpaTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      val vpas = listed(kube, Vpas.GROUP, Vpas.VERSIONS.first(), Vpas.PLURAL)
+      val restarted = pods.state.value.value?.filter { it.restarts > 0 }?.mapTo(HashSet()) { it.namespace }
+      val namespaces = vpas.mapNotNull { ((it["metadata"] as? JsonObject)?.get("namespace") as? JsonPrimitive)?.contentOrNull }.distinct().filter { restarted == null || it in restarted }
+      val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
+      withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
     }
 
   /**

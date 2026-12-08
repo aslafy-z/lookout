@@ -261,6 +261,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
             d.managedBy?.let { OwnedBanner(it) }
+            d.versionNote?.let { note ->
+              Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Text(note.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+              }
+            }
           },
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
@@ -367,9 +372,9 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask:
   return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null) { ask(delete) }
 }
 
-/** The objects the Overview of this page lists as rows: its pods, and the entries of its kind that open an object. */
+/** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers that open an object. */
 private fun ObjectDetail.listed(): Set<NavKey> =
-  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + page?.entries.orEmpty().mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
+  (pods.map { ObjectKey("Pod", it.metadata.namespace, it.metadata.name) } + (page?.entries.orEmpty() + guards).mapNotNull { e -> e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } }).toSet()
 
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
@@ -414,6 +419,10 @@ private fun LazyListScope.kindOverview(
     val stats = page.stats.filterNot { it.value == d.headline }
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
+    if (d.guards.isNotEmpty()) {
+      item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
+      rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = d.guards.any { it.look }, navigate, browse) }
+    }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
       d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse) } }
