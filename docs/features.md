@@ -645,7 +645,10 @@ opens on it, marked with the time it was read, while fresh data loads.
   once the silence has ended or on a read-only cluster.
 - **Metrics**: CPU and memory over the last hour, 6 hours, day or week for
   pods, workloads and machines (with or without Talos), from VictoriaMetrics, Mimir or Prometheus (cAdvisor
-  series): the first of the three that is found and on, in that order. The
+  series): the first of the three that is found and on, in that order. A
+  machine is its node's root cgroup in cAdvisor, or node-exporter's
+  counts where the scrape drops that cgroup (kube-prometheus-stack does),
+  joined to the node by the host name `node_uname_info` reports. The
   line under the charts names the Service asked and, for Mimir, the tenant.
   On windows past an hour each point's CPU rate covers its whole
   step, so a peak shows as its average over that step.

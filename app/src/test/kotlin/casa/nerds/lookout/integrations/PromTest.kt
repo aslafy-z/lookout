@@ -37,9 +37,28 @@ class PromTest {
   @Test
   fun longWindowsRateOverTheStep() {
     assertEquals(1440L, MetricWindow.DAY.step())
-    assertEquals("sum(rate(container_cpu_usage_seconds_total{id=\"/\",node=\"a\"}[10080s]))", MetricWindow.WEEK.stretch(Prom.nodeCpu("a")))
+    assertEquals(
+      "sum(rate(container_cpu_usage_seconds_total{id=\"/\",node=\"a\"}[10080s])) or " +
+        "sum(rate(node_cpu_seconds_total{mode!~\"idle|iowait|steal\"}[10080s]) * on(instance) group_left(nodename) node_uname_info{nodename=\"a\"})",
+      MetricWindow.WEEK.stretch(Prom.nodeCpu("a")),
+    )
     // Memory is a gauge: nothing to widen.
     assertEquals(Prom.nodeMemory("a"), MetricWindow.WEEK.stretch(Prom.nodeMemory("a")))
+  }
+
+  @Test
+  fun aNodeFallsBackToNodeExporterWhereItsRootCgroupIsDropped() {
+    // kube-prometheus-stack drops the cgroups without a pod, the root one included: node-exporter
+    // answers instead, joined to the Node by the host name the machine reports.
+    assertEquals(
+      "sum(container_memory_working_set_bytes{id=\"/\",node=\"w1\"}) or " +
+        "sum((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) * on(instance) group_left(nodename) node_uname_info{nodename=\"w1\"})",
+      Prom.nodeMemory("w1"),
+    )
+    assertEquals(
+      "sum by (node) (label_replace(rate(node_cpu_seconds_total{mode!~\"idle|iowait|steal\"}[5m]) * on(instance) group_left(nodename) node_uname_info, \"node\", \"\$1\", \"nodename\", \"(.*)\"))",
+      Prom.NodeExporter.byNode(Prom.NodeExporter.CPU),
+    )
   }
 
   @Test
