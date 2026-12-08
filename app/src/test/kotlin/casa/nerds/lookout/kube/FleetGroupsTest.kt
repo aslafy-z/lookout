@@ -45,8 +45,6 @@ class FleetGroupsTest {
     // The group whose machine is down comes before the one as expected.
     assertEquals(listOf(null, "batch", "web"), Fleet.groups(machines, FleetGrouping.POOL).map { it.name })
     assertEquals(listOf(null, "z2", "z1"), Fleet.groups(machines, FleetGrouping.ZONE).map { it.name })
-    // Ungrouped, every machine is in one list, the worst first.
-    assertEquals(listOf("w-2", "cp-a", "cp-b", "cp-c", "w-1"), Fleet.groups(machines, FleetGrouping.NONE).single().machines.map { it.name })
   }
 
   @Test
@@ -141,9 +139,9 @@ class FleetGroupsTest {
 
   @Test
   fun aViewIsKeptAsItWasChosen() {
-    for (view in listOf(MachinesView(), MachinesView(FleetGrouping.ZONE), MachinesView(grid = true), MachinesView(FleetGrouping.NONE, true, "example.com/node-pool"), MachinesView(poolLabel = "team"))) {
+    for (view in listOf(MachinesView(), MachinesView(grid = true), MachinesView(true, "example.com/node-pool"), MachinesView(poolLabel = "team"))) {
       assertEquals(view, MachinesView.read(view.stored))
     }
-    assertEquals(MachinesView(), MachinesView.read("SOMETHING\nelse"))
+    assertEquals(MachinesView(), MachinesView.read("something"))
   }
 }

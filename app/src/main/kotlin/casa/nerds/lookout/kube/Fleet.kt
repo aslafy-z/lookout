@@ -118,12 +118,11 @@ data class FleetSite(val zone: String?, val machines: List<FleetMachine>) {
     get() = machines.any { it.trouble }
 }
 
-/** What the Machines tab groups a large cluster by. */
+/** What the Machines tab groups a large cluster by: the tab picks ([Fleet.grouping]). */
 enum class FleetGrouping {
   POOL,
   ZONE,
   ROLE,
-  NONE,
 }
 
 /** What a group of machines is: [FleetGroup.name] is then a pool, a zone or a role. */
@@ -132,7 +131,6 @@ enum class GroupKind {
   POOL,
   ZONE,
   ROLE,
-  ALL,
 }
 
 /** How much of a group the Machines tab shows. */
@@ -147,7 +145,7 @@ enum class Fold {
 
 /**
  * Machines that share a pool, a zone or a role, worst first. [name] is null for the control
- * planes, for every machine at once, and for the machines no pool, zone or role names.
+ * planes and for the machines no pool, zone or role names.
  */
 data class FleetGroup(val kind: GroupKind, val name: String?, val machines: List<FleetMachine>) {
   /** Its place in what is kept per group: unique among the groups of a grouping. */
@@ -189,7 +187,7 @@ object FleetLayout {
   fun fold(group: FleetGroup, machines: Int, grid: Boolean = false): Fold {
     val troubled = group.troubled
     return when {
-      grid || machines <= OPEN_UP_TO || group.kind == GroupKind.ALL -> Fold.OPEN
+      grid || machines <= OPEN_UP_TO -> Fold.OPEN
       troubled == 0 -> Fold.FOLDED
       group.machines.size - troubled > FEW -> Fold.TROUBLE
       else -> Fold.OPEN
@@ -296,17 +294,15 @@ object Fleet {
    * [machines] in the groups of [grouping], each with its machines worst first. The control
    * planes are a group of their own, the first, whatever the grouping; a cluster that shows
    * none (a managed one) has no such group. Then the groups by their worst machine, by name
-   * among equals, and the machines that nothing groups last. [FleetGrouping.NONE] is one group
-   * of every machine.
+   * among equals, and the machines that nothing groups last.
    */
   fun groups(machines: List<FleetMachine>, grouping: FleetGrouping): List<FleetGroup> {
-    if (grouping == FleetGrouping.NONE) return if (machines.isEmpty()) emptyList() else listOf(FleetGroup(GroupKind.ALL, null, machines.sortedWith(WORST_FIRST)))
     val (control, others) = machines.partition { it.controlPlane }
     val kind =
       when (grouping) {
         FleetGrouping.POOL -> GroupKind.POOL
         FleetGrouping.ZONE -> GroupKind.ZONE
-        else -> GroupKind.ROLE
+        FleetGrouping.ROLE -> GroupKind.ROLE
       }
     val rest =
       others
@@ -314,7 +310,7 @@ object Fleet {
           when (grouping) {
             FleetGrouping.POOL -> m.pool?.name
             FleetGrouping.ZONE -> m.zone
-            else -> m.roles.firstOrNull()
+            FleetGrouping.ROLE -> m.roles.firstOrNull()
           }
         }
         .map { (name, ms) -> FleetGroup(kind, name, ms.sortedWith(WORST_FIRST)) }
@@ -323,7 +319,7 @@ object Fleet {
   }
 
   /**
-   * How [machines] are grouped until the person chooses: by pool when the pools tell them
+   * How [machines] are grouped: by pool when the pools tell them
    * apart, else by zone when the zones do, else by pool when there is one, else by role, which
    * at least sets the control planes apart.
    */

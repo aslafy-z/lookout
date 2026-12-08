@@ -569,11 +569,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   that are down. The Talos part is three resources per machine
   (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds the
   image of a staged upgrade), each admitted by `talos/TalosGate.kt` and read
-  with the version; the skew needs no Talos. Chips above the list open
-  what runs on the machines as a whole, by name: etcd and the Talos
-  resources of every machine with Talos, Ceph with Rook Ceph. Their numbers
-  are on Now's tiles and on their own screens. A tap on a machine opens
-  its page. A machine whose kubelet reports a pressure (MemoryPressure,
+  with the version; the skew needs no Talos. The tab lists machines and
+  nothing else: it has no links to etcd, to Ceph or to the Talos resources
+  of every machine (removed at the owner's request, 2026-12-08). etcd and
+  Ceph open from their tiles on Now, etcd and the Talos resources from the
+  Talos page, the Talos resources from Search too, and Ceph from its row on
+  the cluster's page. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
   DiskPressure, PIDPressure) needs a look and says which.
 - **Machines, large clusters**: up to 12 machines the tab is as above, a
   card per machine under its site. Beyond 12 (`FleetLayout`,
@@ -583,10 +584,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   services, a KubeSpan link down, a finding of the fleet's health, a load
   above its CPUs, pods failing, degraded or pending, CPU or memory from
   85 %); a machine as expected is its name alone, and its page has the
-  rest. The rows are grouped, and chips above them choose by what: **By
-  pool**, **By zone**, **By role** or **Ungrouped**, kept per cluster; until
-  one is chosen the tab groups by pool when the pools tell the machines
-  apart, else by zone, else by role. A group's header has the glyph of its
+  rest. The rows are grouped, and the tab picks by what, with no control
+  for it on the page (the chips that chose a grouping were removed at the
+  owner's request, 2026-12-08): by pool when the pools tell the machines
+  apart, else by zone when the zones do, else by pool when there is one,
+  else by role. The label that names the pools can be chosen on the
+  cluster's page (see Node pools). A group's header has the glyph of its
   worst machine, its name, how many of its machines are ready and, when
   some need a look, how many by rank ("2 down · 1 to look at"). The control
   planes are a group of their own, always the first, whatever the grouping
@@ -597,8 +600,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   group as expected folds to its header, and a group in trouble shows its
   machines that need a look and one line for the others ("58 others as
   expected"), which lists them; a tap on a header folds its group, and
-  a second tap shows again what it showed by itself, until the grouping
-  changes or the app is closed. **Grid**, at the end of
+  a second tap shows again what it showed by itself, until the app is
+  closed. **Grid**, at the end of
   the summary line, draws each machine as a cell of 32 dp in place of a
   row, its glyph alone, every group open, and a tap on a cell opens its
   machine; **Rows** goes back. The choice is kept per cluster.

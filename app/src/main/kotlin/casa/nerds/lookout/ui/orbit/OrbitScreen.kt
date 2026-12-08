@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,7 +49,6 @@ import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.MachineKey
-import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.ui.components.Health
@@ -59,8 +56,6 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.text
-import casa.nerds.lookout.ui.integrations.View
-import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -69,7 +64,7 @@ import java.time.Instant
 /**
  * The machines of the cluster, grouped by site (their topology zone): what runs where, what is
  * down, and with Talos each machine's version, unhealthy services and KubeSpan link. Trouble
- * sorts first, at both levels. etcd, Ceph and the Talos resources open from chips above the list.
+ * sorts first, at both levels.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,8 +75,6 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val pulling by vm.pulling.collectAsStateWithLifecycle()
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
-  // What runs on the machines themselves has its own screen: etcd on the control planes, Ceph on the disks.
-  val links = rememberViews().filter { it.kind == IntegrationKind.TALOS || it.kind == IntegrationKind.ROOK_CEPH }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Text(stringResource(R.string.tab_orbit), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
@@ -93,8 +86,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
     val machines = s.machines
     val compact = machines != null && FleetLayout.compact(machines.size)
-    val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
-    val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
+    val groups = remember(machines, compact) { if (compact) machines.orEmpty().let { Fleet.groups(it, Fleet.grouping(it)) } else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -103,13 +95,11 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
           if (!s.noNodeAccess) item(key = "summary") { Summary(s, compact, vm::grid) }
           if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = gap) } }
-          if (links.isNotEmpty() || s.talos) item(key = "links") { Box(gap) { Links(links, s.talos, navigate) } }
           if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
           if (machines == null) {
             // The problem line above already says why nothing is shown; "reading" only while it is.
             if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
           } else if (compact) {
-            item(key = "grouping") { GroupingChips(grouping, vm::group) }
             compactFleet(groups, machines.size, s.folds, s.view.grid, columns, s.talos, vm::fold, navigate)
           } else {
             val sites = Fleet.sites(machines)
@@ -144,16 +134,6 @@ private fun Summary(s: FleetUiState.Ready, compact: Boolean, onGrid: (Boolean) -
       modifier = Modifier.weight(1f),
     )
     if (compact) TextButton(onClick = { onGrid(!s.view.grid) }) { Text(stringResource(if (s.view.grid) R.string.fleet_rows else R.string.fleet_grid)) }
-  }
-}
-
-/** Ways to the screens about the machines as a whole, by name: each screen tells its own state. */
-@Composable
-private fun Links(views: List<View>, talos: Boolean, navigate: (NavKey) -> Unit) {
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    views.forEach { view -> AssistChip(onClick = { navigate(view.key) }, label = { Text(view.title.text()) }) }
-    // One Talos resource type read on every machine, through the type picker.
-    if (talos) AssistChip(onClick = { navigate(TalosFleetTypesKey) }, label = { Text(stringResource(R.string.fleet_talos_resources)) })
   }
 }
 

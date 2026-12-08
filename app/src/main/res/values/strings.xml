@@ -1537,10 +1537,6 @@
     <string name="sites_no_zone">no zone label</string>
 
     <string name="fleet_loading">Reading the machines…</string>
-    <string name="fleet_group_by_pool">By pool</string>
-    <string name="fleet_group_by_zone">By zone</string>
-    <string name="fleet_group_by_role">By role</string>
-    <string name="fleet_group_by_none">Ungrouped</string>
     <string name="fleet_grid">Grid</string>
     <string name="fleet_rows">Rows</string>
     <string name="fleet_group_no_pool">no pool</string>

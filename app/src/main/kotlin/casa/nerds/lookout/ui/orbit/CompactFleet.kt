@@ -2,7 +2,6 @@ package casa.nerds.lookout.ui.orbit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.FleetGroup
-import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
@@ -73,35 +69,9 @@ private val CELL_GAP = 4.dp
 /** How many cells of the grid fit in [width]. */
 internal fun gridColumns(width: Dp): Int = ((width + CELL_GAP) / (CELL + CELL_GAP)).toInt().coerceAtLeast(1)
 
-/** What the machines of a large cluster are grouped by. The chosen one is kept for the cluster. */
-@Composable
-internal fun GroupingChips(grouping: FleetGrouping, onGroup: (FleetGrouping) -> Unit, modifier: Modifier = Modifier) {
-  Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    FleetGrouping.entries.forEach { g ->
-      FilterChip(
-        selected = g == grouping,
-        onClick = { onGroup(g) },
-        label = {
-          Text(
-            stringResource(
-              when (g) {
-                FleetGrouping.POOL -> R.string.fleet_group_by_pool
-                FleetGrouping.ZONE -> R.string.fleet_group_by_zone
-                FleetGrouping.ROLE -> R.string.fleet_group_by_role
-                FleetGrouping.NONE -> R.string.fleet_group_by_none
-              }
-            )
-          )
-        },
-      )
-    }
-  }
-}
-
 /**
  * The machines of a large cluster: each of [groups] under its header, as much of it as its fold
- * shows, a machine being a row of one line or, as a [grid], a cell of [columns] to a line. One
- * group of every machine has no header.
+ * shows, a machine being a row of one line or, as a [grid], a cell of [columns] to a line.
  */
 internal fun LazyListScope.compactFleet(
   groups: List<FleetGroup>,
@@ -116,11 +86,9 @@ internal fun LazyListScope.compactFleet(
   groups.forEach { group ->
     val byItself = FleetLayout.fold(group, machines, grid)
     val fold = folds[group.key] ?: byItself
-    if (group.kind != GroupKind.ALL) {
-      // A group folded by hand goes back to what it shows by itself; one that folds by itself opens.
-      val next = if (fold != Fold.FOLDED) Fold.FOLDED else if (byItself == Fold.FOLDED) Fold.OPEN else null
-      item(key = "g-" + group.key, contentType = "group") { GroupHeader(group, fold) { onFold(group.key, next) } }
-    }
+    // A group folded by hand goes back to what it shows by itself; one that folds by itself opens.
+    val next = if (fold != Fold.FOLDED) Fold.FOLDED else if (byItself == Fold.FOLDED) Fold.OPEN else null
+    item(key = "g-" + group.key, contentType = "group") { GroupHeader(group, fold) { onFold(group.key, next) } }
     val open: (FleetMachine) -> Unit = { m -> navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }
     val shown = FleetLayout.shown(group, if (grid && fold == Fold.TROUBLE) Fold.OPEN else fold)
     if (grid) {
@@ -169,7 +137,7 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
             GroupKind.CONTROL_PLANE -> R.string.fleet_control_plane
             GroupKind.POOL -> R.string.fleet_group_no_pool
             GroupKind.ZONE -> R.string.sites_no_zone
-            GroupKind.ROLE, GroupKind.ALL -> R.string.fleet_worker
+            GroupKind.ROLE -> R.string.fleet_worker
           }
         ),
       fontFamily = if (name != null) Mono else null,
