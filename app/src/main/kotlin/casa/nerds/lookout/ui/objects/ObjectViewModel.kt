@@ -11,6 +11,8 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.integrations.ArgoProjectView
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.VolumeFiles
@@ -139,6 +141,8 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
+  /** The roles of an Argo CD AppProject, and which apps are in it. */
+  val argoProject: ArgoProjectView? = null,
 )
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it. */
@@ -307,8 +311,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted)
   }
 
-  private suspend fun load(client: KubeClient, type: ResourceType): ObjectDetail = coroutineScope {
+  private suspend fun load(client: KubeClient, resolved: ResourceType): ObjectDetail = coroutineScope {
     val ns = key.namespace
+    // An AppProject is read in the version its page knows whenever the cluster serves it, a newer one preferred or not.
+    val type =
+      if (resolved.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND && resolved.version != ArgoProjects.VERSION && runCatching { ArgoProjects.servesKnown(client.raw("/apis/${ArgoProjects.GROUP}")) }.getOrDefault(false))
+        resolved.copy(version = ArgoProjects.VERSION)
+      else resolved
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
     val serviceList = async { if (ns != null && key.kind in WITH_SERVICES) runCatching { client.raw("/api/v1/namespaces/$ns/services") }.getOrNull() else null }
@@ -366,6 +375,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var argoProject: ArgoProjectView? = null
 
     when (key.kind) {
       "Pod" -> {
@@ -472,6 +482,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
           links += designed.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
+        if (type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
       }
     }
     val deleting = raw.path("metadata", "deletionTimestamp")?.str()
@@ -512,6 +523,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
+      argoProject = argoProject,
       managedBy = managedBy,
       actions = actions,
       edits =

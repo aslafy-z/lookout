@@ -72,7 +72,8 @@ val Entry.tap: RowTap
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle].
+ * [listTitle]. [note] is a line of Lookout's in the secondary color at the top: an object in a
+ * version of its kind the designed page does not know.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -84,6 +85,7 @@ data class KindPage(
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
+  val note: Txt? = null,
 )
 
 object KindPages {

@@ -1,0 +1,226 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.text.en
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The AppProject page, from AppProjects created on kind against Argo CD v3.6.4's own CRD (`argo/appprojects.json`). */
+class ArgoProjectsTest {
+
+  private val list = Json.parseToJsonElement(javaClass.getResource("/argo/appprojects.json")!!.readText()).jsonObject
+  private val items = (list["items"] as JsonArray).map { it.jsonObject }
+  private val tenants = items.first { it["metadata"]!!.jsonObject["name"] == JsonPrimitive("tenants") }
+  private val open = items.first { it["metadata"]!!.jsonObject["name"] == JsonPrimitive("open") }
+
+  /** A Tuesday, 21:30 UTC: 22:30 in Paris, within the allow window that opens at 22:00 there. */
+  private val now = Instant.parse("2026-12-08T21:30:00Z")
+
+  private fun rows(page: KindPage): Map<String, String> = page.rows.associate { (k, v) -> k.en() to v.en() }
+
+  private fun app(name: String, project: String, namespace: String = "lk-appproj", destNamespace: String = "media", server: String = "https://kubernetes.default.svc", destName: String? = null) =
+    ArgoApp(ArgoMeta(name, namespace), ArgoSpec(project = project, destination = ArgoDestination(server, destName, destNamespace)))
+
+  @Test
+  fun tenantsTellsItsSourcesDestinationsAndKindsInWords() {
+    val page = ArgoProjects.page(tenants, now)
+    val rows = rows(page)
+    assertEquals("Team applications, deployed from the tenants repositories", rows["Description"])
+    assertEquals("https://github.com/example/shop.git\nhttps://charts.example.com/*", rows["Source repositories"])
+    assertEquals("lookout-argo\nteam-*", rows["Apps from namespaces"])
+    assertEquals("https://kubernetes.default.svc · media\nstaging · team-*", rows["Destinations"])
+    assertEquals("May create only Namespace", rows["Cluster-scoped kinds"])
+    assertEquals("May create any namespaced kind except NetworkPolicy, ResourceQuota", rows["Namespaced kinds"])
+    assertEquals("Monitored, a warning on the app · 1 ignored", rows["Orphaned resources"])
+    assertEquals("Commits signed with one of 2 keys", rows["Signature keys"])
+    assertEquals("Deny window open", page.headline?.en())
+    assertNull(page.note)
+  }
+
+  @Test
+  fun syncWindowsSayWhetherTheyAreOpenNow() {
+    val page = ArgoProjects.page(tenants, now)
+    assertEquals("Sync windows 2", page.listTitle?.en())
+    val (deny, allow) = page.entries
+    assertEquals("deny * * * * *", deny.title)
+    assertEquals("Open now, closes in 59 min · lasts 1h", deny.detail?.en())
+    assertEquals(listOf("Applications" to "*", "Manual syncs" to "allowed"), deny.facts.map { (k, v) -> k.en() to v.en() })
+    assertEquals("allow 0 22 * * 1-5", allow.title)
+    assertEquals("Open now, closes in 7 h · lasts 8h · Europe/Paris", allow.detail?.en())
+    assertEquals(listOf("Namespaces" to "media", "Clusters" to "in-cluster", "Applies to" to "apps that match every list"), allow.facts.map { (k, v) -> k.en() to v.en() })
+    // An hour earlier the allow window has not opened yet.
+    assertEquals("Opens in 30 min · lasts 8h · Europe/Paris", ArgoProjects.page(tenants, Instant.parse("2026-12-08T20:30:00Z")).entries[1].detail?.en())
+  }
+
+  @Test
+  fun anOpenProjectMayCreateAnything() {
+    val page = ArgoProjects.page(open, now)
+    val rows = rows(page)
+    assertEquals("Any repository", rows["Source repositories"])
+    assertEquals("* · *", rows["Destinations"])
+    assertEquals("May create any cluster-scoped kind", rows["Cluster-scoped kinds"])
+    assertEquals("May create any namespaced kind", rows["Namespaced kinds"])
+    assertNull(rows["Orphaned resources"])
+    assertNull(page.headline)
+    assertNull(page.listTitle)
+  }
+
+  @Test
+  fun rolesNameTheirPoliciesAndGroupsButNoToken() {
+    val view = ArgoProjects.view(tenants, withApps = true)!!
+    assertEquals(listOf("ci", "readers"), view.roles.map { it.title })
+    assertEquals("Syncs from the pipeline", view.roles[0].detail?.en())
+    assertEquals(listOf("Policies" to "2 policies"), view.roles[0].facts.map { (k, v) -> k.en() to v.en() })
+    assertEquals(listOf("Policies" to "1 policy", "Groups" to "shop-team, billing-team"), view.roles[1].facts.map { (k, v) -> k.en() to v.en() })
+    val said = view.toString() + view.roles.joinToString { e -> e.facts.joinToString { it.second.en() } }
+    assertFalse(said.contains("0b6e7f2a"))
+    assertFalse(said.contains("1765000000"))
+    assertEquals(ArgoProjectScope("tenants", "lk-appproj", listOf("lookout-argo", "team-*")), view.scope)
+    assertNull(ArgoProjects.view(tenants, withApps = false)!!.scope)
+  }
+
+  @Test
+  fun fieldsArgoCdAddsChangeNothing() {
+    val text = javaClass.getResource("/argo/appprojects.json")!!.readText()
+    val grown =
+      text
+        .replace("\"description\": \"Team applications", "\"futureSpecField\": {\"a\": [1, 2]}, \"description\": \"Team applications")
+        .replace("\"name\": \"ci\",", "\"name\": \"ci\", \"futureRoleField\": true,")
+        .replace("\"kind\": \"deny\",", "\"kind\": \"deny\", \"syncOverrun\": true, \"futureWindowField\": \"x\",")
+        .replace("\"namespace\": \"media\",", "\"namespace\": \"media\", \"futureDestinationField\": 3,")
+    val grownTenants = (Json.parseToJsonElement(grown).jsonObject["items"] as JsonArray).map { it.jsonObject }.first { it["metadata"]!!.jsonObject["name"] == JsonPrimitive("tenants") }
+    assertTrue(grownTenants.toString().contains("futureWindowField"))
+    assertEquals(ArgoProjects.page(tenants, now), ArgoProjects.page(grownTenants, now))
+    assertEquals(ArgoProjects.view(tenants, true), ArgoProjects.view(grownTenants, true))
+  }
+
+  @Test
+  fun aProjectWithNothingSetStillHasItsPage() {
+    val bare = Json.parseToJsonElement("""{"apiVersion":"argoproj.io/v1alpha1","kind":"AppProject","metadata":{"name":"bare","namespace":"argocd"}}""").jsonObject
+    val rows = rows(ArgoProjects.page(bare, now))
+    assertEquals("none", rows["Source repositories"])
+    assertEquals("none", rows["Destinations"])
+    assertEquals("May create no cluster-scoped kind", rows["Cluster-scoped kinds"])
+    assertEquals("May create any namespaced kind", rows["Namespaced kinds"])
+    assertEquals(emptyList<Any>(), ArgoProjects.view(bare, true)!!.roles)
+  }
+
+  @Test
+  fun aVersionThePageDoesNotKnowFallsBackToTheGenericPage() {
+    val newer = JsonObject(tenants + ("apiVersion" to JsonPrimitive("argoproj.io/v1beta1")))
+    val page = ArgoProjects.page(newer, now)
+    assertEquals(KindPage(note = page.note), page)
+    assertEquals("This page does not know argoproj.io/v1beta1 yet.", page.note?.en())
+    assertNull(ArgoProjects.view(newer, true))
+  }
+
+  @Test
+  fun theKnownVersionIsReadWhenServedEvenWithANewerOne() {
+    val group = Json.parseToJsonElement(javaClass.getResource("/argo/group.json")!!.readText()).jsonObject
+    assertTrue(ArgoProjects.servesKnown(group))
+    val both = Json.parseToJsonElement("""{"kind":"APIGroup","name":"argoproj.io","versions":[{"groupVersion":"argoproj.io/v1beta1","version":"v1beta1"},{"groupVersion":"argoproj.io/v1alpha1","version":"v1alpha1"}],"preferredVersion":{"version":"v1beta1"}}""").jsonObject
+    assertTrue(ArgoProjects.servesKnown(both))
+    val newerOnly = Json.parseToJsonElement("""{"kind":"APIGroup","name":"argoproj.io","versions":[{"groupVersion":"argoproj.io/v1beta1","version":"v1beta1"}]}""").jsonObject
+    assertFalse(ArgoProjects.servesKnown(newerOnly))
+  }
+
+  @Test
+  fun permissionListsInWords() {
+    fun spec(text: String) = Json.parseToJsonElement(text).jsonObject
+    assertEquals("May create no namespaced kind", ArgoProjects.namespacedKinds(spec("""{"namespaceResourceWhitelist":[]}""")).en())
+    assertEquals("May create only Deployment, any kind of batch", ArgoProjects.namespacedKinds(spec("""{"namespaceResourceWhitelist":[{"group":"apps","kind":"Deployment"},{"group":"batch","kind":"*"}]}""")).en())
+    assertEquals(
+      "May create any cluster-scoped kind except ClusterRole named admin",
+      ArgoProjects.clusterKinds(spec("""{"clusterResourceWhitelist":[{"group":"*","kind":"*"}],"clusterResourceBlacklist":[{"group":"rbac.authorization.k8s.io","kind":"ClusterRole","name":"admin"}]}""")).en(),
+    )
+    assertEquals("May create only any core kind, except Namespace", ArgoProjects.clusterKinds(spec("""{"clusterResourceWhitelist":[{"group":"","kind":"*"}],"clusterResourceBlacklist":[{"group":"","kind":"Namespace"}]}""")).en())
+  }
+
+  @Test
+  fun theAppsOfAProjectAreThoseBesideItOrInItsSourceNamespaces() {
+    val scope = ArgoProjects.view(tenants, true)!!.scope!!
+    val apps = listOf(app("b", "tenants"), app("a", "tenants", namespace = "team-shop"), app("c", "tenants", namespace = "elsewhere"), app("d", "open"))
+    assertEquals(listOf("a", "b"), ArgoProjects.apps(apps, scope).map { it.metadata.name })
+  }
+
+  @Test
+  fun anAppLinksItsProjectAndSaysWhatBlocksItsSyncs() {
+    val shop = app("shop", "tenants", namespace = "lookout-argo")
+    val p = ArgoProjects.forApp(shop, ArgoProjects.pick(list, "tenants", "lookout-argo"), now)!!
+    assertEquals("lk-appproj", p.namespace)
+    assertEquals(SyncBlock(byDeny = true, manual = true), p.block)
+    // Unread, the project is looked for beside the app, with nothing said of its windows.
+    assertEquals(ArgoAppProject("tenants", "lookout-argo", null), ArgoProjects.forApp(shop, null, now))
+    assertNull(ArgoProjects.forApp(app("x", ""), null, now))
+  }
+
+  @Test
+  fun syncWindowsBlockAsArgoCdDecides() {
+    fun window(kind: String, schedule: String, manual: Boolean = false, apps: List<String> = listOf("*"), namespaces: List<String> = emptyList(), clusters: List<String> = emptyList(), all: Boolean = false) =
+      SyncWindow(kind == "deny", kind, schedule, "1h", null, apps, namespaces, clusters, all, manual, null)
+    val shop = app("shop", "tenants", destName = "in-cluster")
+    val always = "* * * * *"
+    val never = "0 0 31 2 *"
+    assertEquals(SyncBlock(byDeny = true, manual = false), SyncWindows.block(listOf(window("deny", always)), shop, now))
+    assertEquals(SyncBlock(byDeny = true, manual = false), SyncWindows.block(listOf(window("deny", always, manual = true), window("deny", always)), shop, now))
+    // A deny window wins over an open allow window.
+    assertEquals(SyncBlock(byDeny = true, manual = true), SyncWindows.block(listOf(window("deny", always, manual = true), window("allow", always)), shop, now))
+    assertNull(SyncWindows.block(listOf(window("allow", always), window("allow", never)), shop, now))
+    assertEquals(SyncBlock(byDeny = false, manual = true), SyncWindows.block(listOf(window("allow", never, manual = true)), shop, now))
+    // A window that applies to other apps says nothing of this one.
+    assertNull(SyncWindows.block(listOf(window("deny", always, apps = listOf("billing-*"))), shop, now))
+    // With andOperator, every list it has must match.
+    val both = window("deny", always, apps = emptyList(), namespaces = listOf("media"), clusters = listOf("in-cluster"), all = true)
+    assertEquals(SyncBlock(byDeny = true, manual = false), SyncWindows.block(listOf(both), shop, now))
+    assertNull(SyncWindows.block(listOf(both), app("shop", "tenants", destNamespace = "other", destName = "in-cluster"), now))
+    assertEquals(SyncBlock(byDeny = true, manual = false), SyncWindows.block(listOf(both.copy(all = false)), app("shop", "tenants", destNamespace = "other", destName = "in-cluster"), now))
+  }
+
+  @Test
+  fun windowsOpenAtTheirTimeInTheirZone() {
+    val paris = SyncWindow(false, "allow", "0 22 * * 1-5", "8h", "Europe/Paris", listOf("*"), emptyList(), emptyList(), false, false, null)
+    assertTrue(paris.active(Instant.parse("2026-12-08T21:30:00Z")))
+    assertFalse(paris.active(Instant.parse("2026-12-08T20:30:00Z")))
+    assertEquals(Instant.parse("2026-12-08T21:00:00Z"), paris.nextStart(Instant.parse("2026-12-08T20:30:00Z")))
+    // Friday's window runs into Saturday morning; Saturday's own evening has none.
+    assertTrue(paris.active(Instant.parse("2026-12-12T03:00:00Z")))
+    assertFalse(paris.active(Instant.parse("2026-12-12T21:30:00Z")))
+    assertFalse(SyncWindow(false, "allow", "@daily", "1h", null, listOf("*"), emptyList(), emptyList(), false, false, null).readable)
+    assertFalse(SyncWindow(false, "allow", "0 22 * * *", "1h", "Mars/Olympus", listOf("*"), emptyList(), emptyList(), false, false, null).readable)
+  }
+
+  @Test
+  fun cronReadsWhatArgoCdReads() {
+    val zone = java.time.ZoneOffset.UTC
+    fun next(schedule: String, after: String) = Cron.parse(schedule)!!.next(Instant.parse(after).atZone(zone))!!.toInstant()
+    assertEquals(Instant.parse("2026-12-08T09:15:00Z"), next("*/15 9-17 * * mon-fri", "2026-12-08T09:00:00Z"))
+    assertEquals(Instant.parse("2026-12-14T09:00:00Z"), next("*/15 9-17 * * mon-fri", "2026-12-12T10:00:00Z"))
+    assertEquals(Instant.parse("2027-01-01T00:00:00Z"), next("0 0 1 * *", "2026-12-08T00:00:00Z"))
+    // Both day fields set: either one fires.
+    assertEquals(Instant.parse("2026-12-14T00:00:00Z"), next("0 0 1 * 1", "2026-12-08T00:00:00Z"))
+    assertEquals(Instant.parse("2026-12-08T10:05:00Z"), next("5/30 * * * *", "2026-12-08T09:40:00Z"))
+    assertNull(Cron.parse("61 * * * *"))
+    assertNull(Cron.parse("@daily"))
+    assertNull(Cron.parse("0 0 * * * *"))
+    assertNull(Cron.parse("0 0 * * 7"))
+  }
+
+  @Test
+  fun durationsAsGoWritesThem() {
+    assertEquals(java.time.Duration.ofMinutes(90), goDuration("1h30m"))
+    assertEquals(java.time.Duration.ofMinutes(90), goDuration("1.5h"))
+    assertEquals(java.time.Duration.ofMillis(300), goDuration("300ms"))
+    assertEquals(java.time.Duration.ofHours(720), goDuration("720h"))
+    assertNull(goDuration("1 day"))
+    assertNull(goDuration(""))
+  }
+}

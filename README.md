@@ -287,6 +287,8 @@ Each line opens on its detail. The full description of every screen is in
 - Argo CD apps, filtered by state, project or text: why one is not synced
   or healthy (conditions, the result of the last sync per resource, every
   source), its resources by kind, each opening its object, and its history.
+  An AppProject's page says in words what its apps may deploy and where,
+  which sync windows are open now, its roles and its apps.
 - Alerts grouped by name, filtered by severity, silenced or inhibited; an
   alert's page has its labels and annotations, the runbook link, its
   silences, the alerts that inhibit it and the objects it names.

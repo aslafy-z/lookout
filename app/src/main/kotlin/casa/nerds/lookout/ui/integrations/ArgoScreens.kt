@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -47,6 +48,7 @@ import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppCounts
 import casa.nerds.lookout.integrations.ArgoAppFilter
 import casa.nerds.lookout.integrations.ArgoAppState
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.WriteAction
@@ -123,19 +125,21 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 }
 
 /**
- * One app of the list: its name, with the width of the row to itself, its project and
- * namespace with the first thing Argo CD says is wrong, and under them a pill for each of its
- * two states that is not the good one. An Unknown pill says whose it is, sync or health.
+ * One app of the list: its name, with the width of the row to itself, its project (unless
+ * [project] is false, on the project's own page) and namespace with the first thing Argo CD says
+ * is wrong, and under them a pill for each of its two states that is not the good one. An
+ * Unknown pill says whose it is, sync or health. [inset] is the room between the row's edge and
+ * its text.
  */
 @Composable
-private fun AppRow(a: ArgoApp, onClick: () -> Unit) {
+internal fun AppRow(a: ArgoApp, modifier: Modifier = Modifier, project: Boolean = true, inset: Dp = 4.dp, onClick: () -> Unit) {
   val why = Argo.conditions(a).firstOrNull { Argo.isError(it) }
   val sync = argoSyncLabel(a.sync)
   val health = argoHealthLabel(a.health)
-  Column(Modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+  Column(modifier.fillMaxWidth().clip(Corners.inset).clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = inset, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
     Text(a.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     Text(
-      listOfNotNull(why?.type, a.spec.project.ifEmpty { null }, a.metadata.namespace).joinToString(" · "),
+      listOfNotNull(why?.type, a.spec.project.takeIf { project && it.isNotEmpty() }, a.metadata.namespace).joinToString(" · "),
       style = MaterialTheme.typography.bodySmall,
       color = if (why != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
@@ -214,6 +218,11 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       kube().get(IntegrationWrites.argoPath(key.namespace, key.name), ArgoApp.serializer())
     }
   val current = argoApp?.let { it.state.collectAsStateWithLifecycle().value.value }
+  // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
+  val projectName = current?.spec?.project.orEmpty()
+  val projects =
+    rememberRead("argo-project|$projectName") { if (projectName.isEmpty()) null else kube().raw(ArgoProjects.namedPath(projectName)) }
+      ?.let { it.state.collectAsStateWithLifecycle().value.value }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
@@ -221,7 +230,7 @@ fun ArgoAppScreen(key: ArgoAppKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(key.name, stringResource(R.string.argo_app_subtitle), onBack, titleIsData = true)
     WhenOn(IntegrationKind.ARGO_CD) { Column(Modifier.fillMaxSize()) {
-    Box(Modifier.weight(1f)) { ArgoAppContent(argoApp, readOnly, navigate) { entry -> pending = WriteAction.ArgoRollback(key.namespace, key.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }) } }
+    Box(Modifier.weight(1f)) { ArgoAppContent(argoApp, projects, readOnly, navigate) { entry -> pending = WriteAction.ArgoRollback(key.namespace, key.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }) } }
     if (current != null) {
       // An app with several sources has a revision per source: Argo CD takes each source's own.
       val revision = if (current.spec.sources.isEmpty()) current.spec.source?.targetRevision else null

@@ -96,7 +96,7 @@ internal fun SeeAll(total: Int, search: String?, open: Boolean, counted: Boolean
  * A row reaches [BLEED] into the page's gutter on each side, the start padding of a [ListRow]:
  * its pressed shape has room, and its glyph and text line up with the section titles.
  */
-private fun Modifier.bleed(): Modifier =
+internal fun Modifier.bleed(): Modifier =
   layout { measurable, constraints ->
     val extra = BLEED.roundToPx()
     if (!constraints.hasBoundedWidth) {

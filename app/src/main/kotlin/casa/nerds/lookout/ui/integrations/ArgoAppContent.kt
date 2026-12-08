@@ -51,6 +51,8 @@ import casa.nerds.lookout.integrations.ArgoAppView
 import casa.nerds.lookout.integrations.ArgoCondition
 import casa.nerds.lookout.integrations.ArgoHistory
 import casa.nerds.lookout.integrations.ArgoOperation
+import casa.nerds.lookout.integrations.ArgoProjects
+import casa.nerds.lookout.integrations.SyncBlock
 import casa.nerds.lookout.integrations.ArgoResource
 import casa.nerds.lookout.integrations.ArgoResourceGroup
 import casa.nerds.lookout.integrations.ArgoSourceLine
@@ -69,6 +71,7 @@ import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import casa.nerds.lookout.ui.theme.Corners
@@ -79,16 +82,19 @@ private const val UNFOLDED_RESOURCES = 30
 private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 /**
- * An app's page: its two states, what Argo CD says is wrong, its sources, what the last sync
- * did to each object, the resources it manages by kind, and its history. A history row opens a
- * sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it with the reason.
+ * An app's page: its two states, whether its project's sync windows keep it from syncing now,
+ * its project, what Argo CD says is wrong, its sources, what the last sync did to each object,
+ * the resources it manages by kind, and its history. [projects] are the AppProjects of the app's
+ * project name, as read. A history row opens a sheet whose Rollback hands the entry to
+ * [onRollback]; [readOnly] dims it with the reason.
  */
 @Composable
-fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit) {
+fun ArgoAppContent(argoApp: Resource<ArgoApp>?, projects: JsonObject?, readOnly: Boolean, navigate: (NavKey) -> Unit, onRollback: (ArgoHistory) -> Unit) {
   LoadContent(argoApp) { a ->
     val view by produceState<ArgoAppView?>(null, a) { value = withContext(Dispatchers.Default) { Argo.view(a) } }
     val v = view ?: return@LoadContent
     val now = Instant.now()
+    val project = ArgoProjects.forApp(a, projects?.let { ArgoProjects.pick(it, a.spec.project, a.metadata.namespace) }, now)
     var allResults by remember { mutableStateOf(false) }
     val folded = remember { mutableStateMapOf<String, Boolean>() }
     var opened by remember { mutableStateOf<Long?>(null) }
@@ -103,8 +109,10 @@ fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (Na
             if (a.busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
           }
           a.status.health.message?.takeIf { it.isNotBlank() }?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+          project?.block?.let { WindowLine(it) }
         }
       }
+      project?.let { p -> item(key = "project") { ProjectRow(p.name) { navigate(ObjectKey(ArgoProjects.KIND, p.namespace, p.name, ArgoProjects.GROUP)) } } }
       itemsIndexed(v.conditions, key = { i, _ -> "c-$i" }) { _, c -> ConditionCard(c, now) }
       if (v.sources.size > 1) item(key = "sources") { SectionTitle(stringResource(R.string.argo_sources, v.sources.size)) }
       itemsIndexed(v.sources, key = { i, _ -> "s-$i" }) { _, s -> SourceCard(s) }
@@ -152,6 +160,34 @@ fun ArgoAppContent(argoApp: Resource<ArgoApp>?, readOnly: Boolean, navigate: (Na
         opened = null
         onRollback(entry)
       }
+    }
+  }
+}
+
+/** Why the project's sync windows keep the app from syncing now, in a sentence. */
+@Composable
+private fun WindowLine(block: SyncBlock) {
+  val words =
+    when {
+      block.byDeny && block.manual -> R.string.argo_app_window_deny_manual
+      block.byDeny -> R.string.argo_app_window_deny
+      block.manual -> R.string.argo_app_window_outside_manual
+      else -> R.string.argo_app_window_outside
+    }
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    HealthGlyph(Health.WARN, size = 10.dp)
+    Text(stringResource(words), style = MaterialTheme.typography.bodySmall)
+  }
+}
+
+/** The app's project by name; a tap opens its page. */
+@Composable
+private fun ProjectRow(name: String, onClick: () -> Unit) {
+  Surface(onClick = onClick, shape = Corners.inset, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(stringResource(R.string.argo_app_project), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+      Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
   }
 }

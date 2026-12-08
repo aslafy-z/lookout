@@ -90,7 +90,10 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardable
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.rememberFiringAlerts
+import casa.nerds.lookout.ui.integrations.rememberProjectApps
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
@@ -185,6 +188,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
+        val projectApps = d.argoProject?.scope?.let { rememberProjectApps(it) }
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -285,6 +289,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
               volumeUse = volumeUse,
+              projectApps = projectApps,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
@@ -392,8 +397,8 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
 
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
- * has: a rollout that runs, the tiles, the rows and list of its kind, its containers, its pods,
- * the endpoints of a Service.
+ * has: a rollout that runs, the tiles, the rows and list of its kind, the apps and roles of an
+ * AppProject ([projectApps] once read), its containers, its pods, the endpoints of a Service.
  */
 private fun LazyListScope.kindOverview(
   d: ObjectDetail,
@@ -405,11 +410,13 @@ private fun LazyListScope.kindOverview(
   onUnfold: (String) -> Unit,
   onDebug: (container: String) -> Unit,
   volumeUse: Resource<VolumeUse>?,
+  projectApps: List<ArgoApp>?,
   onShell: (container: String) -> Unit,
 ) {
   val cap = ObjectLists.CAP
   rollout?.let { item(key = "rollout") { RolloutSection(it, navigate) } }
   d.page?.let { page ->
+    page.note?.let { note -> item(key = "note") { Text(note.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
     // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
     val stats = page.stats.filterNot { it.value == d.headline }
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
@@ -429,6 +436,7 @@ private fun LazyListScope.kindOverview(
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     }
   }
+  d.argoProject?.let { argoProjectSections(it, projectApps, unfolded, onUnfold, navigate, browse) }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
     // The shell sheet opens in the containers and sidecars that run, and a debug container goes next to one; a plain init container offers neither.

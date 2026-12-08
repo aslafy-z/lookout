@@ -1,0 +1,255 @@
+package casa.nerds.lookout.integrations
+
+import java.time.DateTimeException
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * A schedule of five fields (minute, hour, day of month, month, day of week), read as Argo CD
+ * reads a sync window's: robfig/cron's parser with those five fields, names of months and days
+ * allowed, no descriptor (`@daily`). Each field holds the values it fires on.
+ */
+class Cron private constructor(
+  private val minutes: Set<Int>,
+  private val hours: Set<Int>,
+  private val days: Set<Int>,
+  private val months: Set<Int>,
+  private val weekdays: Set<Int>,
+  /** A day matches on both day fields when either is `*` or `?`, on either of them otherwise. */
+  private val anyDay: Boolean,
+) {
+  /** The first minute strictly after [after] the schedule fires on, in [after]'s zone; null within five years. */
+  fun next(after: ZonedDateTime): ZonedDateTime? {
+    var t = after.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
+    val end = after.plusYears(5)
+    while (t.isBefore(end)) {
+      when {
+        t.monthValue !in months -> t = t.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS).plusMonths(1)
+        !dayMatches(t) -> t = t.truncatedTo(ChronoUnit.DAYS).plusDays(1)
+        t.hour !in hours -> t = t.truncatedTo(ChronoUnit.HOURS).plusHours(1)
+        t.minute !in minutes -> t = t.plusMinutes(1)
+        else -> return t
+      }
+    }
+    return null
+  }
+
+  private fun dayMatches(t: ZonedDateTime): Boolean {
+    val dom = t.dayOfMonth in days
+    // java.time counts Monday as 1 and Sunday as 7; cron counts Sunday as 0.
+    val dow = t.dayOfWeek.value % 7 in weekdays
+    return if (anyDay) dom && dow else dom || dow
+  }
+
+  companion object {
+    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec").withIndex().associate { it.value to it.index + 1 }
+    private val WEEKDAYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat").withIndex().associate { it.value to it.index }
+
+    /** [text] as a schedule, or null when Argo CD would refuse it too. */
+    fun parse(text: String): Cron? {
+      val fields = text.trim().split(Regex("\\s+"))
+      if (fields.size != 5) return null
+      val minutes = field(fields[0], 0, 59) ?: return null
+      val hours = field(fields[1], 0, 23) ?: return null
+      val days = field(fields[2], 1, 31) ?: return null
+      val months = field(fields[3], 1, 12, MONTHS) ?: return null
+      val weekdays = field(fields[4], 0, 6, WEEKDAYS) ?: return null
+      val star = { f: String -> f.startsWith("*") || f.startsWith("?") }
+      return Cron(minutes, hours, days, months, weekdays, anyDay = star(fields[2]) || star(fields[4]))
+    }
+
+    private fun field(text: String, min: Int, max: Int, names: Map<String, Int> = emptyMap()): Set<Int>? {
+      val values = mutableSetOf<Int>()
+      for (part in text.split(',')) {
+        val range = part.substringBefore('/')
+        val step = if ('/' in part) part.substringAfter('/').toIntOrNull()?.takeIf { it > 0 } ?: return null else 1
+        val value = { s: String -> s.toIntOrNull() ?: names[s.lowercase()] }
+        val (from, to) =
+          when {
+            range == "*" || range == "?" -> min to max
+            '-' in range -> (value(range.substringBefore('-')) ?: return null) to (value(range.substringAfter('-')) ?: return null)
+            // `5/15` runs from 5 to the end of the range.
+            '/' in part -> (value(range) ?: return null) to max
+            else -> (value(range) ?: return null).let { it to it }
+          }
+        if (from < min || to > max || from > to) return null
+        values += (from..to step step)
+      }
+      return values
+    }
+  }
+}
+
+/** A duration as Go writes it (`1h`, `90m`, `1h30m`, `1.5h`), or null when it is not one. */
+fun goDuration(text: String): Duration? {
+  val t = text.trim()
+  if (t.isEmpty()) return null
+  if (t == "0") return Duration.ZERO
+  val units = mapOf("ns" to 1L, "us" to 1_000L, "µs" to 1_000L, "ms" to 1_000_000L, "s" to 1_000_000_000L, "m" to 60_000_000_000L, "h" to 3_600_000_000_000L)
+  val part = Regex("(\\d+(?:\\.\\d*)?|\\.\\d+)(ns|us|µs|ms|s|m|h)")
+  val body = t.removePrefix("-").removePrefix("+")
+  var nanos = 0.0
+  var at = 0
+  while (at < body.length) {
+    val m = part.matchAt(body, at) ?: return null
+    nanos += m.groupValues[1].toDouble() * units.getValue(m.groupValues[2])
+    at = m.range.last + 1
+  }
+  return Duration.ofNanos((if (t.startsWith("-")) -nanos else nanos).toLong())
+}
+
+/** Whether [name] matches [pattern], where `*` stands for any run of characters and `?` for one. */
+fun globMatches(pattern: String, name: String): Boolean {
+  val regex = buildString {
+    pattern.forEach { c ->
+      when (c) {
+        '*' -> append(".*")
+        '?' -> append('.')
+        else -> append(Regex.escape(c.toString()))
+      }
+    }
+  }
+  return Regex(regex).matches(name)
+}
+
+/**
+ * One sync window of an AppProject: [deny] or allow, from each time [schedule] fires for
+ * [duration], in [zone]. It applies to the apps whose name, destination namespace or destination
+ * cluster (server or name) matches one of its patterns, or all of the lists it has when [all]
+ * (`andOperator`). [manualSync] lets a person sync while it denies. [cron] and [length] are null
+ * when Argo CD could not read them either: such a window is never active.
+ */
+data class SyncWindow(
+  val deny: Boolean,
+  val kind: String,
+  val schedule: String,
+  val duration: String,
+  val zone: String?,
+  val applications: List<String>,
+  val namespaces: List<String>,
+  val clusters: List<String>,
+  val all: Boolean,
+  val manualSync: Boolean,
+  val description: String?,
+) {
+  private val cron: Cron? = Cron.parse(schedule)
+  private val length: Duration? = goDuration(duration)
+  private val zoneId: ZoneId? = if (zone.isNullOrEmpty()) ZoneOffset.UTC else try { ZoneId.of(zone) } catch (_: DateTimeException) { null }
+
+  /** Whether Argo CD can read the schedule, the duration and the time zone. */
+  val readable: Boolean
+    get() = cron != null && length != null && zoneId != null
+
+  /**
+   * Whether the window is open at [now]: as Argo CD decides it, the schedule fires within the
+   * duration before [now].
+   */
+  fun active(now: Instant): Boolean {
+    val start = lastStart(now) ?: return false
+    return start.isBefore(now)
+  }
+
+  /** When the window that is open at [now] closes; null when none is. */
+  fun endsAt(now: Instant): Instant? {
+    val start = lastStart(now) ?: return null
+    return start.plus(length ?: return null)
+  }
+
+  /** When the window next opens after [now]. */
+  fun nextStart(now: Instant): Instant? {
+    val cron = cron ?: return null
+    return cron.next(now.atZone(zoneId ?: return null))?.toInstant()
+  }
+
+  /** The last time the schedule fired within the duration before [now], or null. */
+  private fun lastStart(now: Instant): Instant? {
+    val cron = cron ?: return null
+    val length = length ?: return null
+    val zoneId = zoneId ?: return null
+    var start = cron.next(now.minus(length).atZone(zoneId)) ?: return null
+    if (!start.toInstant().isBefore(now)) return null
+    while (true) {
+      val later = cron.next(start) ?: break
+      if (!later.toInstant().isBefore(now)) break
+      start = later
+    }
+    return start.toInstant()
+  }
+
+  /** Whether the window applies to [app], by its name and its destination. */
+  fun matches(app: ArgoApp): Boolean {
+    val dest = app.spec.destination
+    val byApp = applications.takeIf { it.isNotEmpty() }?.let { p -> p.any { globMatches(it, app.metadata.name) } }
+    val byNamespace = namespaces.takeIf { it.isNotEmpty() }?.let { p -> p.any { globMatches(it, dest?.namespace.orEmpty()) } }
+    val byCluster = clusters.takeIf { it.isNotEmpty() }?.let { p -> p.any { globMatches(it, dest?.server.orEmpty()) || globMatches(it, dest?.name.orEmpty()) } }
+    val said = listOfNotNull(byApp, byNamespace, byCluster)
+    if (said.isEmpty()) return false
+    return if (all) said.all { it } else said.any { it }
+  }
+
+  companion object {
+    /** The windows of an AppProject's JSON; one without a kind Argo CD knows is left out. */
+    fun of(project: JsonObject): List<SyncWindow> =
+      (project.at("spec", "syncWindows") as? JsonArray).orEmpty().mapNotNull { e ->
+        val w = e as? JsonObject ?: return@mapNotNull null
+        val kind = w.text("kind") ?: return@mapNotNull null
+        if (kind != "allow" && kind != "deny") return@mapNotNull null
+        SyncWindow(
+          deny = kind == "deny",
+          kind = kind,
+          schedule = w.text("schedule").orEmpty(),
+          duration = w.text("duration").orEmpty(),
+          zone = w.text("timeZone"),
+          applications = w.texts("applications"),
+          namespaces = w.texts("namespaces"),
+          clusters = w.texts("clusters"),
+          all = (w["andOperator"] as? JsonPrimitive)?.booleanOrNull ?: false,
+          manualSync = (w["manualSync"] as? JsonPrimitive)?.booleanOrNull ?: false,
+          description = w.text("description")?.takeIf { it.isNotBlank() },
+        )
+      }
+
+    private fun JsonElement.at(vararg keys: String): JsonElement? {
+      var current: JsonElement = this
+      for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+      return current
+    }
+
+    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonObject.texts(key: String): List<String> = (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+  }
+}
+
+/** Why an app cannot be synced now: an open deny window, or allow windows all closed. [manual] tells whether a person still may. */
+data class SyncBlock(val byDeny: Boolean, val manual: Boolean)
+
+object SyncWindows {
+  /**
+   * Whether the windows of a project keep [app] from syncing at [now], as Argo CD decides it:
+   * an open deny window that applies to it blocks every sync, and a manual one too unless each
+   * of those windows allows manual syncs; else, when allow windows apply to it and none is open,
+   * syncs wait for one, and a person may sync when one of them allows manual syncs.
+   */
+  fun block(windows: List<SyncWindow>, app: ArgoApp, now: Instant): SyncBlock? {
+    val applying = windows.filter { it.matches(app) }
+    if (applying.isEmpty()) return null
+    val open = applying.filter { it.active(now) }
+    val denying = open.filter { it.deny }
+    if (denying.isNotEmpty()) return SyncBlock(byDeny = true, manual = denying.all { it.manualSync })
+    if (open.any { !it.deny }) return null
+    val allows = applying.filter { !it.deny }
+    if (allows.isEmpty()) return null
+    return SyncBlock(byDeny = false, manual = allows.any { it.manualSync })
+  }
+}
