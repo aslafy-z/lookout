@@ -41,7 +41,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.navigation.LogsKey
-import androidx.compose.foundation.layout.offset
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.navigation.OwnerLink
 import androidx.navigation3.runtime.NavKey
@@ -88,9 +87,9 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           Text(stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
-        OwnerLinks(state.belongs, navigate)
       }
     }
+    OwnerLinks(state.belongs, navigate)
     val pods = state.shownPods
     val window = state.window.label
     // Containers get their own line: which one is read matters more than the other filters.
@@ -180,8 +179,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 @Composable
 internal fun OwnerLinks(links: List<OwnerLink>, navigate: (NavKey) -> Unit) {
   if (links.isEmpty()) return
-  // The text of the first link lines up with the title above it, its button reaching into the gutter.
-  FlowRow(Modifier.offset(x = (-8).dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+  // The text of the first link lines up with the title, after Back; its button reaches 8 dp before it.
+  FlowRow(Modifier.padding(start = 44.dp, end = 16.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
     links.forEachIndexed { i, link ->
       if (i > 0) Text("·", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
       TextButton(onClick = { navigate(link.target) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
