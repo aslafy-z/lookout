@@ -4,8 +4,8 @@
 # of the run, to install on an emulator without building it locally; it honours
 # the demo's intent extras and the test source of updates, so no debug build is
 # needed for a check. Its versionCode is one above the newest run of release.yml,
-# so it is never a downgrade of a build published before it, and the next one
-# published installs over it (docs/development.md, Releases).
+# so it installs over every edge and stable build published before it, and the
+# next one published installs over it (docs/development.md, Releases).
 name: CI
 
 on:
