@@ -2584,4 +2584,6 @@
     <string name="netpol_pod_closed">All denied</string>
     <string name="netpol_pod_restricted">Denied unless one of these policies allows it</string>
     <string name="netpol_pod_open">Not restricted</string>
+    <!-- A policy on a pod's page: its kind, then what it makes of the traffic. -->
+    <string name="netpol_policy_line">%1$s · %2$s</string>
 </resources>

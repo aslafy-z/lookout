@@ -109,7 +109,8 @@ class NetworkPoliciesTest {
       ),
       page.list("Incoming").map { it.detail },
     )
-    assertEquals(false, page.list("Incoming").last().ok)
+    // A deny is said in words, with no health glyph: it is no fault.
+    assertEquals(null, page.list("Incoming").last().ok)
     val (dns, name) = page.list("Outgoing")
     assertEquals("53", dns.title)
     assertEquals("Allows port 53 to pods k8s-app=kube-dns in namespace kube-system", dns.detail)

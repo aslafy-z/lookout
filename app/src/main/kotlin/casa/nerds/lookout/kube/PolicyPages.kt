@@ -121,7 +121,6 @@ object PolicyPages {
           Entry(
             portsTitle(r.ports, ports),
             sentence(r, peer, policy.family),
-            ok = if (r.action == PolicyAction.DENY) false else null,
             target = target,
             facts = l7(r.l7) + listOfNotNull(matched?.takeIf { target == null && it.isNotEmpty() }?.let { row(R.string.label_matches, names(it, policy.namespace)) }),
           )
@@ -181,7 +180,7 @@ object PolicyPages {
         Stance.OPEN -> txt(R.string.netpol_pod_open)
       }
     val rows = if (p.policies.isEmpty()) emptyList() else listOf(row(R.string.label_incoming, said(p.stance(TrafficDirection.INGRESS))), row(R.string.label_outgoing, said(p.stance(TrafficDirection.EGRESS))))
-    val entries = p.policies.map { pp -> Entry(listOfNotNull(pp.policy.namespace, pp.policy.name).joinToString("/"), listOf(raw(pp.policy.kind), headline(pp.policy)).joined(" · "), target = Ref(pp.policy.kind, pp.policy.namespace, pp.policy.name, pp.policy.group)) }
+    val entries = p.policies.map { pp -> Entry(listOfNotNull(pp.policy.namespace, pp.policy.name).joinToString("/"), txt(R.string.netpol_policy_line, pp.policy.kind, headline(pp.policy)), target = Ref(pp.policy.kind, pp.policy.namespace, pp.policy.name, pp.policy.group)) }
     return rows to entries
   }
 
