@@ -60,6 +60,15 @@ class YamlGhostsTest {
   }
 
   @Test
+  fun goingToALineWithAHintPutsTheCursorAfterTheKey() {
+    val draft = YamlDraft(JsonObject(emptyMap()), text, ghosts)
+    draft.goTo(2)
+    assertEquals(TextRange(ghosts.of(text)[0].offset), draft.value.selection)
+    draft.goTo(3)
+    assertEquals(TextRange(text.indexOf("spec")), draft.value.selection)
+  }
+
+  @Test
   fun typingHidesTheHintAndDeletingBackShowsIt() {
     val draft = YamlDraft(JsonObject(emptyMap()), text, ghosts)
     val end = ghosts.of(text)[0].offset

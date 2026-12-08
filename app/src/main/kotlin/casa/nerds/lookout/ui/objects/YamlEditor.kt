@@ -135,9 +135,10 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
 
   fun redo() = history.redo()?.let { show(it, record = false) }
 
-  /** The cursor at the start of line [line], counted from 1. */
+  /** The cursor at the start of line [line], counted from 1, or after its `key: ` when the line shows a hint. */
   fun goTo(line: Int) {
-    value = value.copy(selection = TextRange(YamlTyping.offsetOfLine(value.text, line)))
+    val at = ghosts?.of(value.text)?.firstOrNull { it.line == line }?.offset ?: YamlTyping.offsetOfLine(value.text, line)
+    value = value.copy(selection = TextRange(at))
   }
 
   /** Holds the text against [live], the object as the cluster has it now. Without [keepText] the text becomes that object's and the history starts again. */
