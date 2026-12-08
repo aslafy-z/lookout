@@ -1095,7 +1095,10 @@ opens on it, marked with the time it was read, while fresh data loads.
     links to its release (the storage namespace and release name of its
     status, else as helm-controller names them from the spec). An object
     Helm installed (the `meta.helm.sh/release-name` annotation) links to its
-    release, and the release links to the Secret or ConfigMap that stores it.
+    release while Helm stores that release: an object Argo CD adopted from a
+    Helm install keeps the annotation, not the release, and links to its
+    Argo CD app only. The release links to the Secret or ConfigMap that
+    stores it.
   - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
     Helm's own logic (hooks, three-way merges, release records) that Lookout
     does not reproduce. A release that Flux manages is reconciled from its

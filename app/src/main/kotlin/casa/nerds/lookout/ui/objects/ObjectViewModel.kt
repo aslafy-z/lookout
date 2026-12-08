@@ -409,6 +409,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // link, else the list of apps, and its sync policy words the banner.
           val owner = detail.gitOpsOwner?.takeIf { app.integrations.active(IntegrationKind.ARGO_CD) != null }?.let { owningApp(data.argoApps.last.value.value ?: data.argoApps.current(), it) }
+          // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
+          val helm = if (detail.links.any { it.target is HelmReleaseKey }) data.helmReleases.last.value.value ?: data.helmReleases.current() else null
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
@@ -416,6 +418,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             detail.copy(
               links =
                 detail.links
+                  .filter { l -> (l.target as? HelmReleaseKey)?.let { Helm.stores(helm, it.namespace, it.name) } ?: true }
                   .map { l -> if (l.label != APP_LINK) l else owner?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l },
               gitOpsDrift = owner?.drift,
             )
