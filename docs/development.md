@@ -226,8 +226,13 @@ ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screen
 clears its data, explores the demo from the introduction and walks a fixed
 list of screens: `intro`, `now`, `crash-logs`, `workload`, `refused` (a
 restart the demo declines), `pod`, `object`, `pod-logs`, `argo`, `events`,
-`search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`.
-Then it starts the app again with the `demo_machines` extra, which makes a
+`search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
+`now-quiet`. The last one is Now on a day when nothing needs a person: a
+debug build started with the `demo_quiet` extra (`--ez demo_quiet true`)
+answers as `demo/DemoQuiet.kt` says, the same data set without its failing
+workloads, its alerts and its failed Helm revision, with a certificate and a
+volume some way from their limit and a CronJob that runs every hour.
+Then it starts the app once more with the `demo_machines` extra, which makes a
 debug build list 194 made-up nodes after the demo's six (`demo/DemoFleet.kt`:
 five pools, three zones, two nodes not ready, one cordoned, one under disk
 pressure), and takes the Machines tab of that large cluster:

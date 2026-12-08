@@ -59,8 +59,11 @@ class ClusterPartsTest {
   fun onlyATalosClusterHasATalosRow() {
     assertEquals(listOf(SIGN_IN_ROW, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = false))
     assertEquals(listOf(ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = false))
-    // Rancher runs clusters on machines of the person's own, Talos ones included.
+    // Told by the nodes or a pairing, whatever the cloud: a paired cluster keeps it when its nodes do not answer.
     assertTrue(TALOS in ClusterParts.of(CloudProvider.RANCHER, false, signedIn, inUse = true, now, talos = true))
+    assertTrue(TALOS in ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = true))
+    // Only the cluster in use is read: another one has no Talos section.
+    assertFalse(TALOS in ClusterParts.of(null, false, null, inUse = false, now, talos = true))
   }
 
   @Test

@@ -18,13 +18,23 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.CertificateLine
 import casa.nerds.lookout.ui.components.ReadProblem
 import casa.nerds.lookout.ui.components.TextButton
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -49,6 +59,8 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.RescanSummary
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ClusterKey
@@ -60,6 +72,7 @@ import casa.nerds.lookout.store.StoredTalos
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
@@ -102,6 +115,9 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var removing by remember { mutableStateOf(false) }
   var clearing by remember { mutableStateOf(false) }
   var cleared by remember { mutableStateOf(false) }
+  var rescanning by remember { mutableStateOf(false) }
+  // What the last rescan changed, and whether it failed.
+  var rescanned by remember { mutableStateOf<Pair<Txt, Boolean>?>(null) }
   val scope = rememberCoroutineScope()
   val session = rememberOidcSession(cluster)
   val signIn = session?.status?.collectAsStateWithLifecycle()?.value
@@ -109,10 +125,14 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cloud = rememberCloudSession(cluster)
   val cloudStatus = cloud?.status?.collectAsStateWithLifecycle()?.value
   var cloudSigningIn by rememberSaveable { mutableStateOf(false) }
+  var renaming by rememberSaveable { mutableStateOf(false) }
+  val name = cluster?.let { clusterName(it) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val where = if (cluster?.demo == true) stringResource(R.string.demo_where) else cluster?.server
-    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, where.orEmpty()) else where, onBack, titleIsData = true, subtitleIsData = cluster?.demo != true) {
+    // A renamed cluster keeps its context name in sight: it is the one kubectl and the kubeconfig know.
+    val renamed = cluster?.context?.takeIf { it != name }
+    ScreenHeader(name ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, where.orEmpty()) else where, onBack, titleIsData = true, subtitleIsData = cluster?.demo != true, secondary = renamed?.let { stringResource(R.string.cluster_context_name, it) }) {
       if (cluster?.demo == true) DemoTag(Modifier.padding(end = 8.dp))
     }
     if (cluster == null) {
@@ -120,6 +140,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       return@Column
     }
     val now = System.currentTimeMillis() / 1000
+    // Talos is told by the nodes or by a pairing: nothing shows while discovery has not answered.
     val talos = talosPaired(app, cluster.key) != null || (integrations as? ClusterIntegrations.Found)?.all.orEmpty().any { it.kind == IntegrationKind.TALOS }
     val parts = ClusterParts.of(cluster.cloud, cluster.oidcIssuer != null, if (cluster.cloud != null) cloudStatus else signIn, inUse, now, talos = talos, demo = cluster.demo)
     val signedOut = ClusterParts.signedOut(cluster.cloud, if (cluster.cloud != null) cloudStatus else signIn, now)
@@ -181,7 +202,19 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     ActionBar(
       listOfNotNull(
         // Signed out, nothing is read: the card says so and Rescan waits in the menu.
-        if (inUse) PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ, menu = signedOut) { scope.launch { runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } } }
+        if (inUse)
+          PageAction(stringResource(R.string.integrations_rescan), ActionRole.READ, menu = signedOut, busy = rescanning) {
+            rescanning = true
+            rescanned = null
+            cleared = false
+            scope.launch {
+              val before = app.integrations.known.value.takeIf { it.cluster == cluster.key }?.found
+              val result = runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } }
+              val failure = result.exceptionOrNull()?.let(app::failure) ?: app.integrations.problem.value
+              rescanned = RescanSummary.of(before, result.getOrNull() ?: before.orEmpty(), failure) to (failure != null)
+              rescanning = false
+            }
+          }
         else PageAction(stringResource(R.string.cluster_use), ActionRole.CHANGE, primary = true, enabled = cluster.problem == null) { app.clusters.select(cluster) },
         // What the page is opened for while the cluster in use waits for a sign-in.
         signIn?.let { PageAction(stringResource(if (it == OidcStatus.SignedOut) R.string.oidc_sign_in else R.string.oidc_sign_in_again), ActionRole.CHANGE, primary = inUse && needsSignIn) { signingIn = true } },
@@ -189,10 +222,12 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // Refused credentials stay stored until replaced or deleted: the card signs in again, the menu deletes them.
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
+        PageAction(stringResource(R.string.cluster_rename), ActionRole.CHANGE, menu = true) { renaming = true },
         // The demo has no kubeconfig to remove: only itself.
         PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
-      notice = if (cleared) stringResource(R.string.cluster_cache_cleared) else null,
+      notice = if (cleared) stringResource(R.string.cluster_cache_cleared) else rescanned?.first?.text(),
+      failed = !cleared && rescanned?.second == true,
     )
   }
   if (signingIn && cluster != null) SignInSheet(cluster) { signingIn = false }
@@ -201,7 +236,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   if (clearing && cluster != null) {
     AlertDialog(
       onDismissRequest = { clearing = false },
-      title = { Text(stringResource(R.string.cluster_clear_cache_title, cluster.context)) },
+      title = { Text(stringResource(R.string.cluster_clear_cache_title, name.orEmpty())) },
       text = { Text(stringResource(R.string.cluster_clear_cache_text)) },
       confirmButton = {
         TextButton(
@@ -209,6 +244,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             clearing = false
             scope.launch {
               app.clearCache(cluster)
+              rescanned = null
               cleared = true
             }
           }
@@ -220,11 +256,13 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     )
   }
 
+  if (renaming && cluster != null) RenameDialog(cluster, name.orEmpty(), onRename = { app.clusters.setName(cluster.key, it) }) { renaming = false }
+
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
     AlertDialog(
       onDismissRequest = { removing = false },
-      title = { Text(stringResource(R.string.fleet_remove_title, cluster.context)) },
+      title = { Text(stringResource(R.string.fleet_remove_title, name.orEmpty())) },
       text = { Text(if (cluster.demo) stringResource(R.string.demo_remove_text) else pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
       confirmButton = {
         TextButton(onClick = {
@@ -237,6 +275,48 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.write_cancel)) } },
     )
   }
+}
+
+/**
+ * Gives [cluster] a name of its own, kept on the phone: the kubeconfig is not changed. The field
+ * opens on [name], the name in use; emptied, or set back with its button, the context name shows
+ * again.
+ */
+@Composable
+private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String?) -> Unit, onDismiss: () -> Unit) {
+  // Selected whole, so typing replaces it.
+  var text by rememberSaveable(cluster.key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
+  val focus = remember { FocusRequester() }
+  val save = {
+    onRename(text.text)
+    onDismiss()
+  }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.cluster_rename_title)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.cluster_rename_text, cluster.context), style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(
+          value = text,
+          onValueChange = { text = it },
+          label = { Text(stringResource(R.string.cluster_rename_name)) },
+          placeholder = { Text(cluster.context) },
+          singleLine = true,
+          trailingIcon = {
+            if (text.text.isNotEmpty()) IconButton(onClick = { text = TextFieldValue() }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.filter_clear)) }
+          },
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+          keyboardActions = KeyboardActions(onDone = { save() }),
+          modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        TextButton(onClick = { text = TextFieldValue(cluster.context, TextRange(cluster.context.length)) }, enabled = text.text != cluster.context, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_rename_reset)) }
+      }
+    },
+    confirmButton = { TextButton(onClick = save) { Text(stringResource(R.string.cluster_rename)) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
+  )
+  LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 /**
@@ -418,7 +498,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
     }
   }
   deleting?.let { pod ->
-    ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), cluster.context, null, data::write) { done ->
+    ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), clusterName(cluster), null, data::write) { done ->
       deleting = null
       if (done != null) scope.launch { runCatching { data.refresh(data.nodeShellPods()) } }
     }
@@ -431,6 +511,7 @@ private fun TalosRow(app: LookoutApplication, clusterKey: String, onClick: () ->
   NavRow(
     // The state in one line: the context in use and the roles of its certificate, as the Talos page tells them.
     if (paired != null) stringResource(R.string.cluster_talos_paired, (listOf(paired.context) + paired.certificate?.roles.orEmpty()).joinToString()) else stringResource(R.string.talos_not_paired),
+    // The row shows unpaired only where the nodes report Talos.
     if (paired != null) "" else stringResource(R.string.settings_talos_unpaired),
     onClick = onClick,
   )

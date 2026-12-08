@@ -172,7 +172,20 @@ opens on it, marked with the time it was read, while fresh data loads.
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
-  them.
+  them. While nothing needs a person ("Nothing needs you"), the room under
+  the tiles tells what comes next, from the lists Now reads, in two
+  sections of at most five lines, six for both, each line opening the page of what it
+  names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and
+  are not an item, with when cert-manager plans to renew them; the
+  kubeconfig's client certificate from 30 days before its end, until it is
+  an item at 14; claims whose volume is 70 % full or more, until they are
+  an item at 85 %; the CronJobs that run within the hour, suspended ones
+  aside, with in how long and at what time, from their schedule (five
+  fields or a macro such as `@hourly`) and their time zone, UTC when they
+  name none) and "Changed lately" (the last sync of each Argo CD app
+  and the latest deployed revision of each Helm release, within 7 days, the
+  newest first). A section with nothing to tell is not shown, and both go
+  as soon as an item is listed.
 - **Home-screen widget**: what needs you in one or several clusters, with
   the time it was read ("As of Mon 14:02", the weekday because the time
   alone would read as today). While a widget is on the home screen,
@@ -888,8 +901,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   not answered), right after how the cluster is reached and signed in to and
   before access, versions and integrations: one row, "Paired · lookout-demo,
   os:admin" (the context and the roles of its certificate) or "Not paired",
-  which opens the Talos page. A talosconfig for a cluster without that
-  section is added with Paste or Scan in Settings. That page has three parts:
+  which opens the Talos page. A talosconfig for a cluster that shows no
+  such section is added from Settings while that cluster is in use: File,
+  Paste or Scan under the clusters, and the import sheet pairs it with the
+  cluster in use, which then shows the section. The "Talos resources,
+  every machine" chip of Search and Machines, and the Talos lines of
+  Machines, show only once a talosconfig is paired. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
@@ -1148,11 +1165,26 @@ opens on it, marked with the time it was read, while fresh data loads.
   Talos when a talosconfig reaches a control plane), its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
-  what was kept for the cluster. Clear cache forgets what was read for the
+  what was kept for the cluster. While Rescan runs its button is dimmed
+  and turns; when it ends, the line above the actions says what changed:
+  "6 integrations found · new: Argo CD · gone: Loki", "Nothing changed", or
+  why it failed, in the plain words of any read and the failing color.
+  Clear cache forgets what was read for the
   cluster (the saved Now and Events, every read in memory, the integrations
   found) and keeps the person's choices (pins, snoozes, recent
   objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
-  cleared or removed.
+  cleared, renamed or removed.
+  Rename, in the menu of the page, gives the cluster a name of its own,
+  kept on the phone with its other settings and never written into the
+  kubeconfig: a field opened on the name in use and selected, a clear icon, and "Use
+  the kubeconfig name" to go back (an empty field does the same). The name
+  shows wherever the cluster is named: Now's cluster pill and its sheet,
+  the rows of Settings, the title of the cluster page, the widget, the
+  headers of etcd and the Talos page, Search's "N objects indexed in"
+  line, the port-forward notification, and the target of each write,
+  shell and unlock. The cluster page keeps the context name in a line
+  under its title. Links still name the context, which is what other
+  phones know. Removing the kubeconfig forgets the names of its contexts.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it

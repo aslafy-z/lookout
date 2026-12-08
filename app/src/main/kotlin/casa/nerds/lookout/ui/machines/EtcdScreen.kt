@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +76,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   var notice by remember { mutableStateOf<String?>(null) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader("etcd", selected?.context, onBack, subtitleIsData = true)
+    ScreenHeader("etcd", selected?.let { clusterName(it) }, onBack, subtitleIsData = true)
     Box(Modifier.weight(1f)) { LoadContent(etcd) { r ->
       LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {

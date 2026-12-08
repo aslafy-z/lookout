@@ -97,7 +97,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(target.metadata.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(stringResource(R.string.write_target, namespace, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.write_target, namespace, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           CopyButton(target.metadata.name) { target.metadata.name }
         }
@@ -178,7 +178,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
           error = null
           scope.launch {
             try {
-              if (!app.shell.covers(place)) app.data(cluster).unlockShell(place.target, requireUnlock(context, title, "$namespace/${target.metadata.name} · $name · ${cluster.context}"))
+              if (!app.shell.covers(place)) app.data(cluster).unlockShell(place.target, requireUnlock(context, title, "$namespace/${target.metadata.name} · $name · ${app.clusters.nameOf(cluster)}"))
               onDone(ShellKey(namespace, target.metadata.name, name, argv, terminal))
             } catch (e: Exception) {
               error = e.message

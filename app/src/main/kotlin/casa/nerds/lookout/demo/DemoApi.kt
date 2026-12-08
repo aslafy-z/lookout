@@ -23,10 +23,11 @@ import okhttp3.HttpUrl
  * What the API server of the demo cluster answers, from [data]: reads of lists, of objects, of
  * the pod table, of discovery, of logs and of the services and kubelets behind the proxy, every time in them
  * moved by the time since the capture, so the cluster is as old at every read as it was then.
- * With [machines] above zero the node list holds that many made-up nodes more. Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
- * even pretended.
+ * Every list is allowed. Every change is refused with [READ_ONLY]: nothing is ever written, not
+ * even pretended. While [quiet] says so, the answers are those of [DemoQuiet]. With [machines]
+ * above zero the node list holds that many made-up nodes more.
  */
-class DemoApi(private val data: DemoData, private val machines: () -> Int = { 0 }, private val clock: () -> Instant = Instant::now) {
+class DemoApi(private val data: DemoData, private val quiet: () -> Boolean = { false }, private val machines: () -> Int = { 0 }, private val clock: () -> Instant = Instant::now) {
 
   /** The made-up nodes that follow the demo's own, by how many were asked for ([DemoFleet]). */
   private var fleet: Pair<Int, List<JsonObject>> = 0 to emptyList()
@@ -69,7 +70,8 @@ class DemoApi(private val data: DemoData, private val machines: () -> Int = { 0 
     val plural = parts.firstOrNull() ?: return notFound()
     val name = parts.getOrNull(1)
     val sub = parts.drop(2)
-    val objects = data.list("$groupVersion/$plural")?.let { if (groupVersion == "v1" && plural == "nodes") it + fleet() else it } ?: return notFound()
+    val listed = data.list("$groupVersion/$plural")?.let { if (quiet()) DemoQuiet.list("$groupVersion/$plural", it, data.capturedAt) else it } ?: return notFound()
+    val objects = if (groupVersion == "v1" && plural == "nodes") listed + fleet() else listed
     if (name == null) return list(groupVersion, plural, objects, namespace, url, accept, shift)
     val obj = objects.firstOrNull { meta(it, "name") == name && (namespace == null || meta(it, "namespace") == namespace) }
     if (plural == "services" && sub.firstOrNull() == "proxy" && namespace != null) return proxied("$namespace/$name", sub.drop(1), shift)
@@ -77,7 +79,7 @@ class DemoApi(private val data: DemoData, private val machines: () -> Int = { 0 
     return when {
       sub.isEmpty() || sub == listOf("status") -> ok(obj, shift)
       plural == "pods" && sub == listOf("log") -> log(obj, url, shift)
-      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(it, shift) } ?: notFound()
+      plural == "nodes" && sub.firstOrNull() == "proxy" -> data.kubelet(name, "/" + sub.drop(1).joinToString("/"))?.let { ok(if (quiet()) DemoQuiet.kubelet(it) else it, shift) } ?: notFound()
       else -> notFound()
     }
   }
@@ -144,7 +146,10 @@ class DemoApi(private val data: DemoData, private val machines: () -> Int = { 0 
   }
 
   /** What a service answered at the capture; anything else it was never asked for is not there. */
-  private fun proxied(service: String, path: List<String>, shift: Duration): Answer = data.service(service, "/" + path.joinToString("/"))?.let { ok(it, shift) } ?: notFound()
+  private fun proxied(service: String, path: List<String>, shift: Duration): Answer {
+    val at = "/" + path.joinToString("/")
+    return data.service(service, at)?.let { ok(if (quiet()) DemoQuiet.service(at, it) else it, shift) } ?: notFound()
+  }
 
   private fun firstContainer(pod: JsonObject): String? = (((pod["spec"] as? JsonObject)?.get("containers") as? JsonArray)?.firstOrNull() as? JsonObject)?.str("name")
 

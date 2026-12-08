@@ -214,7 +214,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
   if (expiring && silence != null) {
     // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-    ExpireSilenceSheet(silence, alertmanager, cluster.context, data::alertWrite) { message ->
+    ExpireSilenceSheet(silence, alertmanager, app.clusters.nameOf(cluster), data::alertWrite) { message ->
       expiring = false
       if (message != null) {
         notice = message

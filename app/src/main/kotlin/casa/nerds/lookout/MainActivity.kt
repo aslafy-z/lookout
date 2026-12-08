@@ -102,6 +102,8 @@ class MainActivity : FragmentActivity() {
     if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(app.links::send)
     // Screenshots (`mise run shots`) hold the demo's clock still; a release build ignores it.
     if (BuildConfig.DEBUG) intent.getStringExtra(DEMO_NOW)?.let { app.demoNow = runCatching { java.time.Instant.parse(it) }.getOrNull() }
+    // Screenshots of a quiet Now: the demo with nothing that needs a person.
+    if (BuildConfig.DEBUG && intent.hasExtra(DEMO_QUIET)) app.demoQuiet = intent.getBooleanExtra(DEMO_QUIET, false)
     // Screenshots of the update toast, which a local build never shows by itself.
     if (BuildConfig.DEBUG) intent.getStringExtra(UPDATE_PREVIEW)?.let(app.updater::preview)
     // A large demo cluster, to look at Machines and to measure it; the profile build is the one measured.
@@ -135,6 +137,9 @@ class MainActivity : FragmentActivity() {
   private companion object {
     /** The instant the demo cluster moves its times to, as `2026-12-07T11:40:00Z`. */
     const val DEMO_NOW = "demo_now"
+
+    /** Whether the demo cluster is the one of `DemoQuiet`, where nothing needs a person. */
+    const val DEMO_QUIET = "demo_quiet"
 
     /** The update state to show, as [Updater.preview] reads it: `available`, `downloading`, `installing` or `failed`. */
     const val UPDATE_PREVIEW = "update_preview"

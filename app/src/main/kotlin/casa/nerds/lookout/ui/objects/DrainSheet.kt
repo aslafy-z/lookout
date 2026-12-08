@@ -111,7 +111,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
       scope.launch {
         try {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
-          val proof = requireUnlock(context, title, "$node · ${cluster.context}")
+          val proof = requireUnlock(context, title, "$node · ${app.clusters.nameOf(cluster)}")
           started = true
           drain.run(withBare, proof)
         } catch (e: CancellationException) {
@@ -137,7 +137,7 @@ fun DrainSheet(node: String, onDone: (String?) -> Unit) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
                 Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-                Text(stringResource(R.string.write_target_cluster, cluster.context), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.write_target_cluster, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               CopyButton(node) { node }
             }

@@ -228,6 +228,22 @@
         <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
     </plurals>
+    <string name="now_coming_up">Coming up</string>
+    <string name="now_lately">Changed lately</string>
+    <string name="now_ahead_certificate">Certificate · %1$s · ends in %2$s</string>
+    <string name="now_ahead_certificate_renews">Certificate · %1$s · ends in %2$s, renews in %3$s</string>
+    <plurals name="now_ahead_kubeconfig">
+        <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then.</item>
+        <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then.</item>
+    </plurals>
+    <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
+    <string name="now_change_argo">Argo CD app · synced · %1$s</string>
+    <string name="now_change_argo_revision">Argo CD app · synced to %1$s · %2$s</string>
+    <string name="now_change_helm">Helm release · %1$s · revision %2$d · %3$s</string>
+    <plurals name="now_quiet_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
@@ -342,6 +358,12 @@
     <string name="cluster_integration_open">Open %1$s</string>
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
+    <string name="cluster_rename">Rename</string>
+    <string name="cluster_rename_title">Rename the cluster</string>
+    <string name="cluster_rename_text">The name shows in Lookout only. The kubeconfig keeps %1$s.</string>
+    <string name="cluster_rename_reset">Use the kubeconfig name</string>
+    <string name="cluster_rename_name">Name</string>
+    <string name="cluster_context_name">Context %1$s in the kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
     <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
     <string name="cluster_unreadable_stored">Stored %1$s</string>
@@ -602,6 +624,14 @@
     <string name="load_pull_retry">Pull down to try again.</string>
     <string name="load_stale">Showing the last data read: the refresh failed (%1$s).</string>
     <string name="integrations_rescan">Rescan integrations</string>
+    <plurals name="integrations_rescan_found">
+        <item quantity="one">%1$d integration found</item>
+        <item quantity="other">%1$d integrations found</item>
+    </plurals>
+    <string name="integrations_rescan_new">new: %1$s</string>
+    <string name="integrations_rescan_gone">gone: %1$s</string>
+    <string name="integrations_rescan_nothing">Nothing changed</string>
+    <string name="integrations_rescan_failed">Rescan failed: %1$s</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integration_cluster">cluster</string>
