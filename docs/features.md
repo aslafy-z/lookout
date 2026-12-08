@@ -105,6 +105,19 @@ opens on it, marked with the time it was read, while fresh data loads.
     5 min), and the ones suspended for over 24 h, dated by when
     `spec.suspend` was written (managed fields; not listed when they do not
     tell);
+  - with Velero found: the backups that failed or partly failed in the last
+    day, one item per schedule that made them (with how many and the last
+    failure; a schedule whose later backup completed has healed and is not
+    listed), and a backup made by hand on its own; schedules Velero cannot
+    read; schedules with no backup for two of their periods (the longest
+    gap between two runs of the cron, counted from the last backup, or from
+    the schedule's creation when it made none; not while paused); schedules
+    whose last backup failed over a day ago, which no failure of the day
+    tells any more (a weekly schedule); BackupStorageLocations Velero
+    reports Unavailable, with its message (not in their first 5 min);
+    restores that failed in the last day, and the ones still running after
+    6 h. An item opens the schedule (its backups worst first), the backup,
+    the location or the restore;
   - with Helm found: releases whose latest revision failed, and the ones in
     a pending status (install, upgrade, rollback) for over 10 min, dated by
     the `modifiedAt` label of the revision: Helm was interrupted. An item
@@ -182,7 +195,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   an item at 85 %; the CronJobs that run within the hour, suspended ones
   aside, with in how long and at what time, from their schedule (five
   fields or a macro such as `@hourly`) and their time zone, UTC when they
-  name none) and "Changed lately" (the last sync of each Argo CD app
+  name none; the next backup of each Velero Schedule within the hour, by
+  Velero's own rule: the first time of its cron after its last backup,
+  `@every` counted from that backup, paused ones aside) and "Changed lately" (the last sync of each Argo CD app
   and the latest deployed revision of each Helm release, within 7 days, the
   newest first). A section with nothing to tell is not shown, and both go
   as soon as an item is listed.
@@ -364,7 +379,23 @@ opens on it, marked with the time it was read, while fresh data loads.
   (listeners with their state, attached routes), GatewayClasses and what each
   gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source). A workload, a Job or a CronJob lists its containers, init containers and
+  (Ready, revision, source); the kinds of Velero: a Backup (its phase in
+  words, items backed up of the total, errors and warnings, how long it
+  took, when it expires, the namespaces, resources and labels it takes, its
+  storage and snapshot locations, snapshots, plugin operations and hooks,
+  the schedule that made it, why Velero refused or failed it, and its
+  volumes: the PodVolumeBackups and DataUploads of the backup, failed first,
+  each with its progress), a Restore (from which backup, progress, the
+  namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
+  (its cron and, for the common shapes, in words with its time zone; the
+  next run, worked out with the phone's clock as Velero works it out;
+  paused or not, the last backup and how it went, how long backups are
+  kept, what the template takes, and the backups it made, worst first), a
+  BackupStorageLocation (Available or not with Velero's message, provider,
+  bucket and prefix, config, default, access mode, last validation and
+  sync), a VolumeSnapshotLocation, a BackupRepository (ready, last
+  maintenance and its recent runs), a PodVolumeBackup, PodVolumeRestore,
+  DataUpload or DataDownload (phase, bytes copied, pod or claim, node). A workload, a Job or a CronJob lists its containers, init containers and
   sidecars first, one row each with the image as people write it
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
@@ -635,7 +666,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
-  cert-manager, CloudNativePG, Gateway API and Flux, whose kinds have pages
+  cert-manager, CloudNativePG, Gateway API, Flux and Velero, whose kinds have pages
   of their own, and vmalert detection. An object of an integration opens on
   the screen that knows it, from Search, Events or a link: an Argo CD
   Application on its app, an ApplicationSet or AppProject on the apps, a

@@ -113,6 +113,7 @@ object NowRefresh {
     val certificates = async { listed(IntegrationKind.CERT_MANAGER, data.certificates)?.trouble }
     val databases = async { listed(IntegrationKind.CLOUDNATIVE_PG, data.databaseTrouble) }
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
+    val velero = async { listed(IntegrationKind.VELERO, data.velero)?.trouble }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     NowReads(
@@ -129,6 +130,7 @@ object NowRefresh {
       databases = databases.await(),
       flux = flux.await(),
       helm = helm.await(),
+      velero = velero.await(),
       failed = failed,
     )
   }

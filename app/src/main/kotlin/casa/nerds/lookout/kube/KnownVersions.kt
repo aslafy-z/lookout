@@ -22,6 +22,13 @@ object KnownVersions {
   const val ARGO = "argoproj.io"
   const val CEPH = "ceph.rook.io"
 
+  /** The kinds Velero serves at velero.io/v1. */
+  private val VELERO_V1 =
+    listOf(
+      "Backup", "Restore", "Schedule", "BackupStorageLocation", "VolumeSnapshotLocation", "PodVolumeBackup", "PodVolumeRestore", "DeleteBackupRequest", "DownloadRequest",
+      "ServerStatusRequest", "BackupRepository",
+    )
+
   val all: List<Known> =
     listOf(
       Known(ARGO, "Application", listOf("v1alpha1")),
@@ -50,7 +57,9 @@ object KnownVersions {
       Known(IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", listOf("v1")),
       // v2beta1 has no history: the page reads the last applied revision instead.
       Known(IntegrationPages.FLUX_HELM, "HelmRelease", listOf("v2", "v2beta2", "v2beta1")),
-    )
+    ) +
+      VELERO_V1.map { Known(VeleroPages.GROUP, it, listOf("v1")) } +
+      listOf("DataUpload", "DataDownload").map { Known(VeleroPages.GROUP, it, listOf("v2alpha1")) }
 
   private val byKind = all.associateBy { it.group to it.kind }
 

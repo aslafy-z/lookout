@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -24,6 +25,7 @@ enum class IntegrationKind(val title: String) {
   CERT_MANAGER("cert-manager"),
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
+  VELERO("Velero"),
   TALOS("Talos Linux");
 
   /** Whether turning it off changes what the app shows; the others are only told as found. */
@@ -71,6 +73,7 @@ object Discovery {
       "cert-manager.io" to IntegrationKind.CERT_MANAGER,
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
+      VeleroPages.GROUP to IntegrationKind.VELERO,
     )
 
   /** Talos, when the kubelets report it as their OS image (`Talos (v1.14.7)`). */

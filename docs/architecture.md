@@ -88,7 +88,8 @@ package `casa.nerds.lookout`).
   pods whole, Jobs, PersistentVolumeClaims, one page of warning events, and
   the lists of the integrations Now lists items of that were found and are
   on (Alertmanager's alerts, Argo CD Applications, CephClusters,
-  Certificates, CloudNativePG clusters, Flux objects, Helm release names).
+  Certificates, CloudNativePG clusters, Flux objects, Helm release names,
+  Velero's Schedules, Backups, BackupStorageLocations and Restores).
   No watch, no log, no metric, no Talos or etcd call, no discovery: what
   those gave Now stays from the last snapshot. A cluster that fails is
   read less often (its wait doubles after each failure, up to 4 h), and

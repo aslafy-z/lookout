@@ -31,6 +31,7 @@ import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
@@ -568,7 +569,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
         val gateways = if (designed) gateways(client, type, raw, versionOf) else Gateways(emptyList(), emptyList())
-        (if (designed) IntegrationPages.of(type.group, key.kind, raw, gateways = gateways.read) else null)?.let { designedPage ->
+        val velero = if (designed && type.group == VeleroPages.GROUP) veleroRelated(client, versionOf) else VeleroPages.Related()
+        (if (designed) IntegrationPages.of(type.group, key.kind, raw, gateways = gateways.read, velero = velero) else null)?.let { designedPage ->
           page = designedPage.copy(rows = designedPage.rows + gateways.unread)
           designedPage.headline?.let {
             headline = it
@@ -674,6 +676,28 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       reads.mapNotNull { it.second.getOrNull() },
       reads.mapNotNull { (name, read) -> read.exceptionOrNull()?.let { txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(it).sentence) } },
     )
+  }
+
+  /**
+   * What the page of a Velero object lists beside it ([VeleroPages.related]): the volumes of a
+   * backup or a restore, the backups of a schedule, each kind at the version Lookout knows. A
+   * list that cannot be read leaves its part empty: the object's own status still tells.
+   */
+  private suspend fun veleroRelated(client: KubeClient, versionOf: VersionOf): VeleroPages.Related = coroutineScope {
+    val ns = key.namespace ?: return@coroutineScope VeleroPages.Related()
+    val lists =
+      VeleroPages.related(key.kind, key.name)
+        .map { (kind, plural, selector) ->
+          async {
+            val version = versionOf(VeleroPages.GROUP, kind) ?: return@async emptyList()
+            val path = KubeClient.collection("/apis/${VeleroPages.GROUP}/$version", plural, ns) + "?labelSelector=" + java.net.URLEncoder.encode(selector, "UTF-8")
+            // Items of a list may come without their kind, which the rows need to open them.
+            items(runCatching { client.raw(path) }.getOrNull()).map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
+          }
+        }
+        .awaitAll()
+        .flatten()
+    if (key.kind == "Schedule") VeleroPages.Related(backups = lists) else VeleroPages.Related(volumes = lists)
   }
 
   companion object {

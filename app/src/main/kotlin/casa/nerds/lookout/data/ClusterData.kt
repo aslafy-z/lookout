@@ -30,6 +30,7 @@ import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.CertificatesRead
 import casa.nerds.lookout.kube.QuietNow
+import casa.nerds.lookout.kube.VeleroRead
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
@@ -388,6 +389,16 @@ class ClusterData(
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
     }
 
+  /**
+   * What of Velero needs a person, and its Schedules, whose next backups "Coming up" tells.
+   * Backups run a few times a day at most, so the lists are read seldom.
+   */
+  val velero: Resource<VeleroRead> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val read = IntegrationReads.velero(kube(), ::versionOf)
+      withContext(Dispatchers.Default) { VeleroRead(Attention.velero(read.schedules, read.backups, read.locations, read.restores, Instant.now()), read.schedules) }
+    }
+
   /** The Flux Kustomizations and HelmReleases that need a person. */
   val fluxTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
@@ -567,9 +578,9 @@ class ClusterData(
   val metadata: Resource<MetadataIndex> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      // A built-in kind of an integration (HTTPRoute) is read at the version Lookout knows that the cluster serves, and left out where it serves none.
+      // A built-in kind of an integration (HTTPRoute, the kinds of Velero) is read at the version Lookout knows that the cluster serves, and left out where it serves none.
       val kinds =
-        (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet"))).mapNotNull { t ->
+        (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable).mapNotNull { t ->
           if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
         }
       val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }

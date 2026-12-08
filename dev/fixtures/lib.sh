@@ -54,6 +54,17 @@ kustomize.toolkit.fluxcd.io v1 Kustomization kustomizations Namespaced
 helm.toolkit.fluxcd.io v2 HelmRelease helmreleases Namespaced
 source.toolkit.fluxcd.io v1 GitRepository gitrepositories Namespaced
 source.toolkit.fluxcd.io v1 HelmRepository helmrepositories Namespaced
+velero.io v1 Backup backups Namespaced
+velero.io v1 Restore restores Namespaced
+velero.io v1 Schedule schedules Namespaced
+velero.io v1 BackupStorageLocation backupstoragelocations Namespaced
+velero.io v1 VolumeSnapshotLocation volumesnapshotlocations Namespaced
+velero.io v1 PodVolumeBackup podvolumebackups Namespaced
+velero.io v1 PodVolumeRestore podvolumerestores Namespaced
+velero.io v1 DeleteBackupRequest deletebackuprequests Namespaced
+velero.io v1 BackupRepository backuprepositories Namespaced
+velero.io v2alpha1 DataUpload datauploads Namespaced
+velero.io v2alpha1 DataDownload datadownloads Namespaced
 EOF
   )
 }

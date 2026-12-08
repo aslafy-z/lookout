@@ -74,6 +74,8 @@ object Search {
       "ns" to "Namespace", "namespace" to "Namespace",
       "hpa" to "HorizontalPodAutoscaler", "pdb" to "PodDisruptionBudget",
       "helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND,
+      "backup" to "Backup", "backups" to "Backup", "restore" to "Restore", "restores" to "Restore",
+      "schedule" to "Schedule", "schedules" to "Schedule", "bsl" to "BackupStorageLocation", "backupstoragelocation" to "BackupStorageLocation",
     )
 
   fun kindFor(alias: String): String? = aliases[alias.lowercase()]
@@ -315,7 +317,7 @@ object Search {
   private val SHORT =
     mapOf(
       "Namespace" to "ns", "Deployment" to "deploy", "StatefulSet" to "sts", "DaemonSet" to "ds", "Service" to "svc", "ConfigMap" to "cm",
-      "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "CronJob" to "cronjob", "ReplicaSet" to "rs",
+      "PersistentVolumeClaim" to "pvc", "HTTPRoute" to "route", "BackupStorageLocation" to "bsl", "CronJob" to "cronjob", "ReplicaSet" to "rs",
       "HorizontalPodAutoscaler" to "hpa", "PodDisruptionBudget" to "pdb",
     )
 

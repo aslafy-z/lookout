@@ -173,6 +173,7 @@ ones that add screens can be turned off per cluster.
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
+| Backups | Velero |
 | Routing | Gateway API |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
@@ -198,7 +199,10 @@ Each line opens on its detail. The full description of every screen is in
   a missing ServiceAccount), claims Pending for over 5 min, volumes of claims
   85 % full or more (red from 95 %, or 95 % of their inodes), read from the
   kubelets without a metrics store, Flux Kustomizations and
-  HelmReleases not Ready or suspended for over 24 h, Helm releases failed
+  HelmReleases not Ready or suspended for over 24 h, Velero backups that
+  failed in the last day (one item per schedule), schedules that are late
+  or cannot be read, storage locations unavailable, restores that failed
+  or do not end, Helm releases failed
   or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.
 - Three or more items in the same trouble collapse into one card, opened in
@@ -287,7 +291,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, Flux, Helm and Talos.
+  CloudNativePG, Gateway API, Flux, Velero, Helm and Talos.
 - Helm releases, read-only: status, revisions, chart, the objects of the
   manifest, notes, and the values, hidden until asked for like a Secret's.
 - Argo CD apps, filtered by state, project or text: why one is not synced

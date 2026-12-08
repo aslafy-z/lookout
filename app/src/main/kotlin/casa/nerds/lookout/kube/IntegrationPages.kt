@@ -21,7 +21,8 @@ data class Trouble(val message: Txt, val failing: Boolean)
 
 /**
  * Designed pages for the kinds of integrations that have no screen of their own: cert-manager,
- * CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus operators, Flux. Each reads one
+ * CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus operators, Flux, and Velero
+ * ([VeleroPages]). Each reads one
  * object's JSON; kinds are told apart by API group, since several operators name a kind Cluster,
  * Backup or Gateway.
  */
@@ -44,9 +45,13 @@ object IntegrationPages {
   /** A Flux object suspended for less than this is a change under way. */
   val SUSPEND_GRACE: Duration = Duration.ofHours(24)
 
-  /** The page of [kind] in [group], or null when Lookout has none for it. [gateways] are the Gateways an HTTPRoute names as parents. */
-  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateways: List<JsonObject> = emptyList()): KindPage? =
+  /**
+   * The page of [kind] in [group], or null when Lookout has none for it. [gateways] are the
+   * Gateways an HTTPRoute names as parents, [velero] the objects of Velero a page lists.
+   */
+  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateways: List<JsonObject> = emptyList(), velero: VeleroPages.Related = VeleroPages.Related()): KindPage? =
     when (group) {
+      VeleroPages.GROUP -> VeleroPages.of(kind, obj, now, velero)
       CERT_MANAGER ->
         when (kind) {
           "Certificate" -> certificate(obj, now)

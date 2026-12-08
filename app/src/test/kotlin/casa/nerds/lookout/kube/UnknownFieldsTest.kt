@@ -27,7 +27,7 @@ class UnknownFieldsTest {
   private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 
   /** Maps whose entries are data, which a page lists as they are: a new field of the CRD never lands in them. */
-  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus")
+  private val dataMaps = setOf("labels", "annotations", "parameters", "instancesStatus", "namespaceMapping", "config", "matchLabels")
 
   private fun withExtras(e: JsonElement): JsonElement =
     when (e) {
@@ -129,5 +129,29 @@ class UnknownFieldsTest {
     val cluster = json("""{"metadata":{"name":"rook-ceph","namespace":"rook-ceph"},"status":{"phase":"Ready","ceph":{"health":"HEALTH_OK"}}}""")
     val decode = { o: JsonObject -> KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), o) }
     assertEquals(decode(cluster), decode(extended(cluster)))
+  }
+
+  @Test
+  fun veleroPages() {
+    fun fixture(plural: String) = (json(javaClass.getResource("/velero/$plural.json")!!.readText())["items"] as JsonArray).map { it.toString() }
+    for (backup in fixture("backups")) samePage(VeleroPages.GROUP, "Backup", backup)
+    for (restore in fixture("restores")) samePage(VeleroPages.GROUP, "Restore", restore)
+    for (schedule in fixture("schedules")) samePage(VeleroPages.GROUP, "Schedule", schedule)
+    for (location in fixture("backupstoragelocations")) samePage(VeleroPages.GROUP, "BackupStorageLocation", location)
+    for (location in fixture("volumesnapshotlocations")) samePage(VeleroPages.GROUP, "VolumeSnapshotLocation", location)
+    for (repository in fixture("backuprepositories")) samePage(VeleroPages.GROUP, "BackupRepository", repository)
+    for (volume in fixture("podvolumebackups")) samePage(VeleroPages.GROUP, "PodVolumeBackup", volume)
+    for (volume in fixture("podvolumerestores")) samePage(VeleroPages.GROUP, "PodVolumeRestore", volume)
+    samePage(
+      VeleroPages.GROUP,
+      "DataUpload",
+      """{"metadata":{"name":"b-xk2","namespace":"velero","labels":{"velero.io/backup-name":"b"}},"spec":{"sourcePVC":"library","sourceNamespace":"media","snapshotType":"CSI"},
+      "status":{"phase":"InProgress","node":"worker-1","progress":{"bytesDone":1,"totalBytes":4}}}""",
+    )
+    samePage(
+      VeleroPages.GROUP,
+      "Schedule",
+      """{"metadata":{"name":"s","namespace":"velero","creationTimestamp":"2026-12-01T00:00:00Z"},"spec":{"schedule":"0 2 * * *","template":{"labelSelector":{"matchLabels":{"app":"x"}},"includedNamespaces":["a"]}},"status":{"phase":"Enabled","lastBackup":"2026-12-05T02:00:00Z"}}""",
+    )
   }
 }

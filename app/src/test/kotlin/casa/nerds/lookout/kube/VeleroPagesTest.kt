@@ -1,0 +1,183 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.text.en
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The Velero pages, on objects a Velero 1.19.0 server wrote on a throwaway kind cluster
+ * (`src/test/resources/velero/`, `dev/velero/capture.py`): backups by hand and from schedules,
+ * one partly failed by a hook, one refused by a read-only location, a file system backup of an
+ * emptyDir, two restores. What no server made there (a data mover upload, a stuck restore) is
+ * written by hand below.
+ */
+class VeleroPagesTest {
+
+  private val now = Instant.parse("2026-12-08T05:20:00Z")
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private fun list(plural: String): List<JsonObject> =
+    (Json.parseToJsonElement(javaClass.getResource("/velero/$plural.json")!!.readText()).jsonObject["items"] as JsonArray).map { it.jsonObject }
+
+  private fun named(plural: String, name: String) = list(plural).first { (it["metadata"] as JsonObject)["name"] == JsonPrimitive(name) }
+
+  private fun withKind(kind: String, items: List<JsonObject>) = items.map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
+
+  @Test
+  fun aFileSystemBackupThatCompleted() {
+    val volumes = withKind("PodVolumeBackup", list("podvolumebackups").filter { it.toString().contains("\"media-fs2\"") })
+    val page = VeleroPages.backup(named("backups", "media-fs2"), volumes, now).en()
+    assertEquals("Completed", page.headline)
+    assertNull(page.problem)
+    assertEquals(listOf(Stat("29/29", "items"), Stat("0", "errors"), Stat("0", "warnings"), Stat("5 s", "took"), Stat("29 d", "expires in")), page.stats)
+    assertEquals("media", page.rows.first { it.first == "Namespaces" }.second)
+    assertEquals("default", page.rows.first { it.first == "Storage location" }.second)
+    assertEquals("Volumes", page.listTitle)
+    val volume = page.entries.single()
+    assertTrue(volume.title, volume.title.startsWith("jellyfin-") && volume.title.endsWith(" · cache"))
+    assertEquals("Completed · 8 MiB / 8 MiB", volume.detail)
+    assertEquals(true, volume.ok)
+    assertEquals("PodVolumeBackup", volume.target!!.kind)
+    assertEquals(listOf("location" to Ref("BackupStorageLocation", "velero", "default", "velero.io"), "snapshots" to Ref("VolumeSnapshotLocation", "velero", "default", "velero.io")), page.links)
+  }
+
+  @Test
+  fun aScheduledBackupThatPartlyFailed() {
+    val page = VeleroPages.backup(named("backups", "daily-20261208051508"), now = now).en()
+    assertEquals("Partially failed", page.headline)
+    assertEquals("1 errors: velero backup logs daily-20261208051508 tells which", page.problem)
+    assertEquals(Stat("1", "errors", warn = true), page.stats[1])
+    assertEquals("daily", page.rows.first { it.first == "Schedule" }.second)
+    assertEquals("media, home", page.rows.first { it.first == "Namespaces" }.second)
+    assertEquals("1 run, 1 failed", page.rows.first { it.first == "Hooks" }.second)
+    assertEquals("schedule" to Ref("Schedule", "velero", "daily", "velero.io"), page.links.first())
+  }
+
+  @Test
+  fun aBackupVeleroRefused() {
+    val page = VeleroPages.backup(named("backups", "offsite-try"), now = now).en()
+    assertEquals("Not valid", page.headline)
+    assertTrue(page.problem!!, page.problem!!.startsWith("backup can't be created because backup storage location offsite is currently in read-only mode\n"))
+    assertEquals("location" to Ref("BackupStorageLocation", "velero", "offsite", "velero.io"), page.links.first())
+  }
+
+  @Test
+  fun aScheduleListsItsBackupsWorstFirst() {
+    val backups = list("backups").filter { it.toString().contains("\"velero.io/schedule-name\":\"hourly-home\"") }
+    val page = VeleroPages.schedule(named("schedules", "hourly-home"), backups, now).en()
+    assertEquals("Enabled", page.headline)
+    assertNull(page.problem)
+    assertEquals(listOf(Stat("56 min", "next run"), Stat("3 min ago", "last backup"), Stat("2", "backups"), Stat("3 d", "kept for")), page.stats)
+    assertEquals("@every 1h · Every 1 h", page.rows.first { it.first == "Cron" }.second)
+    assertEquals("in 56 min · 2026-12-08T06:16:08Z", page.rows.first { it.first == "Next run" }.second)
+    assertEquals("3 min ago · Completed", page.rows.first { it.first == "Last backup" }.second)
+    assertEquals("secrets", page.rows.first { it.first == "Resources left out" }.second)
+    assertEquals(listOf("hourly-home-20261208051408", "hourly-home-20261208051643"), page.entries.map { it.title })
+    assertEquals(Entry("hourly-home-20261208051408", "Partially failed · 5 min ago · 1 errors", ok = false, target = Ref("Backup", "velero", "hourly-home-20261208051408", "velero.io")), page.entries.first())
+    assertEquals(true, page.entries.last().ok)
+  }
+
+  @Test
+  fun schedulesPausedOrUnread() {
+    val paused = VeleroPages.schedule(named("schedules", "weekly-offsite"), now = now).en()
+    assertEquals("Paused", paused.headline)
+    assertEquals(Stat("paused", "next run"), paused.stats.first())
+    assertEquals("30 3 * * 0 · Every Sunday at 03:30 UTC", paused.rows.first { it.first == "Cron" }.second)
+    val broken = VeleroPages.schedule(named("schedules", "broken"), now = now).en()
+    assertEquals("Not valid", broken.headline)
+    assertEquals("invalid schedule: end of range (61) above maximum (59): \"61\"", broken.problem)
+  }
+
+  @Test
+  fun theNextRunFollowsVeleroRule() {
+    // Never run: counted from its creation; after a backup: from the backup.
+    val daily = named("schedules", "daily")
+    assertEquals(Instant.parse("2026-12-09T02:00:00Z"), VeleroPages.nextRun(daily))
+    assertNull(VeleroPages.nextRun(named("schedules", "weekly-offsite")))
+    assertNull(VeleroPages.nextRun(named("schedules", "broken")))
+    val fresh = json("""{"metadata":{"name":"n","namespace":"velero","creationTimestamp":"2026-12-08T01:00:00Z"},"spec":{"schedule":"0 2 * * *"}}""")
+    assertEquals(Instant.parse("2026-12-08T02:00:00Z"), VeleroPages.nextRun(fresh))
+  }
+
+  @Test
+  fun comingUpTellsTheBackupsOfTheHour() {
+    val runs = VeleroPages.runsAhead(list("schedules"), now)
+    assertEquals(listOf(ComingUp.Run("Schedule", "velero", "hourly-home", Instant.parse("2026-12-08T06:16:08Z"), "velero.io")), runs)
+    assertEquals(emptyList<ComingUp.Run>(), VeleroPages.runsAhead(list("schedules"), Instant.parse("2026-12-08T04:00:00Z")))
+  }
+
+  @Test
+  fun storageLocations() {
+    val ok = VeleroPages.location(named("backupstoragelocations", "default"), now).en()
+    assertEquals("Available", ok.headline)
+    assertNull(ok.problem)
+    assertEquals(Stat("yes", "default"), ok.stats.first())
+    assertEquals("velero", ok.rows.first { it.first == "Bucket" }.second)
+    assertEquals("checksumAlgorithm: \nregion: minio\ns3ForcePathStyle: true\ns3Url: http://minio.velero.svc:9000", ok.rows.first { it.first == "Config" }.second)
+    assertEquals("3 min ago · 2026-12-08T05:16:08Z", ok.rows.first { it.first == "Last sync" }.second)
+    val down = VeleroPages.location(named("backupstoragelocations", "offsite"), now).en()
+    assertEquals("Unavailable", down.headline)
+    assertTrue(down.problem!!, down.problem!!.contains("NoSuchBucket"))
+    assertEquals(Stat("ReadOnly", "access"), down.stats[1])
+    assertEquals("missing-bucket/lab", down.rows.first { it.first == "Bucket" }.second)
+  }
+
+  @Test
+  fun aRestoreIntoAnotherNamespace() {
+    val volumes = withKind("PodVolumeRestore", list("podvolumerestores"))
+    val page = VeleroPages.restore(named("restores", "media-copy"), volumes, now).en()
+    assertEquals("Completed", page.headline)
+    assertEquals("media → media-copy", page.rows.first { it.first == "Namespace mapping" }.second)
+    assertEquals("media-fs2", page.rows.first { it.first == "Backup" }.second)
+    assertEquals(listOf("backup" to Ref("Backup", "velero", "media-fs2", "velero.io")), page.links)
+    assertEquals(Stat("9/9", "items"), page.stats.first())
+    assertEquals("PodVolumeRestore", page.entries.single().target!!.kind)
+  }
+
+  @Test
+  fun aRestoreThatDoesNotEnd() {
+    val stuck = json("""{"metadata":{"name":"r","namespace":"velero","creationTimestamp":"2026-12-07T20:00:00Z"},"spec":{"backupName":"b"},"status":{"phase":"InProgress","startTimestamp":"2026-12-07T20:00:00Z","progress":{"itemsRestored":3,"totalItems":40}}}""")
+    val page = VeleroPages.restore(stuck, now = now).en()
+    assertEquals("Restoring", page.headline)
+    assertEquals("Restoring for 9 h", page.problem)
+    assertEquals(Stat("9 h", "running for", warn = true), page.stats.last())
+  }
+
+  @Test
+  fun aRepositoryAndAVolume() {
+    val repo = VeleroPages.repository(named("backuprepositories", "media-default-kopia"), now).en()
+    assertEquals("Ready", repo.headline)
+    assertEquals(Stat("kopia", "type"), repo.stats.first())
+    assertEquals("media", repo.rows.first { it.first == "Volumes of" }.second)
+    val upload =
+      json(
+        """{"metadata":{"name":"b-xk2","namespace":"velero","labels":{"velero.io/backup-name":"b"},"ownerReferences":[{"kind":"Backup","name":"b"}]},
+        "spec":{"sourcePVC":"library","sourceNamespace":"media","snapshotType":"CSI","backupStorageLocation":"default"},
+        "status":{"phase":"Failed","message":"error to expose snapshot","node":"worker-1","progress":{"bytesDone":1048576,"totalBytes":4194304}}}"""
+      )
+    val page = VeleroPages.volume("DataUpload", upload, now).en()
+    assertEquals("Failed", page.headline)
+    assertEquals("error to expose snapshot", page.problem)
+    assertEquals(Stat("25 %", "copied"), page.stats.first())
+    assertEquals("media/library", page.rows.first { it.first == "Claim" }.second)
+    assertEquals(Ref("Backup", "velero", "b", "velero.io"), page.links.first().second)
+    assertEquals(Ref("PersistentVolumeClaim", "media", "library"), page.links.first { it.first == "claim" }.second)
+  }
+
+  @Test
+  fun longNamesAreCutInLabelsAsVeleroCutsThem() {
+    assertEquals("daily", VeleroPages.labelValue("daily"))
+    val long = "a".repeat(70)
+    assertEquals(63, VeleroPages.labelValue(long).length)
+    assertEquals("a".repeat(57), VeleroPages.labelValue(long).take(57))
+  }
+}

@@ -47,6 +47,16 @@ object ResourceTypes {
 
   /** The kinds the search index covers. */
   val searchable: List<ResourceType> = builtIn.filter { it.kind !in setOf("ReplicaSet", "ServiceAccount", "PersistentVolume", "ResourceQuota", "LimitRange") }
+
+  /**
+   * The kinds of integrations the search index covers too, read at the version Lookout knows
+   * that the cluster serves, and left out where it serves none: Velero's backups, restores,
+   * schedules and storage locations.
+   */
+  val integrationSearchable: List<ResourceType> =
+    listOf("Backup" to "backups", "Restore" to "restores", "Schedule" to "schedules", "BackupStorageLocation" to "backupstoragelocations").map { (kind, plural) ->
+      ResourceType(kind, VeleroPages.GROUP, "v1", plural, namespaced = true)
+    }
 }
 
 /**

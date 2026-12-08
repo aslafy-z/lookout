@@ -41,6 +41,7 @@ data class NowReads(
   val databases: List<AttentionItem>? = null,
   val flux: List<AttentionItem>? = null,
   val helm: List<HelmRelease>? = null,
+  val velero: List<AttentionItem>? = null,
   val failed: Set<IntegrationKind> = emptySet(),
 ) {
   /**
@@ -61,6 +62,7 @@ data class NowReads(
     if (IntegrationKind.CERT_MANAGER in failed) s = s.copy(certificates = previous.certificates)
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
+    if (IntegrationKind.VELERO in failed) s = s.copy(velero = previous.velero)
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
@@ -105,6 +107,7 @@ data class NowReads(
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
+      velero = velero.orEmpty(),
     )
   }
 }

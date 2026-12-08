@@ -285,7 +285,7 @@ gives the token of a kubeconfig for one.
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
-operators, Flux) in good and bad states (`ceph.yaml` has two CephClusters,
+operators, Flux, Velero) in good and bad states (`ceph.yaml` has two CephClusters,
 pools of each kind, their StorageClasses, OSDs that crash, cannot be
 scheduled or are scaled down, and a stand-in for the metrics of each
 ceph-mgr), an Alertmanager with two test alerts
@@ -324,6 +324,32 @@ A kind node that cannot pull images gets the fixtures' images from
 the host: `docker pull <image>`, then
 `kind load docker-image <image> --name lookout`. The log store's are
 `victoriametrics/victoria-logs:v1.55.0` and `victoriametrics/vlagent:v1.55.0`.
+
+### Velero on kind
+
+The fixtures of the Velero pages (`app/src/test/resources/velero/`) were
+written by a real Velero server, 1.19.0, on a throwaway kind cluster of
+its own (never the shared `lookout` one): the CRDs from the release's
+source archive (`config/crd/v1/bases`, `config/crd/v2alpha1/bases` of
+`https://github.com/vmware-tanzu/velero/archive/refs/tags/v1.19.0.tar.gz`),
+`velero install --provider aws --plugins
+velero/velero-plugin-for-aws:v1.15.0 --use-node-agent` (the CLI through
+mise, `mise exec velero@1.19.0`) against a SeaweedFS
+(`chrislusf/seaweedfs:3.80`, `server -s3` with an identity for the
+credentials) standing in for the bucket. Backups were made by hand, from
+schedules (one of them partly failed by a pre hook that exits 1), with a
+file system backup of an `emptyDir` (a local-path volume is a host path,
+which the node agent does not back up), and against a read-only location
+whose bucket does not exist; then two restores, one into another
+namespace. `dev/velero/capture.py` writes the lists again from such a
+cluster (`KUBECONFIG` set to it, `kind/name` arguments to keep some
+objects of a kind only). What no server made there, a DataUpload (it
+needs CSI snapshots) and a restore that does not end, is written by hand
+in the tests.
+
+`dev:fixtures` loads schemaless stand-ins of Velero's CRDs and objects in
+good and bad states (`dev/fixtures/velero.yaml`), with no server: their
+status is the one a server would write.
 
 ### Create skeletons on kind
 
