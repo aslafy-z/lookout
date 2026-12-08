@@ -26,6 +26,19 @@ spec:
   sourceRepos: ["https://github.com/example/homelab.git"]
   destinations: [{namespace: "*", server: "https://kubernetes.default.svc"}]
   clusterResourceWhitelist: [{group: "*", kind: "*"}]
+  namespaceResourceBlacklist: [{group: "", kind: ResourceQuota}]
+  orphanedResources: {warn: true}
+  roles:
+  - name: ci
+    description: Syncs from the pipeline
+    policies: ["p, proj:homelab:ci, applications, sync, homelab/*, allow", "p, proj:homelab:ci, applications, get, homelab/*, allow"]
+  - name: viewers
+    policies: ["p, proj:homelab:viewers, applications, get, homelab/*, allow"]
+    groups: [family]
+  # The capture is taken at 16:41 UTC: the media window is open then, the backup one is not.
+  syncWindows:
+  - {kind: deny, schedule: "0 16 * * *", duration: 2h, applications: [media], manualSync: true, description: Evening streaming}
+  - {kind: deny, schedule: "0 2 * * *", duration: 1h, namespaces: [databases], description: Nightly backups}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
