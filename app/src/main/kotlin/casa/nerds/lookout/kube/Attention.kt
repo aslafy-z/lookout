@@ -8,7 +8,10 @@ import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
+import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.plus
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -194,6 +197,18 @@ sealed interface AttentionItem {
   /** A Flux Kustomization or HelmRelease ([kind]) whose reconciliation failed, or that has stayed suspended. */
   @Serializable
   data class Flux(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
+  /**
+   * What of Velero needs a person ([trouble], one of [VeleroTrouble]): a schedule whose backups
+   * failed in the last day or that is late, a backup made by hand that failed, a storage location
+   * Velero cannot reach, a restore that failed or does not end. [kind] and [name] are the object
+   * the item opens: for the failed backups of a schedule, the schedule, which lists them.
+   */
+  @Serializable
+  data class Velero(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -767,6 +782,39 @@ object Attention {
   /** The Flux objects of [kind] (Kustomization, HelmRelease) of a list answer (its `items`) that need a person, failing first. */
   fun flux(kind: String, items: List<JsonObject>, now: Instant): List<AttentionItem> =
     troubled(items) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
+
+  /**
+   * What of Velero needs a person, from the list answers (their `items`) of its Schedules,
+   * Backups, BackupStorageLocations and Restores: failing first. The backups that failed in the
+   * last day are one item per schedule ([VeleroPages.failedBackups]); a schedule told for them is
+   * not told again for its last backup.
+   */
+  fun velero(schedules: List<JsonObject>, backups: List<JsonObject>, locations: List<JsonObject>, restores: List<JsonObject>, now: Instant): List<AttentionItem> {
+    fun meta(o: JsonObject, key: String) = ((o["metadata"] as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    val failed =
+      VeleroPages.failedBackups(backups, now).map { f ->
+        val count = f.failed + f.partial
+        val message = if (f.schedule != null) plural(R.plurals.velero_backups_failed, count, count, ObjectFacts.ago(f.at, now)) else VeleroPages.backupPhase(f.phase)
+        AttentionItem.Velero(
+          if (f.schedule != null) "Schedule" else "Backup",
+          f.namespace,
+          f.schedule ?: f.newest,
+          f.reason?.let { message + ": $it" } ?: message,
+          failing = f.failed > 0,
+          trouble = if (f.failed > 0) VeleroTrouble.BACKUP_FAILED else VeleroTrouble.BACKUP_PARTIAL,
+        )
+      }
+    val told = failed.filter { it.kind == "Schedule" }.map { it.namespace to it.name }.toSet()
+    val bySchedule = backups.groupBy { b -> meta(b, "namespace") to ((b["metadata"] as? JsonObject)?.get("labels") as? JsonObject)?.get(VeleroPages.SCHEDULE_LABEL)?.let { (it as? JsonPrimitive)?.contentOrNull } }
+    fun found(kind: String, items: List<JsonObject>, find: (JsonObject) -> VeleroTrouble.Found?) =
+      items.mapNotNull { o -> find(o)?.let { f -> AttentionItem.Velero(kind, meta(o, "namespace"), meta(o, "name"), f.message, f.failing, f.trouble) } }
+    val late =
+      found("Schedule", schedules) { s -> VeleroPages.scheduleTrouble(s, bySchedule[meta(s, "namespace") to meta(s, "name")].orEmpty(), now) }
+        .filter { it.trouble != VeleroTrouble.LAST_FAILED || (it.namespace to it.name) !in told }
+    val unreachable = found("BackupStorageLocation", locations) { VeleroPages.locationTrouble(it, now) }
+    val restoring = found("Restore", restores) { VeleroPages.restoreTrouble(it, now) }
+    return (unreachable + failed + late + restoring).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
+  }
 
   private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
     items

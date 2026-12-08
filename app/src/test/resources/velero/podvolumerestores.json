@@ -1,0 +1,61 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "PodVolumeRestore",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T05:00:56Z",
+    "generateName": "media-copy-",
+    "labels": {
+     "velero.io/pod-uid": "1025e5d4-5579-4419-a8f6-0a7203faa618",
+     "velero.io/restore-name": "media-copy",
+     "velero.io/restore-uid": "2fac6721-8083-44c5-a206-33305c0e4ad5"
+    },
+    "name": "media-copy-bv2kr",
+    "namespace": "velero",
+    "ownerReferences": [
+     {
+      "apiVersion": "velero.io/v1",
+      "controller": true,
+      "kind": "Restore",
+      "name": "media-copy",
+      "uid": "2fac6721-8083-44c5-a206-33305c0e4ad5"
+     }
+    ],
+    "uid": "bc62dba9-2fb7-410d-9a57-f15eb481143f"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "pod": {
+     "kind": "Pod",
+     "name": "jellyfin-59cd98c786-f7vsn",
+     "namespace": "media-copy",
+     "uid": "1025e5d4-5579-4419-a8f6-0a7203faa618"
+    },
+    "repoIdentifier": "",
+    "restoreType": "",
+    "snapshotID": "54a4dc693b64c6cd530e8abfb12fc75c",
+    "snapshotSize": 8388611,
+    "sourceNamespace": "media",
+    "uploaderSettings": {
+     "DeleteExtraFiles": "false",
+     "WriteSparseFiles": "false"
+    },
+    "uploaderType": "kopia",
+    "volume": "cache"
+   },
+   "status": {
+    "acceptedTimestamp": "2026-12-08T05:01:00Z",
+    "completionTimestamp": "2026-12-08T05:01:03Z",
+    "incrementalBytes": 8388611,
+    "node": "ve-velero-control-plane",
+    "phase": "Completed",
+    "progress": {
+     "bytesDone": 8388611,
+     "totalBytes": 8388611
+    },
+    "startTimestamp": "2026-12-08T05:01:00Z"
+   }
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.kube.VeleroFiles
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -36,6 +37,7 @@ fun paneOf(key: NavKey): Pane =
     is LogsKey,
     is ShellKey,
     is TalosLogKey -> Pane.FULL
+    is VeleroFileKey -> if (key.file.target in VeleroFiles.LOGS) Pane.FULL else Pane.DETAIL
     is ObjectKey -> integrationScreen(key)?.let(::paneOf) ?: Pane.DETAIL
     else -> Pane.DETAIL
   }

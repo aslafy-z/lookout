@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.VeleroPages
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
@@ -31,6 +32,19 @@ object IntegrationReads {
     val kustomizations = async { gone404 { listed(kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") } }
     val releases = async { gone404 { listed(kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") } }
     kustomizations.await() to releases.await()
+  }
+
+  /** The lists of Velero Now reads, as JSON. */
+  data class VeleroLists(val schedules: List<JsonObject>, val backups: List<JsonObject>, val locations: List<JsonObject>, val restores: List<JsonObject>)
+
+  /** Velero's Schedules, Backups, BackupStorageLocations and Restores, each read on its own. */
+  suspend fun velero(kube: KubeClient, versionOf: VersionOf): VeleroLists = coroutineScope {
+    fun read(kind: String, plural: String) = async { gone404 { listed(kube, versionOf, VeleroPages.GROUP, kind, plural) } }
+    val schedules = read("Schedule", "schedules")
+    val backups = read("Backup", "backups")
+    val locations = read("BackupStorageLocation", "backupstoragelocations")
+    val restores = read("Restore", "restores")
+    VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await())
   }
 
   private suspend fun gone404(read: suspend () -> List<JsonObject>): List<JsonObject> =

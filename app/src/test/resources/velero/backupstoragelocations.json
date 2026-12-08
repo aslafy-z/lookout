@@ -1,0 +1,63 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "BackupStorageLocation",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:50:50Z",
+    "labels": {
+     "component": "velero"
+    },
+    "name": "default",
+    "namespace": "velero",
+    "uid": "8da444c6-103f-4d67-88a3-4be9d451257b"
+   },
+   "spec": {
+    "config": {
+     "checksumAlgorithm": "",
+     "region": "minio",
+     "s3ForcePathStyle": "true",
+     "s3Url": "http://minio.velero.svc:9000"
+    },
+    "default": true,
+    "objectStorage": {
+     "bucket": "velero"
+    },
+    "provider": "aws"
+   },
+   "status": {
+    "lastSyncedTime": "2026-12-08T05:16:08Z",
+    "lastValidationTime": "2026-12-08T05:16:48Z",
+    "phase": "Available"
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "BackupStorageLocation",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:56:33Z",
+    "name": "offsite",
+    "namespace": "velero",
+    "uid": "7e456244-61ca-409e-9d53-618e07bffca9"
+   },
+   "spec": {
+    "accessMode": "ReadOnly",
+    "config": {
+     "region": "minio",
+     "s3ForcePathStyle": "true",
+     "s3Url": "http://minio.velero.svc:9000"
+    },
+    "objectStorage": {
+     "bucket": "missing-bucket",
+     "prefix": "lab"
+    },
+    "provider": "aws"
+   },
+   "status": {
+    "lastValidationTime": "2026-12-08T05:16:48Z",
+    "message": "BackupStorageLocation \"offsite\" is unavailable: rpc error: code = Unknown desc = operation error S3: ListObjectsV2, https response error StatusCode: 404, RequestID: 1796707008591225212, HostID: , NoSuchBucket: The specified bucket does not exist",
+    "phase": "Unavailable"
+   }
+  }
+ ]
+}

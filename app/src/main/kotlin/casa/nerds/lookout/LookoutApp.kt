@@ -82,6 +82,8 @@ import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.navigation.VeleroFileKey
+import casa.nerds.lookout.ui.integrations.VeleroFileScreen
 import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
@@ -280,6 +282,7 @@ fun LookoutApp() {
             entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = backFrom(key)) }
+            entry<VeleroFileKey> { key -> VeleroFileScreen(key, onBack = backFrom(key)) }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<EtcdKey> { key -> EtcdScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }

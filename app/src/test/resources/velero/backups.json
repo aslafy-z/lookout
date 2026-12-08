@@ -1,0 +1,360 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Backup",
+   "metadata": {
+    "annotations": {
+     "velero.io/resource-timeout": "10m0s",
+     "velero.io/source-cluster-k8s-gitversion": "v1.37.0",
+     "velero.io/source-cluster-k8s-major-version": "1",
+     "velero.io/source-cluster-k8s-minor-version": "37"
+    },
+    "creationTimestamp": "2026-12-08T05:00:23Z",
+    "labels": {
+     "velero.io/schedule-name": "daily",
+     "velero.io/storage-location": "default"
+    },
+    "name": "daily-20261208050023",
+    "namespace": "velero",
+    "uid": "4f0cd37a-2483-4c68-891e-46f6dd0ef8fe"
+   },
+   "spec": {
+    "backupType": "Incremental",
+    "csiSnapshotTimeout": "10m0s",
+    "datamover": "velero-fs",
+    "defaultVolumesToFsBackup": false,
+    "excludedClusterScopedResources": [
+     "volumesnapshotcontents.snapshot.storage.k8s.io"
+    ],
+    "excludedNamespaceScopedResources": [
+     "volumesnapshots.snapshot.storage.k8s.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "media",
+     "home"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "metadata": {},
+    "snapshotMoveData": false,
+    "storageLocation": "default",
+    "ttl": "720h0m0s",
+    "volumeGroupSnapshotLabelKey": "velero.io/volume-group",
+    "volumeSnapshotLocations": [
+     "default"
+    ]
+   },
+   "status": {
+    "completionTimestamp": "2026-12-08T05:00:28Z",
+    "errors": 1,
+    "expiration": "2027-01-07T05:00:23Z",
+    "formatVersion": "1.1.0",
+    "hookStatus": {
+     "hooksAttempted": 1,
+     "hooksFailed": 1
+    },
+    "phase": "PartiallyFailed",
+    "progress": {
+     "itemsBackedUp": 51,
+     "totalItems": 51
+    },
+    "startTimestamp": "2026-12-08T05:00:23Z",
+    "version": 1
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Backup",
+   "metadata": {
+    "annotations": {
+     "velero.io/resource-timeout": "10m0s",
+     "velero.io/source-cluster-k8s-gitversion": "v1.37.0",
+     "velero.io/source-cluster-k8s-major-version": "1",
+     "velero.io/source-cluster-k8s-minor-version": "37"
+    },
+    "creationTimestamp": "2026-12-08T05:15:08Z",
+    "labels": {
+     "velero.io/schedule-name": "daily",
+     "velero.io/storage-location": "default"
+    },
+    "name": "daily-20261208051508",
+    "namespace": "velero",
+    "uid": "f30151c2-4925-4ba8-92dc-1dd631009a0e"
+   },
+   "spec": {
+    "backupType": "Incremental",
+    "csiSnapshotTimeout": "10m0s",
+    "datamover": "velero-fs",
+    "defaultVolumesToFsBackup": false,
+    "excludedClusterScopedResources": [
+     "volumesnapshotcontents.snapshot.storage.k8s.io"
+    ],
+    "excludedNamespaceScopedResources": [
+     "volumesnapshots.snapshot.storage.k8s.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "media",
+     "home"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "metadata": {},
+    "snapshotMoveData": false,
+    "storageLocation": "default",
+    "ttl": "720h0m0s",
+    "volumeGroupSnapshotLabelKey": "velero.io/volume-group",
+    "volumeSnapshotLocations": [
+     "default"
+    ]
+   },
+   "status": {
+    "completionTimestamp": "2026-12-08T05:15:15Z",
+    "errors": 1,
+    "expiration": "2027-01-07T05:15:08Z",
+    "formatVersion": "1.1.0",
+    "hookStatus": {
+     "hooksAttempted": 1,
+     "hooksFailed": 1
+    },
+    "phase": "PartiallyFailed",
+    "progress": {
+     "itemsBackedUp": 52,
+     "totalItems": 52
+    },
+    "startTimestamp": "2026-12-08T05:15:08Z",
+    "version": 1,
+    "warnings": 1
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Backup",
+   "metadata": {
+    "annotations": {
+     "velero.io/resource-timeout": "10m0s",
+     "velero.io/source-cluster-k8s-gitversion": "v1.37.0",
+     "velero.io/source-cluster-k8s-major-version": "1",
+     "velero.io/source-cluster-k8s-minor-version": "37"
+    },
+    "creationTimestamp": "2026-12-08T05:14:08Z",
+    "labels": {
+     "velero.io/schedule-name": "hourly-home",
+     "velero.io/storage-location": "default"
+    },
+    "name": "hourly-home-20261208051408",
+    "namespace": "velero",
+    "uid": "a3eb5aa5-9147-44f7-9a2d-4f25256d37cd"
+   },
+   "spec": {
+    "backupType": "Incremental",
+    "csiSnapshotTimeout": "10m0s",
+    "datamover": "velero-fs",
+    "defaultVolumesToFsBackup": false,
+    "excludedResources": [
+     "secrets",
+     "volumesnapshots.snapshot.storage.k8s.io",
+     "volumesnapshotcontents.snapshot.storage.k8s.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "home"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "metadata": {},
+    "snapshotMoveData": false,
+    "storageLocation": "default",
+    "ttl": "72h0m0s",
+    "volumeGroupSnapshotLabelKey": "velero.io/volume-group",
+    "volumeSnapshotLocations": [
+     "default"
+    ]
+   },
+   "status": {
+    "completionTimestamp": "2026-12-08T05:14:09Z",
+    "errors": 1,
+    "expiration": "2026-12-11T05:14:08Z",
+    "formatVersion": "1.1.0",
+    "hookStatus": {
+     "hooksAttempted": 1,
+     "hooksFailed": 1
+    },
+    "phase": "PartiallyFailed",
+    "progress": {
+     "itemsBackedUp": 23,
+     "totalItems": 23
+    },
+    "startTimestamp": "2026-12-08T05:14:08Z",
+    "version": 1
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Backup",
+   "metadata": {
+    "annotations": {
+     "velero.io/resource-timeout": "10m0s",
+     "velero.io/source-cluster-k8s-gitversion": "v1.37.0",
+     "velero.io/source-cluster-k8s-major-version": "1",
+     "velero.io/source-cluster-k8s-minor-version": "37"
+    },
+    "creationTimestamp": "2026-12-08T05:16:43Z",
+    "labels": {
+     "velero.io/schedule-name": "hourly-home",
+     "velero.io/storage-location": "default"
+    },
+    "name": "hourly-home-20261208051643",
+    "namespace": "velero",
+    "uid": "d7b2d302-725c-435f-bc05-d5e27a821e55"
+   },
+   "spec": {
+    "backupType": "Incremental",
+    "csiSnapshotTimeout": "10m0s",
+    "datamover": "velero-fs",
+    "defaultVolumesToFsBackup": false,
+    "excludedResources": [
+     "secrets",
+     "volumesnapshots.snapshot.storage.k8s.io",
+     "volumesnapshotcontents.snapshot.storage.k8s.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "home"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "metadata": {},
+    "snapshotMoveData": false,
+    "storageLocation": "default",
+    "ttl": "72h0m0s",
+    "volumeGroupSnapshotLabelKey": "velero.io/volume-group",
+    "volumeSnapshotLocations": [
+     "default"
+    ]
+   },
+   "status": {
+    "completionTimestamp": "2026-12-08T05:16:44Z",
+    "expiration": "2026-12-11T05:16:44Z",
+    "formatVersion": "1.1.0",
+    "hookStatus": {},
+    "phase": "Completed",
+    "progress": {
+     "itemsBackedUp": 20,
+     "totalItems": 20
+    },
+    "startTimestamp": "2026-12-08T05:16:44Z",
+    "version": 1
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Backup",
+   "metadata": {
+    "annotations": {
+     "velero.io/resource-timeout": "10m0s",
+     "velero.io/source-cluster-k8s-gitversion": "v1.37.0",
+     "velero.io/source-cluster-k8s-major-version": "1",
+     "velero.io/source-cluster-k8s-minor-version": "37"
+    },
+    "creationTimestamp": "2026-12-08T05:00:06Z",
+    "labels": {
+     "velero.io/storage-location": "default"
+    },
+    "name": "media-fs2",
+    "namespace": "velero",
+    "uid": "12c872fe-b264-4b39-b7fd-fd34a947a858"
+   },
+   "spec": {
+    "backupType": "Incremental",
+    "csiSnapshotTimeout": "10m0s",
+    "datamover": "velero-fs",
+    "defaultVolumesToFsBackup": false,
+    "excludedClusterScopedResources": [
+     "volumesnapshotcontents.snapshot.storage.k8s.io"
+    ],
+    "excludedNamespaceScopedResources": [
+     "volumesnapshots.snapshot.storage.k8s.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "media"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "metadata": {},
+    "snapshotMoveData": false,
+    "storageLocation": "default",
+    "ttl": "720h0m0s",
+    "volumeGroupSnapshotLabelKey": "velero.io/volume-group",
+    "volumeSnapshotLocations": [
+     "default"
+    ]
+   },
+   "status": {
+    "completionTimestamp": "2026-12-08T05:00:11Z",
+    "expiration": "2027-01-07T05:00:06Z",
+    "formatVersion": "1.1.0",
+    "hookStatus": {},
+    "phase": "Completed",
+    "progress": {
+     "itemsBackedUp": 29,
+     "totalItems": 29
+    },
+    "startTimestamp": "2026-12-08T05:00:06Z",
+    "version": 1
+   }
+  },
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "Backup",
+   "metadata": {
+    "annotations": {
+     "velero.io/resource-timeout": "10m0s",
+     "velero.io/source-cluster-k8s-gitversion": "v1.37.0",
+     "velero.io/source-cluster-k8s-major-version": "1",
+     "velero.io/source-cluster-k8s-minor-version": "37"
+    },
+    "creationTimestamp": "2026-12-08T05:00:28Z",
+    "labels": {
+     "velero.io/storage-location": "offsite"
+    },
+    "name": "offsite-try",
+    "namespace": "velero",
+    "uid": "c6adbc5c-ddf7-4397-a2f3-f128634d0727"
+   },
+   "spec": {
+    "backupType": "Incremental",
+    "csiSnapshotTimeout": "10m0s",
+    "datamover": "velero-fs",
+    "defaultVolumesToFsBackup": false,
+    "excludedClusterScopedResources": [
+     "volumesnapshotcontents.snapshot.storage.k8s.io"
+    ],
+    "excludedNamespaceScopedResources": [
+     "volumesnapshots.snapshot.storage.k8s.io"
+    ],
+    "hooks": {},
+    "includedNamespaces": [
+     "*"
+    ],
+    "itemOperationTimeout": "4h0m0s",
+    "metadata": {},
+    "snapshotMoveData": false,
+    "storageLocation": "offsite",
+    "ttl": "720h0m0s",
+    "volumeGroupSnapshotLabelKey": "velero.io/volume-group",
+    "volumeSnapshotLocations": [
+     "default"
+    ]
+   },
+   "status": {
+    "expiration": "2027-01-07T05:00:28Z",
+    "formatVersion": "1.1.0",
+    "phase": "FailedValidation",
+    "validationErrors": [
+     "backup can't be created because backup storage location offsite is currently in read-only mode",
+     "backup can't be created because BackupStorageLocation offsite is in Unavailable status."
+    ],
+    "version": 1
+   }
+  }
+ ]
+}

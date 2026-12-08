@@ -1,0 +1,194 @@
+# Velero without a server: schedules, backups, storage locations and restores in good and bad
+# states, carrying the status Velero 1.19 writes (see app/src/test/resources/velero/, written by
+# a real server). Dates written @-3h@ or @-2d@ are replaced by apply.sh with times relative to
+# now.
+apiVersion: v1
+kind: Namespace
+metadata: {name: velero}
+---
+apiVersion: velero.io/v1
+kind: BackupStorageLocation
+metadata: {name: default, namespace: velero}
+spec:
+  provider: aws
+  default: true
+  objectStorage: {bucket: lab-backups, prefix: lookout}
+  config: {region: eu-west-3}
+  credential: {name: cloud-credentials, key: cloud}
+status:
+  phase: Available
+  lastValidationTime: "@-1m@"
+  lastSyncedTime: "@-1m@"
+---
+apiVersion: velero.io/v1
+kind: BackupStorageLocation
+metadata: {name: offsite, namespace: velero}
+spec:
+  provider: aws
+  accessMode: ReadOnly
+  objectStorage: {bucket: offsite-archive}
+  config: {region: eu-central-1}
+status:
+  phase: Unavailable
+  lastValidationTime: "@-1m@"
+  message: 'BackupStorageLocation "offsite" is unavailable: rpc error: code = Unknown desc = operation error S3: ListObjectsV2, https response error StatusCode: 403, AccessDenied: Access Denied'
+---
+apiVersion: velero.io/v1
+kind: VolumeSnapshotLocation
+metadata: {name: default, namespace: velero}
+spec:
+  provider: aws
+  config: {region: eu-west-3}
+status: {phase: Available}
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata: {name: nightly, namespace: velero}
+spec:
+  schedule: "0 2 * * *"
+  template:
+    includedNamespaces: [media, home, databases]
+    ttl: 720h0m0s
+    snapshotVolumes: true
+status:
+  phase: Enabled
+  lastBackup: "@-3h@"
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata: {name: config-hourly, namespace: velero}
+spec:
+  schedule: "@every 1h"
+  template:
+    includedNamespaces: [home]
+    excludedResources: [secrets]
+    ttl: 72h0m0s
+status:
+  phase: Enabled
+  lastBackup: "@-20m@"
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata: {name: weekly-offsite, namespace: velero}
+spec:
+  schedule: "30 3 * * 0"
+  paused: true
+  template:
+    storageLocation: offsite
+    ttl: 2160h0m0s
+status: {phase: Enabled}
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata: {name: monitoring, namespace: velero}
+spec:
+  schedule: "0 */6 * * *"
+  template:
+    includedNamespaces: [monitoring]
+status:
+  phase: Enabled
+  lastBackup: "@-2d@"
+---
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: nightly-good
+  namespace: velero
+  labels: {velero.io/schedule-name: nightly, velero.io/storage-location: default}
+spec:
+  includedNamespaces: [media, home, databases]
+  storageLocation: default
+  ttl: 720h0m0s
+  volumeSnapshotLocations: [default]
+status:
+  phase: Completed
+  startTimestamp: "@-27h@"
+  completionTimestamp: "@-27h@"
+  expiration: "@+29d@"
+  progress: {itemsBackedUp: 412, totalItems: 412}
+  volumeSnapshotsAttempted: 3
+  volumeSnapshotsCompleted: 3
+---
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: nightly-partial
+  namespace: velero
+  labels: {velero.io/schedule-name: nightly, velero.io/storage-location: default}
+spec:
+  includedNamespaces: [media, home, databases]
+  storageLocation: default
+  ttl: 720h0m0s
+status:
+  phase: PartiallyFailed
+  startTimestamp: "@-3h@"
+  completionTimestamp: "@-3h@"
+  expiration: "@+29d@"
+  errors: 2
+  warnings: 1
+  progress: {itemsBackedUp: 410, totalItems: 412}
+  volumeSnapshotsAttempted: 3
+  volumeSnapshotsCompleted: 2
+  hookStatus: {hooksAttempted: 1, hooksFailed: 1}
+---
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: before-upgrade
+  namespace: velero
+  labels: {velero.io/storage-location: offsite}
+spec:
+  includedNamespaces: [databases]
+  storageLocation: offsite
+status:
+  phase: FailedValidation
+  validationErrors: ["backup can't be created because backup storage location offsite is currently in read-only mode"]
+---
+apiVersion: velero.io/v1
+kind: Backup
+metadata:
+  name: config-hourly-ok
+  namespace: velero
+  labels: {velero.io/schedule-name: config-hourly, velero.io/storage-location: default}
+spec:
+  includedNamespaces: [home]
+  excludedResources: [secrets]
+  storageLocation: default
+  ttl: 72h0m0s
+status:
+  phase: Completed
+  startTimestamp: "@-20m@"
+  completionTimestamp: "@-20m@"
+  expiration: "@+3d@"
+  progress: {itemsBackedUp: 23, totalItems: 23}
+---
+apiVersion: velero.io/v1
+kind: PodVolumeBackup
+metadata:
+  name: nightly-good-7xk2p
+  namespace: velero
+  labels: {velero.io/backup-name: nightly-good}
+spec:
+  backupStorageLocation: default
+  node: lookout-worker
+  pod: {kind: Pod, name: jellyfin-0, namespace: media}
+  volume: config
+  uploaderType: kopia
+status:
+  phase: Completed
+  startTimestamp: "@-27h@"
+  completionTimestamp: "@-27h@"
+  progress: {bytesDone: 52428800, totalBytes: 52428800}
+  snapshotID: 4e1f0c2a9b7d
+---
+apiVersion: velero.io/v1
+kind: Restore
+metadata: {name: media-restore, namespace: velero}
+spec:
+  backupName: nightly-good
+  includedNamespaces: [media]
+  namespaceMapping: {media: media-restored}
+status:
+  phase: InProgress
+  startTimestamp: "@-8h@"
+  progress: {itemsRestored: 31, totalItems: 88}

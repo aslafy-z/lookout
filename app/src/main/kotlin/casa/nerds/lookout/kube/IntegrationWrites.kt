@@ -63,7 +63,7 @@ object IntegrationWrites {
           candidates.firstOrNull()?.let { WriteAction.DatabasePromote(path, namespace, name, primary, candidates, it) },
         )
       }
-      else -> emptyList()
+      else -> if (group == VeleroPages.GROUP) VeleroWrites.actions(kind, obj, path) else emptyList()
     }
   }
 

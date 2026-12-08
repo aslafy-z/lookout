@@ -119,7 +119,9 @@ Lookout is not on an app store. It needs Android 10 or later.
 2. Open the file and allow your browser or file manager to install apps when
    Android asks.
 3. Optional: turn on automatic updates in the introduction or in Settings.
-   Lookout then updates itself from the same release.
+   Lookout then downloads each new build from the same release and
+   installs it when you open the app or tap Install on its notification,
+   after Android asks you to confirm.
 
 The APK is signed with the project's release key, certificate SHA-256
 `6119c2139f54e6dd007c9cfefc1ecd2d0bd6c4d62ad87170589090621c7b3b03`, also
@@ -173,6 +175,7 @@ ones that add screens can be turned off per cluster.
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
+| Backups | Velero |
 | Routing | Gateway API |
 | Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
@@ -220,7 +223,10 @@ Each line opens on its detail. The full description of every screen is in
   a missing ServiceAccount), claims Pending for over 5 min, volumes of claims
   85 % full or more (red from 95 %, or 95 % of their inodes), read from the
   kubelets without a metrics store, Flux Kustomizations and
-  HelmReleases not Ready or suspended for over 24 h, Helm releases failed
+  HelmReleases not Ready or suspended for over 24 h, Velero backups that
+  failed in the last day (one item per schedule), schedules that are late
+  or cannot be read, storage locations unavailable, restores that failed
+  or do not end, Helm releases failed
   or pending for over 10 min, Talos machines with
   an unhealthy service, etcd with an alarm or no failure margin.
 - Three or more items in the same trouble collapse into one card, opened in
@@ -316,7 +322,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm and Talos.
+  CloudNativePG, Gateway API, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Velero, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,
@@ -361,7 +367,10 @@ Each line opens on its detail. The full description of every screen is in
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD
   sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, cert-manager renew,
-  CloudNativePG restart and switch primary, Alertmanager silence and expire.
+  CloudNativePG restart and switch primary, Velero back up now, pause and
+  unpause a schedule, restore and delete a backup (through a
+  DeleteBackupRequest), read a backup's or a restore's log, contents and
+  errors (through a DownloadRequest), Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock. Alertmanager has no
   dry run: its sheet counts the firing alerts a silence covers instead.
@@ -425,8 +434,10 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Updates</b>: off by default</summary>
 
 - Off by default. When switched on, a sideloaded Lookout follows the GitHub
-  releases of its channel, checks the download against its SHA-256 and
-  installs it.
+  releases of its channel, downloads on Wi-Fi, checks the download against
+  its SHA-256, and installs it when you open Lookout or tap Install on its
+  notification. Nothing installs in the background, and Android asks to
+  confirm each install.
 
 </details>
 

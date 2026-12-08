@@ -1,0 +1,29 @@
+{
+ "items": [
+  {
+   "apiVersion": "velero.io/v1",
+   "kind": "BackupRepository",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T04:59:54Z",
+    "labels": {
+     "velero.io/repository-type": "kopia",
+     "velero.io/storage-location": "default",
+     "velero.io/volume-namespace": "media"
+    },
+    "name": "media-default-kopia",
+    "namespace": "velero",
+    "uid": "c2e706b0-2751-47eb-bfd3-a9f0f28ef6ad"
+   },
+   "spec": {
+    "backupStorageLocation": "default",
+    "maintenanceFrequency": "1h0m0s",
+    "repositoryType": "kopia",
+    "volumeNamespace": "media"
+   },
+   "status": {
+    "lastMaintenanceTime": "2026-12-08T04:59:55Z",
+    "phase": "Ready"
+   }
+  }
+ ]
+}

@@ -50,6 +50,7 @@ data class NowReads(
   /** The integration [scrapes] was read under, whose failure keeps the last snapshot's. */
   val scrapeKind: IntegrationKind? = null,
   val helm: List<HelmRelease>? = null,
+  val velero: List<AttentionItem>? = null,
   val failed: Set<IntegrationKind> = emptySet(),
 ) {
   /**
@@ -71,6 +72,7 @@ data class NowReads(
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
     if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
+    if (IntegrationKind.VELERO in failed) s = s.copy(velero = previous.velero)
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
       s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
@@ -124,6 +126,7 @@ data class NowReads(
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
+      velero = velero.orEmpty(),
       karpenter = karpenter?.items.orEmpty(),
       autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),

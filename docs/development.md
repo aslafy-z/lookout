@@ -180,6 +180,11 @@ what a homelab runs, healthy overall:
   monitors, six OSDs): about 100 pods, with requests that fill two thirds of
   the workers, ConfigMaps, Secrets with made-up values, claims, CronJobs
   and their past runs.
+- `velero`: a storage location, a nightly schedule of the applications
+  with their volumes and an hourly one of the home automation, and their
+  last backups, all fine (`homelab/backups.yaml`). The capture of
+  2026-12-07 got them from that file applied as a capture would read it,
+  not from a new run of `dev:demo`.
 - Three Helm releases, installed with the `helm` CLI (Helm 3 through mise
   when it is not on the PATH) by `dev/demo/helm.sh`: `home/homepage` (an
   install, two upgrades and a rollback to the second revision),
@@ -314,7 +319,7 @@ gives the token of a kubeconfig for one.
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
-operators, Flux) in good and bad states (`ceph.yaml` has two CephClusters,
+operators, Flux, Velero) in good and bad states (`ceph.yaml` has two CephClusters,
 pools of each kind, their StorageClasses, OSDs that crash, cannot be
 scheduled or are scaled down, and a stand-in for the metrics of each
 ceph-mgr), an Alertmanager with two test alerts
@@ -376,6 +381,32 @@ A kind node that cannot pull images gets the fixtures' images from
 the host: `docker pull <image>`, then
 `kind load docker-image <image> --name lookout`. The log store's are
 `victoriametrics/victoria-logs:v1.55.0` and `victoriametrics/vlagent:v1.55.0`.
+
+### Velero on kind
+
+The fixtures of the Velero pages (`app/src/test/resources/velero/`) were
+written by a real Velero server, 1.19.0, on a throwaway kind cluster of
+its own (never the shared `lookout` one): the CRDs from the release's
+source archive (`config/crd/v1/bases`, `config/crd/v2alpha1/bases` of
+`https://github.com/vmware-tanzu/velero/archive/refs/tags/v1.19.0.tar.gz`),
+`velero install --provider aws --plugins
+velero/velero-plugin-for-aws:v1.15.0 --use-node-agent` (the CLI through
+mise, `mise exec velero@1.19.0`) against a SeaweedFS
+(`chrislusf/seaweedfs:3.80`, `server -s3` with an identity for the
+credentials) standing in for the bucket. Backups were made by hand, from
+schedules (one of them partly failed by a pre hook that exits 1), with a
+file system backup of an `emptyDir` (a local-path volume is a host path,
+which the node agent does not back up), and against a read-only location
+whose bucket does not exist; then two restores, one into another
+namespace. `dev/velero/capture.py` writes the lists again from such a
+cluster (`KUBECONFIG` set to it, `kind/name` arguments to keep some
+objects of a kind only). What no server made there, a DataUpload (it
+needs CSI snapshots) and a restore that does not end, is written by hand
+in the tests.
+
+`dev:fixtures` loads schemaless stand-ins of Velero's CRDs and objects in
+good and bad states (`dev/fixtures/velero.yaml`), with no server: their
+status is the one a server would write.
 
 ### Create skeletons on kind
 
@@ -946,11 +977,15 @@ that finds no `version.json` (a 404, nothing else) in between tries again 5,
 With automatic updates on, Lookout checks each time it comes to the front, at
 most every 10 minutes, and once a day in the background (unmetered network, battery
 not low). A newer APK is downloaded on an unmetered network and kept only if
-its size and SHA-256 match `version.json`. It is then installed without a
-prompt when Android allows it (Android 12 or later, and Lookout installed the
-running build itself, so from the second update on) and the app is not on
-screen, followed by a notification naming the new version. Otherwise a toast
-above the tab bar says it is ready, with Update and a cross; Update turns
+its size and SHA-256 match `version.json`. Nothing installs while Lookout is
+not on screen: a download that ends in the background posts a notification
+naming the release, with Install, and the release waits. The install starts
+on the first open of Lookout after its process started, once per release,
+unless its toast was dismissed (`InstallOnOpen`): coming back from Home,
+Recents or Android's prompt does not start it again, a new process does.
+Install on the notification brings Lookout to the front and starts it every
+time. Android asks to confirm each install. A toast
+above the tab bar says the release is ready, with Update and a cross; Update turns
 into the download's progress, then a spinner until Android's prompt, and
 comes back with the reason when either fails. The installer opens only
 while Lookout is on screen: when it left during the download, the release
@@ -960,8 +995,8 @@ its threshold, either way and in every state, dismisses it like the cross;
 a shorter drag springs back. Once dismissed,
 that release keeps only a dot on the Settings gear of Now, while it is
 found, downloads (or failed to), is downloaded or installs, and the Settings
-card installs it. A notification says it too. Android asks to
-confirm that install and, the first time, to allow Lookout to install apps.
+card installs it. The first install also asks to allow Lookout to install
+apps.
 Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
 

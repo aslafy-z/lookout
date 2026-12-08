@@ -61,6 +61,9 @@ data class ShellKey(
 ) : NavKey
 
 /** Search, opened with [query] already typed when a screen hands one over. */
+/** A file Velero keeps of a backup or a restore, as last read: a log, what a backup holds, errors and warnings. */
+@Serializable data class VeleroFileKey(val file: casa.nerds.lookout.kube.VeleroFile) : NavKey
+
 @Serializable data class SearchKey(val query: String = "") : NavKey
 
 @Serializable data object AlertsKey : NavKey

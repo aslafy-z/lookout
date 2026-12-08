@@ -60,10 +60,3 @@ class UpdateJob : JobService() {
 class InstallReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) = (context.applicationContext as LookoutApplication).updater.onInstallResult(intent)
 }
-
-/** Runs in the new build right after Lookout was updated. */
-class UpdatedReceiver : BroadcastReceiver() {
-  override fun onReceive(context: Context, intent: Intent) {
-    if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) (context.applicationContext as LookoutApplication).updater.onUpdated()
-  }
-}

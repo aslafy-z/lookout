@@ -49,6 +49,9 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.VeleroFile
+import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.IntegrationWrites
@@ -247,6 +250,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     if (!dryRun && action is WriteAction.Delete) deleted = true
     return sent
   }
+
+  /** Whether [file] was read lately enough to be shown again without a new request. */
+  fun veleroFresh(file: VeleroFile): Boolean = data?.veleroFiles?.value?.get(file)?.let { System.currentTimeMillis() - it.at < VeleroFiles.FRESH_MS } == true
 
   /** What a delete of this object takes with it, for its sheet; a failed read throws it put in its kind. */
   suspend fun deleteScope(d: ObjectDetail): DeleteScope {
@@ -701,6 +707,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               val unread = related.unread.map { (name, e) -> txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(e).sentence) }
               GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
             }
+            type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
             policy != null -> policyPage(client, policy)
             else -> IntegrationPages.of(type.group, key.kind, raw)
           }
@@ -832,6 +839,28 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
     // A run the CronJob removed since its owners were listed is simply not found.
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
+  }
+
+  /**
+   * What the page of a Velero object lists beside it ([VeleroPages.related]): the volumes of a
+   * backup or a restore, the backups of a schedule, each kind at the version Lookout knows. A
+   * list that cannot be read leaves its part empty: the object's own status still tells.
+   */
+  private suspend fun veleroRelated(client: KubeClient, versionOf: VersionOf): VeleroPages.Related = coroutineScope {
+    val ns = key.namespace ?: return@coroutineScope VeleroPages.Related()
+    val lists =
+      VeleroPages.related(key.kind, key.name)
+        .map { (kind, plural, selector) ->
+          async {
+            val version = versionOf(VeleroPages.GROUP, kind) ?: return@async emptyList()
+            val path = KubeClient.collection("/apis/${VeleroPages.GROUP}/$version", plural, ns) + "?labelSelector=" + java.net.URLEncoder.encode(selector, "UTF-8")
+            // Items of a list may come without their kind, which the rows need to open them.
+            items(runCatching { client.raw(path) }.getOrNull()).map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
+          }
+        }
+        .awaitAll()
+        .flatten()
+    if (key.kind == "Schedule") VeleroPages.Related(backups = lists) else VeleroPages.Related(volumes = lists)
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */

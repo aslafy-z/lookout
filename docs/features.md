@@ -147,6 +147,19 @@ opens on it, marked with the time it was read, while fresh data loads.
     5 min), and the ones suspended for over 24 h, dated by when
     `spec.suspend` was written (managed fields; not listed when they do not
     tell);
+  - with Velero found: the backups that failed or partly failed in the last
+    day, one item per schedule that made them (with how many and the last
+    failure; a schedule whose later backup completed has healed and is not
+    listed), and a backup made by hand on its own; schedules Velero cannot
+    read; schedules with no backup for two of their periods (the longest
+    gap between two runs of the cron, counted from the last backup, or from
+    the schedule's creation when it made none; not while paused); schedules
+    whose last backup failed over a day ago, which no failure of the day
+    tells any more (a weekly schedule); BackupStorageLocations Velero
+    reports Unavailable, with its message (not in their first 5 min);
+    restores that failed in the last day, and the ones still running after
+    6 h. An item opens the schedule (its backups worst first), the backup,
+    the location or the restore;
   - with Helm found: releases whose latest revision failed, and the ones in
     a pending status (install, upgrade, rollback) for over 10 min, dated by
     the `modifiedAt` label of the revision: Helm was interrupted. An item
@@ -224,7 +237,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   an item at 85 %; the CronJobs that run within the hour, suspended ones
   aside, with in how long and at what time, from their schedule (five
   fields or a macro such as `@hourly`) and their time zone, UTC when they
-  name none) and "Changed lately" (the last sync of each Argo CD app
+  name none; the next backup of each Velero Schedule within the hour, by
+  Velero's own rule: the first time of its cron after its last backup,
+  `@every` counted from that backup, paused ones aside) and "Changed lately" (the last sync of each Argo CD app
   and the latest deployed revision of each Helm release, within 7 days, the
   newest first). A section with nothing to tell is not shown, and both go
   as soon as an item is listed.
@@ -430,7 +445,23 @@ opens on it, marked with the time it was read, while fresh data loads.
   only in a version it does not know opens on the plain page, with one gray
   line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
-  (Ready, revision, source); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
+  (Ready, revision, source); the kinds of Velero: a Backup (its phase in
+  words, items backed up of the total, errors and warnings, how long it
+  took, when it expires, the namespaces, resources and labels it takes, its
+  storage and snapshot locations, snapshots, plugin operations and hooks,
+  the schedule that made it, why Velero refused or failed it, and its
+  volumes: the PodVolumeBackups and DataUploads of the backup, failed first,
+  each with its progress), a Restore (from which backup, progress, the
+  namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
+  (its cron and, for the common shapes, in words with its time zone; the
+  next run, worked out with the phone's clock as Velero works it out;
+  paused or not, the last backup and how it went, how long backups are
+  kept, what the template takes, and the backups it made, worst first), a
+  BackupStorageLocation (Available or not with Velero's message, provider,
+  bucket and prefix, config, default, access mode, last validation and
+  sync), a VolumeSnapshotLocation, a BackupRepository (ready, last
+  maintenance and its recent runs), a PodVolumeBackup, PodVolumeRestore,
+  DataUpload or DataDownload (phase, bytes copied, pod or claim, node); VerticalPodAutoscalers in `autoscaling.k8s.io/v1`
   (the workload they size, linked; the update mode in plain words, an unknown
   one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
   ConfigUnsupported in plain words; per container the target and its range
@@ -898,6 +929,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus
+  cert-manager, CloudNativePG, Gateway API, Flux and Velero, whose kinds have pages
+  of their own, and vmalert detection. An object of an integration opens on
+  the screen that knows it, from Search, Events or a link: an Argo CD
+  Application on its app, an ApplicationSet or AppProject on the apps, a
+  CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
+  object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
   cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler,
   Flux and Karpenter (by its group `karpenter.sh`, read at v1), whose kinds have pages of
   their own, Cluster Autoscaler (by its status ConfigMap, looked for across the cluster, else
@@ -1568,7 +1605,10 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
-  A newer release also shows a toast over every screen but Settings, with
+  With the switch on, a release downloaded in the background waits for
+  Lookout to be on screen: the next start of Lookout begins its install
+  (once per release and start), or Install on its notification does.
+  Android asks to confirm every install. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,
@@ -1996,6 +2036,49 @@ own tool does:
   HelmRelease upgrade), Suspend and Resume.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status).
+- Velero Schedules: Back up now, a Backup made from the schedule's
+  template, labelled with `velero.io/schedule-name` and named after the
+  second it was asked for, as `velero backup create --from-schedule` and a
+  scheduled run make it (the schedule's next run does not move); Pause and
+  Unpause (`spec.paused`, as `velero schedule pause`).
+- Velero Backups: Restore, of a backup that completed or partly failed: a
+  Restore of the whole backup into the namespaces it was taken from, as
+  `velero restore create --from-backup` without a filter (what exists there
+  already is kept as it is; another namespace needs the velero command
+  line). Delete, in the menu, creates a DeleteBackupRequest labelled with
+  the backup's name and uid, as `velero backup delete` does: Velero then
+  removes the backup's files and snapshots with it. A plain delete of the
+  object is not offered: Velero would sync it back from the storage
+  location, or leave its files behind.
+- Velero's files, read as the velero command line reads them (`velero
+  backup logs`, `velero restore logs`, `velero backup describe --details`):
+  Logs on a Backup or a Restore that ran (the first button there), Errors
+  and warnings on one that reports some (Velero's own, the cluster's and
+  each namespace's, from BackupResults or RestoreResults), and Contents on
+  a Backup that completed or partly failed (what it holds by kind then
+  namespace, with the names, a filter over kinds, namespaces and names,
+  and its volumes from BackupVolumeInfos: method, result, snapshot). The
+  line under a partly failed one's headline points to them. Each is a
+  DownloadRequest (`<owner>-<uuid>`, as the command line names it): a
+  write, so it has the dry run, the request shown and the unlock. Velero
+  signs a link to the gzipped file in its storage location; the link is
+  asked of the store from the phone first, then, when its host is a
+  Service of the cluster (`<service>.<namespace>.svc`), through the API
+  server's service proxy with the signed query as it is, then over a
+  port-forward to a ready pod behind that Service with the Host the link
+  was signed for. A store that signs the Host header (S3's SigV4: MinIO,
+  SeaweedFS, AWS) refuses the proxy, which sends another host: on a kind
+  cluster with SeaweedFS it answered SignatureDoesNotMatch, and the
+  port-forward read the file. A store reachable by none of them is named
+  ("The backup store at minio.velero.svc:9000 is not reachable from this
+  phone"), with the command. A request still valid that someone else made
+  (the command line's) is used as it is and left to Velero; one Lookout
+  made is deleted once its file is read or failed to be, rather than left
+  for Velero to delete when its link expires 10 min later. A file read is
+  kept in memory for 10 min and shown again without a new request. A log
+  past 16 MiB keeps its end, and says so. On a cluster set read-only the
+  same buttons show the velero command that reads the file, and nothing is
+  created.
 - Helm releases take no write: a rollback, an uninstall or an upgrade runs
   hooks and rewrites release records in ways only Helm does safely. Use
   `helm`, or the Flux HelmRelease when there is one.

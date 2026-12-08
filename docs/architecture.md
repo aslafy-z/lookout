@@ -74,7 +74,14 @@ package `casa.nerds.lookout`).
   `data/PortForwards.kt`) reaches inside the cluster as a shell does, so it
   starts only with a proof and passes the read-only gate when it starts and
   at every connection made to it; a cluster set read-only loses its
-  forwards at once.
+  forwards at once. Reading a file of Velero (a log, a resource list,
+  results) is a `WriteAction.VeleroDownload`: its dry run is the
+  DownloadRequest's, and its send, in `ClusterData.write`, is one operation
+  under one proof that creates the request, waits for Velero's link, reads
+  the file (from the phone, through the service proxy, or over a
+  port-forward to the store's pod) and deletes the request; what it read
+  stays in `ClusterData.veleroFiles` for the screen that shows it
+  (`ui/integrations/VeleroFileScreen.kt`).
 - Nothing reads a cluster in the background, with one exception the owner
   chose: the home-screen widget. Placing a widget is the opt-in; its setup
   can turn the reads off. While at least one widget is on the home screen,
@@ -89,7 +96,8 @@ package `casa.nerds.lookout`).
   the lists of the integrations Now lists items of that were found and are
   on (Alertmanager's alerts, Argo CD Applications, CephClusters,
   Certificates, CloudNativePG clusters, Flux objects, Karpenter's NodePools
-  and NodeClaims, Cluster Autoscaler's status, Helm release names).
+  and NodeClaims, Cluster Autoscaler's status, Helm release names, Velero's Schedules,
+  Backups, BackupStorageLocations and Restores).
   No watch, no log, no metric, no Talos or etcd call, no discovery: what
   those gave Now stays from the last snapshot. A cluster that fails is
   read less often (its wait doubles after each failure, up to 4 h), and
@@ -297,8 +305,8 @@ package `casa.nerds.lookout`).
   drawn by `PageHeader` and `PageBody` in `ui/objects/ObjectPage.kt`.
 - `store/`: encrypted storage of imported configs and of OIDC tokens.
 - `update/`: self-update from GitHub releases: channel and `version.json`
-  rules, the download with its hash check, the install session and the daily
-  job. `UpdateTestSource` reads, from a file only adb can write, a URL that
+  rules, the download with its hash check, the install session, when an open
+  of the app starts it (`InstallOnOpen`) and the daily job. `UpdateTestSource` reads, from a file only adb can write, a URL that
   stands for GitHub's releases in a test on an emulator; Android's signature
   check still refuses any APK the installed build's key did not sign.
 - `ui/`: screens per tab, shared components and the theme (a light and a
