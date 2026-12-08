@@ -828,8 +828,10 @@ index), drawing the lists.
 `.github/workflows/ci.yml` checks every pull request against `main` the
 same way, unit tests then `assembleRelease`, and keeps the APK for 7 days as
 the run's artifact `lookout-pr-<number>`, signed with `dev/debug.keystore`
-like local builds, and a debug APK as `lookout-pr-<number>-debug`. To try a
-pull request on an emulator without building it:
+like local builds. That APK takes the demo's intent extras and the test
+source of updates (see "Taking screenshots" and "Testing updates on an
+emulator"), so no check needs a debug build. To try a pull request on an
+emulator without building it:
 
 ```sh
 gh run download "$(gh pr view <number> --json headRefName -q .headRefName | xargs -I{} gh run list -b {} -w CI -L 1 --json databaseId -q '.[0].databaseId')" -n lookout-pr-<number> -D /tmp/pr-apk
