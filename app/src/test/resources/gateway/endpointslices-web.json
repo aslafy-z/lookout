@@ -1,0 +1,117 @@
+{
+  "apiVersion": "discovery.k8s.io/v1",
+  "items": [
+    {
+      "addressType": "IPv4",
+      "endpoints": [
+        {
+          "addresses": [
+            "10.244.0.5"
+          ],
+          "conditions": {
+            "ready": false,
+            "serving": false,
+            "terminating": false
+          },
+          "nodeName": "lk-gw-control-plane",
+          "targetRef": {
+            "kind": "Pod",
+            "name": "web-unready",
+            "namespace": "gwfx-apps",
+            "uid": "041af2d8-26f7-45c3-a6f1-49ff1fc8a81c"
+          }
+        },
+        {
+          "addresses": [
+            "10.244.0.8"
+          ],
+          "conditions": {
+            "ready": true,
+            "serving": true,
+            "terminating": false
+          },
+          "nodeName": "lk-gw-control-plane",
+          "targetRef": {
+            "kind": "Pod",
+            "name": "web-86d8686cfb-7plr4",
+            "namespace": "gwfx-apps",
+            "uid": "484f8ef6-5782-429a-8b8b-500aadb18d5f"
+          }
+        },
+        {
+          "addresses": [
+            "10.244.0.6"
+          ],
+          "conditions": {
+            "ready": true,
+            "serving": true,
+            "terminating": false
+          },
+          "nodeName": "lk-gw-control-plane",
+          "targetRef": {
+            "kind": "Pod",
+            "name": "web-86d8686cfb-cb5h7",
+            "namespace": "gwfx-apps",
+            "uid": "ec34e7dd-d114-4cb2-8648-482e7ddf5422"
+          }
+        },
+        {
+          "addresses": [
+            "10.244.0.10"
+          ],
+          "conditions": {
+            "ready": false,
+            "serving": true,
+            "terminating": true
+          },
+          "nodeName": "lk-gw-control-plane",
+          "targetRef": {
+            "kind": "Pod",
+            "name": "web-leaving",
+            "namespace": "gwfx-apps",
+            "uid": "9bf96117-3195-4ee0-a3dd-cbcf60bb3604"
+          }
+        }
+      ],
+      "metadata": {
+        "creationTimestamp": "2026-12-08T01:01:18Z",
+        "generateName": "web-",
+        "generation": 9,
+        "labels": {
+          "endpointslice.kubernetes.io/managed-by": "endpointslice-controller.k8s.io",
+          "kubernetes.io/service-name": "web"
+        },
+        "name": "web-gswq6",
+        "namespace": "gwfx-apps",
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Service",
+            "name": "web",
+            "uid": "f90325f4-16d1-4a6a-9366-e32edd5915ab"
+          }
+        ],
+        "resourceVersion": "1590",
+        "uid": "87414586-1136-4811-9482-e4c0cc711677"
+      },
+      "ports": [
+        {
+          "name": "http",
+          "port": 8080,
+          "protocol": "TCP"
+        },
+        {
+          "name": "https",
+          "port": 8443,
+          "protocol": "TCP"
+        }
+      ]
+    }
+  ],
+  "kind": "EndpointSliceList",
+  "metadata": {
+    "resourceVersion": "1604"
+  }
+}

@@ -21,14 +21,14 @@ data class Trouble(val message: Txt, val failing: Boolean)
 
 /**
  * Designed pages for the kinds of integrations that have no screen of their own: cert-manager,
- * CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus operators, Flux. Each reads one
- * object's JSON; kinds are told apart by API group, since several operators name a kind Cluster,
- * Backup or Gateway.
+ * CloudNativePG, Gateway API (in [GatewayPages]), the VictoriaMetrics and Prometheus operators,
+ * Flux. Each reads one object's JSON; kinds are told apart by API group, since several operators
+ * name a kind Cluster, Backup or Gateway.
  */
 object IntegrationPages {
   const val CERT_MANAGER = "cert-manager.io"
   const val CNPG = "postgresql.cnpg.io"
-  const val GATEWAY = "gateway.networking.k8s.io"
+  const val GATEWAY = GatewayPages.GROUP
   const val VICTORIA_METRICS = "operator.victoriametrics.com"
   const val PROMETHEUS = "monitoring.coreos.com"
   const val FLUX_KUSTOMIZE = "kustomize.toolkit.fluxcd.io"
@@ -44,8 +44,8 @@ object IntegrationPages {
   /** A Flux object suspended for less than this is a change under way. */
   val SUSPEND_GRACE: Duration = Duration.ofHours(24)
 
-  /** The page of [kind] in [group], or null when Lookout has none for it. [gateways] are the Gateways an HTTPRoute names as parents. */
-  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateways: List<JsonObject> = emptyList()): KindPage? =
+  /** The page of [kind] in [group], or null when Lookout has none for it. [gateway] is what a page of the Gateway API reads besides its object. */
+  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateway: GatewayPages.Related = GatewayPages.Related()): KindPage? =
     when (group) {
       CERT_MANAGER ->
         when (kind) {
@@ -60,13 +60,7 @@ object IntegrationPages {
           "Backup" -> databaseBackup(obj, now)
           else -> null
         }
-      GATEWAY ->
-        when (kind) {
-          "Gateway" -> gateway(obj)
-          "GatewayClass" -> gatewayClass(obj)
-          "HTTPRoute" -> httpRoute(obj, gateways)
-          else -> null
-        }
+      GATEWAY -> GatewayPages.of(kind, obj, gateway)
       VICTORIA_METRICS ->
         when (kind) {
           "VMSingle", "VMCluster", "VMAgent", "VMAlert" -> metricsComponent(obj, kind)
@@ -394,185 +388,6 @@ object IntegrationPages {
   }
 
   private fun hibernated(obj: JsonObject) = obj.at("metadata", "annotations", "cnpg.io/hibernation")?.text() == "on"
-
-  // Gateway API
-
-  /** A Gateway: its class and addresses, each listener with its state, and how many routes attached. */
-  fun gateway(obj: JsonObject): KindPage {
-    val ns = obj.namespace()
-    val cls = obj.at("spec", "gatewayClassName")?.text()
-    val reported = obj.list("status", "listeners").associateBy { it.at("name")?.text() }
-    var attached = 0
-    val listeners =
-      obj.list("spec", "listeners").map { l ->
-        val name = l.at("name")?.text().orEmpty()
-        val status = reported[name]
-        val unmet = status?.let { unmet(it.list("conditions")) }
-        val routes = status.int("attachedRoutes")
-        attached += routes ?: 0
-        val facts =
-          listOfNotNull(
-            l.at("hostname")?.text()?.let(::raw) ?: txt(R.string.intg_any_host),
-            routes?.let { plural(R.plurals.intg_routes, it, it) },
-            if (status == null) txt(R.string.intg_no_status) else null,
-          ).joined(" · ")
-        Listener(name, Entry("$name · ${l.at("protocol")?.text().orEmpty()} :${l.at("port")?.text().orEmpty()}", (listOf(facts) + unmet.orEmpty().map(::raw)).joined("\n"), ok = unmet?.isEmpty()), unmet.orEmpty())
-      }
-    val accepted = obj.condition("Accepted")
-    val programmed = obj.condition("Programmed")
-    val headline =
-      when {
-        accepted == null && programmed == null -> R.string.state_no_status
-        !accepted.isTrue() -> R.string.state_not_accepted
-        !programmed.isTrue() -> R.string.state_not_programmed
-        else -> R.string.state_programmed
-      }
-    val broken = listeners.firstOrNull { it.entry.ok == false }
-    val problem =
-      when (headline) {
-        R.string.state_no_status -> txt(R.string.intg_gateway_no_controller)
-        R.string.state_not_accepted -> why(accepted)?.let(::raw) ?: txt(R.string.intg_gateway_not_accepted)
-        R.string.state_not_programmed -> why(programmed)?.let(::raw) ?: txt(R.string.intg_gateway_not_programmed)
-        else -> broken?.let { txt(R.string.intg_listener_problem, it.name, it.unmet.joinToString("\n")) }
-      }
-    val addresses = obj.list("status", "addresses").ifEmpty { obj.list("spec", "addresses") }.mapNotNull { it.at("value")?.text() }
-    val secrets =
-      obj.list("spec", "listeners").flatMap { it.list("tls", "certificateRefs") }
-        .filter { (it.at("kind")?.text() ?: "Secret") == "Secret" }
-        .mapNotNull { r -> r.at("name")?.text()?.let { Ref("Secret", r.at("namespace")?.text() ?: ns, it) } }
-        .distinct()
-    val ok = listeners.count { it.entry.ok == true }
-    return KindPage(
-      listOf(
-        // A tile holds about nine characters: the long words stay in the headline.
-        when (headline) {
-          R.string.state_no_status -> stat(txt(R.string.word_none), R.string.stat_status, true)
-          R.string.state_not_accepted -> stat(txt(R.string.word_no), R.string.stat_accepted, true)
-          else -> stat(txt(if (headline == R.string.state_programmed) R.string.word_yes else R.string.word_no), R.string.stat_programmed, headline != R.string.state_programmed)
-        },
-        stat("$ok/${listeners.size}", R.string.stat_listeners_ready, ok < listeners.size),
-        stat("$attached", R.string.stat_routes_attached),
-      ),
-      listOfNotNull(cls?.let { row(R.string.label_class, it) }, addresses.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) }),
-      txt(R.string.list_listeners),
-      listeners.map { it.entry },
-      headline = txt(headline),
-      problem = problem,
-      links = listOfNotNull(cls?.let { txt(R.string.link_class) to Ref("GatewayClass", null, it, GATEWAY) }) + secrets.map { txt(R.string.link_tls) to it },
-    )
-  }
-
-  /** A listener of a Gateway: its line in the list, and its conditions that are not as they should be. */
-  private data class Listener(val name: String, val entry: Entry, val unmet: List<String>)
-
-  /** A GatewayClass: whether its controller accepted it. */
-  fun gatewayClass(obj: JsonObject): KindPage {
-    val accepted = obj.condition("Accepted")
-    val ok = accepted.isTrue()
-    val parameters = obj.at("spec", "parametersRef")
-    val rows =
-      listOfNotNull(
-        obj.at("spec", "controllerName")?.text()?.let { row(R.string.label_controller, it) },
-        obj.at("spec", "description")?.text()?.let { row(R.string.label_description, it) },
-        parameters?.at("name")?.text()?.let { row(R.string.label_parameters, "${parameters.at("kind")?.text().orEmpty()}/$it") },
-        obj.condition("SupportedVersion")?.takeIf { !it.isTrue() }?.let { row(R.string.label_gateway_api_version, why(it)?.let(::raw) ?: txt(R.string.intg_not_supported)) },
-      )
-    val state = txt(if (ok) R.string.state_accepted else R.string.state_not_accepted)
-    return KindPage(
-      listOf(stat(state, R.string.stat_status, !ok)),
-      rows,
-      headline = state,
-      problem = if (ok) null else why(accepted)?.let(::raw) ?: txt(R.string.intg_class_no_controller),
-    )
-  }
-
-  /**
-   * An HTTPRoute: hostnames, what each gateway said about it, and each rule to its backends.
-   * A hostname opens in a browser on the scheme and port of the listener it attaches to, read
-   * from [gateways], the Gateways it names as parents that could be read.
-   */
-  fun httpRoute(obj: JsonObject, gateways: List<JsonObject> = emptyList()): KindPage {
-    val ns = obj.namespace()
-    val hostnames = obj.list("spec", "hostnames").mapNotNull { it.text() }
-    val listeners = obj.list("spec", "parentRefs").flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } }
-    // Each parent as its name, what it reported in words, and whether that is all good.
-    val parents =
-      obj.list("status", "parents").map { p ->
-        val name = listOfNotNull(p.at("parentRef", "name")?.text(), p.at("parentRef", "sectionName")?.text()).joinToString("/")
-        val accepted = p.list("conditions").firstOrNull { it.at("type")?.text() == "Accepted" }
-        val resolved = p.list("conditions").firstOrNull { it.at("type")?.text() == "ResolvedRefs" }
-        when {
-          !accepted.isTrue() -> Parent(name, txt(R.string.intg_parent_not_accepted) + why(accepted)?.let { " ($it)" }.orEmpty(), ok = false, accepted = false)
-          resolved != null && !resolved.isTrue() -> Parent(name, txt(R.string.intg_parent_not_resolved) + why(resolved)?.let { " ($it)" }.orEmpty(), ok = false, accepted = true)
-          else -> Parent(name, txt(if (resolved != null) R.string.intg_parent_resolved else R.string.intg_parent_accepted), ok = true, accepted = true)
-        }
-      }
-    val asked = obj.list("spec", "parentRefs")
-    val entries =
-      obj.list("spec", "rules").flatMap { rule ->
-        val match = rule.list("matches").joinToString(", ") { m -> listOfNotNull(m.at("method")?.text(), m.at("path", "value")?.text()).joinToString(" ") }.ifEmpty { "/" }
-        rule.list("backendRefs").mapNotNull { b ->
-          val name = b.at("name")?.text() ?: return@mapNotNull null
-          val to = raw("→ $name${b.at("port")?.text()?.let { ":$it" }.orEmpty()}")
-          Entry(match, listOfNotNull(to, b.at("weight")?.text()?.let { txt(R.string.intg_weight, it) }).joined(" · "), target = Ref(b.at("kind")?.text() ?: "Service", b.at("namespace")?.text() ?: ns, name, b.at("group")?.text()?.ifEmpty { null }))
-        }
-      }
-    val refused = parents.firstOrNull { !it.ok }
-    return KindPage(
-      listOf(stat("${entries.size}", R.string.stat_backends), stat("${parents.count { it.ok }}/${parents.size.coerceAtLeast(asked.size)}", R.string.stat_gateways_ok, refused != null || parents.size < asked.size)),
-      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + it.said) },
-      txt(R.string.list_rules),
-      entries,
-      headline =
-        txt(
-          when {
-            refused != null -> if (refused.accepted) R.string.state_backends_not_resolved else R.string.state_not_accepted
-            parents.isEmpty() -> R.string.state_no_gateway
-            else -> R.string.state_accepted
-          }
-        ),
-      problem =
-        when {
-          refused != null -> raw("${refused.name}: ") + refused.said
-          parents.isEmpty() && asked.isNotEmpty() -> txt(R.string.intg_route_no_gateway)
-          else -> null
-        },
-      links =
-        asked.mapNotNull { r ->
-          val name = r.at("name")?.text() ?: return@mapNotNull null
-          // An empty group is the core API (a Service as parent, in a mesh).
-          txt(R.string.link_gateway) to Ref(r.at("kind")?.text() ?: "Gateway", r.at("namespace")?.text() ?: ns, name, (r.at("group")?.text() ?: GATEWAY).ifEmpty { null })
-        },
-      urls = hostnames.mapNotNull { h -> HostUrl.route(h, listeners)?.let { raw(h) to it } }.toMap(),
-    )
-  }
-
-  /** The HTTP and HTTPS listeners of [gateway] a route attaches to with the parent reference [ref]: the one it names by section or port, else all. */
-  private fun attached(ref: JsonElement, gateway: JsonObject): List<GatewayListener> {
-    val section = ref.at("sectionName")?.text()
-    val port = ref.int("port")
-    return gateway.list("spec", "listeners").mapNotNull { l ->
-      if (section != null && l.at("name")?.text() != section || port != null && l.int("port") != port) return@mapNotNull null
-      val https =
-        when (l.at("protocol")?.text()) {
-          "HTTPS" -> true
-          "HTTP" -> false
-          else -> return@mapNotNull null
-        }
-      GatewayListener(l.int("port"), https, l.at("hostname")?.text())
-    }
-  }
-
-  /** A gateway an HTTPRoute attaches to: what it [said] of the route, whether all of it is good, and whether it [accepted] the route. */
-  private data class Parent(val name: String, val said: Txt, val ok: Boolean, val accepted: Boolean)
-
-  /** The conditions of a listener that are not as they should be, each as one line. */
-  private fun unmet(conditions: List<JsonElement>): List<String> =
-    conditions
-      .filter { c -> if (c.at("type")?.text() == "Conflicted") c.isTrue() else c.at("type")?.text() in LISTENER_CONDITIONS && !c.isTrue() }
-      .map { c -> "${c.at("type")?.text()} ${c.at("status")?.text()}" + why(c)?.let { " · $it" }.orEmpty() }
-
-  private val LISTENER_CONDITIONS = setOf("Accepted", "Programmed", "ResolvedRefs")
 
   // VictoriaMetrics and Prometheus operators
 

@@ -1,0 +1,31 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "ReferenceGrant",
+  "metadata": {
+    "annotations": {
+      "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"gateway.networking.k8s.io/v1beta1\",\"kind\":\"ReferenceGrant\",\"metadata\":{\"annotations\":{},\"name\":\"edge-certs\",\"namespace\":\"gwfx-certs\"},\"spec\":{\"from\":[{\"group\":\"gateway.networking.k8s.io\",\"kind\":\"Gateway\",\"namespace\":\"gwfx-edge\"}],\"to\":[{\"group\":\"\",\"kind\":\"Secret\",\"name\":\"wildcard\"}]}}\n"
+    },
+    "creationTimestamp": "2026-12-08T01:01:18Z",
+    "generation": 1,
+    "name": "edge-certs",
+    "namespace": "gwfx-certs",
+    "resourceVersion": "733",
+    "uid": "4d8f5d32-0043-4a7a-bdb9-1ffa32bb3c55"
+  },
+  "spec": {
+    "from": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "Gateway",
+        "namespace": "gwfx-edge"
+      }
+    ],
+    "to": [
+      {
+        "group": "",
+        "kind": "Secret",
+        "name": "wildcard"
+      }
+    ]
+  }
+}

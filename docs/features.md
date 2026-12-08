@@ -172,7 +172,20 @@ opens on it, marked with the time it was read, while fresh data loads.
   warnings when no Alertmanager is found), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed. Now lists no event: the warnings tile and the Events tab open
-  them.
+  them. While nothing needs a person ("Nothing needs you"), the room under
+  the tiles tells what comes next, from the lists Now reads, in two
+  sections of at most five lines, six for both, each line opening the page of what it
+  names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and
+  are not an item, with when cert-manager plans to renew them; the
+  kubeconfig's client certificate from 30 days before its end, until it is
+  an item at 14; claims whose volume is 70 % full or more, until they are
+  an item at 85 %; the CronJobs that run within the hour, suspended ones
+  aside, with in how long and at what time, from their schedule (five
+  fields or a macro such as `@hourly`) and their time zone, UTC when they
+  name none) and "Changed lately" (the last sync of each Argo CD app
+  and the latest deployed revision of each Helm release, within 7 days, the
+  newest first). A section with nothing to tell is not shown, and both go
+  as soon as an item is listed.
 - **Home-screen widget**: what needs you in one or several clusters, with
   the time it was read ("As of Mon 14:02", the weekday because the time
   alone would read as today). While a widget is on the home screen,
@@ -294,7 +307,13 @@ opens on it, marked with the time it was read, while fresh data loads.
   init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
-  Services (endpoints and their pods, ports), PVCs (who mounts them, and how
+  Services (how many endpoints are ready, its EndpointSlices one row each,
+  and the endpoints that are not ready with their pods; ports),
+  EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
+  each endpoint with its pod, node, zone and hints, and its state in words
+  when it is not ready: "not ready", "terminating", "terminating, still
+  serving"; a legacy Endpoints object opens on the plain page with a chip
+  to its Service, whose slices hold the same addresses), PVCs (who mounts them, and how
   full the volume is: a bar of what is used of its filesystem, amber from
   85 %, with the bytes, the inodes where the filesystem counts them, the
   bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
@@ -348,8 +367,23 @@ opens on it, marked with the time it was read, while fresh data loads.
   group: cert-manager Certificates (Ready, time to expiry and renewal, names,
   issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
   (primary, instances, last backup, WAL archiving) and Backups; Gateways
-  (listeners with their state, attached routes), GatewayClasses and what each
-  gateway said of an HTTPRoute; VMSingle, VMCluster, VMAgent, VMAlert, and the
+  (listeners with their state, and the routes of every kind that attach,
+  each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
+  GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
+  gateway said, accepted and backends resolved in plain words, each rule to
+  its backends with their weights, a gRPC rule by service and method; a
+  backend in another namespace that no ReferenceGrant there allows is
+  amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
+  of home", with RefNotPermitted when the gateway said it); ReferenceGrants
+  (what each lets in, "HTTPRoutes of apps may point at Services here", and
+  the routes and Gateways that point into its namespace through it). The
+  Gateway API pages know the versions of its experimental channel v1.7.0:
+  v1 and v1beta1 for Gateway, GatewayClass and HTTPRoute, v1 for GRPCRoute,
+  v1, v1alpha3 and v1alpha2 for TLSRoute, v1 and v1alpha2 for TCPRoute and
+  UDPRoute, v1 and v1beta1 for ReferenceGrant. Such a page reads its object
+  in a version it knows even when a newer one is served, and a kind served
+  only in a version it does not know opens on the plain page, with one gray
+  line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
   groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
   (Ready, revision, source).
   Network policies share one page across their families: Kubernetes
@@ -383,7 +417,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
   unfolds the full image, requests, limits and ports. Then its pods under
   their own title, the failing ones first, then those not ready. A list of
-  more than 5 rows (pods, the endpoints of a Service, the entries of a kind)
+  more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
   shows 5, worst first, and "See all" on its title: the pods of a workload
   or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
   mount a claim (`uses:pvc/data`) and the Jobs of a CronJob
@@ -808,8 +842,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   not answered), right after how the cluster is reached and signed in to and
   before access, versions and integrations: one row, "Paired · lookout-demo,
   os:admin" (the context and the roles of its certificate) or "Not paired",
-  which opens the Talos page. A talosconfig for a cluster without that
-  section is added with Paste or Scan in Settings. That page has three parts:
+  which opens the Talos page. A talosconfig for a cluster that shows no
+  such section is added from Settings while that cluster is in use: File,
+  Paste or Scan under the clusters, and the import sheet pairs it with the
+  cluster in use, which then shows the section. The "Talos resources,
+  every machine" chip of Search and Machines, and the Talos lines of
+  Machines, show only once a talosconfig is paired. That page has three parts:
   - the state, on a card in the machine color: "Paired" or "Not paired",
     what Kubernetes says of the nodes ("Kubernetes reports Talos v1.14.7 on
     6 of 6 nodes.", read from the OS image the kubelets report, so it holds
@@ -1068,11 +1106,26 @@ opens on it, marked with the time it was read, while fresh data loads.
   Talos when a talosconfig reaches a control plane), its integrations with their
   switches and Rescan (a row whose integration adds a view, Argo CD apps,
   Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
-  what was kept for the cluster. Clear cache forgets what was read for the
+  what was kept for the cluster. While Rescan runs its button is dimmed
+  and turns; when it ends, the line above the actions says what changed:
+  "6 integrations found · new: Argo CD · gone: Loki", "Nothing changed", or
+  why it failed, in the plain words of any read and the failing color.
+  Clear cache forgets what was read for the
   cluster (the saved Now and Events, every read in memory, the integrations
   found) and keeps the person's choices (pins, snoozes, recent
   objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
-  cleared or removed.
+  cleared, renamed or removed.
+  Rename, in the menu of the page, gives the cluster a name of its own,
+  kept on the phone with its other settings and never written into the
+  kubeconfig: a field opened on the name in use and selected, a clear icon, and "Use
+  the kubeconfig name" to go back (an empty field does the same). The name
+  shows wherever the cluster is named: Now's cluster pill and its sheet,
+  the rows of Settings, the title of the cluster page, the widget, the
+  headers of etcd and the Talos page, Search's "N objects indexed in"
+  line, the port-forward notification, and the target of each write,
+  shell and unlock. The cluster page keeps the context name in a line
+  under its title. Links still name the context, which is what other
+  phones know. Removing the kubeconfig forgets the names of its contexts.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it

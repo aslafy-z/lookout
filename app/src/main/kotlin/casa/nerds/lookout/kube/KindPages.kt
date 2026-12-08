@@ -54,6 +54,13 @@ data class Entry(
   val look: Boolean = false,
 )
 
+/**
+ * A list of a kind's page under its own title, after the first one: the routes of a Gateway, the
+ * incoming rules of a network policy. [empty] is said when it has no entry; [search] is what
+ * Search lists the same objects with past the cap, null to unfold them in place.
+ */
+data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null)
+
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
   OPEN,
@@ -71,21 +78,15 @@ val Entry.tap: RowTap
     }
 
 /**
- * A list of a kind's page under its own title, after the first one: the incoming rules of a
- * network policy. [search] is what Search lists the same objects with past the cap, null to
- * unfold them in place; [empty] is said when it has no entry.
- */
-data class EntryList(val title: Txt, val entries: List<Entry>, val search: String? = null, val empty: Txt? = null)
-
-/**
  * The designed top of an object's overview: what matters for its kind, read from its JSON.
  * [headline] and [problem] are the state in a few words and what is wrong with it, when the page
  * works them out itself; [links] are the objects it points at, each with the label of its chip.
  * [urls] holds, for the value of a row that is a published host, the address a browser opens.
  * A kind that holds keys and values (a ConfigMap, a Secret) lists them in [values], under
- * [listTitle]. [needsLook] marks the headline amber: the state answers but asks for a look.
- * [search] lists the entries in Search past the cap where the kind's key cannot say how, [empty]
- * is said under [listTitle] when there is no entry, and [lists] follow the entries.
+ * [listTitle]. [lists] come after [entries], each under its own title. [needsLook] marks the
+ * headline amber: the state answers but asks for a look. [search] lists the entries in Search
+ * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
+ * there is no entry.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -97,9 +98,9 @@ data class KindPage(
   val links: List<Pair<Txt, Ref>> = emptyList(),
   val urls: Map<Txt, String> = emptyMap(),
   val values: List<KeyValue> = emptyList(),
+  val lists: List<EntryList> = emptyList(),
   val needsLook: Boolean = false,
   val search: String? = null,
-  val lists: List<EntryList> = emptyList(),
   val empty: Txt? = null,
 )
 

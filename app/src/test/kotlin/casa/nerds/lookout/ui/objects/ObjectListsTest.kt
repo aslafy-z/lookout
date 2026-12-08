@@ -2,7 +2,6 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
-import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KindName
@@ -38,11 +37,9 @@ class ObjectListsTest {
   }
 
   @Test
-  fun endpointsAndEntriesPutWhatIsWrongFirstAndKeepTheirOrderOtherwise() {
-    val eps = listOf(Endpoint("10.0.0.1", true, "a"), Endpoint("10.0.0.2", false, "b"), Endpoint("10.0.0.3", true, "c"))
-    assertEquals(listOf("b", "a", "c"), ObjectLists.endpoints(eps).map { it.pod })
-    val entries = listOf(Entry("job-3", ok = true), Entry("job-2", ok = false), Entry("job-1"))
-    assertEquals(listOf("job-2", "job-3", "job-1"), ObjectLists.entries(entries).map { it.title })
+  fun entriesPutWhatIsWrongFirstAndKeepTheirOrderOtherwise() {
+    val entries = listOf(Entry("job-3", ok = true), Entry("job-2", ok = false), Entry("look", look = true), Entry("job-1"))
+    assertEquals(listOf("job-2", "look", "job-3", "job-1"), ObjectLists.entries(entries).map { it.title })
   }
 
   @Test

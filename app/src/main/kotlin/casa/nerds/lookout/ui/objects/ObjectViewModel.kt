@@ -28,6 +28,9 @@ import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Endpoint
+import casa.nerds.lookout.kube.EndpointSlices
+import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.IntegrationPages
@@ -330,7 +333,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       _state.value =
         try {
           val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
-          cluster = app.clusters.selected.value?.context
+          cluster = app.clusters.selected.value?.let(app.clusters::nameOf)
           this@ObjectViewModel.data = data
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
@@ -421,9 +424,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
-        if (key.kind == "Service" && ns != null)
-          runCatching { client.raw("/apis/discovery.k8s.io/v1/namespaces/$ns/endpointslices?labelSelector=" + java.net.URLEncoder.encode("kubernetes.io/service-name=${key.name}", "UTF-8")) }.getOrNull()
-        else null
+        val version = if (key.kind == "Service" && ns != null) versionOf(EndpointSlices.GROUP, "EndpointSlice") else null
+        if (version != null) runCatching { client.raw(EndpointSlices.listPath(version, ns!!, key.name)) }.getOrNull() else null
       }
     val raw = objectRead.await()
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
@@ -570,11 +572,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         facts = ObjectFacts.service(raw)
         urls = ObjectFacts.serviceUrls(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
-        endpoints = endpointSlices.await()?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }?.let(ObjectLists::endpoints)
-        val eps = endpoints.orEmpty()
+        val slices = endpointSlices.await()
+        val all = slices?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
+        val eps = all.orEmpty()
         headline = if (eps.isEmpty()) txt(R.string.object_no_endpoint) else txt(R.string.object_endpoints_ready, eps.count { it.ready }, eps.size)
+        // The table of every endpoint is on the page of its slice: the Service lists its slices and the endpoints not ready.
+        endpoints = eps.filter { !it.ready }
+        slices?.let { page = KindPage(listTitle = txt(R.string.list_endpoint_slices), entries = EndpointSlices.rows(it)) }
         // A selector that matches no ready pod is a Service that drops its traffic.
-        if (selector.isNotEmpty() && endpoints != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
+        if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
       }
       else -> {
         // Any other kind, CRDs included: the condition most kinds report, or else the phase.
@@ -586,9 +592,23 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        val gateways = if (designed) gateways(client, type, raw, versionOf) else Gateways(emptyList(), emptyList())
-        (if (designed) policy?.let { policyPage(client, it) } ?: IntegrationPages.of(type.group, key.kind, raw, gateways = gateways.read) else null)?.let { designedPage ->
-          page = designedPage.copy(rows = designedPage.rows + gateways.unread)
+        val designedPage =
+          when {
+            !designed -> null
+            type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
+            type.group == GatewayPages.GROUP -> {
+              val related = GatewayReads.related(client, key.kind, raw, versionOf)
+              // A Gateway a route names that could not be read is told in a row: the route's own status still says whether it took the route.
+              val unread = related.unread.map { (name, e) -> txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(e).sentence) }
+              GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
+            }
+            policy != null -> policyPage(client, policy)
+            else -> IntegrationPages.of(type.group, key.kind, raw)
+          }
+        // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
+        if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
+        designedPage?.let { designedPage ->
+          page = designedPage
           designedPage.headline?.let {
             headline = it
             problem = designedPage.problem
@@ -634,7 +654,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       labels = ObjectFacts.labels(raw),
       annotations = ObjectFacts.annotations(raw),
       endpoints = endpoints,
-      page = page?.let { it.copy(entries = ObjectLists.entries(it.entries)) },
+      page = page?.let { it.copy(entries = ObjectLists.entries(it.entries), lists = it.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }) },
       urls = urls,
       rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null,
       path = type.path(key.namespace, key.name),
@@ -695,32 +715,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
     // A run the CronJob removed since its owners were listed is simply not found.
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
-  }
-
-  /** The Gateways an HTTPRoute names that were [read], and a row for each that could not be, with why. */
-  private class Gateways(val read: List<JsonObject>, val unread: List<Pair<Txt, Txt>>)
-
-  /**
-   * The Gateways an HTTPRoute names as parents, for the scheme and port its hostnames open on, at
-   * the version Lookout knows that the cluster serves. One that cannot be read is told in a row of
-   * the page: the route's own status still says whether its parents took it.
-   */
-  private suspend fun gateways(client: KubeClient, type: ResourceType, route: JsonObject, versionOf: VersionOf): Gateways = coroutineScope {
-    if (type.group != IntegrationPages.GATEWAY || key.kind != "HTTPRoute") return@coroutineScope Gateways(emptyList(), emptyList())
-    val version = versionOf(IntegrationPages.GATEWAY, "Gateway") ?: return@coroutineScope Gateways(emptyList(), emptyList())
-    val gateway = ResourceType("Gateway", IntegrationPages.GATEWAY, version, "gateways", namespaced = true)
-    val reads =
-      (route.path("spec", "parentRefs") as? kotlinx.serialization.json.JsonArray).orEmpty()
-        .mapNotNull { it as? JsonObject }
-        .filter { (it.path("kind")?.str() ?: "Gateway") == "Gateway" && (it.path("group")?.str() ?: IntegrationPages.GATEWAY) == IntegrationPages.GATEWAY }
-        .mapNotNull { ref -> ref.path("name")?.str()?.let { (ref.path("namespace")?.str() ?: key.namespace) to it } }
-        .distinct()
-        .map { (namespace, name) -> async { "$namespace/$name" to runCatching { client.raw(gateway.path(namespace, name)) } } }
-        .awaitAll()
-    Gateways(
-      reads.mapNotNull { it.second.getOrNull() },
-      reads.mapNotNull { (name, read) -> read.exceptionOrNull()?.let { txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(it).sentence) } },
-    )
   }
 
   companion object {

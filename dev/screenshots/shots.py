@@ -146,6 +146,32 @@ def status_bar(on):
     demo("-e", "command", "notifications", "-e", "visible", "false")
 
 
+def endpoint_slice(namespace, service):
+    """The name of the demo's EndpointSlice of the Service [service] of [namespace]."""
+    slices = DATA["lists"]["discovery.k8s.io/v1/endpointslices"]
+    return next(s["metadata"]["name"] for s in slices if s["metadata"]["namespace"] == namespace and s["metadata"].get("labels", {}).get("kubernetes.io/service-name") == service)
+
+
+def gateway_pages(theme):
+    """The Gateway with its routes, a route refused by the gateway, a ReferenceGrant, a Service and one of its EndpointSlices."""
+    gw = "gateway.networking.k8s.io"
+    link(f"object/Gateway.{gw}/gateway/main", "Programmed", "Listeners")
+    scroll_to("Routes")
+    adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
+    time.sleep(1)
+    shot("gateway", theme)
+    link(f"object/GRPCRoute.{gw}/home/frigate-detector", "Backends not resolved", "Refused")
+    shot("route-refused", theme)
+    link(f"object/TCPRoute.{gw}/gateway/postgres", "Accepted", "pg-main-rw")
+    shot("route-tcp", theme)
+    link(f"object/ReferenceGrant.{gw}/databases/gateway-routes", "Used by")
+    shot("reference-grant", theme)
+    link("object/service/media/immich-machine-learning", "Endpoint slices")
+    shot("service", theme)
+    link(f"object/EndpointSlice.discovery.k8s.io/media/{endpoint_slice('media', 'immich-machine-learning')}", "endpoints ready", "Address type")
+    shot("endpoint-slice", theme)
+
+
 def walk(theme):
     adb("shell", "pm", "clear", PACKAGE)
     adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
@@ -198,6 +224,7 @@ def walk(theme):
     shot("object", theme, readme="object")
     link(f"logs/media/{jellyfin}", "Previous run")
     shot("pod-logs", theme)
+    gateway_pages(theme)
     link("object/Application.argoproj.io/argocd/home", "Argo CD application")
     shot("argo", theme, readme="argo")
     # A Release link without a namespace opens the list of releases.
@@ -237,6 +264,12 @@ def walk(theme):
     shot("settings", theme)
     tap("lookout-demo", "Integrations")
     shot("cluster", theme, readme="cluster")
+    # The same cluster on a day when nothing needs a person: a new process, which reads it again.
+    adb("shell", "am", "force-stop", PACKAGE)
+    at_capture()
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ez", "demo_quiet", "true")
+    wait("Nothing needs you", "Coming up", "recyclarr", "pg-main-1", "Changed lately")
+    shot("now-quiet", theme)
 
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

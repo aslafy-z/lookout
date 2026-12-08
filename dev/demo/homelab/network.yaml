@@ -1,6 +1,8 @@
-# How the homelab is reached: a cert-manager issuer, one Gateway and an HTTPRoute per
-# application. No controller runs: the status is the fixture. The Certificates are in
-# status.yaml.
+# How the homelab is reached: a cert-manager issuer, one Gateway, an HTTPRoute per application
+# (routes.sh), and the routes of other kinds: PostgreSQL and the MQTT broker over TCP, the gRPC
+# API of Argo CD passed through over TLS, and a gRPC route to a Service of another namespace
+# that no ReferenceGrant opens. No controller runs: the status is the fixture. The
+# Certificates are in status.yaml.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata: {name: letsencrypt}
@@ -62,6 +64,9 @@ spec:
     hostname: "*.lab.example.com"
     allowedRoutes: {namespaces: {from: All}}
     tls: {certificateRefs: [{name: lab-wildcard-tls}]}
+  - {name: tls, port: 8443, protocol: TLS, tls: {mode: Passthrough}, allowedRoutes: {namespaces: {from: All}}}
+  - {name: postgres, port: 5432, protocol: TCP, allowedRoutes: {namespaces: {from: Same}}}
+  - {name: mqtt, port: 1883, protocol: TCP, allowedRoutes: {namespaces: {from: All}}}
 status:
   addresses: [{type: IPAddress, value: 192.168.1.240}]
   conditions:
@@ -75,8 +80,99 @@ status:
     - {type: Programmed, status: "True", reason: Programmed}
     - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
   - name: https
-    attachedRoutes: 10
+    attachedRoutes: 11
     conditions:
     - {type: Accepted, status: "True", reason: Accepted}
     - {type: Programmed, status: "True", reason: Programmed}
     - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
+  - name: tls
+    attachedRoutes: 1
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "True", reason: Programmed}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
+  - name: postgres
+    attachedRoutes: 1
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "True", reason: Programmed}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
+  - name: mqtt
+    attachedRoutes: 1
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted}
+    - {type: Programmed, status: "True", reason: Programmed}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata: {name: postgres, namespace: gateway}
+spec:
+  parentRefs: [{name: main, sectionName: postgres}]
+  rules:
+  - backendRefs: [{name: pg-main-rw, namespace: databases, port: 5432}]
+status:
+  parents:
+  - parentRef: {name: main, sectionName: postgres}
+    controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted, message: Route is accepted}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs, message: Resolved all the Object references for the Route}
+---
+# Lets the TCPRoute of the gateway namespace reach the primary of the PostgreSQL cluster.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata: {name: gateway-routes, namespace: databases}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: TCPRoute, namespace: gateway}]
+  to: [{group: "", kind: Service, name: pg-main-rw}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata: {name: mqtt, namespace: home}
+spec:
+  parentRefs: [{name: main, namespace: gateway, sectionName: mqtt}]
+  rules:
+  - backendRefs: [{name: mosquitto, port: 1883}]
+status:
+  parents:
+  - parentRef: {name: main, namespace: gateway, sectionName: mqtt}
+    controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted, message: Route is accepted}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs, message: Resolved all the Object references for the Route}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata: {name: argocd-grpc, namespace: argocd}
+spec:
+  parentRefs: [{name: main, namespace: gateway, sectionName: tls}]
+  hostnames: [argocd-grpc.lab.example.com]
+  rules:
+  - backendRefs: [{name: argocd-server, port: 443}]
+status:
+  parents:
+  - parentRef: {name: main, namespace: gateway, sectionName: tls}
+    controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted, message: Route is accepted}
+    - {type: ResolvedRefs, status: "True", reason: ResolvedRefs, message: Resolved all the Object references for the Route}
+---
+# Frigate's object detection on the machine-learning service of Immich: no ReferenceGrant in
+# media lets routes of home in, so the gateway refuses the backend.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata: {name: frigate-detector, namespace: home}
+spec:
+  parentRefs: [{name: main, namespace: gateway, sectionName: https}]
+  hostnames: [detector.lab.example.com]
+  rules:
+  - matches: [{method: {service: frigate.Detector, method: Detect}}]
+    backendRefs: [{name: immich-machine-learning, namespace: media, port: 3003}]
+status:
+  parents:
+  - parentRef: {name: main, namespace: gateway, sectionName: https}
+    controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    conditions:
+    - {type: Accepted, status: "True", reason: Accepted, message: Route is accepted}
+    - {type: ResolvedRefs, status: "False", reason: RefNotPermitted, message: "Backend ref to Service media/immich-machine-learning not permitted by any ReferenceGrant"}

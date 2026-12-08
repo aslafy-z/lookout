@@ -128,8 +128,8 @@ object NetworkPolicyPages {
       }
     val lists =
       listOfNotNull(
-        EntryList(txt(R.string.list_incoming), lines(ingress, named), empty = txt(R.string.netpol_no_incoming_rule)).takeIf { TrafficDirection.INGRESS in policy.governs || ingress.isNotEmpty() },
-        EntryList(txt(R.string.list_outgoing), lines(egress, emptyMap()), empty = txt(R.string.netpol_no_outgoing_rule)).takeIf { TrafficDirection.EGRESS in policy.governs || egress.isNotEmpty() },
+        EntryList("incoming", txt(R.string.list_incoming), lines(ingress, named), empty = txt(R.string.netpol_no_incoming_rule)).takeIf { TrafficDirection.INGRESS in policy.governs || ingress.isNotEmpty() },
+        EntryList("outgoing", txt(R.string.list_outgoing), lines(egress, emptyMap()), empty = txt(R.string.netpol_no_outgoing_rule)).takeIf { TrafficDirection.EGRESS in policy.governs || egress.isNotEmpty() },
       )
     return KindPage(
       stats,
