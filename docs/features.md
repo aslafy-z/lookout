@@ -15,7 +15,8 @@ window. A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet, which only switches: a tap on a cluster puts it in use and
 closes the sheet, and its last row opens Settings, where clusters are added
-and each has its page. Every
+and each has its page; there too, the radio of a cluster puts it in use and
+the rest of its row opens its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines
 fill in part by part as calls answer.
