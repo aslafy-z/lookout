@@ -173,6 +173,11 @@ what a homelab runs, healthy overall:
   monitors, six OSDs): about 100 pods, with requests that fill two thirds of
   the workers, ConfigMaps, Secrets with made-up values, claims, CronJobs
   and their past runs.
+- `velero`: a storage location, a nightly schedule of the applications
+  with their volumes and an hourly one of the home automation, and their
+  last backups, all fine (`homelab/backups.yaml`). The capture of
+  2026-12-07 got them from that file applied as a capture would read it,
+  not from a new run of `dev:demo`.
 - Three Helm releases, installed with the `helm` CLI (Helm 3 through mise
   when it is not on the PATH) by `dev/demo/helm.sh`: `home/homepage` (an
   install, two upgrades and a rollback to the second revision),
