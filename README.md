@@ -325,7 +325,9 @@ Each line opens on its detail. The full description of every screen is in
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD
   sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, cert-manager renew,
-  CloudNativePG restart and switch primary, Alertmanager silence and expire.
+  CloudNativePG restart and switch primary, Velero back up now, pause and
+  unpause a schedule, restore and delete a backup (through a
+  DeleteBackupRequest), Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock. Alertmanager has no
   dry run: its sheet counts the firing alerts a silence covers instead.

@@ -2809,4 +2809,29 @@
     <string name="label_velero_node">Node</string>
     <string name="label_velero_mover">Copied by</string>
     <string name="label_velero_snapshot">Snapshot</string>
+    <!-- Velero: actions -->
+    <string name="write_velero_backup_now">Back up now</string>
+    <string name="write_velero_backup_now_title">Back up now</string>
+    <string name="write_velero_backup_now_effect">Velero makes a backup now from this schedule\'s template. The schedule\'s next run stays as planned.</string>
+    <string name="write_velero_backup_name">Backup %1$s</string>
+    <string name="write_velero_backup_created">Backup %1$s created</string>
+    <string name="write_velero_pause">Pause</string>
+    <string name="write_velero_unpause">Unpause</string>
+    <string name="write_velero_pause_title">Pause schedule</string>
+    <string name="write_velero_unpause_title">Unpause schedule</string>
+    <string name="write_velero_pause_effect">Velero makes no backup from this schedule until it is unpaused.</string>
+    <string name="write_velero_unpause_effect">Velero makes backups from this schedule again, from its next run.</string>
+    <string name="write_velero_restore">Restore</string>
+    <string name="write_velero_restore_title">Restore backup</string>
+    <string name="write_velero_restore_effect">Velero puts back everything this backup holds, in the namespaces it was taken from. What exists there already is kept as it is.</string>
+    <string name="write_velero_restore_detail">Volumes come back only where their claim does not exist any more. To restore into other namespaces, use velero restore create with --namespace-mappings.</string>
+    <string name="write_velero_restore_name">Restore %1$s</string>
+    <string name="write_velero_restore_created">Restore %1$s created</string>
+    <string name="write_velero_delete_title">Delete backup</string>
+    <string name="write_velero_delete_effect">Velero deletes the backup, its files in the storage location and its volume snapshots.</string>
+    <string name="write_velero_delete_risk">No restore can use it after. This cannot be undone.</string>
+    <string name="write_velero_no_name">The new object has no name</string>
+    <string name="write_velero_no_uid">The backup was read without its uid</string>
+    <string name="write_open_backup">Open backup</string>
+    <string name="write_open_restore">Open restore</string>
 </resources>

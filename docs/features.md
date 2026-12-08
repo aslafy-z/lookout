@@ -1676,6 +1676,20 @@ own tool does:
   HelmRelease upgrade), Suspend and Resume.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status).
+- Velero Schedules: Back up now, a Backup made from the schedule's
+  template, labelled with `velero.io/schedule-name` and named after the
+  second it was asked for, as `velero backup create --from-schedule` and a
+  scheduled run make it (the schedule's next run does not move); Pause and
+  Unpause (`spec.paused`, as `velero schedule pause`).
+- Velero Backups: Restore, of a backup that completed or partly failed: a
+  Restore of the whole backup into the namespaces it was taken from, as
+  `velero restore create --from-backup` without a filter (what exists there
+  already is kept as it is; another namespace needs the velero command
+  line). Delete, in the menu, creates a DeleteBackupRequest labelled with
+  the backup's name and uid, as `velero backup delete` does: Velero then
+  removes the backup's files and snapshots with it. A plain delete of the
+  object is not offered: Velero would sync it back from the storage
+  location, or leave its files behind.
 - Helm releases take no write: a rollback, an uninstall or an upgrade runs
   hooks and rewrites release records in ways only Helm does safely. Use
   `helm`, or the Flux HelmRelease when there is one.
