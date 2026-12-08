@@ -334,7 +334,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
-          val index = if (key.kind == "Namespace" && type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
+          val index = if (key.kind == "Namespace" && served.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
           val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index) } }
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
