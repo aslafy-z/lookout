@@ -228,6 +228,22 @@
         <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
     </plurals>
+    <string name="now_coming_up">Coming up</string>
+    <string name="now_lately">Changed lately</string>
+    <string name="now_ahead_certificate">Certificate · %1$s · ends in %2$s</string>
+    <string name="now_ahead_certificate_renews">Certificate · %1$s · ends in %2$s, renews in %3$s</string>
+    <plurals name="now_ahead_kubeconfig">
+        <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then.</item>
+        <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then.</item>
+    </plurals>
+    <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
+    <string name="now_change_argo">Argo CD app · synced · %1$s</string>
+    <string name="now_change_argo_revision">Argo CD app · synced to %1$s · %2$s</string>
+    <string name="now_change_helm">Helm release · %1$s · revision %2$d · %3$s</string>
+    <plurals name="now_quiet_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
     <string name="events_none_warning">No warning events right now.</string>
     <string name="events_none">No events right now.</string>
     <string name="events_object">object</string>
