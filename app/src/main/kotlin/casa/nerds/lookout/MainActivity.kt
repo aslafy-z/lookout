@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.ui.forward.ForwardsList
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -140,7 +141,11 @@ class MainActivity : FragmentActivity() {
 
   /** Starts the install of the downloaded release when this open calls for it ([Updater.installOnOpen]). */
   private fun installOnOpen(tapped: Boolean) {
-    lifecycleScope.launch { if (app.updater.installOnOpen(tapped)) installUpdate() }
+    lifecycleScope.launch {
+      // onStart runs before the lifecycle reaches STARTED, which installUpdate needs.
+      lifecycle.withStarted {}
+      if (app.updater.installOnOpen(tapped)) installUpdate()
+    }
   }
 
   override fun onStop() {
