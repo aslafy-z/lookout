@@ -214,7 +214,12 @@ ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screen
 clears its data, explores the demo from the introduction and walks a fixed
 list of screens: `intro`, `now`, `crash-logs`, `workload`, `refused` (a
 restart the demo declines), `pod`, `object`, `pod-logs`, `argo`, `events`,
-`search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`. The
+`search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
+`now-quiet`. The last one is Now on a day when nothing needs a person: a
+debug build started with the `demo_quiet` extra (`--ez demo_quiet true`)
+answers as `demo/DemoQuiet.kt` says, the same data set without its failing
+workloads, its alerts and its failed Helm revision, with a certificate and a
+volume some way from their limit. The
 demo's data was captured at one moment (`capturedAt` of
 `assets/demo/cluster.json`): the app is started with that instant as the
 demo's clock (the `demo_now` extra, read by debug builds only) and the
