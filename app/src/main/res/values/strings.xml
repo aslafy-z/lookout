@@ -1518,6 +1518,21 @@
     <string name="fleet_control_plane">control plane</string>
     <string name="fleet_worker">worker</string>
     <string name="fleet_link">link %1$s, handshake %2$s</string>
+    <string name="fleet_group_by_pool">By pool</string>
+    <string name="fleet_group_by_zone">By zone</string>
+    <string name="fleet_group_by_role">By role</string>
+    <string name="fleet_group_by_none">Ungrouped</string>
+    <string name="fleet_grid">Grid</string>
+    <string name="fleet_group_no_pool">no pool</string>
+    <string name="fleet_group_down">%1$d down</string>
+    <string name="fleet_group_look">%1$d to look at</string>
+    <string name="fleet_group_waiting">%1$d with pods waiting</string>
+    <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
+    <plurals name="fleet_services_unhealthy"><item quantity="one">%1$d service unhealthy</item><item quantity="other">%1$d services unhealthy</item></plurals>
+    <string name="fleet_link_state">link %1$s</string>
+    <string name="fleet_load_short">load %1$s on %2$d CPUs</string>
+    <string name="fleet_cpu_short">CPU %1$d%%</string>
+    <string name="fleet_memory_short">memory %1$d%%</string>
     <string name="fleet_talos_silent">Talos API not answering</string>
     <string name="fleet_failing">%1$d failing</string>
     <string name="fleet_pending">%1$d pending</string>

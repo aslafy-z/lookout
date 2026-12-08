@@ -23,6 +23,7 @@ import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.demo.DemoData
 import casa.nerds.lookout.demo.DemoHttp
 import casa.nerds.lookout.demo.DemoTalos
+import casa.nerds.lookout.store.MachinesViewStore
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
@@ -84,6 +85,9 @@ class LookoutApplication : Application() {
     private set
 
   lateinit var snoozes: SnoozeStore
+    private set
+
+  lateinit var machinesViews: MachinesViewStore
     private set
 
   /** Every list call of every cluster waits its turn here. */
@@ -225,6 +229,7 @@ class LookoutApplication : Application() {
     talos = TalosStore(this)
     recents = RecentStore(this)
     snoozes = SnoozeStore(this)
+    machinesViews = MachinesViewStore(getSharedPreferences("machines", MODE_PRIVATE))
     integrations = Integrations(this).also { it.diagnose = ::failure }
     lock = AppLock(this)
     theme = ThemeSetting(this)
@@ -304,6 +309,7 @@ class LookoutApplication : Application() {
     eventSnapshots.forget(gone)
     helmSnapshots.forget(gone)
     shellSettings.forget(gone)
+    machinesViews.forget(gone)
     signIns.forget(gone)
     oidcTokens.forget(gone)
     cloudSignIns.forget(gone)
@@ -319,17 +325,17 @@ class LookoutApplication : Application() {
 
   private val demoClock = { demoNow ?: Instant.now() }
 
-  /** What the demo cluster answers, read from the app's assets on its first call. */
-  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoMachines }, demoClock) } }
-
-  /** What the demo's machines answer, read from the app's assets on their first call. */
-  private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, demoClock) } }
-
   /**
    * How many made-up nodes the demo cluster lists after its own: set by a debug or a profile
    * build started with the `demo_machines` extra, to look at the Machines tab of a large cluster.
    */
   @Volatile var demoMachines: Int = 0
+
+  /** What the demo cluster answers, read from the app's assets on its first call. */
+  private val demo by lazy { assets.open(DEMO_DATA).use { DemoApi(DemoData.read(it), { demoMachines }, demoClock) } }
+
+  /** What the demo's machines answer, read from the app's assets on their first call. */
+  private val demoTalos by lazy { assets.open(DEMO_TALOS).use { DemoTalos.read(it, demoClock) } }
 
   private suspend fun kubeClient(cluster: StoredCluster): KubeClient {
     if (cluster.demo) return KubeClient(DemoHttp.SERVER, DemoHttp.client(baseHttp) { demo })

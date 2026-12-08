@@ -3,7 +3,9 @@
 
 On the emulator named by ANDROID_SERIAL: installs the debug build, starts it with a clean state
 for each theme, explores the demo from the introduction, and walks a fixed list of screens,
-saving build/shots/<screen>-<theme>.png. With --readme it also writes the screenshots the README
+saving build/shots/<screen>-<theme>.png, then
+looks at the Machines tab of the same demo with 194 made-up nodes more (the `demo_machines`
+extra). With --readme it also writes the screenshots the README
 is drawn from (docs/screenshots) and draws the README images (compose.py).
 
 The pictures are the same at every run. The demo's data was captured at one moment
@@ -35,6 +37,7 @@ README_SHOTS = ROOT / "docs/screenshots"
 PACKAGE = "casa.nerds.lookout"
 DATA = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())
 CAPTURED = DATA["capturedAt"]
+LARGE = 194
 CAPTURED_MS = int(datetime.fromisoformat(CAPTURED.replace("Z", "+00:00")).timestamp() * 1000)
 
 serial = os.environ.get("ANDROID_SERIAL", "")
@@ -212,6 +215,36 @@ def walk(theme):
     shot("settings", theme)
     tap("lookout-demo", "Integrations")
     shot("cluster", theme, readme="cluster")
+    large(theme)
+
+
+def large(theme):
+    """The demo as a large cluster: its six machines and LARGE made-up nodes, which a debug build lists when asked."""
+    adb("shell", "am", "force-stop", PACKAGE)
+    at_capture()
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/.MainActivity", "--es", "demo_now", CAPTURED, "--ei", "demo_machines", str(LARGE))
+    wait("need you")
+    at_capture()
+    tap("Machines", f"/{LARGE + 6} ready", "By pool")
+    shot("machines-large", theme)
+    tap("By zone", "rack-a")
+    shot("machines-large-zone", theme)
+    tap("By pool", "general")
+    tap("Grid", "ingress")
+    shot("machines-large-grid", theme)
+    tap("Grid", "others as expected")
+    tap("Search", "Browse")
+    adb("shell", "input", "text", "pool:batch")
+    wait("batch-")
+    no_keyboard()
+    shot("search-pool", theme)
+    link("now", "need you")
+    tap("Settings", "Clusters")
+    tap("lookout-demo", "Integrations")
+    scroll_to("Group nodes by label")
+    tap("Change", "Labels the nodes carry")
+    shot("pool-label", theme)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

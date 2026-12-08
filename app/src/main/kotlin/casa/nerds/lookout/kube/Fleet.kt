@@ -50,6 +50,12 @@ data class FleetMachine(
   val health: MachineHealth? = null,
   /** What the fleet's health rules found about it, one line each. */
   val findings: List<FleetFinding> = emptyList(),
+  /** Its roles other than the control plane's, from its `node-role.kubernetes.io/` labels. */
+  val roles: List<String> = emptyList(),
+  /** The pool it belongs to ([NodePools]); null when nothing tells one. */
+  val pool: NodePool? = null,
+  /** The pressure conditions its kubelet reports: MemoryPressure, DiskPressure, PIDPressure. */
+  val pressures: List<String> = emptyList(),
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -59,7 +65,7 @@ data class FleetMachine(
 
   /** Something about the machine itself, not what runs on it. */
   val down: Boolean
-    get() = !ready || cordoned || unhealthyServices.isNotEmpty() || (link != null && link != "up") || health?.troubled == true
+    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || (link != null && link != "up") || health?.troubled == true
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
@@ -89,7 +95,7 @@ enum class MachineRank {
   companion object {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
-     * [flagged] is what else is said of the machine itself (cordoned, a Talos service unhealthy,
+     * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
      * a KubeSpan link down, a stage or a clock that is off). A load however high, and pods
      * however many that fail or are degraded, are a look: the machine still answers.
      */
@@ -112,6 +118,93 @@ data class FleetSite(val zone: String?, val machines: List<FleetMachine>) {
     get() = machines.any { it.trouble }
 }
 
+/** What the Machines tab groups a large cluster by. */
+enum class FleetGrouping {
+  POOL,
+  ZONE,
+  ROLE,
+  NONE,
+}
+
+/** What a group of machines is: [FleetGroup.name] is then a pool, a zone or a role. */
+enum class GroupKind {
+  CONTROL_PLANE,
+  POOL,
+  ZONE,
+  ROLE,
+  ALL,
+}
+
+/** How much of a group the Machines tab shows. */
+enum class Fold {
+  /** Its header alone. */
+  FOLDED,
+
+  /** The machines that need a look, and a line for the others. */
+  TROUBLE,
+  OPEN,
+}
+
+/**
+ * Machines that share a pool, a zone or a role, worst first. [name] is null for the control
+ * planes, for every machine at once, and for the machines no pool, zone or role names.
+ */
+data class FleetGroup(val kind: GroupKind, val name: String?, val machines: List<FleetMachine>) {
+  /** Its place in what is kept per group: unique among the groups of a grouping. */
+  val key: String = kind.name + "/" + name.orEmpty()
+
+  val ready: Int = machines.count { it.ready }
+
+  /** The rank of its worst machine: the glyph of its header. */
+  val worst: MachineRank = machines.minOf { it.rank }
+
+  /** How many of its machines are not [MachineRank.FINE]; they are the first of [machines]. */
+  val troubled: Int = machines.count { it.rank != MachineRank.FINE }
+}
+
+/** When the Machines tab leaves the cards for rows, and when it folds its groups. */
+object FleetLayout {
+  /**
+   * A card is about 130 dp, so a phone shows five at once: up to 12 machines are within two
+   * flings and keep the cards. Beyond, a machine is a row of 48 dp, sixteen to a screen.
+   */
+  const val CARDS_UP_TO = 12
+
+  /**
+   * Up to 20 machines, the rows and their headers fit in a screen and a half and every group
+   * is open. Beyond, a group as expected folds to its header, so what needs a look stays on
+   * the first screen.
+   */
+  const val OPEN_UP_TO = 20
+
+  /** A group in trouble with at most this many machines as expected shows them all. */
+  private const val FEW = 3
+
+  fun compact(machines: Int): Boolean = machines > CARDS_UP_TO
+
+  /**
+   * How much of [group] shows until the person folds or unfolds it, in a cluster of [machines].
+   * As a [grid] every group is open: a cell is small enough for the whole cluster to show.
+   */
+  fun fold(group: FleetGroup, machines: Int, grid: Boolean = false): Fold {
+    val troubled = group.troubled
+    return when {
+      grid || machines <= OPEN_UP_TO || group.kind == GroupKind.ALL -> Fold.OPEN
+      troubled == 0 -> Fold.FOLDED
+      group.machines.size - troubled > FEW -> Fold.TROUBLE
+      else -> Fold.OPEN
+    }
+  }
+
+  /** The machines of [group] that show when it is [fold]. */
+  fun shown(group: FleetGroup, fold: Fold): List<FleetMachine> =
+    when (fold) {
+      Fold.FOLDED -> emptyList()
+      Fold.TROUBLE -> group.machines.take(group.troubled)
+      Fold.OPEN -> group.machines
+    }
+}
+
 data class FleetSummary(val ready: Int, val machines: Int, val sites: Int)
 
 object Fleet {
@@ -126,6 +219,8 @@ object Fleet {
       address = n.internalIp,
       zone = n.metadata.labels[ZONE],
       controlPlane = n.isControlPlane,
+      roles = NodePools.roles(n.metadata.labels),
+      pressures = n.pressures,
       ready = ready,
       notReadyFor = if (!ready) since?.let { Duration.between(it, now) } else null,
       cordoned = n.spec.unschedulable,
@@ -137,6 +232,12 @@ object Fleet {
       kubelet = n.status.nodeInfo.kubeletVersion,
       runsTalos = n.runsTalos,
     )
+  }
+
+  /** Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person chose for the cluster. */
+  fun machines(nodes: List<KubeNode>, now: Instant = Instant.now(), poolLabel: String? = null): List<FleetMachine> {
+    val pools = NodePools.of(nodes.map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations) }, poolLabel)
+    return nodes.map { n -> machine(n, now).let { m -> pools[m.name]?.let { m.copy(pool = it) } ?: m } }
   }
 
   /** The machines that run Talos and have an address the Talos API can forward to, by name. */
@@ -185,8 +286,56 @@ object Fleet {
   fun sites(machines: List<FleetMachine>): List<FleetSite> =
     machines
       .groupBy { it.zone }
-      .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(compareByDescending<FleetMachine> { it.rank == MachineRank.DOWN }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name })) }
+      .map { (zone, ms) -> FleetSite(zone, ms.sortedWith(WORST_FIRST)) }
       .sortedWith(compareBy<FleetSite> { it.zone == null }.thenByDescending { site -> site.machines.any { it.rank == MachineRank.DOWN } }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.zone })
+
+  /** Machines that do not answer first, then by what is said of the machine, then pods in trouble, control planes, then by name. */
+  private val WORST_FIRST = compareByDescending<FleetMachine> { it.rank == MachineRank.DOWN }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name }
+
+  /**
+   * [machines] in the groups of [grouping], each with its machines worst first. The control
+   * planes are a group of their own, the first, whatever the grouping; a cluster that shows
+   * none (a managed one) has no such group. Then the groups by their worst machine, by name
+   * among equals, and the machines that nothing groups last. [FleetGrouping.NONE] is one group
+   * of every machine.
+   */
+  fun groups(machines: List<FleetMachine>, grouping: FleetGrouping): List<FleetGroup> {
+    if (grouping == FleetGrouping.NONE) return if (machines.isEmpty()) emptyList() else listOf(FleetGroup(GroupKind.ALL, null, machines.sortedWith(WORST_FIRST)))
+    val (control, others) = machines.partition { it.controlPlane }
+    val kind =
+      when (grouping) {
+        FleetGrouping.POOL -> GroupKind.POOL
+        FleetGrouping.ZONE -> GroupKind.ZONE
+        else -> GroupKind.ROLE
+      }
+    val rest =
+      others
+        .groupBy { m ->
+          when (grouping) {
+            FleetGrouping.POOL -> m.pool?.name
+            FleetGrouping.ZONE -> m.zone
+            else -> m.roles.firstOrNull()
+          }
+        }
+        .map { (name, ms) -> FleetGroup(kind, name, ms.sortedWith(WORST_FIRST)) }
+        .sortedWith(compareBy<FleetGroup> { it.name == null }.thenBy { it.worst }.thenBy { it.name })
+    return listOfNotNull(control.takeIf { it.isNotEmpty() }?.let { FleetGroup(GroupKind.CONTROL_PLANE, null, it.sortedWith(WORST_FIRST)) }) + rest
+  }
+
+  /**
+   * How [machines] are grouped until the person chooses: by pool when the pools tell them
+   * apart, else by zone when the zones do, else by pool when there is one, else by role, which
+   * at least sets the control planes apart.
+   */
+  fun grouping(machines: List<FleetMachine>): FleetGrouping {
+    val workers = machines.filter { !it.controlPlane }
+    return when {
+      workers.mapNotNull { it.pool?.name }.distinct().size >= 2 -> FleetGrouping.POOL
+      workers.mapNotNull { it.zone }.distinct().size >= 2 -> FleetGrouping.ZONE
+      workers.any { it.pool != null } -> FleetGrouping.POOL
+      else -> FleetGrouping.ROLE
+    }
+  }
 
   /**
    * [machines] each with what the health rules found about it, and what they found about the

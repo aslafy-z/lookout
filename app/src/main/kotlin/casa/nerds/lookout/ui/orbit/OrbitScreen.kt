@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.orbit
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +28,7 @@ import casa.nerds.lookout.ui.components.USAGE_WARN
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,8 +45,9 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
-import casa.nerds.lookout.kube.MachineRank
 import casa.nerds.lookout.kube.FleetSite
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.MachineKey
@@ -86,31 +90,42 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
       if (state == FleetUiState.NoCluster) Text(stringResource(R.string.events_no_cluster), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
       return@Column
     }
+    // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
+    val machines = s.machines
+    val compact = machines != null && FleetLayout.compact(machines.size)
+    val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
+    val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
+    val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
-      LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!s.noNodeAccess) item(key = "summary") { Summary(s) }
-        if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, selectable = true) }
-        s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
-        if (links.isNotEmpty() || s.talos) item(key = "links") { Links(links, s.talos, navigate) }
-        if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
-        val machines = s.machines
-        if (machines == null) {
-          // The problem line above already says why nothing is shown; "reading" only while it is.
-          if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        } else {
-          val sites = casa.nerds.lookout.kube.Fleet.sites(machines)
-          sites.forEach { site ->
-            // One group with no zone has nothing to tell apart; with Talos the header still carries the KubeSpan links.
-            if (sites.size > 1 || site.zone != null || s.talos) item(key = "site-${site.zone}") { SiteHeader(site, s.talos) }
-            items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
+      BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = gridColumns(maxWidth - 32.dp)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
+          if (!s.noNodeAccess) item(key = "summary") { Box(gap) { Summary(s) } }
+          if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
+          s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = gap) } }
+          if (links.isNotEmpty() || s.talos) item(key = "links") { Box(gap) { Links(links, s.talos, navigate) } }
+          if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+          if (machines == null) {
+            // The problem line above already says why nothing is shown; "reading" only while it is.
+            if (s.problem == null) item(key = "loading") { Text(stringResource(R.string.fleet_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          } else if (compact) {
+            item(key = "grouping") { GroupingChips(grouping, s.view.grid, vm::group, vm::grid) }
+            compactFleet(groups, machines.size, s.folds, s.view.grid, columns, s.talos, vm::fold, navigate)
+          } else {
+            val sites = Fleet.sites(machines)
+            sites.forEach { site ->
+              // One group with no zone has nothing to tell apart; with Talos the header still carries the KubeSpan links.
+              if (sites.size > 1 || site.zone != null || s.talos) item(key = "site-${site.zone}") { SiteHeader(site, s.talos) }
+              items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
+            }
           }
-        }
-        s.usageSource?.takeIf { s.machines != null }?.let { source ->
-          item(key = "usage-source") { Text(stringResource(R.string.fleet_usage_source, source), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        // A Talos cluster without a talosconfig: say what pairing one adds.
-        if (!s.talos && talosDetected) {
-          item(key = "pair") { TextButton(onClick = { navigate(TalosKey) }) { Text(stringResource(R.string.fleet_pair_talos)) } }
+          s.usageSource?.takeIf { s.machines != null }?.let { source ->
+            item(key = "usage-source") { Text(stringResource(R.string.fleet_usage_source, source), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = if (compact) Modifier.padding(top = 8.dp) else Modifier) }
+          }
+          // A Talos cluster without a talosconfig: say what pairing one adds.
+          if (!s.talos && talosDetected) {
+            item(key = "pair") { TextButton(onClick = { navigate(TalosKey) }) { Text(stringResource(R.string.fleet_pair_talos)) } }
+          }
         }
       }
     }
@@ -166,14 +181,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
   Surface(onClick = { navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HealthGlyph(
-          when (m.rank) {
-            MachineRank.DOWN -> Health.FAIL
-            MachineRank.LOOK -> Health.WARN
-            MachineRank.WAITING -> Health.PENDING
-            MachineRank.FINE -> Health.OK
-          }
-        )
+        HealthGlyph(m.rank.health)
         Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         // "NotReady 5 d" is the status sentence of a machine that is down: it alone takes the failing color.
         val notReady = if (m.ready) null else stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?")
@@ -194,6 +202,8 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       Counts(m)
       Usage(m)
       LoadLine(m)
+      // What the kubelet says it runs short of, in its words: it is why the machine needs a look.
+      if (m.pressures.isNotEmpty()) Text(m.pressures.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
       Text(
         listOfNotNull(m.talosVersion?.let { "Talos $it" } ?: m.kubelet.takeIf { it.isNotEmpty() }, m.address, m.link?.let { stringResource(R.string.fleet_link, it, agoPhrase(m.linkHandshake, now)) }).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
