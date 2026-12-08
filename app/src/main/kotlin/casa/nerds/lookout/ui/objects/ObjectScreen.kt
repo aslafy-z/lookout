@@ -203,7 +203,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               pending = if (action is WriteAction.RunCronJob) action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond)) else action
             }
           }
-        val actions =
+        // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
+        val integration = d.actions.map { ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate)) }
+        val general =
           listOfNotNull(
             logPod?.let { pod ->
               val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
@@ -229,9 +231,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             if (ns != null && key.kind in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
             if (ns != null && replicas != null && key.kind in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas), false) else null,
             removal(d, ns, readOnly) { removing = it },
-          ) +
-            // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
-            d.actions.map { ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate)) }
+          )
+        // The actions of the integration a page is opened for come before the edits every object has.
+        val actions = if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
             volumeFiles?.reason != null -> volumeFiles.reason
@@ -311,8 +313,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             },
         ) {
-          // What the page is opened for comes first among the actions of its role.
-          ActionBar(actions.sortedByDescending { it.primary }, reason = dimmed, notice = notice)
+          ActionBar(actions, reason = dimmed, notice = notice)
           designed?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
