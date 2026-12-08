@@ -51,6 +51,10 @@ run = "dev/screenshots/take.py"
 description = "Load sample objects of every integration (Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, Gateway API, VictoriaMetrics, VictoriaLogs, Flux, Helm) and shell targets into the kind test cluster ($KUBECONFIG)"
 run = "dev/fixtures/apply.sh"
 
+[tasks."dev:skeleton"]
+description = "Create every create-editor skeleton of SchemaSkeletonTest, placeholders filled, in a server-side dry run on the kind cluster of $KUBECONFIG (GATEWAY_API_CRDS: a directory of Gateway API CRDs to apply first)"
+run = "dev/skeleton/check.sh"
+
 [tasks."dev:qr"]
 description = "Show a kubeconfig context or a file as the QR codes Lookout scans: mise run dev:qr [-c context | -a | file] [-o dir] (the codes hold the credentials)"
 run = "scripts/lookout-qr.sh"
