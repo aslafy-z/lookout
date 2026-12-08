@@ -1509,8 +1509,10 @@ own tool does:
   in both), `restartPolicy: Never` in a Job's pods, a Service's port, an
   Ingress rule with a path and a backend Service, a claim's access mode and
   size, an HTTPRoute's (or GRPCRoute's) parent Gateway and backend with its
-  port. A text that still holds a placeholder is pointed at by its line and
-  cannot be reviewed. When the schema cannot be read (the demo cluster, an
+  port. While the text holds a placeholder, a gray line names the line of
+  the first one ("fill the <…> placeholders, then Review"); Review stays
+  on, and a tap on it with a placeholder left sends nothing: it shows that
+  line as the problem, in red, and puts the cursor on it. When the schema cannot be read (the demo cluster, an
   API server that serves neither document, access refused), the skeleton
   is the kind and an empty name, and a gray line over the text says so. A
   duplicate is the object without what the API

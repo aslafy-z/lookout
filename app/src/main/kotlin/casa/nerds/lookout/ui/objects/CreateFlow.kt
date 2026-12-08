@@ -84,7 +84,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   val namespace = start.namespace ?: DEFAULT_NAMESPACE
   val id = "$cluster create ${start.id}"
   if (!known) {
-    YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $cluster", null, stringResource(R.string.create_reading), canReview = false, onClose = onDone, onReview = {}) {}
+    YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $cluster", null, stringResource(R.string.create_reading), canReview = false, onClose = onDone, onReview = { null }) {}
     return
   }
   val type = remember(catalog.value) { start.kind?.let { typeOf(it, start.group, catalog.value) } }
@@ -102,7 +102,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
         }
     }
   if (schema == SkeletonRead.Reading) {
-    YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $cluster", null, stringResource(R.string.create_reading_schema, type?.kind.orEmpty()), canReview = false, onClose = onDone, onReview = {}) {}
+    YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $cluster", null, stringResource(R.string.create_reading_schema, type?.kind.orEmpty()), canReview = false, onClose = onDone, onReview = { null }) {}
     return
   }
   val resources = LocalContext.current.resources
@@ -116,6 +116,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     }
   var read by remember { mutableStateOf<Pair<String, CreateRead>?>(null) }
   var review by remember { mutableStateOf<List<NewObject>?>(null) }
+  var asked by remember { mutableStateOf(false) }
   val text = draft.value.text
   LaunchedEffect(text, catalog.value) {
     // Typing in a row is read once it pauses.
@@ -124,7 +125,8 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   }
   val current = read?.takeIf { it.first == text }?.second
   val objects = (current as? CreateRead.Ok)?.objects?.takeIf { it.isNotEmpty() }
-  val problem = (current as? CreateRead.Bad)?.let { b -> b.line to said(b) }
+  val shown = CreateShown.of(current, asked)
+  val problem = shown.problem?.let { b -> b.line to said(b) }
   val close = {
     YamlDrafts.drop(id)
     onDone()
@@ -134,10 +136,21 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     stringResource(R.string.create_yaml),
     "$namespace · $cluster",
     problem,
-    hint = if (text.isBlank()) stringResource(R.string.create_hint, namespace) else null,
-    canReview = objects != null,
+    hint =
+      when {
+        shown.placeholderLine != null -> stringResource(R.string.create_placeholders_hint, shown.placeholderLine)
+        text.isBlank() -> stringResource(R.string.create_hint, namespace)
+        else -> null
+      },
+    canReview = shown.canReview,
     onClose = close,
-    onReview = { review = objects },
+    onReview = {
+      asked = true
+      shown.stop ?: run {
+        review = objects
+        null
+      }
+    },
   ) {
     if (schema == SkeletonRead.Failed) {
       Text(
@@ -165,6 +178,23 @@ private fun said(b: CreateRead.Bad): String =
     is CreateProblem.Twice -> stringResource(R.string.create_bad_twice, b.line ?: 1, p.document)
     is CreateProblem.Placeholder -> stringResource(R.string.create_bad_placeholder, b.line ?: 1, p.placeholder)
   }
+
+/**
+ * What the editor of a creation shows for [read], the text as last read: the problem in red, the
+ * line a gray hint names, whether Review is on, and the line Review puts the cursor on instead
+ * of going on. A placeholder left in the text is a hint until Review is tapped ([asked]), then a
+ * problem; Review stays on for it and only moves the cursor, so no placeholder reaches the dry run.
+ */
+internal data class CreateShown(val problem: CreateRead.Bad?, val placeholderLine: Int?, val canReview: Boolean, val stop: Int?) {
+  companion object {
+    fun of(read: CreateRead?, asked: Boolean): CreateShown =
+      when {
+        read is CreateRead.Bad && read.problem is CreateProblem.Placeholder -> (read.line ?: 1).let { line -> CreateShown(read.takeIf { asked }, line.takeIf { !asked }, true, line) }
+        read is CreateRead.Bad -> CreateShown(read, null, false, null)
+        else -> CreateShown(null, null, (read as? CreateRead.Ok)?.objects?.isNotEmpty() == true, null)
+      }
+  }
+}
 
 /** The schema a new object of a kind starts from: not wanted (a copy, an empty text, a text already started), being read, read, or not readable. */
 private sealed interface SkeletonRead {

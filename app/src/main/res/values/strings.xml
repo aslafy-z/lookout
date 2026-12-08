@@ -998,6 +998,7 @@
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>
     <string name="create_bad_kind">Line %1$d: this cluster serves no %2$s in %3$s.</string>
     <string name="create_bad_twice">Line %1$d: document %2$d creates this object already.</string>
+    <string name="create_placeholders_hint">Line %1$d: fill the &lt;…&gt; placeholders, then Review.</string>
     <string name="create_bad_placeholder">Line %1$d: replace %2$s with a value.</string>
     <string name="create_reading_schema">Reading the schema of %1$s…</string>
     <string name="create_schema_unread">The schema of %1$s could not be read: fill its fields yourself.</string>

@@ -188,7 +188,10 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, onClose: () -> 
   // Nothing typed yet: the editor follows the cluster.
   LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
   val problem = bad?.let { b -> b.line to yamlProblemText(b.problem, b.line) }
-  YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null, onClose = onClose, onReview = { edited?.let(onReview) }) {
+  YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null, onClose = onClose, onReview = {
+    edited?.let(onReview)
+    null
+  }) {
     if (changed && !draft.untouched) {
       Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
@@ -218,11 +221,12 @@ internal fun yamlProblemText(p: YamlProblem, line: Int?): String =
 /**
  * The frame of a YAML editor over the full screen: [title] and [name] in its header with Close
  * and Find, the text with its line numbers, [problem] (the line, when known, and what is wrong) or else
- * [hint] above the keys, and Review, on only when [canReview]. [banner] shows under the header.
- * Leaving a text that was typed in asks first.
+ * [hint] above the keys, and Review, on only when [canReview]. Review calls [onReview], which
+ * returns the line to put the cursor on instead of going on, or null. [banner] shows under the
+ * header. Leaving a text that was typed in asks first.
  */
 @Composable
-internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int?, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Unit, banner: @Composable () -> Unit) {
+internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int?, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Int?, banner: @Composable () -> Unit) {
   var leaving by remember { mutableStateOf(false) }
   val close = { if (draft.untouched) onClose() else leaving = true }
   val find = rememberYamlFind(draft.value.text)
@@ -294,7 +298,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
             listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
             Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
             Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
-            Button(enabled = canReview, onClick = onReview, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+            Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
           }
         }
       }
