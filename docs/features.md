@@ -960,7 +960,11 @@ opens on it, marked with the time it was read, while fresh data loads.
   (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server, which kubeconfig fields are read and the format of the
-  codes). Importing a file with the same contexts replaces it. Another app
+  codes). Importing a file with the same contexts replaces it. A stored file
+  Lookout can no longer open (the Keystore key that sealed it is gone, as
+  after a restore from a backup, or it no longer reads as a kubeconfig) is
+  listed under the clusters with when it was stored, why, and **Remove**,
+  which deletes it. Another app
   can also share a kubeconfig or a talosconfig with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each
