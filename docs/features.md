@@ -985,10 +985,14 @@ opens on it, marked with the time it was read, while fresh data loads.
   conditions in full (ComparisonError, SyncError, InvalidSpecError,
   OrphanedResourceWarning...), errors first, the health message, every
   source with the revision last compared (an app with several sources has
-  one per source), how the last operation ended, and what the last sync did
-  to each object, hooks included: the failed ones first, the others behind
-  a row. The resources it manages are grouped by kind, the kinds holding a
-  degraded or out-of-sync one first, each row with its sync and health
+  one per source), how the last operation ended, the resources it manages,
+  and what the last sync did to each object, hooks included: the failed ones
+  first, the others behind a row. That last list comes before the resources
+  only when the sync failed on some; otherwise the resources lead, so an
+  out-of-sync app shows what differs before what was synced. The resources
+  are grouped by kind, the kinds holding one that needs a look first, and
+  within a kind out of sync, missing, degraded, progressing, then the rest,
+  each row with its sync and health
   state and what its health check said (where Argo CD keeps resource health
   out of the Application, the resources its health message names, "Caused
   by apps/Deployment:shop/web", take the health of the app); past 30 resources, the kinds

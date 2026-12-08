@@ -81,8 +81,9 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
 /**
  * The Overview of an Argo CD app's page, above the sections every object has: the operation
  * under way and whether auto-sync is on, what its health check says, whether its project's sync
- * windows keep it from syncing now, its project, what Argo CD says is wrong, its sources, what
- * the last sync did to each object, the resources it manages by kind, and its history. What is
+ * windows keep it from syncing now, its project, what Argo CD says is wrong, its sources, the
+ * resources it manages by kind and what the last sync did to each object (that one first when
+ * it failed on some), and its history. What is
  * under way ([follow]: a refresh asked from the page, an operation) leads it. Its two
  * states are the page's headline. The AppProjects of the app's project name are read here. A
  * history row opens a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it
@@ -130,31 +131,39 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
       a.status.operationState?.takeIf { told?.sync == null }?.let { op -> item(key = "argo-op") { OperationCard(op, now) } }
       // While a sync runs its results so far are the block's; they are listed here once it ended.
-      if (v.results.isNotEmpty() && told?.sync?.stage?.running != true) {
-        val quiet = v.results.size - v.failed
-        item(key = "argo-results") {
-          CopySectionTitle(if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size), stringResource(R.string.argo_sync_results_copy)) {
-            Argo.resultsText(v.results)
+      val results = {
+        if (v.results.isNotEmpty() && told?.sync?.stage?.running != true) {
+          val quiet = v.results.size - v.failed
+          item(key = "argo-results") {
+            CopySectionTitle(if (v.failed > 0) stringResource(R.string.argo_sync_results_failed, v.results.size, v.failed) else stringResource(R.string.argo_sync_results, v.results.size), stringResource(R.string.argo_sync_results_copy)) {
+              Argo.resultsText(v.results)
+            }
+          }
+          // The failed ones always show; the rest only say that they went well, so they wait behind a row.
+          val all = allResults.value
+          val shown = if (all || v.failed == 0) v.results else v.results.take(v.failed)
+          rowList("argo-sr", shown) { r -> SyncResultRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
+          if (v.failed > 0 && quiet > 0) {
+            item(key = "argo-results-more") { FoldRow(stringResource(if (all) R.string.argo_sync_results_hide else R.string.argo_sync_results_show, quiet), all) { allResults.value = !all } }
           }
         }
-        // The failed ones always show; the rest only say that they went well, so they wait behind a row.
-        val all = allResults.value
-        val shown = if (all || v.failed == 0) v.results else v.results.take(v.failed)
-        rowList("argo-sr", shown) { r -> SyncResultRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
-        if (v.failed > 0 && quiet > 0) {
-          item(key = "argo-results-more") { FoldRow(stringResource(if (all) R.string.argo_sync_results_hide else R.string.argo_sync_results_show, quiet), all) { allResults.value = !all } }
+      }
+      val resources = {
+        val total = v.groups.sumOf { it.resources.size }
+        item(key = "argo-resources") {
+          if (total == 0) SectionTitle(stringResource(R.string.argo_resources, total)) else CopySectionTitle(stringResource(R.string.argo_resources, total), stringResource(R.string.argo_resources_copy)) { Argo.resourcesText(v.groups) }
+        }
+        v.groups.forEach { g ->
+          val id = "${g.group}/${g.kind}"
+          val unfolded = !(folded[id] ?: (g.troubled == 0 && total > UNFOLDED_RESOURCES))
+          item(key = "argo-g-$id") { GroupRow(g, unfolded) { folded[id] = unfolded } }
+          if (unfolded) rowList("argo-r-$id", g.resources) { r -> ResourceRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
         }
       }
-      val total = v.groups.sumOf { it.resources.size }
-      item(key = "argo-resources") {
-        if (total == 0) SectionTitle(stringResource(R.string.argo_resources, total)) else CopySectionTitle(stringResource(R.string.argo_resources, total), stringResource(R.string.argo_resources_copy)) { Argo.resourcesText(v.groups) }
-      }
-      v.groups.forEach { g ->
-        val id = "${g.group}/${g.kind}"
-        val unfolded = !(folded[id] ?: (g.troubled == 0 && total > UNFOLDED_RESOURCES))
-        item(key = "argo-g-$id") { GroupRow(g, unfolded) { folded[id] = unfolded } }
-        if (unfolded) rowList("argo-r-$id", g.resources) { r -> ResourceRow(r) { open(r.kind, r.namespace, r.name, r.group) } }
-      }
+      // Trouble first: the resources that need a look lead, unless the last sync failed on some.
+      if (v.failed > 0) results()
+      resources()
+      if (v.failed == 0) results()
       if (v.history.isNotEmpty()) {
         item(key = "argo-history") { SectionTitle(stringResource(R.string.argo_history)) }
         rowList("argo-h", v.history) { h -> HistoryRow(h, current = h === v.history.first(), now) { opened = h.id } }
@@ -312,17 +321,16 @@ private fun FoldRow(label: String, unfolded: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ResourceRow(r: ArgoResource, onClick: () -> Unit) {
   val health = r.health?.status
+  // Red for a resource that does not run as its source says, amber for one that only differs or is on its way.
+  val bad = health == "Degraded" || health == "Missing"
+  val look = Argo.rank(r) < Argo.FINE
   ObjectRow(
-    health = when (Argo.rank(r)) {
-      0 -> Health.FAIL
-      1 -> Health.WARN
-      else -> Health.OK
-    },
+    health = if (bad) Health.FAIL else if (look) Health.WARN else Health.OK,
     kind = null,
     name = r.name,
     detail = listOfNotNull(r.namespace, r.status?.takeIf { it != "Synced" }, health?.takeIf { it != "Healthy" }, r.health?.message?.takeIf { it.isNotBlank() }).joinToString(" · "),
-    detailLines = if (Argo.rank(r) < 2) 4 else 1,
-    bad = Argo.rank(r) == 0,
+    detailLines = if (look) 4 else 1,
+    bad = bad,
     onClick = onClick,
   )
 }
