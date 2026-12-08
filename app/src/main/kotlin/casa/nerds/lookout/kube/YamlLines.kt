@@ -2,10 +2,11 @@ package casa.nerds.lookout.kube
 
 /**
  * One line of a YAML text as a page shows it: its [number] from 1, where it [start]s and where
- * it [end]s in the text (the line break left out), the column a part of it that wraps [hang]s
- * at, and whether it is [quiet], told in the secondary text color.
+ * it [end]s in the text (the line break left out), how many columns of indent and list dashes
+ * [lead] its first other character, the column a part of it that wraps [hang]s at, and whether
+ * it is [quiet], told in the secondary text color.
  */
-data class YamlLine(val number: Int, val start: Int, val end: Int, val hang: Int, val quiet: Boolean = false)
+data class YamlLine(val number: Int, val start: Int, val end: Int, val lead: Int, val hang: Int, val quiet: Boolean = false)
 
 /**
  * Lines folded until asked for, by their index: [first] is the line of the key, which stays, and
@@ -64,7 +65,8 @@ class YamlLines private constructor(val text: String, val lines: List<YamlLine>,
           if (metadata && indent == 2) quiet = SERVER_SET.any { text.startsWith(it, start + 2) && text.startsWith(":", start + 2 + it.length) }
           if (annotations && indent == 4 && text.startsWith(YamlView.LAST_APPLIED + ":", start + 4)) fold = YamlFold(lines.size, lines.size, start + 4 + YamlView.LAST_APPLIED.length + 1)
         }
-        lines += YamlLine(lines.size + 1, start, end, hang(text, start, end), quiet)
+        val lead = lead(text, start, end)
+        lines += YamlLine(lines.size + 1, start, end, lead ?: 0, lead?.let { (it + 2).coerceAtMost(MAX_HANG) } ?: 0, quiet)
         fold = fold?.copy(last = lines.lastIndex)
         start = end + 1
       }
@@ -81,13 +83,13 @@ class YamlLines private constructor(val text: String, val lines: List<YamlLine>,
       return null
     }
 
-    /** One level under the first character that is neither the indent nor the dash of a list item. */
-    private fun hang(text: String, start: Int, end: Int): Int {
+    /** The column of the first character that is neither the indent nor the dash of a list item; none on a blank line. */
+    private fun lead(text: String, start: Int, end: Int): Int? {
       var i = start
       while (i < end && text[i] == ' ') i++
-      if (i == end) return 0
+      if (i == end) return null
       while (i < end && text[i] == '-' && (i + 1 == end || text[i + 1] == ' ')) i = minOf(i + 2, end)
-      return (i - start + 2).coerceAtMost(MAX_HANG)
+      return i - start
     }
 
     private val SERVER_SET = listOf("uid", "resourceVersion", "generation", "creationTimestamp", "selfLink")

@@ -46,9 +46,9 @@ class YamlLinesTest {
   fun everyLineHasItsNumberAndItsPlaceInTheText() {
     assertEquals(configMap.removeSuffix("\n").split('\n'), lines.lines.map { lines.said(it) })
     assertEquals((1..lines.lines.size).toList(), lines.lines.map { it.number })
-    assertEquals(listOf(YamlLine(1, 0, 3, 2)), YamlLines.of("a:1").lines)
-    assertEquals(listOf(YamlLine(1, 0, 3, 2), YamlLine(2, 4, 4, 0), YamlLine(3, 5, 6, 2)), YamlLines.of("a:1\n\nb\n").lines)
-    assertEquals(listOf(YamlLine(1, 0, 0, 0)), YamlLines.of("").lines)
+    assertEquals(listOf(YamlLine(1, 0, 3, 0, 2)), YamlLines.of("a:1").lines)
+    assertEquals(listOf(YamlLine(1, 0, 3, 0, 2), YamlLine(2, 4, 4, 0, 0), YamlLine(3, 5, 6, 0, 2)), YamlLines.of("a:1\n\nb\n").lines)
+    assertEquals(listOf(YamlLine(1, 0, 0, 0, 0)), YamlLines.of("").lines)
   }
 
   @Test
@@ -74,6 +74,22 @@ class YamlLinesTest {
     assertEquals(0, hang("   "))
     // A line nested deeper than a phone is wide keeps room for its text.
     assertEquals(YamlLines.MAX_HANG, hang(" ".repeat(60) + "key: value"))
+  }
+
+  @Test
+  fun theIndentAndListDashesLeadALine() {
+    fun lead(line: String) = YamlLines.of(line).lines[0].lead
+    assertEquals(0, lead("kind: ConfigMap"))
+    assertEquals(4, lead("    image: registry.example.com/a/b"))
+    assertEquals(4, lead("  - image: registry.example.com/a/b"))
+    assertEquals(6, lead("  - - nested"))
+    assertEquals(2, lead("- --flag=1"))
+    assertEquals(0, lead("-x"))
+    assertEquals(0, lead(""))
+    assertEquals(0, lead("   "))
+    // Past the hang a phone keeps room for, the whole indent still leads.
+    assertEquals(60, lead(" ".repeat(60) + "key: value"))
+    assertEquals(6, lines.line(applied).lead)
   }
 
   @Test
