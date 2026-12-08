@@ -73,6 +73,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   // The cluster in use when the flow opened: the text, the dry runs and the requests all go to it.
   val data by produceState<ClusterData?>(null) { value = app.currentData() }
   val cluster = remember { app.clusters.selected.value?.context.orEmpty() }
+  val shown = remember { app.clusters.selected.value?.let(app.clusters::nameOf).orEmpty() }
   val d = data ?: return
   val catalog by d.catalog.state.collectAsStateWithLifecycle()
   // Built-in kinds need no catalog: a cluster whose discovery fails can still create them.
@@ -80,7 +81,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   val namespace = start.namespace ?: DEFAULT_NAMESPACE
   val id = "$cluster create ${start.id}"
   if (!known) {
-    YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $cluster", null, stringResource(R.string.create_reading), canReview = false, onClose = onDone, onReview = {}) {}
+    YamlEditorWindow(remember { YamlDraft(JsonObject(emptyMap()), "") }, stringResource(R.string.create_yaml), "$namespace · $shown", null, stringResource(R.string.create_reading), canReview = false, onClose = onDone, onReview = {}) {}
     return
   }
   val draft =
@@ -107,7 +108,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   YamlEditorWindow(
     draft,
     stringResource(R.string.create_yaml),
-    "$namespace · $cluster",
+    "$namespace · $shown",
     problem,
     hint = if (text.isBlank()) stringResource(R.string.create_hint, namespace) else null,
     canReview = objects != null,
@@ -115,7 +116,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     onReview = { review = objects },
   ) {}
   review?.let { list ->
-    ConfirmCreate(list, cluster, d::write, d::confirmed, onBack = { review = null }, onOpen = { key ->
+    ConfirmCreate(list, shown, d::write, d::confirmed, onBack = { review = null }, onOpen = { key ->
       close()
       navigate(key)
     }, onDone = close)

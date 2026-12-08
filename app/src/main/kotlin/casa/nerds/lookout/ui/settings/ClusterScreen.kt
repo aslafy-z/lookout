@@ -24,7 +24,13 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.CertificateLine
 import casa.nerds.lookout.ui.components.ReadProblem
 import casa.nerds.lookout.ui.components.TextButton
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,6 +65,8 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.InsetField
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
@@ -108,10 +116,14 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cloud = rememberCloudSession(cluster)
   val cloudStatus = cloud?.status?.collectAsStateWithLifecycle()?.value
   var cloudSigningIn by rememberSaveable { mutableStateOf(false) }
+  var renaming by rememberSaveable { mutableStateOf(false) }
+  val name = cluster?.let { clusterName(it) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val where = if (cluster?.demo == true) stringResource(R.string.demo_where) else cluster?.server
-    ScreenHeader(cluster?.context ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, where.orEmpty()) else where, onBack, titleIsData = true, subtitleIsData = cluster?.demo != true) {
+    // A renamed cluster keeps its context name in sight: it is the one kubectl and the kubeconfig know.
+    val renamed = cluster?.context?.takeIf { it != name }
+    ScreenHeader(name ?: key.clusterKey.substringAfter('/'), if (inUse) stringResource(R.string.cluster_in_use, where.orEmpty()) else where, onBack, titleIsData = true, subtitleIsData = cluster?.demo != true, secondary = renamed?.let { stringResource(R.string.cluster_context_name, it) }) {
       if (cluster?.demo == true) DemoTag(Modifier.padding(end = 8.dp))
     }
     if (cluster == null) {
@@ -180,6 +192,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // Refused credentials stay stored until replaced or deleted: the card signs in again, the menu deletes them.
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
+        PageAction(stringResource(R.string.cluster_rename), ActionRole.CHANGE, menu = true) { renaming = true },
         // The demo has no kubeconfig to remove: only itself.
         PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
@@ -192,7 +205,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   if (clearing && cluster != null) {
     AlertDialog(
       onDismissRequest = { clearing = false },
-      title = { Text(stringResource(R.string.cluster_clear_cache_title, cluster.context)) },
+      title = { Text(stringResource(R.string.cluster_clear_cache_title, name.orEmpty())) },
       text = { Text(stringResource(R.string.cluster_clear_cache_text)) },
       confirmButton = {
         TextButton(
@@ -211,11 +224,13 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     )
   }
 
+  if (renaming && cluster != null) RenameDialog(cluster, name.orEmpty(), onRename = { app.clusters.setName(cluster.key, it) }) { renaming = false }
+
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
     AlertDialog(
       onDismissRequest = { removing = false },
-      title = { Text(stringResource(R.string.fleet_remove_title, cluster.context)) },
+      title = { Text(stringResource(R.string.fleet_remove_title, name.orEmpty())) },
       text = { Text(if (cluster.demo) stringResource(R.string.demo_remove_text) else pluralStringResource(R.plurals.fleet_remove_text, sameFile.size, sameFile.size, sameFile.joinToString())) },
       confirmButton = {
         TextButton(onClick = {
@@ -228,6 +243,46 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.write_cancel)) } },
     )
   }
+}
+
+/**
+ * Gives [cluster] a name of its own, kept on the phone: the kubeconfig is not changed. The field
+ * opens on [name], the name in use; emptied, or set back with its button, the context name shows
+ * again.
+ */
+@Composable
+private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String?) -> Unit, onDismiss: () -> Unit) {
+  var text by rememberSaveable(cluster.key) { mutableStateOf(name) }
+  val focus = remember { FocusRequester() }
+  val save = {
+    onRename(text)
+    onDismiss()
+  }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.cluster_rename_title)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.cluster_rename_text, cluster.context), style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          InsetField(
+            text,
+            { text = it },
+            Modifier.weight(1f).focusRequester(focus),
+            placeholder = cluster.context,
+            label = stringResource(R.string.cluster_rename_title),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { save() }),
+          )
+          if (text.isNotEmpty()) TextButton(onClick = { text = "" }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.filter_clear)) }
+        }
+        TextButton(onClick = { text = cluster.context }, enabled = text != cluster.context, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_rename_reset)) }
+      }
+    },
+    confirmButton = { TextButton(onClick = save) { Text(stringResource(R.string.cluster_rename)) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
+  )
+  LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 /**
@@ -409,7 +464,7 @@ private fun NodeShellPods(app: LookoutApplication, cluster: StoredCluster) {
     }
   }
   deleting?.let { pod ->
-    ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), cluster.context, null, data::write) { done ->
+    ConfirmWrite(WriteAction.DeleteNodeShell(pod.namespace, pod.name), clusterName(cluster), null, data::write) { done ->
       deleting = null
       if (done != null) scope.launch { runCatching { data.refresh(data.nodeShellPods()) } }
     }

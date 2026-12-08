@@ -108,7 +108,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       scope.launch {
         try {
           // One unlock covers one attempt, the drain and the call together: another attempt asks again.
-          data.confirmed(requireUnlock(context, title, "$machine · ${cluster.context}")) { confirmed ->
+          data.confirmed(requireUnlock(context, title, "$machine · ${app.clusters.nameOf(cluster)}")) { confirmed ->
             if (drain != null && drainFirst) {
               drainStarted = true
               drain.run(withBare, confirmed)
@@ -154,7 +154,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
                 Selectable { Text(if (op is TalosOp.ServiceRestart) "${op.service} · $machine" else machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-                Text(listOfNotNull(stringResource(R.string.talos_debug_target, cluster.context), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOfNotNull(stringResource(R.string.talos_debug_target, app.clusters.nameOf(cluster)), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
               CopyButton(machine) { machine }
             }

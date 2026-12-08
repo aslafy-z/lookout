@@ -85,7 +85,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
 
   ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.oidc_sheet_title, cluster.context), style = MaterialTheme.typography.headlineSmall)
+      Text(stringResource(R.string.oidc_sheet_title, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.headlineSmall)
       when (state) {
         null, SignInState.Starting ->
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

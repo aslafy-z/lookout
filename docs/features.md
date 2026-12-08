@@ -1018,7 +1018,18 @@ opens on it, marked with the time it was read, while fresh data loads.
   cluster (the saved Now and Events, every read in memory, the integrations
   found) and keeps the person's choices (pins, snoozes, recent
   objects, switches, read-only, sign-in, talosconfig). A cluster that is not in use only offers to be used,
-  cleared or removed.
+  cleared, renamed or removed.
+  Rename, in the menu of the page, gives the cluster a name of its own,
+  kept on the phone with its other settings and never written into the
+  kubeconfig: a field opened on the name in use, a Clear button, and "Use
+  the kubeconfig name" to go back (an empty field does the same). The name
+  shows wherever the cluster is named: Now's cluster pill and its sheet,
+  the rows of Settings, the title of the cluster page, the widget, the
+  headers of etcd and the Talos page, Search's "N objects indexed in"
+  line, the port-forward notification, and the target of each write,
+  shell and unlock. The cluster page keeps the context name in a line
+  under its title. Links still name the context, which is what other
+  phones know. Removing the kubeconfig forgets the names of its contexts.
   A talosconfig is paired on import, by hand, or by name (`admin@lab` and
   `lab`). App lock: fingerprint or screen lock when Lookout starts and when
   it comes back after a chosen time away (right away to 15 min); turning it

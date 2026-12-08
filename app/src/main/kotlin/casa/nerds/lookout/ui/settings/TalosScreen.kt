@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -89,7 +90,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
   val now = remember { System.currentTimeMillis() / 1000 }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(stringResource(R.string.talos_title), cluster?.context, onBack)
+    ScreenHeader(stringResource(R.string.talos_title), cluster?.let { clusterName(it) }, onBack)
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp)) {
       item(key = "state") {
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -160,7 +161,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
   removing?.let { t ->
     // What goes with it: its file when it holds no other context, and the pairing of the clusters that use it.
     val others = configs.filter { it.fileId == t.fileId && it.context != t.context }.map { it.context }
-    val users = clusters.filter { pairs[it.key] == t.key }.map { it.context }
+    val users = clusters.filter { pairs[it.key] == t.key }.map { app.clusters.nameOf(it) }
     val goes = if (others.isEmpty()) stringResource(R.string.talos_remove_last) else stringResource(R.string.talos_remove_one, others.joinToString())
     val falls = if (users.isEmpty()) null else pluralStringResource(R.plurals.talos_remove_paired, users.size, users.joinToString())
     AlertDialog(

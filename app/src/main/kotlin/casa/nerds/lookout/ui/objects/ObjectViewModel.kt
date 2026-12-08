@@ -304,7 +304,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       _state.value =
         try {
           val data = app.currentData() ?: throw TxtException(txt(R.string.error_no_cluster))
-          cluster = app.clusters.selected.value?.context
+          cluster = app.clusters.selected.value?.let(app.clusters::nameOf)
           this@ObjectViewModel.data = data
           // Opened or pulled by a person: read ahead of background lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
