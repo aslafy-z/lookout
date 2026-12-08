@@ -184,6 +184,12 @@ def reverted(shots):
     shots["on_link"] = middle(link)
     adb("shell", "input", "tap", *map(str, shots["on_link"]))
     at = drawn_by_forge("/homelab/gitops/pulls/12", path="/gitops", state="none")
+    # The first tab a browser opens for an app comes with a tip over the page: it goes at a touch, here on the empty foot of the page.
+    for _ in range(5):
+        if not any("Minimize tab" in text for text, _ in texts(None)):
+            break
+        adb("shell", "input", "tap", "540", "1900")
+        time.sleep(2)
     shots["forge"] = still()
     shots["on_pull"] = on_forge(at)
     at = drawn_by_forge("revert", path="/pulls/12")
