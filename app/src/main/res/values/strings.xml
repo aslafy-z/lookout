@@ -375,7 +375,7 @@
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
     <string name="updates_setting">Automatic updates</string>
-    <string name="updates_setting_text">Follows %1$s on GitHub: a check a day, and a newer build is downloaded on Wi-Fi. Android asks you to confirm the first install; after that, updates install while Lookout is closed.</string>
+    <string name="updates_setting_text">Follows %1$s on GitHub: a check a day, and a newer build is downloaded on Wi-Fi. It installs when you open Lookout, or from Install on its notification, and Android asks you to confirm each install.</string>
     <string name="updates_follow_edge">the edge release</string>
     <string name="updates_follow_stable">tagged releases</string>
     <string name="updates_local">Local build: no release channel, no self-update.</string>
@@ -393,8 +393,7 @@
     <string name="updates_download">Download and install</string>
     <string name="updates_install">Install</string>
     <string name="updates_notify_ready">Lookout %1$s is ready</string>
-    <string name="updates_notify_ready_text">Tap to install.</string>
-    <string name="updates_notify_done">Lookout was updated to %1$s</string>
+    <string name="updates_notify_ready_text">Install it from here or from Lookout.</string>
     <string name="settings_about">About</string>
     <string name="about_versions">Versions</string>
     <string name="about_copy_all">Copy all</string>

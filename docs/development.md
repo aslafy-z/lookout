@@ -923,11 +923,15 @@ that finds no `version.json` (a 404, nothing else) in between tries again 5,
 With automatic updates on, Lookout checks each time it comes to the front, at
 most every 10 minutes, and once a day in the background (unmetered network, battery
 not low). A newer APK is downloaded on an unmetered network and kept only if
-its size and SHA-256 match `version.json`. It is then installed without a
-prompt when Android allows it (Android 12 or later, and Lookout installed the
-running build itself, so from the second update on) and the app is not on
-screen, followed by a notification naming the new version. Otherwise a toast
-above the tab bar says it is ready, with Update and a cross; Update turns
+its size and SHA-256 match `version.json`. Nothing installs while Lookout is
+not on screen: a download that ends in the background posts a notification
+naming the release, with Install, and the release waits. The install starts
+on the first open of Lookout after its process started, once per release,
+unless its toast was dismissed (`InstallOnOpen`): coming back from Home,
+Recents or Android's prompt does not start it again, a new process does.
+Install on the notification brings Lookout to the front and starts it every
+time. Android asks to confirm each install. A toast
+above the tab bar says the release is ready, with Update and a cross; Update turns
 into the download's progress, then a spinner until Android's prompt, and
 comes back with the reason when either fails. The installer opens only
 while Lookout is on screen: when it left during the download, the release
@@ -937,8 +941,8 @@ its threshold, either way and in every state, dismisses it like the cross;
 a shorter drag springs back. Once dismissed,
 that release keeps only a dot on the Settings gear of Now, while it is
 found, downloads (or failed to), is downloaded or installs, and the Settings
-card installs it. A notification says it too. Android asks to
-confirm that install and, the first time, to allow Lookout to install apps.
+card installs it. The first install also asks to allow Lookout to install
+apps.
 Notifications need the permission asked when the switch is turned on; the
 toast and the dot do not depend on it.
 

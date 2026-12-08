@@ -1565,7 +1565,10 @@ opens on it, marked with the time it was read, while fresh data loads.
 - **Updates**: off by default; a switch in Settings makes Lookout follow the
   GitHub releases of its own channel (see Releases). The card also shows the
   installed build and channel, and checks, downloads and installs on request.
-  A newer release also shows a toast over every screen but Settings, with
+  With the switch on, a release downloaded in the background waits for
+  Lookout to be on screen: the next start of Lookout begins its install
+  (once per release and start), or Install on its notification does.
+  Android asks to confirm every install. A newer release also shows a toast over every screen but Settings, with
   Update and a cross; swiping it aside either way does what the cross does.
   After Update the toast stays: the share downloaded
   turns in place of Update, then a spinner while Android takes the install,

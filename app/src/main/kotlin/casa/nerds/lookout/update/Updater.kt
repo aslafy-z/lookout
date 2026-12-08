@@ -9,13 +9,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
-import android.os.Build
 import android.os.Bundle
 import androidx.core.content.IntentCompat
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -48,10 +49,10 @@ sealed interface UpdateState {
  *
  * With updates on, [auto] runs when the app comes to the front and once a day from [UpdateJob].
  * It asks GitHub at most every [CHECK_EVERY_MS], downloads a newer APK only on an unmetered
- * network, then installs it without a prompt when Android allows that (Lookout installed the
- * running build itself, Android 12 or later) and the app is not on screen. In every other case
- * it posts a notification and Settings offers the install, which Android asks to confirm.
- * [check], [download] and [install] are the same steps on request, updates on or off.
+ * network, and posts a notification with an Install action. Nothing installs while Lookout is not
+ * on screen: the install starts when it is opened ([installOnOpen]) or from that action, and
+ * Android always asks to confirm it. [check], [download] and [install] are the same steps on
+ * request, updates on or off.
  */
 class Updater(
   private val context: Application,
@@ -96,6 +97,12 @@ class Updater(
   /** Android shows its confirmation of [session] and has not answered. */
   @Volatile private var confirming = false
 
+  /** The release whose install an open of Lookout started in this process: later opens leave it to the toast and the notification. */
+  @Volatile private var openedOn: Long? = null
+
+  /** The release left by an earlier process is known. */
+  private val restored = CompletableDeferred<Unit>()
+
   fun start() {
     if (!settings.available) {
       // A store install or a local build: nothing is checked, scheduled or installed, and what
@@ -131,6 +138,7 @@ class Updater(
     )
     scope.launch {
       mutex.withLock { restore() }
+      restored.complete(Unit)
       settings.enabled.collectLatest { on ->
         if (on) {
           UpdateJob.schedule(context)
@@ -142,12 +150,6 @@ class Updater(
     }
   }
 
-  /** Whether the next install needs no confirmation: Lookout is the installer on record and may install apps. */
-  fun installsSilently(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-      context.packageManager.canRequestPackageInstalls() &&
-      context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == context.packageName
-
   /** The automatic pass; see the class comment for its rule. Does nothing while updates are off. */
   suspend fun auto() =
     mutex.withLock {
@@ -156,9 +158,7 @@ class Updater(
       (_state.value as? UpdateState.Available)?.let { found ->
         if (!context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered) steps.download(found.release)
       }
-      (_state.value as? UpdateState.Ready)?.let { ready ->
-        if (visibleActivities == 0 && installsSilently()) installLocked(ready.release, unattended = true) else notifyReady(ready.release, again = false)
-      }
+      (_state.value as? UpdateState.Ready)?.let { notifyReady(it.release, again = false) }
     }
 
   /** Asks GitHub now. */
@@ -167,9 +167,22 @@ class Updater(
   /** Downloads the release found, on any network. */
   suspend fun download() = mutex.withLock { (_state.value as? UpdateState.Available)?.let { steps.download(it.release) } }
 
-  /** Hands the downloaded release to Android, which asks to confirm unless [installsSilently]. */
+  /** Hands the downloaded release to Android, which asks to confirm it. */
   fun install() {
-    scope.launch { mutex.withLock { (_state.value as? UpdateState.Ready)?.let { installLocked(it.release, unattended = false) } } }
+    scope.launch { mutex.withLock { (_state.value as? UpdateState.Ready)?.let { installLocked(it.release) } } }
+  }
+
+  /**
+   * Whether this open of Lookout, on screen, starts the install of the downloaded release: always
+   * when [tapped] (the notification's Install action), otherwise as [InstallOnOpen.due] says.
+   */
+  suspend fun installOnOpen(tapped: Boolean): Boolean {
+    if (!settings.available) return false
+    restored.await()
+    val ready = _state.value as? UpdateState.Ready ?: return false
+    val go = tapped || InstallOnOpen.due(ready.release, settings.enabled.value, steps.dismissed.value, openedOn)
+    if (go) openedOn = ready.release.versionCode
+    return go
   }
 
   /** Leaves the downloaded release to a tap: the toast and Settings offer it, and the notification says it once. */
@@ -185,7 +198,7 @@ class Updater(
     steps.restore()
   }
 
-  private suspend fun installLocked(release: ReleaseManifest, unattended: Boolean) =
+  private suspend fun installLocked(release: ReleaseManifest) =
     withContext(Dispatchers.IO) {
       _state.value = UpdateState.Installing(release)
       _error.value = null
@@ -199,8 +212,6 @@ class Updater(
         PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
           setAppPackageName(context.packageName)
           setSize(apk.length())
-          // Honoured only when [installsSilently]; otherwise Android still asks.
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
       try {
         val id = installer.createSession(params)
@@ -210,8 +221,7 @@ class Updater(
             apk.inputStream().use { it.copyTo(out) }
             session.fsync(out)
           }
-          if (unattended) prefs.edit().putLong(KEY_UNATTENDED, release.versionCode).commit()
-          val result = Intent(context, InstallReceiver::class.java).putExtra(EXTRA_UNATTENDED, unattended)
+          val result = Intent(context, InstallReceiver::class.java)
           // Mutable: Android adds the session's status to it.
           session.commit(PendingIntent.getBroadcast(context, id, result, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE).intentSender)
         }
@@ -235,7 +245,7 @@ class Updater(
       PackageInstaller.STATUS_SUCCESS -> Unit
       PackageInstaller.STATUS_PENDING_USER_ACTION -> {
         val confirm = IntentCompat.getParcelableExtra(result, Intent.EXTRA_INTENT, Intent::class.java)
-        if (confirm != null && visibleActivities > 0 && !result.getBooleanExtra(EXTRA_UNATTENDED, false)) {
+        if (confirm != null && visibleActivities > 0) {
           confirming = true
           context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {
@@ -261,56 +271,40 @@ class Updater(
     (_state.value as? UpdateState.Installing)?.let { steps.settle(it.release) }
   }
 
-  /** Says once per release that it waits for a tap; [again] repeats it. */
+  /** Says once per release that it waits: a tap opens Lookout, Install opens it on the install; [again] repeats it. */
   private fun notifyReady(release: ReleaseManifest, again: Boolean) {
     if (!again && prefs.getLong(UpdateSteps.KEY_NOTIFIED, 0) == release.versionCode) return
     prefs.edit().putLong(UpdateSteps.KEY_NOTIFIED, release.versionCode).apply()
-    val open = Intent(context, MainActivity::class.java).setAction(ACTION_INSTALL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    val install = Intent(open).setAction(ACTION_INSTALL)
+    val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     notifications.notify(
       NOTIFY_READY,
       Notification.Builder(context, NOTIFICATIONS)
         .setSmallIcon(R.drawable.ic_mark)
         .setContentTitle(context.getString(R.string.updates_notify_ready, release.versionName))
         .setContentText(context.getString(R.string.updates_notify_ready_text))
-        .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        .setAutoCancel(true)
-        .build(),
-    )
-  }
-
-  /** Runs in the new build after any update: says so when nobody was there to see the install. */
-  internal fun onUpdated() {
-    val unattended = prefs.getLong(KEY_UNATTENDED, 0)
-    prefs.edit().remove(KEY_UNATTENDED).apply()
-    if (unattended != installed.versionCode) return
-    notifications.notify(
-      NOTIFY_DONE,
-      Notification.Builder(context, NOTIFICATIONS)
-        .setSmallIcon(R.drawable.ic_mark)
-        .setContentTitle(context.getString(R.string.updates_notify_done, installed.versionName))
-        .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+        .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
+        .addAction(Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_mark), context.getString(R.string.updates_install), PendingIntent.getActivity(context, 1, install, flags)).build())
         .setAutoCancel(true)
         .build(),
     )
   }
 
   companion object {
-    /** Opens [MainActivity] on the install of the downloaded release. */
+    /** Opens [MainActivity] on the install of the downloaded release: the notification's Install action. */
     const val ACTION_INSTALL = "casa.nerds.lookout.action.INSTALL_UPDATE"
 
     /**
-     * Whether an intent of [action] and [flags] asks for the install: the tap on the notification,
+     * Whether an intent of [action] and [flags] asks for the install: the notification's Install action,
      * not the same intent replayed when its task is reopened from Recents.
      */
     fun asksInstall(action: String?, flags: Int): Boolean = action == ACTION_INSTALL && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 
     /** Each return to the app checks again after this long: edge reads one small file, no API call. */
     const val CHECK_EVERY_MS = 10 * 60 * 1000L
-    private const val EXTRA_UNATTENDED = "unattended"
     private const val NOTIFICATIONS = "updates"
     private const val NOTIFY_READY = 1
-    private const val NOTIFY_DONE = 2
     private const val KEY_RELEASE = "release"
-    private const val KEY_UNATTENDED = "unattended"
   }
 }
