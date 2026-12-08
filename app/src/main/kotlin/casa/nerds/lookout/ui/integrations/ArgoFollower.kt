@@ -7,6 +7,7 @@ import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoOpStage
 import casa.nerds.lookout.integrations.ArgoProgress
+import casa.nerds.lookout.integrations.ArgoRefreshState
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KnownVersions
@@ -34,7 +35,9 @@ class ArgoLive(val designed: DesignedObject.Application, val actions: List<Write
 
 /**
  * What the page of an Argo CD app follows of it: a refresh asked from the page until Argo CD has
- * done it, and an operation while it is asked or runs, started from the page or by auto-sync.
+ * done it (and, when it found an app with auto-sync OutOfSync, until the sync that follows
+ * starts, for [ArgoProgress.AUTO_SYNC_WAIT] at most), and an operation while it is asked or
+ * runs, started from the page or by auto-sync.
  * While one is in flight and the page collects [live], the app is watched ([watch], from
  * `ClusterData`), and [reread] reads the rest of the page again: `true` when it may wait for the
  * next read due, `false` for a read now. Once nothing is in flight the page is read once more and
@@ -62,6 +65,9 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
 
   /** A new operation was asked and has not been seen start yet. */
   private var waiting = false
+
+  /** When the page first saw the refresh asked here done, on the phone's clock: the wait for an auto-sync counts from it. */
+  @Volatile private var refreshDone: Instant? = null
 
   /** The app as its watch tells it while something is in flight and the page shows; null otherwise, and the page shows what it read. */
   val live: StateFlow<ArgoLive?> =
@@ -104,7 +110,12 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
     return ArgoLive(DesignedObject.Application(app, Argo.view(app)), actions)
   }
 
-  private fun inFlight(app: ArgoApp): Boolean = ArgoProgress.inFlight(app, _follow.value.refresh, Instant.now())
+  private fun inFlight(app: ArgoApp): Boolean {
+    val now = Instant.now()
+    val ask = _follow.value.refresh
+    if (ask != null && refreshDone == null && ArgoProgress.refresh(app, ask, now) is ArgoRefreshState.Done) refreshDone = now
+    return ArgoProgress.inFlight(app, ask, now, refreshDone)
+  }
 
   /** The page read or watched [app]: notes the operation it runs, and watches it while something is in flight. */
   fun saw(app: ArgoApp) {
@@ -129,6 +140,7 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
   /** A refresh, [hard] or not, was sent from the page: it is followed from the app as last read, and told over an operation that ended before it. */
   fun refreshAsked(hard: Boolean) {
     val app = latest ?: return
+    refreshDone = null
     _follow.value = ArgoFollow(refresh = ArgoProgress.ask(app, hard, Instant.now()))
     watching.value = true
   }

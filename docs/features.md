@@ -1008,7 +1008,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   window allows them).
   What is under way on the app leads its Overview, live: the app is
   watched while a sync is asked or runs, started from the page or by
-  auto-sync, or while a refresh asked from the page is not done, then the
+  auto-sync, or while a refresh asked from the page is not done (and, when
+  it finds an app with auto-sync OutOfSync, for 20 s more while no sync has
+  started, so the sync Argo CD starts then shows at once), then the
   page goes back to its poll (where the cluster refuses the watch, it is
   read every 5 s meanwhile). A sync shows its phase in words, "3 of 5
   resources synced" with a bar, the hooks that run (PreSync, PostSync) or
