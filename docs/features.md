@@ -237,7 +237,9 @@ opens on it, marked with the time it was read, while fresh data loads.
   "See all (N)" and "Show fewer"; a kind alone lists its objects by
   namespace. Over the matches, one chip per kind with its count: a tap
   writes `kind:` into the query (or replaces it), "All" takes it out. The
-  clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
+  clear button in the field goes back to the browse page. A list of one
+  kind or one namespace offers to create there, in a bar at its foot (see
+  New objects, under Writes and the shell). Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
   typing `kind:` lists the matching kinds, and a custom kind's objects are
   read only while a search shows them. A search of one word that names a
@@ -1543,12 +1545,17 @@ own tool does:
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text
   (documents separated by `---`), any kind the cluster serves and lists,
-  custom resources included. It starts from three places: a row at the end
-  of Search's browse page (an empty text), a row over a list of one kind or
-  one namespace in Search (`kind:deploy`, `ns:shop`: a skeleton of that kind
-  in that namespace), and the menu of an object's page: Create in this
-  namespace on a Namespace, Duplicate as new on any other object but a
-  Secret. A skeleton is built from the kind's OpenAPI schema, read when the
+  custom resources included. It starts from three places. In Search, a
+  list of one kind, one namespace or both (`kind:deploy`, `ns:shop`, reached
+  with a chip of the browse page) has a bar at its foot, by the thumb:
+  Create Deployment opens a skeleton of that kind, in
+  the namespace of the list when it has one, and Create in shop an empty
+  text for that namespace. The bar is there while the keyboard is down, and
+  only on such a list: a search by name, label, machine, `is:failing`,
+  `of:` or `uses:` and the browse page have none. On an object's page, the
+  menu has Create in this namespace on a Namespace and Duplicate as new on
+  any other object but a Secret. On the page of the cluster in use, Create
+  from YAML opens an empty text. A skeleton is built from the kind's OpenAPI schema, read when the
   editor opens (`/openapi/v3/apis/<group>/<version>`, the
   CustomResourceDefinition where that is not served) and kept until the
   cluster's cache is cleared: the fields the schema requires, all the way

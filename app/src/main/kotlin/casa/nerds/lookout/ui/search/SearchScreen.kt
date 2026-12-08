@@ -72,8 +72,10 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.objects.CreateFlow
-import casa.nerds.lookout.ui.objects.CreateRow
 import casa.nerds.lookout.ui.objects.CreateStart
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
@@ -116,6 +118,11 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     focusManager.clearFocus()
     creating = start
   }
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
+  val readOnly = selected?.key in readOnlyKeys
+  // A list of one kind or one namespace offers to create there; the kinds a half-written `kind:` picks from do not.
+  val listed = if (state.kindChoices.isEmpty() && state.cluster != null) listCreate(state.query) else null
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -207,7 +214,6 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
         }
         items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
-        if (state.cluster != null) item { CreateRow(CreateStart("search", null)) { create(CreateStart("search", null)) } }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
     } else {
@@ -237,10 +243,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
       }
       val cluster = stringResource(R.string.search_cluster_wide)
-      // A list of one kind or one namespace offers to create there; what an object owns or a pod reads does not.
-      val listed = Search.parse(state.query).takeIf { it.text.isEmpty() && (it.kind != null || it.namespace != null) && it.owner == null && it.uses == null }?.let { CreateStart("search ${it.kind} ${it.namespace}", it.namespace, it.kind) }
       LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (listed != null && state.cluster != null) item(key = "create") { CreateRow(listed) { create(listed) } }
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
           NothingFound(state) { viewModel.query.value = "talos:" }
         }
@@ -268,6 +271,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       }
     }
     creating?.let { CreateFlow(it, navigate) { creating = null } }
+    // The bar steps aside while the keyboard is up: the suggestions sit there.
+    if (listed != null && !WindowInsets.isImeVisible) {
+      ActionBar(listOf(PageAction(createLabel(listed), ActionRole.CHANGE, enabled = !readOnly) { create(listed) }), reason = if (readOnly) stringResource(R.string.read_only_reason) else null)
+    }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start one.
     if (typing && WindowInsets.isImeVisible) SuggestionBar(state.completions.ifEmpty { TOKENS.filter { it !in state.query && (it != TALOS_TOKEN || state.talos) } }) { token ->
       viewModel.query.value =
@@ -275,6 +282,23 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         else Search.complete(state.query, token)
     }
   }
+}
+
+/** What starts the creation a list offers: its kind, else its namespace. */
+@Composable
+private fun createLabel(start: CreateStart): String =
+  if (start.kind != null) stringResource(R.string.create_kind, start.kind) else stringResource(R.string.create_in, start.namespace.orEmpty())
+
+/**
+ * What a list offers to create: a query that only names a kind, a namespace or both starts an
+ * object of that kind there. Any other filter (a name, a label, a machine, failing, an owner)
+ * lists what exists and offers nothing.
+ */
+internal fun listCreate(query: String): CreateStart? {
+  val q = Search.parse(query)
+  val kind = q.kind?.takeIf { it.isNotEmpty() }
+  val scoped = q.text.isEmpty() && q.labels.isEmpty() && q.node == null && !q.failing && q.talos == null && q.owner == null && q.uses == null
+  return if (scoped && (kind != null || q.namespace != null)) CreateStart("search $kind ${q.namespace}", q.namespace, kind) else null
 }
 
 /** A kind to pick: its name, and the API group and scope that tell same-named kinds apart. */

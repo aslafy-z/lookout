@@ -45,6 +45,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.objects.CreateFlow
+import casa.nerds.lookout.ui.objects.CreateStart
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
@@ -102,6 +104,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var removing by remember { mutableStateOf(false) }
   var clearing by remember { mutableStateOf(false) }
   var cleared by remember { mutableStateOf(false) }
+  var creating by rememberSaveable { mutableStateOf(false) }
+  val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
   val session = rememberOidcSession(cluster)
   val signIn = session?.status?.collectAsStateWithLifecycle()?.value
@@ -182,6 +186,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // Refused credentials stay stored until replaced or deleted: the card signs in again, the menu deletes them.
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
+        // New objects go to the cluster in use. Read-only is the switch of this page, so the bar does not say again why this is dimmed.
+        if (inUse) PageAction(stringResource(R.string.create_yaml), ActionRole.CHANGE, enabled = cluster.key !in readOnlyKeys) { creating = true } else null,
         // The demo has no kubeconfig to remove: only itself.
         PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
@@ -189,6 +195,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     )
   }
   if (signingIn && cluster != null) SignInSheet(cluster) { signingIn = false }
+  if (creating) CreateFlow(CreateStart("cluster", null), navigate) { creating = false }
   if (cloudSigningIn && cluster != null) CloudSignInSheet(cluster) { cloudSigningIn = false }
 
   if (clearing && cluster != null) {

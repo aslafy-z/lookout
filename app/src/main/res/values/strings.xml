@@ -997,6 +997,8 @@
     <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
     <string name="create_yaml">Create from YAML</string>
     <string name="create_here">Create in this namespace</string>
+    <string name="create_kind">Create %1$s</string>
+    <string name="create_in">Create in %1$s</string>
     <string name="create_duplicate">Duplicate as new</string>
     <string name="create_hint">Paste or write the objects to create, separated by a line of ---. One without a namespace goes to %1$s.</string>
     <string name="create_reading">Reading the kinds this cluster serves…</string>
