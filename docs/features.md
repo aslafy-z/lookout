@@ -1513,9 +1513,39 @@ own tool does:
   custom resources included. It starts from three places: a row at the end
   of Search's browse page (an empty text), a row over a list of one kind or
   one namespace in Search (`kind:deploy`, `ns:shop`: a skeleton of that kind
-  with an empty name, in that namespace), and the menu of an object's page:
-  Create in this namespace on a Namespace, Duplicate as new on any other
-  object but a Secret. A duplicate is the object without what the API
+  in that namespace), and the menu of an object's page: Create in this
+  namespace on a Namespace, Duplicate as new on any other object but a
+  Secret. A skeleton is built from the kind's OpenAPI schema, read when the
+  editor opens (`/openapi/v3/apis/<group>/<version>`, the
+  CustomResourceDefinition where that is not served) and kept until the
+  cluster's cache is cleared: the fields the schema requires, all the way
+  down. A required object holds its required fields, a required list (or
+  one that must hold an item) one item built the same way, and a value its
+  default, else nothing: the key is written with an empty value, and a
+  hint drawn in gray after `key: ` says what goes there (`<image>`, or the
+  values it may take, `Exact | ImplementationSpecific | Prefix`). A hint is
+  not in the text: it is not copied, found, undone or sent. Typing a value
+  hides it, deleting the value back shows it again, and a tap anywhere on
+  its line puts the cursor after `key: `. Where a schema says a field is
+  exactly one, or at least one, of several, the first is written and a
+  comment names them all; a value with a default that may take a few
+  values names them in a comment beside it. A default list or object of an
+  optional field (an HTTPRoute's rule matching `/`) is written too, and a
+  comment over `spec` names its optional fields. Where the API server's
+  validation needs more than the schema says, Lookout adds it: a
+  container's image, a workload's pod template with an `app` label its
+  selector matches (one value to fill in both), `restartPolicy: Never` in a
+  Job's pods, a Service's port, an Ingress rule with a path and a backend
+  Service, a claim's access mode and size, an HTTPRoute's (or GRPCRoute's)
+  parent Gateway and backend with its port. While a value with a hint is
+  empty, a gray line names its line ("fill the values shown in gray, then
+  Review"); Review stays on, and a tap on it with one left sends nothing:
+  it shows that line as the problem, in red ("`image` needs a value"), and
+  puts the cursor on it. A value that holds `<` is a value like any other.
+  When the schema cannot be read (the demo cluster, an API server that
+  serves neither document, access refused), the skeleton
+  is the kind and an empty name, and a gray line over the text says so. A
+  duplicate is the object without what the API
   server and its controllers wrote: the fields Edit YAML leaves out, its
   owners, the `kubectl apply` copy and the annotations of the deployment,
   volume and binding controllers, a Service's cluster IPs and node ports, a
