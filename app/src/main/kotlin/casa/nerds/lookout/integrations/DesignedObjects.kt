@@ -1,0 +1,56 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * An object of an integration whose Overview Lookout designed, read for the object page: what
+ * the page draws above the sections every object has. Each is made from the object read at a
+ * version [KnownVersions] knows.
+ */
+sealed interface DesignedObject {
+  /** An Argo CD Application: its two states, its sources, what its last sync did, its resources and history. */
+  data class Application(val app: ArgoApp, val view: ArgoAppView) : DesignedObject
+
+  /** A CephCluster: its health checks, capacity, placement groups, OSDs and pools. */
+  data class CephClusterObject(val cluster: CephCluster) : DesignedObject
+
+  /** A block pool, filesystem or object store: what its Ceph pools hold, and the StorageClasses that provision from it. */
+  data class CephPool(val kind: CephPoolKind, val obj: JsonObject, val row: CephPoolRow) : DesignedObject
+}
+
+object DesignedObjects {
+
+  /** The designed Overview of [obj], an object of [kind] in [group], or null when Lookout has none for it or cannot read it. */
+  fun of(group: String, kind: String, obj: JsonObject): DesignedObject? =
+    try {
+      when {
+        group == KnownVersions.ARGO && kind == "Application" -> KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj).let { DesignedObject.Application(it, Argo.view(it)) }
+        group == KnownVersions.CEPH && kind == "CephCluster" -> DesignedObject.CephClusterObject(KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), obj))
+        group == KnownVersions.CEPH -> CephPoolKind.of(kind)?.let { DesignedObject.CephPool(it, obj, CephPools.row(it, obj)) }
+        else -> null
+      }
+    } catch (_: SerializationException) {
+      null
+    }
+
+  /**
+   * The headline of an Argo CD app's page: its sync state and its health, each as Argo CD words
+   * it, with "Sync Unknown" and "Health Unknown" for the state it cannot tell.
+   */
+  fun argoHeadline(app: ArgoApp): Txt {
+    val sync = if (app.sync == UNKNOWN) txt(R.string.argo_sync_unknown) else raw(app.sync)
+    val health = if (app.health == UNKNOWN) txt(R.string.argo_health_unknown) else raw(app.health)
+    return listOf(sync, health).joined(" · ")
+  }
+
+  /** The state Argo CD gives to a sync or a health it cannot tell. */
+  private const val UNKNOWN = "Unknown"
+}

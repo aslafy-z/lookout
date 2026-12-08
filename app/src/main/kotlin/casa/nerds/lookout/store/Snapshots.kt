@@ -58,6 +58,8 @@ data class NowSnapshot(
   val alerts: List<AttentionItem> = emptyList(),
   val fleet: List<AttentionItem> = emptyList(),
   val helm: List<AttentionItem> = emptyList(),
+  val vpas: List<AttentionItem> = emptyList(),
+  val scrapes: List<AttentionItem> = emptyList(),
 )
 
 /** The events Events last showed for a cluster, for a cold start. */

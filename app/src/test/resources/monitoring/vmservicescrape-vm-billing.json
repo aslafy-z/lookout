@@ -1,0 +1,41 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMServiceScrape",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMServiceScrape\",\"metadata\":{\"annotations\":{},\"name\":\"vm-billing\",\"namespace\":\"mon-demo\"},\"spec\":{\"endpoints\":[{\"port\":\"metrics\"}],\"selector\":{\"matchLabels\":{\"app\":\"billing\"}}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:01:54Z",
+  "generation": 1,
+  "name": "vm-billing",
+  "namespace": "mon-demo",
+  "resourceVersion": "1515",
+  "uid": "05c28804-81fe-4b5c-9af5-8efceb78c497"
+ },
+ "spec": {
+  "endpoints": [
+   {
+    "port": "metrics"
+   }
+  ],
+  "selector": {
+   "matchLabels": {
+    "app": "billing"
+   }
+  }
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:55Z",
+    "lastUpdateTime": "2026-12-08T01:01:55Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmagent.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

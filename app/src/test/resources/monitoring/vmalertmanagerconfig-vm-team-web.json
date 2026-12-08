@@ -1,0 +1,62 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMAlertmanagerConfig",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMAlertmanagerConfig\",\"metadata\":{\"annotations\":{},\"name\":\"vm-team-web\",\"namespace\":\"mon-demo\"},\"spec\":{\"receivers\":[{\"name\":\"slack-web\",\"slack_configs\":[{\"api_url\":{\"key\":\"url\",\"name\":\"slack\"},\"channel\":\"#web-alerts\"}]},{\"name\":\"blackhole\"}],\"route\":{\"group_by\":[\"alertname\"],\"receiver\":\"slack-web\",\"routes\":[{\"matchers\":[\"severity=none\"],\"receiver\":\"blackhole\"}]}}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:01:54Z",
+  "generation": 1,
+  "name": "vm-team-web",
+  "namespace": "mon-demo",
+  "resourceVersion": "1513",
+  "uid": "5fc6c091-13ce-4b87-873b-ffa00944d7af"
+ },
+ "spec": {
+  "receivers": [
+   {
+    "name": "slack-web",
+    "slack_configs": [
+     {
+      "api_url": {
+       "key": "url",
+       "name": "slack"
+      },
+      "channel": "#web-alerts"
+     }
+    ]
+   },
+   {
+    "name": "blackhole"
+   }
+  ],
+  "route": {
+   "group_by": [
+    "alertname"
+   ],
+   "receiver": "slack-web",
+   "routes": [
+    {
+     "matchers": [
+      "severity=none"
+     ],
+     "receiver": "blackhole"
+    }
+   ]
+  }
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:01:54Z",
+    "lastUpdateTime": "2026-12-08T01:01:54Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmalertmanager.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

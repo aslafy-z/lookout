@@ -1,0 +1,64 @@
+{
+    "apiVersion": "autoscaling.k8s.io/v1",
+    "kind": "VerticalPodAutoscaler",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"autoscaling.k8s.io/v1\",\"kind\":\"VerticalPodAutoscaler\",\"metadata\":{\"annotations\":{},\"name\":\"cache\",\"namespace\":\"vpa-lab\"},\"spec\":{\"targetRef\":{\"apiVersion\":\"apps/v1\",\"kind\":\"StatefulSet\",\"name\":\"cache\"},\"updatePolicy\":{\"updateMode\":\"Off\"}}}\n"
+        },
+        "creationTimestamp": "2026-12-08T00:59:20Z",
+        "generation": 1,
+        "name": "cache",
+        "namespace": "vpa-lab",
+        "resourceVersion": "112996",
+        "uid": "2ef74254-3038-4b00-a11b-bbbad26e2858"
+    },
+    "spec": {
+        "targetRef": {
+            "apiVersion": "apps/v1",
+            "kind": "StatefulSet",
+            "name": "cache"
+        },
+        "updatePolicy": {
+            "updateMode": "Off"
+        }
+    },
+    "status": {
+        "conditions": [
+            {
+                "lastTransitionTime": "2026-12-08T00:59:32Z",
+                "status": "True",
+                "type": "RecommendationProvided"
+            },
+            {
+                "lastTransitionTime": "2026-12-08T00:59:32Z",
+                "message": "",
+                "reason": "",
+                "status": "True",
+                "type": "LowConfidence"
+            }
+        ],
+        "recommendation": {
+            "containerRecommendations": [
+                {
+                    "containerName": "cache",
+                    "lowerBound": {
+                        "cpu": "10m",
+                        "memory": "50Mi"
+                    },
+                    "target": {
+                        "cpu": "11m",
+                        "memory": "64Mi"
+                    },
+                    "uncappedTarget": {
+                        "cpu": "11m",
+                        "memory": "64Mi"
+                    },
+                    "upperBound": {
+                        "cpu": "2",
+                        "memory": "3Gi"
+                    }
+                }
+            ]
+        }
+    }
+}

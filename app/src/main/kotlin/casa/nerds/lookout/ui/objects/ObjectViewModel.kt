@@ -13,7 +13,14 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.data.MonitoringReads
+import casa.nerds.lookout.integrations.Argo
+import casa.nerds.lookout.integrations.ArgoProjectView
+import casa.nerds.lookout.integrations.ArgoProjects
+import casa.nerds.lookout.integrations.DesignedObject
+import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.Autoscalers
@@ -22,8 +29,15 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Namespaces
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.Monitoring
+import casa.nerds.lookout.kube.MonitoringContext
+import casa.nerds.lookout.kube.MonitoringPages
+import casa.nerds.lookout.kube.NamespaceScope
 import casa.nerds.lookout.kube.VersionOf
+import kotlinx.coroutines.awaitAll
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
@@ -66,7 +80,7 @@ import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.YamlView
 import androidx.navigation3.runtime.NavKey
-import casa.nerds.lookout.navigation.ArgoAppKey
+import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.LogsKey
@@ -162,7 +176,7 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
-  /** The autoscaler and the disruption budgets of a workload, one row each, opening their pages. */
+  /** The autoscalers and the disruption budgets of a workload, one row each, opening their pages. */
   val guards: List<Entry> = emptyList(),
   /**
    * The HorizontalPodAutoscaler that sets the replicas of a workload, which a scale fights; on
@@ -175,6 +189,12 @@ data class ObjectDetail(
   val quotas: List<QuotaUse> = emptyList(),
   /** Lookout has a designed page for the kind, but not at the version the cluster serves: the page is the generic one, and says so. */
   val versionNote: Txt? = null,
+  /** The ServiceMonitors, PodMonitors and VM scrapes that pick a Service or a Pod. */
+  val scrapedBy: List<Entry> = emptyList(),
+  /** The roles of an Argo CD AppProject, and which apps are in it. */
+  val argoProject: ArgoProjectView? = null,
+  /** An object of an integration whose Overview Lookout designed (an Argo CD app, a CephCluster, a Ceph pool), as read. */
+  val designed: DesignedObject? = null,
   /** The network policies that pick a Pod; null where none could be read. */
   val policies: PodPolicies? = null,
 )
@@ -340,19 +360,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
           val served = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
           val at = KnownVersions.pageRead(served, data::versionOf)
+          val found = app.integrations.found.value.orEmpty()
+          val monitoring = found.any { !it.unread && (it.kind == IntegrationKind.PROMETHEUS_OPERATOR || it.kind == IntegrationKind.VM_OPERATOR) }
           val policyTypes = if (key.kind == "Pod" && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(Priority.USER).await().let { data.metadata.last.value.value } else null
-          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, policyTypes) } }
+          val read = data.call(Priority.USER) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } }
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
           // The Argo app opens itself when its namespace is known from the shared list, else the list of apps.
           val apps = data.argoApps.state.value.value
           rolling.value = detail.rollout?.running == true
           ObjectUiState.Ready(
-            detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ArgoAppKey(a.metadata.namespace, a.metadata.name)) } ?: l })
+            detail.copy(links = detail.links.map { l -> if (l.label != APP_LINK) l else apps?.firstOrNull { it.metadata.name == l.name }?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l })
           )
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
@@ -377,13 +399,24 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /**
    * [designed] is false for a kind of an integration served at no version its designed page
    * knows: it gets the generic page and no action. [index] is Search's, for a namespace's counts.
+   * [found] are the integrations of the cluster; [monitoring] says whether it runs the Prometheus
+   * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
    * [policyTypes] are the kinds of network policy a pod's page asks for.
    */
-  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, policyTypes: List<ResourceType>): Read = coroutineScope {
+  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
     // The policies that could pick a pod: of its namespace, and those of the whole cluster.
     val policyLists = policyTypes.map { t -> async { runCatching { client.raw(listPath(t, ns)) }.getOrNull()?.let { list -> items(list).mapNotNull { NetworkPolicies.read(t.group, t.kind, it) } } } }
     val podNamespace = async { if (ns != null && policyTypes.any { it.group != NetworkPolicies.KUBERNETES }) runCatching { client.raw("/api/v1/namespaces/$ns") }.getOrNull() else null }
+    val scrapes =
+      async {
+        if (!monitoring || type.group.isNotEmpty() || (key.kind != "Service" && key.kind != "Pod")) emptyList()
+        else
+          Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.filter { Monitoring.selects(it) == key.kind }.map { group to it } }
+            .map { (group, kind) -> async { runCatching { MonitoringReads.list(client, versionOf, group, kind).map { kind to it } }.getOrDefault(emptyList()) } }
+            .awaitAll()
+            .flatten()
+      }
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
     val objectRead = async { client.raw(type.path(key.namespace, key.name)) }
@@ -412,6 +445,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val namespacePodList = async { if (namespaced) runCatching { client.listPods(key.name).items }.getOrDefault(emptyList()) else emptyList() }
     val quotaList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/resourcequotas") }.getOrNull()) else emptyList() }
     val limitRangeList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/limitranges") }.getOrNull()) else emptyList() }
+    // The VerticalPodAutoscaler of a workload; a cluster without one, or that does not let them be listed, has none.
+    val sizedByVpa = ns != null && type.group == "apps" && key.kind in VPA_TARGETS
+    val vpaList = async { if (sizedByVpa) versionOf(Vpas.GROUP, Vpas.KIND)?.let { v -> items(runCatching { client.raw(Vpas.listPath(ns, v)) }.getOrNull()) }.orEmpty() else emptyList() }
+    // A VPA's page compares its targets with the pods of its workload, and looks for an HPA that fights it.
+    val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
+    val namespacePodsOfVpa = async { if (vpaPage) runCatching { client.listPods(ns).items }.getOrDefault(emptyList()) else emptyList() }
+    val hpaList = async { if (vpaPage) hpas(client, ns!!) else emptyList() }
     // Whether a claim may grow is its StorageClass's to say, named on the claim.
     val expansion =
       async {
@@ -447,6 +487,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicaSets: List<JsonObject> = emptyList()
     var urls: Map<Txt, String> = emptyMap()
+    var argoProject: ArgoProjectView? = null
+    var designedObject: DesignedObject? = null
     var guards: List<Entry> = emptyList()
     var autoscaler: AutoscalerHold? = null
     var failing: List<KubePod> = emptyList()
@@ -511,7 +553,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
           autoscaler = hpa?.let(Autoscalers::hold)
           val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-          guards = listOfNotNull(hpa?.let(Autoscalers::row)) + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
+          // The VPA sits next to the HPA it may fight, before the budgets.
+          val vpa = Vpas.targeting(vpaList.await(), key.kind, key.name)
+          guards = listOfNotNull(hpa?.let(Autoscalers::row), vpa?.let { Vpas.row(it, pods, autoscalerList.await()) }) + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
         }
         // The revisions a Deployment can go back to.
         replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
@@ -592,9 +636,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
         val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
+        val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
+        around?.second?.let { selected -> pods = ObjectLists.pods(selected) }
         val designedPage =
           when {
             !designed -> null
+            around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
+            vpaPage -> {
+              val target = Vpas.target(raw)
+              Vpas.page(raw, namespacePodsOfVpa.await().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }, hpaList.await())
+            }
             type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
             type.group == GatewayPages.GROUP -> {
               val related = GatewayReads.related(client, key.kind, raw, versionOf)
@@ -607,13 +658,28 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
         if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
-        designedPage?.let { designedPage ->
-          page = designedPage
-          designedPage.headline?.let {
-            headline = it
-            problem = designedPage.problem
+        designedPage?.let {
+          page = it
+          it.headline?.let { h ->
+            headline = h
+            problem = it.problem
           }
-          links += designedPage.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+          needsLook = it.needsLook
+          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+        }
+        if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
+        designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
+        when (val d = designedObject) {
+          is DesignedObject.Application -> {
+            headline = DesignedObjects.argoHeadline(d.app)
+            needsLook = Argo.rank(d.app) < 2
+          }
+          // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
+          is DesignedObject.CephPool -> {
+            val cluster = data?.cephClusters?.state?.value?.value?.firstOrNull { it.metadata.namespace == d.row.namespace }
+            links += Link(txt(R.string.ceph_pool_cluster), d.row.namespace, cluster?.let { ObjectKey("CephCluster", it.metadata.namespace, it.metadata.name, KnownVersions.CEPH) } ?: CephKey)
+          }
+          else -> Unit
         }
       }
     }
@@ -661,12 +727,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       uid = uid,
       deleting = deleting,
       policies = policies,
+      argoProject = argoProject,
+      designed = designedObject,
       guards = guards,
       autoscaler = autoscaler,
       failing = failing,
       quotas = quotas,
       managedBy = managedBy,
       actions = actions,
+      scrapedBy = if (type.group.isEmpty()) MonitoringPages.scrapedBy(raw, key.kind, scrapes.await()) else emptyList(),
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
@@ -717,6 +786,62 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
   }
 
+  /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */
+  private suspend fun hpas(client: KubeClient, namespace: String): List<JsonObject> = items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$namespace/horizontalpodautoscalers") }.getOrNull())
+
+  /**
+   * What the page of a monitoring kind reads around its object, with the pods of a server; null
+   * for any other kind. A monitor reads what its selector picks and the targets of the scrapers;
+   * a server the objects it may select, its pods and its claims; a VMAuth its VMUsers. A read
+   * that fails leaves its part out.
+   */
+  private suspend fun monitoringContext(client: KubeClient, type: ResourceType, obj: JsonObject, found: List<Integration>, versionOf: VersionOf): Pair<MonitoringContext, List<KubePod>?>? = coroutineScope {
+    val group = type.group
+    val kind = key.kind
+    val ns = key.namespace
+    if (group != Monitoring.PROMETHEUS && group != Monitoring.VM) return@coroutineScope null
+    if (Monitoring.SCRAPE_KINDS[group]?.contains(kind) == true) {
+      val report = async { runCatching { MonitoringReads.report(client, MonitoringReads.scrapers(client, versionOf, found)) }.getOrNull() }
+      val picked =
+        async {
+          val selects = Monitoring.selects(kind) ?: return@async null
+          val selector = LabelSelectors.query(obj.path("spec", "selector"))
+          runCatching {
+              val candidates =
+                when (selects) {
+                  "Node" -> MonitoringReads.selected(client, "/api/v1/nodes", selector)
+                  else -> {
+                    val plural = if (selects == "Service") "services" else "pods"
+                    when (val scope = Monitoring.scope(obj)) {
+                      is NamespaceScope.Own -> MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, scope.namespace), selector)
+                      is NamespaceScope.Named -> scope.names.flatMap { n -> runCatching { MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, n), selector) }.getOrDefault(emptyList()) }
+                      NamespaceScope.Any -> client.access.list(Listed("", plural)) { n -> MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, n), selector) }
+                    }
+                  }
+                }
+              MonitoringPages.picked(obj, kind, candidates)
+            }
+            .getOrNull()
+        }
+      return@coroutineScope MonitoringContext(picked = picked.await(), report = report.await()) to null
+    }
+    if (group == Monitoring.PROMETHEUS && MonitoringPages.selectors(kind).isNotEmpty()) {
+      val selector = MonitoringPages.podSelector(kind, obj)
+      val pods = async { if (ns == null) null else runCatching { client.listPods(ns, selector).items }.getOrNull() }
+      val claims = async { if (ns == null) emptyList() else runCatching { MonitoringReads.selected(client, "/api/v1/namespaces/$ns/persistentvolumeclaims", selector).mapNotNull { it.path("metadata", "name")?.str() }.sorted() }.getOrDefault(emptyList()) }
+      val namespaces = async { MonitoringReads.namespaceLabels(client) }
+      val candidates = MonitoringPages.selectors(kind).map { (k, _, _) -> async { k to runCatching { MonitoringReads.list(client, versionOf, group, k) }.getOrDefault(emptyList()) } }.awaitAll().toMap()
+      val running = pods.await()
+      val version = running?.firstNotNullOfOrNull { it.metadata.labels["app.kubernetes.io/version"] }?.let { if (it.startsWith("v")) it else "v$it" }
+      return@coroutineScope MonitoringContext(selections = MonitoringPages.selections(kind, obj, candidates, namespaces.await()), claims = claims.await(), runningVersion = version) to running
+    }
+    if (group == Monitoring.VM && kind == "VMAuth") {
+      val users = async { runCatching { MonitoringReads.list(client, versionOf, group, "VMUser") }.getOrDefault(emptyList()) }
+      return@coroutineScope MonitoringContext(selections = listOf(MonitoringPages.vmAuthSelection(obj, users.await(), MonitoringReads.namespaceLabels(client)))) to null
+    }
+    if (MonitoringPages.of(group, kind, obj) != null) MonitoringContext() to null else null
+  }
+
   companion object {
     /** The least time between two reads of a page whose rollout moves. */
     private const val LIVE_GAP = 5_000L
@@ -729,6 +854,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose page names the disruption budgets over their pods. */
     private val GUARDED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
+
+    /** The kinds whose page names the VerticalPodAutoscaler that sizes their pods. */
+    private val VPA_TARGETS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
 
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")

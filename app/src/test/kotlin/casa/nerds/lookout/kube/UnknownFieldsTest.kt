@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
@@ -130,6 +131,19 @@ class UnknownFieldsTest {
   }
 
   @Test
+  fun argoAppProject() {
+    val text =
+      """{"apiVersion":"argoproj.io/v1alpha1","kind":"AppProject","metadata":{"name":"tenants","namespace":"argocd"},
+      "spec":{"description":"Teams","sourceRepos":["*"],"sourceNamespaces":["team-*"],"destinations":[{"server":"*","namespace":"team-*"}],
+      "clusterResourceWhitelist":[{"group":"","kind":"Namespace"}],"namespaceResourceBlacklist":[{"group":"networking.k8s.io","kind":"NetworkPolicy"}],
+      "roles":[{"name":"ci","policies":["p, proj:tenants:ci, applications, sync, tenants/*, allow"],"groups":["ci"],"jwtTokens":[{"iat":1765000000}]}],
+      "syncWindows":[{"kind":"deny","schedule":"0 22 * * *","duration":"1h","applications":["*"],"manualSync":true}],
+      "orphanedResources":{"warn":true,"ignore":[{"kind":"ConfigMap"}]},"signatureKeys":[{"keyID":"4AEE18F83AFDEB23"}]}}"""
+    samePage(ArgoProjects.GROUP, ArgoProjects.KIND, text)
+    assertEquals(ArgoProjects.view(json(text), withApps = true), ArgoProjects.view(extended(json(text)), withApps = true))
+  }
+
+  @Test
   fun rookCeph() {
     val pool =
       json(
@@ -159,6 +173,40 @@ class UnknownFieldsTest {
         val page = { o: JsonObject -> NetworkPolicyPages.page(NetworkPolicies.read(group, kind, o)!!, pods, namespaces) }
         assertEquals("$kind ${obj["metadata"]}", page(obj), page(extended(obj)))
       }
+    }
+  }
+
+  @Test
+  fun verticalPodAutoscaler() {
+    fun text(name: String) = javaClass.getResource("/vpa/$name")!!.readText()
+    val pods = KubeClient.json.decodeFromString(PodList.serializer(), text("pods.json")).items
+    val hpas = (json(text("hpas.json"))["items"] as JsonArray).map { it.jsonObject }
+    val api = json(text("vpa-api.json"))
+    val apiPods = pods.filter { it.workload.name == "api" }
+    assertEquals(Vpas.page(api, apiPods, hpas), Vpas.page(extended(api), apiPods, hpas))
+    assertEquals(Vpas.row(api, apiPods, hpas), Vpas.row(extended(api), apiPods, hpas))
+    val vpas = (json(text("vpa-list.json"))["items"] as JsonArray).map { it.jsonObject }
+    val now = Instant.parse("2026-12-08T01:10:00Z")
+    assertEquals(Vpas.oomKilled(vpas, pods, now), Vpas.oomKilled(vpas.map(::extended), pods, now))
+  }
+
+  /** The monitoring pages, on objects read from kind (see MonitoringPagesTest), each with what was read around it unchanged. */
+  @Test
+  fun monitoringPages() {
+    fun fixture(name: String) = json(javaClass.getResource("/monitoring/$name.json")!!.readText())
+    val ctx = MonitoringContext(picked = emptyList(), report = ScrapeReport(emptyList(), emptyList()))
+    for ((group, name) in
+      listOf(
+        Monitoring.PROMETHEUS to "servicemonitor-web", Monitoring.PROMETHEUS to "podmonitor-shop-pods", Monitoring.PROMETHEUS to "probe-homepage", Monitoring.PROMETHEUS to "scrapeconfig-static-nodes",
+        Monitoring.PROMETHEUS to "prometheus-main", Monitoring.PROMETHEUS to "prometheusagent-edge", Monitoring.PROMETHEUS to "alertmanager-main", Monitoring.PROMETHEUS to "thanosruler-main",
+        Monitoring.PROMETHEUS to "alertmanagerconfig-team-web", Monitoring.VM to "vmservicescrape-vm-web", Monitoring.VM to "vmpodscrape-vm-shop-pods", Monitoring.VM to "vmnodescrape-kubelet",
+        Monitoring.VM to "vmprobe-vm-homepage", Monitoring.VM to "vmscrapeconfig-vm-static-nodes", Monitoring.VM to "vmalertmanagerconfig-vm-team-web", Monitoring.VM to "vmauth-main", Monitoring.VM to "vmuser-grafana",
+      )) {
+      val obj = fixture(name)
+      val kind = (obj["kind"] as JsonPrimitive).content
+      val extra = extended(obj)
+      assertNotEquals(obj, extra)
+      assertEquals("$group $kind", MonitoringPages.of(group, kind, obj, ctx, now), MonitoringPages.of(group, kind, extra, ctx, now))
     }
   }
 }

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Takes Lookout's screenshots from the demo cluster held in the app: no cluster, no network.
 
-On the emulator named by ANDROID_SERIAL: installs the debug build, starts it with a clean state
+On the emulator named by ANDROID_SERIAL: installs the APK (the local debug build, or --apk, a
+release build such as a pull request's CI artifact), starts it with a clean state
 for each theme, explores the demo from the introduction, and walks a fixed list of screens,
 saving build/shots/<screen>-<theme>.png. With --readme it also writes the screenshots the README
 is drawn from (docs/screenshots) and draws the README images (compose.py).
 
 The pictures are the same at every run. The demo's data was captured at one moment
 (`capturedAt` of assets/demo/cluster.json): the app is started with that instant as the demo's
-clock (the `demo_now` extra a debug build reads), and the emulator's clock is set to it, in UTC,
+clock (the `demo_now` extra), and the emulator's clock is set to it, in UTC,
 before each screen, so what is written as an age and what is written as a time read alike. The
 status bar shows 12:00, full Wi-Fi and battery; animations are off while it runs and the
 keyboard is hidden where a field takes the focus, and everything is put back after.
@@ -202,8 +203,13 @@ def walk(theme):
     adb("shell", "input", "swipe", "540", "1700", "540", "700", "400")
     wait("What it holds")
     shot("namespace-holds", theme)
-    link("object/deployment/media/immich-server", "Autoscaler and budgets")
+    link("object/deployment/media/immich-server", "Autoscalers and budgets")
     shot("autoscaled", theme)
+    link("object/VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server", "Applies in place, else by recreating pods", "they fight")
+    shot("vpa", theme)
+    link("object/VerticalPodAutoscaler.autoscaling.k8s.io/home/home-assistant", "Recommends only", "CPU requests 500m")
+    shot("vpa-off", theme)
+    link("object/deployment/media/immich-server", "Autoscalers and budgets")
     tap("More actions", "Scale")
     tap("Scale", "sets the replicas", exact=False)
     shot("scale-autoscaled", theme)
@@ -225,8 +231,12 @@ def walk(theme):
     link(f"logs/media/{jellyfin}", "Previous run")
     shot("pod-logs", theme)
     gateway_pages(theme)
-    link("object/Application.argoproj.io/argocd/home", "Argo CD application")
+    link("object/Application.argoproj.io/argocd/home", "Application · argocd")
     shot("argo", theme, readme="argo")
+    link("object/Application.argoproj.io/argocd/media", "Application · argocd", "deny sync window")
+    shot("argo-window", theme)
+    link("object/AppProject.argoproj.io/argocd/homelab", "Sync windows")
+    shot("argo-project", theme)
     # A Release link without a namespace opens the list of releases.
     link("object/Release.helm.sh/releases", "Helm releases", "to look at")
     no_keyboard()

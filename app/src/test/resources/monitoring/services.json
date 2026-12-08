@@ -1,0 +1,327 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "managed-by": "prometheus-operator",
+     "operated-alertmanager": "true"
+    },
+    "name": "alertmanager-operated",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "web",
+      "port": 9093,
+      "protocol": "TCP",
+      "targetPort": "web"
+     },
+     {
+      "name": "tcp-mesh",
+      "port": 9094,
+      "protocol": "TCP",
+      "targetPort": "mesh-tcp"
+     },
+     {
+      "name": "udp-mesh",
+      "port": 9094,
+      "protocol": "UDP",
+      "targetPort": "mesh-udp"
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/name": "alertmanager"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app": "cart",
+     "team": "web"
+    },
+    "name": "cart",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "http",
+      "port": 8080,
+      "protocol": "TCP",
+      "targetPort": "http"
+     }
+    ],
+    "selector": {
+     "app": "cart"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "managed-by": "prometheus-operator",
+     "operated-prometheus": "true"
+    },
+    "name": "prometheus-agent-operated",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "web",
+      "port": 9090,
+      "protocol": "TCP",
+      "targetPort": "web"
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/name": "prometheus-agent"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "managed-by": "prometheus-operator",
+     "operated-prometheus": "true"
+    },
+    "name": "prometheus-operated",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "web",
+      "port": 9090,
+      "protocol": "TCP",
+      "targetPort": "web"
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/name": "prometheus"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app": "shop",
+     "team": "web"
+    },
+    "name": "shop",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "metrics",
+      "port": 9100,
+      "protocol": "TCP",
+      "targetPort": "metrics"
+     }
+    ],
+    "selector": {
+     "app": "shop"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "managed-by": "prometheus-operator",
+     "operated-thanos-ruler": "true"
+    },
+    "name": "thanos-ruler-operated",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "web",
+      "port": 10902,
+      "protocol": "TCP",
+      "targetPort": "web"
+     },
+     {
+      "name": "grpc",
+      "port": 10901,
+      "protocol": "TCP",
+      "targetPort": "grpc"
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/name": "thanos-ruler"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:30Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmagent",
+     "managed-by": "vm-operator"
+    },
+    "name": "vmagent-main",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "http",
+      "port": 8429,
+      "protocol": "TCP",
+      "targetPort": 8429
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmagent",
+     "managed-by": "vm-operator"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:33Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmalertmanager",
+     "managed-by": "vm-operator"
+    },
+    "name": "vmalertmanager-main",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "http",
+      "port": 9093,
+      "protocol": "TCP",
+      "targetPort": "web"
+     },
+     {
+      "name": "tcp-mesh",
+      "port": 9094,
+      "protocol": "TCP",
+      "targetPort": 9094
+     },
+     {
+      "name": "udp-mesh",
+      "port": 9094,
+      "protocol": "UDP",
+      "targetPort": 9094
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmalertmanager",
+     "managed-by": "vm-operator"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:33Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmauth",
+     "managed-by": "vm-operator"
+    },
+    "name": "vmauth-main",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "http",
+      "port": 8427,
+      "protocol": "TCP",
+      "targetPort": 8427
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmauth",
+     "managed-by": "vm-operator"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Service",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmsingle",
+     "managed-by": "vm-operator"
+    },
+    "name": "vmsingle-main",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "ports": [
+     {
+      "name": "http",
+      "port": 8429,
+      "protocol": "TCP",
+      "targetPort": 8429
+     },
+     {
+      "name": "http-alias",
+      "port": 8428,
+      "protocol": "TCP",
+      "targetPort": 8429
+     }
+    ],
+    "selector": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmsingle",
+     "managed-by": "vm-operator"
+    }
+   }
+  }
+ ],
+ "kind": "List",
+ "metadata": {}
+}

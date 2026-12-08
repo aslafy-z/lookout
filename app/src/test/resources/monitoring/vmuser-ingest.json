@@ -1,0 +1,45 @@
+{
+ "apiVersion": "operator.victoriametrics.com/v1beta1",
+ "kind": "VMUser",
+ "metadata": {
+  "annotations": {
+   "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"operator.victoriametrics.com/v1beta1\",\"kind\":\"VMUser\",\"metadata\":{\"annotations\":{},\"name\":\"ingest\",\"namespace\":\"mon-demo\"},\"spec\":{\"bearerToken\":\"not-a-real-token\",\"targetRefs\":[{\"paths\":[\"/api/v1/write\"],\"static\":{\"url\":\"http://vmsingle-main.mon-demo.svc:8429\"}}]}}\n"
+  },
+  "creationTimestamp": "2026-12-08T01:00:33Z",
+  "finalizers": [
+   "apps.victoriametrics.com/finalizer"
+  ],
+  "generation": 1,
+  "name": "ingest",
+  "namespace": "mon-demo",
+  "resourceVersion": "1080",
+  "uid": "d4f4f868-587d-41ee-b8bd-2de3464646ff"
+ },
+ "spec": {
+  "bearerToken": "not-a-real-token",
+  "targetRefs": [
+   {
+    "paths": [
+     "/api/v1/write"
+    ],
+    "static": {
+     "url": "http://vmsingle-main.mon-demo.svc:8429"
+    }
+   }
+  ]
+ },
+ "status": {
+  "conditions": [
+   {
+    "lastTransitionTime": "2026-12-08T01:00:34Z",
+    "lastUpdateTime": "2026-12-08T01:00:34Z",
+    "observedGeneration": 1,
+    "reason": "ConfigParsedAndApplied",
+    "status": "True",
+    "type": "main.mon-demo.vmauth.victoriametrics.com/Applied"
+   }
+  ],
+  "observedGeneration": 1,
+  "updateStatus": "operational"
+ }
+}

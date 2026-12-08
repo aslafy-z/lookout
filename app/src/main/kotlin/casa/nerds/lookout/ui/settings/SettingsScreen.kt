@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +76,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
+  val awsProfiles by app.awsProfiles.config.collectAsStateWithLifecycle()
   val unreadable by app.clusters.unreadable.collectAsStateWithLifecycle()
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   var removing by remember { mutableStateOf<UnreadableFile?>(null) }
@@ -98,6 +100,10 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
           if (clusters.isNotEmpty() || unreadable.isNotEmpty()) Hairline()
           AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
+          awsProfiles?.let { config ->
+            Hairline()
+            AwsProfilesRow(config.names.size, config.withKeys.size) { scope.launch { app.awsProfiles.forget() } }
+          }
           if (clusters.none { it.demo }) {
             Hairline()
             DemoOfferRow { scope.launch { app.clusters.addDemo() } }
@@ -147,6 +153,23 @@ private fun UnreadableRow(file: UnreadableFile, onRemove: () -> Unit) {
       Text(stringResource(file.why.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
     TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_remove), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  }
+}
+
+/**
+ * The AWS profiles imported from `~/.aws`, which the sign-in of an EKS cluster starts from:
+ * how many, how many hold an access key, and Remove, which deletes them from the phone. The
+ * credentials of clusters already signed in stay until their own Sign out.
+ */
+@Composable
+private fun AwsProfilesRow(profiles: Int, keys: Int, onRemove: () -> Unit) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(R.string.settings_aws_title), style = MaterialTheme.typography.titleMedium)
+      Text(pluralStringResource(R.plurals.settings_aws_text, profiles, profiles), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (keys > 0) Text(pluralStringResource(R.plurals.settings_aws_keys, keys, keys), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.fleet_remove)) }
   }
 }
 

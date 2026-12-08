@@ -39,7 +39,7 @@ data class Ref(val kind: String, val namespace: String?, val name: String, val g
  * the title (the rules of a group); [facts] are label and value rows under it; [more] are rows
  * folded until asked for. [url] is the address a browser opens for it. [search] is a query of
  * Search that lists what the line counts (the Deployments of a namespace), opened on a tap.
- * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum).
+ * [look] marks it amber: it answers and needs a look (an autoscaler held at its maximum, a VPA an HPA fights).
  */
 data class Entry(
   val title: String,
@@ -55,9 +55,10 @@ data class Entry(
 )
 
 /**
- * A list of a kind's page under its own title, after the first one: the routes of a Gateway, the
- * incoming rules of a network policy. [empty] is said when it has no entry; [search] is what
- * Search lists the same objects with past the cap, null to unfold them in place.
+ * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
+ * what a monitor selects, its targets, the incoming rules of a network policy. [empty] is said
+ * when it has no entry; [search] lists the same objects in Search for "See all", where Search
+ * can name them.
  */
 data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null)
 

@@ -1,0 +1,570 @@
+{
+ "apiVersion": "v1",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "alertmanager": "main",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "app.kubernetes.io/name": "alertmanager",
+     "app.kubernetes.io/version": "0.34.2",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "alertmanager-main-6f78cb5dc7",
+     "statefulset.kubernetes.io/pod-name": "alertmanager-main-0"
+    },
+    "name": "alertmanager-main-0",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "alertmanager",
+      "ports": [
+       {
+        "containerPort": 9093,
+        "name": "web",
+        "protocol": "TCP"
+       },
+       {
+        "containerPort": 9094,
+        "name": "mesh-tcp",
+        "protocol": "TCP"
+       },
+       {
+        "containerPort": 9094,
+        "name": "mesh-udp",
+        "protocol": "UDP"
+       }
+      ]
+     },
+     {
+      "name": "config-reloader",
+      "ports": [
+       {
+        "containerPort": 8080,
+        "name": "reloader-web",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "alertmanager",
+      "ready": true
+     },
+     {
+      "name": "config-reloader",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app": "cart",
+     "pod-template-hash": "8567bcddbb",
+     "team": "web"
+    },
+    "name": "cart-8567bcddbb-q7h9n",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "web",
+      "ports": [
+       {
+        "containerPort": 8080,
+        "name": "http",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "web",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/instance": "edge",
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "app.kubernetes.io/name": "prometheus-agent",
+     "app.kubernetes.io/version": "3.14.0",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "prom-agent-edge-7ff7c4dc76",
+     "operator.prometheus.io/name": "edge",
+     "operator.prometheus.io/shard": "0",
+     "statefulset.kubernetes.io/pod-name": "prom-agent-edge-0"
+    },
+    "name": "prom-agent-edge-0",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "prometheus",
+      "ports": [
+       {
+        "containerPort": 9090,
+        "name": "web",
+        "protocol": "TCP"
+       }
+      ]
+     },
+     {
+      "name": "config-reloader",
+      "ports": [
+       {
+        "containerPort": 8080,
+        "name": "reloader-web",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "config-reloader",
+      "ready": true
+     },
+     {
+      "name": "prometheus",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "app.kubernetes.io/name": "prometheus",
+     "app.kubernetes.io/version": "3.16.0",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "prometheus-main-9d4568dc9",
+     "operator.prometheus.io/name": "main",
+     "operator.prometheus.io/shard": "0",
+     "prometheus": "main",
+     "statefulset.kubernetes.io/pod-name": "prometheus-main-0"
+    },
+    "name": "prometheus-main-0",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "prometheus",
+      "ports": [
+       {
+        "containerPort": 9090,
+        "name": "web",
+        "protocol": "TCP"
+       }
+      ]
+     },
+     {
+      "name": "config-reloader",
+      "ports": [
+       {
+        "containerPort": 8080,
+        "name": "reloader-web",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "config-reloader",
+      "ready": true
+     },
+     {
+      "name": "prometheus",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:02:17Z",
+    "labels": {
+     "app": "shop",
+     "pod-template-hash": "567f8bd5ff",
+     "team": "web"
+    },
+    "name": "shop-567f8bd5ff-5gv2l",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "exporter",
+      "ports": [
+       {
+        "containerPort": 9100,
+        "name": "metrics",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "exporter",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:02:20Z",
+    "labels": {
+     "app": "shop",
+     "pod-template-hash": "567f8bd5ff",
+     "team": "web"
+    },
+    "name": "shop-567f8bd5ff-8p2p5",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "exporter",
+      "ports": [
+       {
+        "containerPort": 9100,
+        "name": "metrics",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "exporter",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/managed-by": "prometheus-operator",
+     "app.kubernetes.io/name": "thanos-ruler",
+     "app.kubernetes.io/version": "0.42.5",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "thanos-ruler-main-7c6d9d99b6",
+     "statefulset.kubernetes.io/pod-name": "thanos-ruler-main-0",
+     "thanos-ruler": "main"
+    },
+    "name": "thanos-ruler-main-0",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "thanos-ruler",
+      "ports": [
+       {
+        "containerPort": 10901,
+        "name": "grpc",
+        "protocol": "TCP"
+       },
+       {
+        "containerPort": 10902,
+        "name": "web",
+        "protocol": "TCP"
+       }
+      ]
+     },
+     {
+      "name": "config-reloader",
+      "ports": [
+       {
+        "containerPort": 8080,
+        "name": "reloader-web",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "config-reloader",
+      "ready": true
+     },
+     {
+      "name": "thanos-ruler",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:30Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmagent",
+     "managed-by": "vm-operator",
+     "pod-template-hash": "65688f7d69"
+    },
+    "name": "vmagent-main-65688f7d69-rmbld",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "vmagent",
+      "ports": [
+       {
+        "containerPort": 8429,
+        "name": "http",
+        "protocol": "TCP"
+       }
+      ]
+     },
+     {
+      "name": "config-reloader",
+      "ports": [
+       {
+        "containerPort": 8435,
+        "name": "reloader-http",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "config-reloader",
+      "ready": true
+     },
+     {
+      "name": "vmagent",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:33Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmalertmanager",
+     "apps.kubernetes.io/pod-index": "0",
+     "controller-revision-hash": "vmalertmanager-main-7bd496d67d",
+     "managed-by": "vm-operator",
+     "statefulset.kubernetes.io/pod-name": "vmalertmanager-main-0"
+    },
+    "name": "vmalertmanager-main-0",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "alertmanager",
+      "ports": [
+       {
+        "containerPort": 9093,
+        "name": "web",
+        "protocol": "TCP"
+       },
+       {
+        "containerPort": 9094,
+        "name": "mesh-tcp",
+        "protocol": "TCP"
+       },
+       {
+        "containerPort": 9094,
+        "name": "mesh-udp",
+        "protocol": "UDP"
+       }
+      ]
+     },
+     {
+      "name": "config-reloader",
+      "ports": [
+       {
+        "containerPort": 8435,
+        "name": "reloader-http",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "alertmanager",
+      "ready": true
+     },
+     {
+      "name": "config-reloader",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:34Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmauth",
+     "managed-by": "vm-operator",
+     "pod-template-hash": "756fb484dc"
+    },
+    "name": "vmauth-main-756fb484dc-rlh9f",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "vmauth",
+      "ports": [
+       {
+        "containerPort": 8427,
+        "name": "http",
+        "protocol": "TCP"
+       }
+      ]
+     },
+     {
+      "name": "config-reloader",
+      "ports": [
+       {
+        "containerPort": 8435,
+        "name": "reloader-http",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "config-reloader",
+      "ready": true
+     },
+     {
+      "name": "vmauth",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "creationTimestamp": "2026-12-08T01:00:29Z",
+    "labels": {
+     "app.kubernetes.io/component": "monitoring",
+     "app.kubernetes.io/instance": "main",
+     "app.kubernetes.io/name": "vmsingle",
+     "managed-by": "vm-operator",
+     "pod-template-hash": "c6486466c"
+    },
+    "name": "vmsingle-main-c6486466c-hvfd6",
+    "namespace": "mon-demo"
+   },
+   "spec": {
+    "containers": [
+     {
+      "name": "vmsingle",
+      "ports": [
+       {
+        "containerPort": 8429,
+        "name": "http",
+        "protocol": "TCP"
+       }
+      ]
+     }
+    ]
+   },
+   "status": {
+    "containerStatuses": [
+     {
+      "name": "vmsingle",
+      "ready": true
+     }
+    ],
+    "phase": "Running"
+   }
+  }
+ ],
+ "kind": "List",
+ "metadata": {}
+}

@@ -339,7 +339,13 @@ object ObjectEdits {
     if (ops.isEmpty()) throw TxtException(txt(R.string.edit_refused_no_change))
     val all = listOf(JsonPatch.test(listOf("metadata", "resourceVersion"), JsonPrimitive(version))) + ops
     val body = JsonPatch.body(all)
-    return Patch(body, strategic = false, json = true, shown = if (secret(now)) JsonPatch.body(JsonPatch.masked(all, SECRET_VALUES)) else body)
+    val shown =
+      when {
+        secret(now) -> JsonPatch.body(JsonPatch.masked(all, SECRET_VALUES))
+        YamlEdit.holdsCredentials(now) -> JsonPatch.body(JsonPatch.masked(all, YamlEdit.CREDENTIAL_PATHS))
+        else -> body
+      }
+    return Patch(body, strategic = false, json = true, shown = shown)
   }
 
   /** [obj] with [edit] made, for the edits sent as the difference between the two. */

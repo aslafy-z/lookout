@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Search
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -15,8 +16,8 @@ import kotlinx.serialization.json.contentOrNull
  * What a delete of the object [name] of [kind] ([uid], at [path]) takes with it, for its sheet:
  * what it owns, from the index Search follows `of:` through (read again first, it may be
  * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, and
- * for a claim the pods that mount it and its volume's reclaim policy. A part that cannot be
- * read is left out.
+ * for a claim the pods that mount it and its volume's reclaim policy, for an Argo CD Application
+ * what it deployed and whether Argo CD deletes it too. A part that cannot be read is left out.
  */
 suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String): DeleteScope = coroutineScope {
   val builtIn = group.isNullOrEmpty()
@@ -44,6 +45,17 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
         }
         .getOrNull()
     }
+  // An Argo CD Application read as it is now: its resources finalizer decides whether what it deployed goes with it.
+  val argo =
+    async {
+      if (!Deletes.argoApplication(kind, group)) return@async null
+      runCatching {
+          call(Priority.USER) { kube ->
+            kube.raw(path).takeIf { (it["apiVersion"] as? JsonPrimitive)?.contentOrNull?.startsWith(KnownVersions.ARGO + "/") == true }?.let(Deletes::argoScope)
+          }
+        }
+        .getOrNull()
+    }
   refresh(pods, metadata)
   val podList = pods.state.value.value
   val others = metadata.state.value.value?.objects
@@ -59,5 +71,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     mountedBy = users,
     volume = volume,
     reclaimPolicy = policy,
+    argoResources = argo.await()?.second,
+    argoCascade = argo.await()?.first ?: false,
   )
 }
