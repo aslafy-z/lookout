@@ -168,16 +168,23 @@ ones that add screens can be turned off per cluster.
 |---|---|
 | Metrics | VictoriaMetrics, Mimir, Prometheus, the Prometheus and VictoriaMetrics operators |
 | Logs | VictoriaLogs, Loki |
-| Alerts | Alertmanager |
+| Alerts | Alertmanager, vmalert |
 | GitOps | Argo CD, Flux |
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
 | Databases | CloudNativePG |
 | Routing | Gateway API |
+| Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
 | Autoscaling | Vertical Pod Autoscaler (`autoscaling.k8s.io/v1`) |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
+
+Kubernetes's own kinds have designed pages too: Deployments, StatefulSets,
+DaemonSets, Pods, Services, EndpointSlices, Ingresses, Nodes, PVCs,
+ConfigMaps, Secrets, CronJobs, Jobs, HorizontalPodAutoscalers,
+PodDisruptionBudgets and Namespaces. Any other kind, CRDs included, opens on
+a generic page.
 
 ## What it does
 
