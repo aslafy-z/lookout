@@ -38,6 +38,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.DockActions
+import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.navigation.LogsKey
@@ -74,7 +76,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+      PageBack(onBack)
       Column(Modifier.weight(1f)) {
         Selectable { Text(key.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
         val pods = if (state.history) state.shownPods else state.allPods
@@ -88,6 +90,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         }
         if (state.gone) Text(stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
       }
+      DockActions()
     }
     OwnerLinks(state.belongs, navigate)
     val pods = state.shownPods

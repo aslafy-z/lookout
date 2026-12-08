@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.machines.rememberVolumeFiles
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -161,7 +162,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var creating by rememberSaveable { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
-  LaunchedEffect(state is ObjectUiState.Ready) { if (state is ObjectUiState.Ready) app.recents.opened(key) }
+  // The page a list shows by itself was not opened by the person: it is no recent of theirs.
+  val atRest = LocalPane.current.atRest
+  LaunchedEffect(state is ObjectUiState.Ready, atRest) { if (state is ObjectUiState.Ready && !atRest) app.recents.opened(key) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = key in pins
 

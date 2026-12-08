@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.navigation.isSelected
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -153,7 +155,8 @@ internal fun LazyListScope.compactFleet(
       val next = if (fold != Fold.FOLDED) Fold.FOLDED else if (byItself == Fold.FOLDED) Fold.OPEN else null
       item(key = "g-" + group.key, contentType = "group") { GroupHeader(group, fold) { onFold(group.key, next) } }
     }
-    val open: (FleetMachine) -> Unit = { m -> navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }
+    val target: (FleetMachine) -> MachineKey = { m -> MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name) }
+    val open: (FleetMachine) -> Unit = { m -> navigate(target(m)) }
     val shown = FleetLayout.shown(group, if (grid && fold == Fold.TROUBLE) Fold.OPEN else fold)
     if (grid) {
       itemsIndexed(shown.chunked(columns), key = { i, _ -> "c-${group.key}-$i" }, contentType = { _, _ -> "cells" }) { _, cells -> CellRow(cells, open) }
@@ -161,7 +164,7 @@ internal fun LazyListScope.compactFleet(
       itemsIndexed(shown, key = { _, m -> "m-" + m.name }, contentType = { _, _ -> "machine" }) { i, m ->
         Column {
           if (i > 0) Hairline()
-          CompactRow(m) { open(m) }
+          CompactRow(m, isSelected(target(m))) { open(m) }
         }
       }
       val rest = group.machines.size - shown.size
@@ -233,13 +236,16 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
  * one ([why]). A tap opens its page, which has the rest.
  */
 @Composable
-private fun CompactRow(m: FleetMachine, onClick: () -> Unit) {
+private fun CompactRow(m: FleetMachine, selected: Boolean, onClick: () -> Unit) {
   val why = why(m)
+  // In a narrow pane the one thing to know goes under the name, which keeps the width.
+  val narrow = LocalPane.current.compact
   ListRow(
     onClick = onClick,
+    selected = selected,
     leading = { HealthGlyph(m.rank.health) },
     trailing = {
-      if (why != null) {
+      if (why != null && !narrow) {
         Text(
           why.text,
           style = MaterialTheme.typography.labelMedium,
@@ -251,7 +257,10 @@ private fun CompactRow(m: FleetMachine, onClick: () -> Unit) {
       }
     },
   ) {
-    Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(m.name, fontFamily = Mono, style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+    if (why != null && narrow) {
+      Text(why.text, style = MaterialTheme.typography.bodySmall, color = if (why.failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
   }
 }
 

@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.orbit
 
+import androidx.compose.foundation.BorderStroke
+import casa.nerds.lookout.navigation.isSelected
+import casa.nerds.lookout.navigation.OfferRest
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -79,7 +83,8 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
   val talosDetected = found.orEmpty().any { it.kind == IntegrationKind.TALOS }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    Text(stringResource(R.string.tab_orbit), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+    val pane = LocalPane.current
+    Text(stringResource(R.string.tab_orbit), style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = if (pane.compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp))
     val s = state as? FleetUiState.Ready
     if (s == null) {
       if (state == FleetUiState.NoCluster) Text(stringResource(R.string.events_no_cluster), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
@@ -87,19 +92,24 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     }
     // A large cluster leaves the cards for rows under folding groups: the rows touch, so what stands above them keeps its own gap.
     val machines = s.machines
-    val compact = machines != null && FleetLayout.compact(machines.size)
+    // Beside the page of a machine its card would say the same twice: the list is flat rows, as a large cluster's.
+    val compact = machines != null && (FleetLayout.compact(machines.size) || pane.beside)
     val grouping = s.view.grouping ?: remember(machines) { Fleet.grouping(machines.orEmpty()) }
     val groups = remember(machines, grouping, compact) { if (compact) Fleet.groups(machines.orEmpty(), grouping) else emptyList() }
     val gap = if (compact) Modifier.padding(bottom = 8.dp) else Modifier
+    val alone = s.alone?.takeIf { machines.isNullOrEmpty() }
+    // Beside the list, before the person opens anything: its first machine, the one that most needs a look.
+    val first = if (compact) groups.firstOrNull()?.machines?.firstOrNull() else machines?.let { Fleet.sites(it).firstOrNull()?.machines?.firstOrNull() }
+    OfferRest(first?.let { MachineKey(it.address.takeIf { _ -> s.talos && it.runsTalos }, it.name) } ?: alone?.firstOrNull()?.let { MachineKey(it.machine.address, it.name) })
+    val side = if (pane.compact) 4.dp else 16.dp
     PullToRefreshBox(isRefreshing = pulling, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = gridColumns(maxWidth - 32.dp)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-          if (!s.noNodeAccess) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
-          if (s.findings.isNotEmpty()) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
+          if (!s.noNodeAccess && !pane.compact) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::grid) }
+          if (s.findings.isNotEmpty() && !pane.compact) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
           s.problem?.let { item(key = "problem") { Text(it.line(R.string.events_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = gap) } }
           if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
-          val alone = s.alone?.takeIf { machines.isNullOrEmpty() }
           if (alone != null) {
             aloneFleet(alone, navigate)
           } else if (machines == null) {
@@ -115,11 +125,11 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
               items(site.machines, key = { "m-" + it.name }) { m -> MachineRow(m, s.talos, navigate) }
             }
           }
-          s.usage?.takeIf { s.machines != null && it.sources.isNotEmpty() }?.let { usage ->
+          s.usage?.takeIf { s.machines != null && it.sources.isNotEmpty() && !pane.compact }?.let { usage ->
             item(key = "usage-source") { Text(usageSourceLine(usage), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = if (compact) Modifier.padding(top = 8.dp) else Modifier) }
           }
           // A Talos cluster without a talosconfig: say what pairing one adds.
-          if (!s.talos && talosDetected) {
+          if (!s.talos && talosDetected && !pane.compact) {
             item(key = "pair") { TextButton(onClick = { navigate(TalosKey) }) { Text(stringResource(R.string.fleet_pair_talos)) } }
           }
         }
@@ -178,7 +188,8 @@ private fun SiteHeader(site: FleetSite, talos: Boolean) {
 @Composable
 private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Unit) {
   val now = Instant.now()
-  Surface(onClick = { navigate(MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+  val target = MachineKey(m.address.takeIf { talos && m.runsTalos }, m.name)
+  Surface(onClick = { navigate(target) }, shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, border = if (isSelected(target)) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HealthGlyph(m.rank.health)

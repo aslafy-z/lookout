@@ -2,6 +2,8 @@ package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,6 +24,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.LocalDock
+import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Corners
 
@@ -35,7 +39,7 @@ import casa.nerds.lookout.ui.theme.Corners
 fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsData: Boolean = false, subtitleIsData: Boolean = false, secondary: String? = null, trailing: @Composable () -> Unit = {}) {
   // The bottom gap keeps a scrolled list from touching the subtitle.
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+    PageBack(onBack)
     Column(Modifier.weight(1f)) {
       Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
       if (secondary != null) {
@@ -46,7 +50,34 @@ fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsDa
       }
     }
     trailing()
+    DockActions()
   }
+}
+
+/**
+ * The arrow of a page. A page in the dock has none (Close is at its other end), nor has the page
+ * a list shows beside it before anything was opened; a dock that took the window goes back under
+ * the panes.
+ */
+@Composable
+fun PageBack(onBack: () -> Unit) {
+  val dock = LocalDock.current
+  when {
+    dock?.expanded == true -> IconButton(onClick = dock.onRestore) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.dock_restore)) }
+    dock != null || LocalPane.current.atRest -> Spacer(Modifier.width(12.dp))
+    else -> IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+  }
+}
+
+/** The controls of the dock at the end of the header of the page in it: the whole window, the strip, Close. Nothing on any other page. */
+@Composable
+fun DockActions() {
+  val dock = LocalDock.current ?: return
+  if (!dock.expanded) {
+    IconButton(onClick = dock.onExpand) { Icon(painterResource(R.drawable.ic_expand), contentDescription = stringResource(R.string.dock_expand)) }
+    IconButton(onClick = dock.onStrip) { Icon(painterResource(R.drawable.ic_dock_down), contentDescription = stringResource(R.string.dock_collapse)) }
+  }
+  IconButton(onClick = dock.onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.dock_close)) }
 }
 
 /**

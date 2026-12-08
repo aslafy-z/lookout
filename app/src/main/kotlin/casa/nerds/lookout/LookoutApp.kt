@@ -9,7 +9,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -18,7 +17,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -26,8 +24,8 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.settings.UpdateToast
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,12 +38,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -63,7 +65,22 @@ import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.LicensesKey
-import casa.nerds.lookout.navigation.ListDetailSceneStrategy
+import casa.nerds.lookout.navigation.DockControls
+import casa.nerds.lookout.navigation.LargeScreenSceneStrategy
+import casa.nerds.lookout.navigation.LocalDock
+import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.navigation.LocalRestOffers
+import casa.nerds.lookout.navigation.NavPlace
+import casa.nerds.lookout.navigation.Navigation
+import casa.nerds.lookout.navigation.Pane
+import casa.nerds.lookout.navigation.PaneInfo
+import casa.nerds.lookout.navigation.PaneState
+import casa.nerds.lookout.navigation.WidePlace
+import casa.nerds.lookout.navigation.docks
+import casa.nerds.lookout.navigation.openOnTop
+import casa.nerds.lookout.navigation.paneOf
+import casa.nerds.lookout.navigation.rememberLargeScreen
+import casa.nerds.lookout.navigation.underDock
 import casa.nerds.lookout.navigation.LinkPlan
 import casa.nerds.lookout.navigation.LinkRoute
 import casa.nerds.lookout.navigation.LinkTarget
@@ -89,9 +106,7 @@ import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.closeFrom
-import casa.nerds.lookout.navigation.hasRoomForTwoPanes
 import casa.nerds.lookout.navigation.integrationScreen
-import casa.nerds.lookout.navigation.listPaneWidth
 import casa.nerds.lookout.navigation.machineScreen
 import casa.nerds.lookout.navigation.openFrom
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -119,6 +134,7 @@ import casa.nerds.lookout.ui.machines.TalosLogScreen
 import casa.nerds.lookout.ui.machines.TalosResourceScreen
 import casa.nerds.lookout.ui.machines.TalosResourcesScreen
 import casa.nerds.lookout.ui.machines.TalosTypesScreen
+import casa.nerds.lookout.ui.now.ClusterSheet
 import casa.nerds.lookout.ui.now.NowScreen
 import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.onboarding.OnboardingScreen
@@ -140,12 +156,18 @@ fun LookoutApp() {
   val scope = rememberCoroutineScope()
   val current = TopLevel.entries[tabs.targetPage]
   val navigate: (NavKey) -> Unit = { backStack.add(it) }
+  // Where the window puts the tabs, the panes and a log; it follows a resize, a turn and a fold.
+  val screen = rememberLargeScreen()
+  val panes = rememberSaveable(saver = PaneState.Saver) { PaneState() }
+  panes.tab = current
+  // In a tall window a log is docked under the panes: what happens in them leaves it where it is.
+  val docked = screen.wide == WidePlace.DOCK && backStack.size > 1 && docks(backStack.last())
   // NavDisplay throws on an empty back stack: the last screen stays.
   val back: () -> Unit = { if (backStack.size > 1) backStack.removeLastOrNull() }
   // Opening a tab closes the screens pushed over the tabs first.
   val open: (TopLevel) -> Unit = { tab ->
-    val covered = backStack.size > 1
-    while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    val covered = backStack.size > (if (docked) 2 else 1)
+    backStack.underDock(docked) { while (size > 1) removeAt(lastIndex) }
     // Under a pushed screen the pager is not laid out, so an animated scroll does nothing: the
     // page is requested instead and taken when the pager comes back.
     if (covered) tabs.requestScrollToPage(tab.ordinal) else scope.launch { tabs.animateScrollToPage(tab.ordinal) }
@@ -203,23 +225,27 @@ fun LookoutApp() {
     app.links.done(incoming)
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
-    NavigationSuiteScaffold(
-      navigationSuiteItems = {
-        TopLevel.entries.forEach { tab ->
-          item(
-            selected = tab == current,
-            onClick = { if (tab == TopLevel.NOW && tab == current && backStack.size == 1) clusterSheet = true else open(tab) },
-            icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-            label = { TabLabel(stringResource(tab.label)) },
-          )
-        }
-      }
+    Navigation(
+      screen,
+      current,
+      onTab = { tab -> if (tab == TopLevel.NOW && tab == current && backStack.size == 1) clusterSheet = true else open(tab) },
+      onCluster = { clusterSheet = true },
+      onSettings = { backStack.underDock(docked) { openFrom(Tabs, SettingsKey) } },
+      label = { TabLabel(it) },
     ) {
-      BoxWithConstraints(Modifier.fillMaxSize()) {
+      CompositionLocalProvider(LocalPane provides PaneInfo(clusterInRail = screen.nav == NavPlace.RAIL)) {
+      Box(Modifier.fillMaxSize()) {
         // With room for two panes, a list keeps the left one and what it opens shows on the right.
-        val listWidth = if (hasRoomForTwoPanes(maxWidth, maxHeight)) listPaneWidth(maxWidth) else null
-        val twoPanes = listWidth != null
-        val panes = remember(listWidth) { ListDetailSceneStrategy(listWidth) }
+        val twoPanes = screen.twoPanes
+        val dock =
+          remember(panes, backStack) {
+            DockControls(expanded = false, onExpand = { panes.dockExpanded = true }, onRestore = { panes.dockExpanded = false; panes.dockStrip = false }, onStrip = { panes.dockStrip = true }, onClose = { if (backStack.size > 1 && docks(backStack.last())) backStack.removeAt(backStack.lastIndex) })
+          }
+        val expandedDock = remember(dock) { DockControls(expanded = true, onExpand = dock.onExpand, onRestore = dock.onRestore, onStrip = dock.onStrip, onClose = dock.onClose) }
+        // The next log opens docked, whatever the last one was left as.
+        LaunchedEffect(docked) { if (!docked) panes.dockClosed() }
+        // Back from a dock that took the window puts it back under the panes.
+        val dockTookWindow = docked && panes.dockExpanded
         // A screen opens and closes from its own pane: what the list on the left opens takes the
         // place of what the right pane showed, and its Back closes both. With one pane, the screen
         // is the top of the stack and these are a push and a pop. The list stays on screen, so
@@ -227,24 +253,53 @@ fun LookoutApp() {
         @Composable
         fun navigateFrom(owner: NavKey): (NavKey) -> Unit {
           val focus = LocalFocusManager.current
-          return remember(owner, twoPanes, focus) {
+          return remember(owner, twoPanes, focus, docked) {
             if (twoPanes) { target ->
               focus.clearFocus()
-              backStack.openFrom(owner, target)
+              // A row of a narrowed list changes the page beside it and keeps the list as narrow.
+              if (paneOf(owner) == Pane.LIST) panes.keepNarrowFor(target)
+              backStack.underDock(docked) {
+                when {
+                  owner in this -> openFrom(owner, target)
+                  // From the page a list shows at rest: that page is opened for good, and the target over it.
+                  size == 1 && paneOf(owner) != Pane.LIST -> {
+                    add(owner)
+                    add(target)
+                  }
+                  // From the docked log itself, or a page that is gone: over what the panes show.
+                  else -> openOnTop(target)
+                }
+              }
             } else navigate
           }
         }
-        @Composable fun backFrom(owner: NavKey): () -> Unit = remember(owner, twoPanes) { if (twoPanes) { { backStack.closeFrom(owner) } } else back }
+        @Composable
+        fun backFrom(owner: NavKey): () -> Unit =
+          remember(owner, twoPanes, docked) {
+            if (!twoPanes) back
+            // The arrow of a page under the dock closes that page and leaves the log; the dock closes itself.
+            else if (docked && owner == backStack.last()) dock.onClose
+            else { { backStack.underDock(docked) { if (owner in this) closeFrom(owner) } } }
+          }
+        // A log that took the window from the dock offers the way back under the panes.
+        @Composable
+        fun Dockable(key: NavKey, content: @Composable () -> Unit) {
+          if (dockTookWindow && key == backStack.last()) CompositionLocalProvider(LocalDock provides expandedDock, content = content) else content()
+        }
         val screens =
           entryProvider {
             entry<Tabs> { key ->
               val navigate = navigateFrom(key)
               HorizontalPager(tabs, Modifier.fillMaxSize(), key = { it }, verticalAlignment = Alignment.Top) { page ->
-                when (TopLevel.entries[page]) {
-                  TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
-                  TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
-                  TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
-                  TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
+                // Each tab names what the pane beside it shows at rest; the pane takes the word of the tab in view.
+                val offers = remember(page, twoPanes) { if (twoPanes) panes.offers(PaneState.restSlot(Tabs, TopLevel.entries[page])) else null }
+                CompositionLocalProvider(LocalRestOffers provides offers) {
+                  when (TopLevel.entries[page]) {
+                    TopLevel.NOW -> NowScreen(openTab = open, navigate = navigate, sheet = clusterSheet && screen.nav != NavPlace.RAIL, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
+                    TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
+                    TopLevel.EVENTS -> EventsScreen(onOpenSettings = { navigate(SettingsKey) }, navigate = navigate)
+                    TopLevel.SEARCH -> SearchScreen("", onBack = null, navigate = navigate, active = tabs.settledPage == page)
+                  }
                 }
               }
             }
@@ -268,7 +323,7 @@ fun LookoutApp() {
                   }
               }
             }
-            entry<LogsKey> { key -> LogsScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
+            entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) } }
             entry<ShellKey> { key -> ShellScreen(key, onBack = backFrom(key)) }
             entry<SearchKey> { key -> SearchScreen(key.query, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<AlertsKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
@@ -281,8 +336,8 @@ fun LookoutApp() {
             entry<HelmReleasesKey> { key -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<TalosLogKey> { key -> TalosLogScreen(key, onBack = backFrom(key)) }
-            entry<VeleroFileKey> { key -> VeleroFileScreen(key, onBack = backFrom(key)) }
+            entry<TalosLogKey> { key -> Dockable(key) { TalosLogScreen(key, onBack = backFrom(key)) } }
+            entry<VeleroFileKey> { key -> Dockable(key) { VeleroFileScreen(key, onBack = backFrom(key)) } }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<EtcdKey> { key -> EtcdScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
@@ -291,21 +346,35 @@ fun LookoutApp() {
             entry<TalosFleetTypesKey> { key -> TalosFleetTypesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosFleetKey> { key -> TalosFleetScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
           }
+        // The page a list shows beside it at rest is no entry of the back stack: it keeps its view
+        // models in a store of its own, emptied when another page takes its place.
+        val restStore: RestStore = viewModel()
+        val strategy =
+          remember(screen, panes, dockTookWindow, dock) {
+            LargeScreenSceneStrategy(screen, panes, dockTookWindow, dock) { key ->
+              remember(key) { restStore.show(key) }
+              CompositionLocalProvider(LocalViewModelStoreOwner provides restStore) { key(key) { screens(key).Content() } }
+            }
+          }
         NavDisplay(
           backStack = backStack,
           onBack = back,
           // View models live as long as their screen is on the stack, so a screen opened again
           // (Search after a cluster switch, say) starts fresh.
           entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), OpaqueScreen),
-          sceneStrategies = listOf(panes),
+          sceneStrategies = listOf(strategy),
           transitionSpec = { push() },
           popTransitionSpec = { pop() },
           predictivePopTransitionSpec = { pop() },
-          entryProvider = { key -> ListDetailSceneStrategy.withPane(key, screens(key)) },
+          entryProvider = { key -> LargeScreenSceneStrategy.withPane(key, screens(key)) },
         )
         // Above the tab bar, so it covers no header and no action. Settings says the same in its
         // Updates section, so the toast leaves it alone there.
         if (backStack.lastOrNull() != SettingsKey) UpdateToast(Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        BackHandler(enabled = dockTookWindow) { panes.dockExpanded = false }
+        // With the cluster in the rail, its switcher opens from there on any tab.
+        if (clusterSheet && screen.nav == NavPlace.RAIL) ClusterSheet(onDismiss = { clusterSheet = false }, navigate = { backStack.underDock(docked) { openFrom(Tabs, it) } })
+      }
       }
     }
     // Over the app, so Now is already loading behind the last step; under the lock.
@@ -377,4 +446,18 @@ private fun TabLabel(text: String) {
   val style = LocalTextStyle.current
   val size = if (style.fontSize.isSpecified) style.fontSize else 12.sp
   BasicText(text, style = style.copy(color = LocalContentColor.current), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = size))
+}
+
+/** The view models of the page a list shows beside it at rest: they live until another page takes its place. */
+class RestStore : ViewModel(), ViewModelStoreOwner {
+  override val viewModelStore = ViewModelStore()
+  private var shown: NavKey? = null
+
+  /** [key] is the page at rest: the view models of the one before it are cleared. */
+  fun show(key: NavKey) {
+    if (shown != null && shown != key) viewModelStore.clear()
+    shown = key
+  }
+
+  override fun onCleared() = viewModelStore.clear()
 }

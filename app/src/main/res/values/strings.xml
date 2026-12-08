@@ -4,7 +4,26 @@
     <string name="tab_now">Now</string>
     <string name="tab_orbit">Machines</string>
     <string name="tab_events">Events</string>
-    <string name="pane_empty">What you open on the left shows here.</string>
+    <plurals name="now_compact_restarts">
+        <item quantity="one">%1$d restart</item>
+        <item quantity="other">%1$d restarts</item>
+    </plurals>
+    <string name="pane_handle">List width</string>
+    <string name="pane_wider">Wider list</string>
+    <string name="pane_narrower">Narrower list</string>
+    <string name="pane_folded">Hidden</string>
+    <string name="pane_compact">Compact</string>
+    <string name="pane_full">Full</string>
+    <string name="pane_half">Half the window</string>
+    <string name="dock_logs">Logs</string>
+    <string name="dock_handle">Dock height</string>
+    <string name="dock_taller">Taller dock</string>
+    <string name="dock_shorter">Shorter dock</string>
+    <string name="dock_expand">Whole window</string>
+    <string name="dock_restore">Back under the panes</string>
+    <string name="dock_collapse">Fold to one line</string>
+    <string name="dock_close">Close the log</string>
+    <string name="rail_cluster">Cluster %1$s. Switch cluster</string>
 
     <string name="now_welcome">Lookout</string>
     <string name="now_no_cluster">Add a cluster from a kubeconfig.</string>

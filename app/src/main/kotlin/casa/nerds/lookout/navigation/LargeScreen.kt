@@ -1,0 +1,149 @@
+package casa.nerds.lookout.navigation
+
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.kube.VeleroFiles
+
+/** The fold of a foldable, in the window: its line, [at] from the left (or the top), and whether its two sides stand at an angle. */
+data class Fold(val vertical: Boolean, val at: Dp, val halfOpened: Boolean)
+
+/** Where the tabs are. */
+enum class NavPlace {
+  /** A phone, either way up: whatever Material picks for it. */
+  PHONE,
+
+  /** A bar under the panes: the window is too narrow for a rail and two panes. */
+  BAR,
+
+  /** A rail at the start, with the cluster at its top and Settings at its foot. */
+  RAIL,
+}
+
+/** Where a screen that wants the width (a log, a shell) goes. */
+enum class WidePlace {
+  /** One pane: it takes the window, as on a phone. */
+  ALONE,
+
+  /** A wide and short window: it takes the right pane, and the list narrows to its compact width. */
+  BESIDE,
+
+  /** A tall window: a log docks under both panes, which stay. */
+  DOCK,
+}
+
+/** A width the list pane rests at. */
+enum class ListAnchor {
+  /** Out of sight: the detail has the whole width. */
+  FOLDED,
+
+  /** Glyph, name and one count a row. */
+  COMPACT,
+
+  /** The list as on a phone; on a foldable, up to the fold. */
+  FULL,
+
+  /** Half the room. */
+  HALF,
+}
+
+/**
+ * How a window lays out: where the tabs are, whether two panes fit beside them, where a log goes,
+ * and the widths the list rests at ([anchors], empty with one pane). [foldAt] is the vertical fold
+ * the panes split on, from the start of the panes; [dockFold] the horizontal fold the dock's top
+ * sits on, from the top of the window.
+ */
+data class LargeScreen(val nav: NavPlace, val twoPanes: Boolean, val wide: WidePlace, val anchors: Map<ListAnchor, Dp> = emptyMap(), val foldAt: Dp? = null, val foldHalfOpened: Boolean = false, val dockFold: Dp? = null) {
+  companion object {
+    /** The layout of a window of [width] by [height], with [fold] when it lies on one. */
+    fun of(width: Dp, height: Dp, fold: Fold? = null): LargeScreen {
+      if (width < MEDIUM_WIDTH || height < TWO_PANES_MIN_HEIGHT) return LargeScreen(NavPlace.PHONE, twoPanes = false, WidePlace.ALONE)
+      val nav = if (width >= RAIL_MIN_WIDTH) NavPlace.RAIL else NavPlace.BAR
+      val rail = if (nav == NavPlace.RAIL) RAIL_WIDTH else 0.dp
+      val room = width - rail
+      if (room < PHONE_WIDTH * 2) return LargeScreen(nav, twoPanes = false, WidePlace.ALONE)
+      // A vertical fold with a phone's width on each side is where the panes part.
+      val foldAt = fold?.takeIf { it.vertical }?.let { it.at - rail }?.takeIf { it >= PHONE_WIDTH && room - it >= PHONE_WIDTH }
+      val full = foldAt ?: min(LIST_WIDTH, room / 2)
+      val anchors = buildMap {
+        put(ListAnchor.FOLDED, 0.dp)
+        put(ListAnchor.COMPACT, COMPACT_WIDTH)
+        put(ListAnchor.FULL, full)
+        if (foldAt == null && room / 2 - full >= ANCHOR_GAP) put(ListAnchor.HALF, room / 2)
+      }
+      val tall = height >= DOCK_MIN_HEIGHT
+      val dockFold = fold?.takeIf { tall && !it.vertical && it.at >= TWO_PANES_MIN_HEIGHT && height - it.at >= DOCK_MIN }?.at
+      return LargeScreen(nav, twoPanes = true, if (tall) WidePlace.DOCK else WidePlace.BESIDE, anchors, foldAt, fold?.halfOpened == true && foldAt != null, dockFold)
+    }
+
+    /** Under this width a window is a phone. */
+    val MEDIUM_WIDTH = 600.dp
+
+    /** The rail and two panes of 400 dp; also the least window whose half holds the rail and a phone's width. */
+    val RAIL_MIN_WIDTH = 880.dp
+    val RAIL_WIDTH = 80.dp
+
+    /** The list at rest. */
+    val LIST_WIDTH = 400.dp
+
+    /** The list beside a log: a glyph, a name cut in its middle, one count. */
+    val COMPACT_WIDTH = 152.dp
+
+    /** Under this width a list draws its compact rows. */
+    val COMPACT_BELOW = 280.dp
+
+    /** Two anchors closer than this are one. */
+    private val ANCHOR_GAP = 48.dp
+
+    /** From this height a window holds two panes over a dock: Material's expanded height. */
+    val DOCK_MIN_HEIGHT = 900.dp
+
+    /** The least height of an open dock, and of its strip. */
+    val DOCK_MIN = 200.dp
+    val DOCK_STRIP = 48.dp
+  }
+}
+
+/** The anchor the list goes to by itself: compact beside what wants the width, full otherwise. */
+fun LargeScreen.restingAnchor(wantsWidth: Boolean): ListAnchor = if (wantsWidth && wide == WidePlace.BESIDE) ListAnchor.COMPACT else ListAnchor.FULL
+
+/** The anchor a drag let go at [width], moving at [velocity] (per second), settles on. */
+fun LargeScreen.anchorNear(width: Dp, velocity: Dp): ListAnchor {
+  val aim = width + velocity * FLING_SECONDS
+  return anchors.minBy { (_, at) -> (at - aim).value.let { if (it < 0) -it else it } }.key
+}
+
+/** The next anchor from [from], wider or narrower; [from] itself at the end. */
+fun LargeScreen.anchorBeside(from: ListAnchor, wider: Boolean): ListAnchor {
+  val order = anchors.entries.sortedBy { it.value }.map { it.key }
+  return order.getOrElse(order.indexOf(from) + if (wider) 1 else -1) { from }
+}
+
+/** How far ahead a fling aims. */
+private const val FLING_SECONDS = 0.15f
+
+/**
+ * The height of the open dock in a pane area [height] high: [fraction] of it, on the fold when
+ * the window has a horizontal one ([toFold], from the fold to the bottom of the area), never
+ * under [LargeScreen.DOCK_MIN] and never past what leaves the panes a phone on its side.
+ */
+fun dockHeight(height: Dp, fraction: Float, toFold: Dp? = null): Dp {
+  val most = (height - TWO_PANES_MIN_HEIGHT).coerceAtLeast(LargeScreen.DOCK_MIN)
+  return (toFold ?: (height * fraction)).coerceIn(LargeScreen.DOCK_MIN, most)
+}
+
+/** The share of the height a dock opens at. */
+const val DOCK_FRACTION = 0.4f
+
+/** Whether the screen of [key] wants the width: the list beside it narrows by itself. */
+fun wantsWidth(key: NavKey): Boolean = paneOf(key) == Pane.FULL
+
+/** Whether the screen of [key] docks under the panes of a tall window: a log, which is read, not typed in. */
+fun docks(key: NavKey): Boolean =
+  when (key) {
+    is LogsKey,
+    is TalosLogKey -> true
+    is VeleroFileKey -> key.file.target in VeleroFiles.LOGS
+    else -> false
+  }

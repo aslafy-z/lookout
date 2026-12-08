@@ -54,19 +54,21 @@ fun <T> FlatRows(items: List<T>, modifier: Modifier = Modifier, row: @Composable
  * 48 dp high, a pressed shape when tapped. [leading] is a kind or a health glyph, [content] the
  * name and the line under it, [trailing] what acts on the row alone (a copy menu, Show). A row
  * that names nothing to open passes [enabled] false and takes no tap. A row whose lines can
- * unfold passes [Alignment.Top], so its glyph stays by its name.
+ * unfold passes [Alignment.Top], so its glyph stays by its name. The row whose page shows in the
+ * pane beside the list is [selected].
  */
 @Composable
 fun ListRow(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  selected: Boolean = false,
   verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
   leading: (@Composable () -> Unit)? = null,
   trailing: (@Composable RowScope.() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Surface(onClick = onClick, enabled = enabled, shape = Corners.card, color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+  Surface(onClick = onClick, enabled = enabled, shape = Corners.card, color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp)) {
     Row(Modifier.padding(start = 8.dp, end = if (trailing != null) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = verticalAlignment, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       leading?.invoke()
       Column(Modifier.weight(1f), content = content)

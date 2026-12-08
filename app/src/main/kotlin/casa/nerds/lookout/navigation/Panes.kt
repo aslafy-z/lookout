@@ -1,9 +1,7 @@
 package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.kube.VeleroFiles
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.navigation3.runtime.NavKey
 
 /** Where a screen goes on a window with room for two panes (a tablet, an unfolded foldable). */
@@ -42,8 +40,11 @@ fun paneOf(key: NavKey): Pane =
     else -> Pane.DETAIL
   }
 
-/** Two panes: the index in the back stack of the list on the left, and of the screen on the right (null: nothing open yet). */
-data class TwoPanes(val list: Int, val detail: Int?)
+/**
+ * Two panes: the index in the back stack of the list on the left, of the screen on the right
+ * (null: nothing open yet), and of the log docked under both (null: none).
+ */
+data class TwoPanes(val list: Int, val detail: Int?, val dock: Int? = null)
 
 /**
  * How [stack] shows in two panes, or null when its top shows alone. The top goes on the right,
@@ -59,6 +60,32 @@ fun <T> twoPanes(stack: List<T>, pane: (T) -> Pane): TwoPanes? {
     pane(stack[top]) == Pane.LIST -> TwoPanes(top, null)
     else -> null
   }
+}
+
+/**
+ * How [stack] shows in a window with two panes. What wants the width ([Pane.FULL]) takes the right
+ * pane; in a tall window ([WidePlace.DOCK]) a log at the top ([docks]) goes under the panes, which
+ * show the rest of the stack. Null when the top shows alone.
+ */
+fun <T> largePanes(stack: List<T>, pane: (T) -> Pane, docks: (T) -> Boolean, wide: WidePlace): TwoPanes? {
+  val beside: (T) -> Pane = { if (pane(it) == Pane.FULL) Pane.DETAIL else pane(it) }
+  if (wide == WidePlace.DOCK && stack.size > 1 && docks(stack.last())) return twoPanes(stack.dropLast(1), beside)?.copy(dock = stack.lastIndex)
+  return twoPanes(stack, beside)
+}
+
+/**
+ * A change of the stack under the log docked at its top, when [docked]: the log steps aside,
+ * [change] runs, and the log returns to the top unless [change] opened another one.
+ */
+fun MutableList<NavKey>.underDock(docked: Boolean, change: MutableList<NavKey>.() -> Unit) {
+  val log = if (docked && size > 1 && docks(last())) removeAt(lastIndex) else null
+  change()
+  if (log != null && !docks(last())) add(log)
+}
+
+/** [target] opens over the top, once: a page already there stays. */
+fun MutableList<NavKey>.openOnTop(target: NavKey) {
+  if (lastOrNull() != target) add(target)
 }
 
 /**
@@ -78,16 +105,7 @@ fun MutableList<NavKey>.closeFrom(owner: NavKey) {
 }
 
 /** The narrowest width a phone screen is laid out for. */
-private val PHONE_WIDTH = 360.dp
-
-/** The widest a list pane gets: a large phone. */
-private val LIST_MAX_WIDTH = 412.dp
+internal val PHONE_WIDTH = 360.dp
 
 /** Under this height a window is a phone on its side, where two panes would be two slivers. */
-private val TWO_PANES_MIN_HEIGHT = 480.dp
-
-/** Two panes take two phone widths beside the rail, in a window taller than a phone on its side. */
-fun hasRoomForTwoPanes(width: Dp, height: Dp): Boolean = width >= PHONE_WIDTH * 2 && height >= TWO_PANES_MIN_HEIGHT
-
-/** The list pane: as wide as a large phone, never more than half of [width]. */
-fun listPaneWidth(width: Dp): Dp = min(LIST_MAX_WIDTH, width / 2)
+internal val TWO_PANES_MIN_HEIGHT = 480.dp

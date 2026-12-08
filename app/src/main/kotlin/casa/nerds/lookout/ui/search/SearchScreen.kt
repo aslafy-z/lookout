@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.navigation.isSelected
+import casa.nerds.lookout.navigation.OfferRest
+import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
@@ -71,6 +74,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.CreateFlow
 import casa.nerds.lookout.ui.objects.CreateRow
@@ -109,7 +113,11 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   }
   // As a tab, the field takes the keyboard only once the swipe has settled on Search.
   val focusManager = LocalFocusManager.current
-  LaunchedEffect(active) { if (active) focus.requestFocus() else focusManager.clearFocus() }
+  // Beside another pane the page is read before anything is typed: the keyboard waits for a tap on the field.
+  val beside = LocalPane.current.beside
+  LaunchedEffect(active, beside) { if (active && !beside) focus.requestFocus() else if (!active) focusManager.clearFocus() }
+  // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
+  OfferRest(if (state.query.isBlank()) pins.firstOrNull() ?: recents.firstOrNull() ?: state.namespaces.maxByOrNull { it.second }?.let { ObjectKey("Namespace", null, it.first) } else state.hits.firstOrNull()?.obj?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) })
   var creating by rememberSaveable(stateSaver = CreateStart.Saver) { mutableStateOf<CreateStart?>(null) }
   // The search field lets go of the keyboard, so what is typed reaches the editor over it.
   val create = { start: CreateStart ->
@@ -120,7 +128,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.back)) }
+        if (onBack != null) PageBack(onBack)
         else Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(start = 16.dp, end = 4.dp))
         TextField(
           value = field,
@@ -174,7 +182,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           )
         }
         if (pins.isNotEmpty()) item { SectionHeader(stringResource(R.string.search_pinned)) }
-        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        items(pins, key = { "p-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key)) { navigate(key) } }
         if (state.kinds.isNotEmpty()) {
           item { SectionHeader(stringResource(R.string.search_browse), foldLabel(allKinds, kindsHidden, state.kinds.size)) { allKinds = !allKinds } }
           item {
@@ -206,7 +214,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         if (recent.isNotEmpty()) item {
           SectionHeader(stringResource(R.string.search_recent), foldLabel(allRecent, (recent.size - RECENT_SHOWN).coerceAtLeast(0), recent.size)) { allRecent = !allRecent }
         }
-        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace) { navigate(key) } }
+        items(if (allRecent) recent else recent.take(RECENT_SHOWN), key = { "r-$it" }) { key -> Row1(key.kind, key.name, key.namespace, selected = isSelected(key)) { navigate(key) } }
         if (state.cluster != null) item { CreateRow(CreateStart("search", null)) { create(CreateStart("search", null)) } }
         item { Text(stringResource(R.string.search_paste_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
       }
@@ -259,7 +267,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
           }
           item(key = "${hit.obj.group}/${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
-            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE) { navigate(ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)) }
+            val target = ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)
+            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE, selected = isSelected(target)) { navigate(target) }
           }
         }
         if (state.more > 0) item(key = "more") { TextButton(onClick = viewModel::showMore) { Text(stringResource(R.string.search_more, state.more)) } }
@@ -447,11 +456,12 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
 }
 
 @Composable
-private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, onClick: () -> Unit) {
+private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
   // A kind too long for the column (a custom one, PersistentVolume) goes in full under the name.
   val short = Search.short(kind).takeIf { it.length <= KIND_COLUMN }
   ListRow(
     onClick,
+    selected = selected,
     leading = if (showKind) { { Text(short.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(52.dp)) } } else null,
     trailing = hit?.obj?.problem?.let { problem -> { Text(problem, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp)) } },
   ) {

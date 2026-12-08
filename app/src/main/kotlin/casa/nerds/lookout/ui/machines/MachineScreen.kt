@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
@@ -130,7 +131,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
   val detail = (state as? ObjectUiState.Ready)?.detail
   // Only a machine with a Node is found again from Search, by that Node.
-  LaunchedEffect(detail != null) { if (detail != null) app.recents.opened(nodeKey) }
+  // The page a list shows by itself was not opened by the person: it is no recent of theirs.
+  val atRest = LocalPane.current.atRest
+  LaunchedEffect(detail != null, atRest) { if (detail != null && !atRest) app.recents.opened(nodeKey) }
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val pinned = nodeKey in pins
 

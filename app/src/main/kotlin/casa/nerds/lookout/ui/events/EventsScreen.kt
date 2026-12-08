@@ -1,5 +1,10 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.ui.components.ListRow
+import androidx.compose.foundation.BorderStroke
+import casa.nerds.lookout.navigation.isSelected
+import casa.nerds.lookout.navigation.OfferRest
+import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -103,19 +108,23 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
     viewModel.clearQuery()
   }
 
+  val compact = LocalPane.current.compact
+  val live = state as? EventsUiState.Live
+  // Beside the list, before the person opens anything: what the newest warning is about, else the newest event.
+  OfferRest(live?.rows?.let { rows -> (rows.firstOrNull { it.isWarning && target(it) != null } ?: rows.firstOrNull { target(it) != null })?.let(::target) })
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-      Text(stringResource(R.string.tab_events), style = MaterialTheme.typography.headlineMedium)
-      Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(start = if (compact) 12.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+      Text(stringResource(R.string.tab_events), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+      if (!compact) Text(subtitle(state), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val live = state as? EventsUiState.Live
-    if (state != EventsUiState.NoCluster) {
+    // A compact list is its rows: the filters belong to the full width.
+    if (state != EventsUiState.NoCluster && !compact) {
       FilterField(text, stringResource(R.string.events_filter_placeholder)) {
         text = it
         viewModel.setText(it)
       }
     }
-    LazyRow(Modifier.nestedScroll(KeepSideways), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (!compact) LazyRow(Modifier.nestedScroll(KeepSideways), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       item(key = "warnings") { Toggle(filters.warningsOnly, viewModel::toggleWarnings, R.string.events_warnings) }
       item(key = "fold") { Toggle(filters.foldRepeats, viewModel::toggleFold, R.string.events_fold) }
       if (live?.talosPaired == true) item(key = "talos") { Toggle(filters.talos, viewModel::toggleTalos, R.string.events_talos) }
@@ -124,7 +133,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
       }
     }
     val opened = facet
-    if (live != null && opened != null) {
+    if (live != null && opened != null && !compact) {
       FacetPanel(chipsOf(live.chips, opened), selectedOf(filters.query, opened)) { viewModel.toggle(opened, it) }
     }
     when (val s = state) {
@@ -272,7 +281,7 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
     state = list,
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+    contentPadding = (if (LocalPane.current.compact) 4.dp else 16.dp).let { side -> PaddingValues(start = side, end = side, top = 4.dp, bottom = 16.dp) },
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     if (state.problem != null) {
@@ -293,20 +302,31 @@ private fun EventList(state: EventsUiState.Live, onClear: () -> Unit, navigate: 
   }
 }
 
+/** The page an event opens: the object it is about, or the machine for an event of Talos. Nodes and Namespaces have no namespace. */
+private fun target(row: EventRow): NavKey? {
+  val name = row.objectName ?: return null
+  val kind = row.objectKind ?: return null
+  return if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+}
+
 @Composable
 private fun EventCard(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
-  // The object the event is about opens on a tap of the card; Nodes and Namespaces have no namespace.
-  val target =
-    row.objectName?.let { name ->
-      val kind = row.objectKind ?: return@let null
-      // An event of a Talos machine opens that machine.
-      if (kind == TalosEvents.KIND) MachineKey(row.talosNode, name) else ObjectKey(kind, row.namespace.takeUnless { kind in CLUSTER_SCOPED }, name)
+  val target = target(row)
+  val selected = isSelected(target)
+  if (LocalPane.current.compact) {
+    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else Spacer(Modifier.width(12.dp)) }) {
+      Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     }
+    return
+  }
   Surface(
     onClick = { target?.let(navigate) },
     enabled = target != null,
     color = if (row.isWarning) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
     shape = Corners.card,
+    // The events of the object that shows beside the list are marked.
+    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
