@@ -24,6 +24,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.cloud.CloudInput
 import casa.nerds.lookout.cloud.CloudPlugin
+import casa.nerds.lookout.cloud.aws.AwsWay
 import casa.nerds.lookout.oidc.SignInState
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.Button
@@ -54,7 +56,9 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.oidc.DeviceCode
+import casa.nerds.lookout.ui.settings.AddConfigButtons
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
+import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
@@ -117,7 +121,7 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
           null, SignInState.Starting, is SignInState.Failed -> {
             if (state == SignInState.Starting) Waiting(stringResource(R.string.cloud_checking, found.provider.title()))
             (state as? SignInState.Failed)?.let { Selectable { Text(it.message.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
-            Form(found) { input -> if (state != SignInState.Starting) submit(input) }
+            Form(found, cluster, close) { input -> if (state != SignInState.Starting) submit(input) }
           }
         }
         if (noBrowser) Text(stringResource(R.string.oidc_no_browser), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -127,11 +131,11 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
   }
 }
 
-/** The fields of [plugin]'s cloud, and the button that checks them. */
+/** The fields of [plugin]'s cloud, and the button that checks them. [close] closes the sheet, for a scan to open. */
 @Composable
-private fun Form(plugin: CloudPlugin, submit: (CloudInput) -> Unit) {
+private fun Form(plugin: CloudPlugin, cluster: StoredCluster, close: () -> Unit, submit: (CloudInput) -> Unit) {
   when (plugin) {
-    is CloudPlugin.Eks -> EksForm(plugin, submit)
+    is CloudPlugin.Eks -> EksSignIn(plugin, cluster, close, submit)
     is CloudPlugin.Gke -> GkeForm(submit)
     is CloudPlugin.Aks -> AksForm(plugin, submit)
     is CloudPlugin.DigitalOcean -> {
@@ -159,17 +163,111 @@ private fun Form(plugin: CloudPlugin, submit: (CloudInput) -> Unit) {
   }
 }
 
+/**
+ * The sign-in of an EKS cluster. When the AWS profile its kubeconfig names was imported and says
+ * how, it starts from that profile in one tap; otherwise the form, filled with what the profile
+ * gives, under why the profile is not enough or the way to import it.
+ */
 @Composable
-private fun EksForm(plugin: CloudPlugin.Eks, submit: (CloudInput) -> Unit) {
-  var sso by rememberSaveable { mutableStateOf(false) }
-  var region by rememberSaveable { mutableStateOf(plugin.region.orEmpty()) }
+private fun EksSignIn(plugin: CloudPlugin.Eks, cluster: StoredCluster, close: () -> Unit, submit: (CloudInput) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val imported by app.awsProfiles.config.collectAsStateWithLifecycle()
+  // The AWS CLI takes the default profile when the kubeconfig names none.
+  val profile = plugin.profile ?: DEFAULT_PROFILE.takeIf { imported?.names?.contains(it) == true }
+  val way = profile?.let { imported?.way(it, plugin.region, plugin.roleArn) }
+  var byHand by rememberSaveable { mutableStateOf(false) }
+  if (!byHand && (way is AwsWay.Sso || way is AwsWay.Keys)) {
+    ProfileSignIn(way, submit)
+    TextButton(onClick = { byHand = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cloud_aws_other)) }
+  } else {
+    when (way) {
+      null -> profile?.let { ImportProfile(stringResource(R.string.cloud_aws_profile, it), cluster, close) }
+      is AwsWay.MissingKeys -> ImportProfile(stringResource(R.string.cloud_aws_profile_missing_keys, way.profile, way.keysProfile), cluster, close)
+      is AwsWay.Unusable -> {
+        Text(way.why.text(), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.cloud_aws_profile_instead), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      is AwsWay.Sso, is AwsWay.Keys -> Unit
+    }
+    key(way) { EksForm(plugin, way, submit) }
+  }
+}
+
+/** The sign-in an imported profile gives: what it is, the region when nothing gave it, and the button that starts it. */
+@Composable
+private fun ProfileSignIn(way: AwsWay, submit: (CloudInput) -> Unit) {
+  val given =
+    when (way) {
+      is AwsWay.Sso -> way.region
+      is AwsWay.Keys -> way.region
+      else -> null
+    }
+  var region by rememberSaveable { mutableStateOf(given.orEmpty()) }
+  Text(stringResource(R.string.cloud_aws_profile_from, way.profile), style = MaterialTheme.typography.bodyMedium)
+  when (way) {
+    is AwsWay.Sso -> {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(way.roleArn?.let { stringResource(R.string.cloud_method_aws_sso_role, way.roleName, way.accountId, it) } ?: stringResource(R.string.cloud_method_aws_sso, way.roleName, way.accountId), style = MaterialTheme.typography.titleSmall)
+        Selectable { Text(way.startUrl, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
+      if (given == null) Field(region, { region = it }, stringResource(R.string.cloud_field_aws_region))
+      Kept()
+      MainButton(stringResource(R.string.cloud_get_code), enabled = region.isNotBlank()) {
+        submit(CloudInput.AwsSso(way.startUrl, way.ssoRegion, way.accountId, way.roleName, region.trim(), way.roleArn))
+      }
+    }
+    is AwsWay.Keys -> {
+      Text(way.roleArn?.let { stringResource(R.string.cloud_method_aws_keys_role, it) } ?: stringResource(R.string.cloud_method_aws_keys), style = MaterialTheme.typography.titleSmall)
+      if (given == null) Field(region, { region = it }, stringResource(R.string.cloud_field_aws_region))
+      Kept()
+      MainButton(stringResource(R.string.cloud_check), enabled = region.isNotBlank()) {
+        submit(CloudInput.AwsKeys(way.keys.accessKeyId, way.keys.secretAccessKey, way.keys.sessionToken, way.roleArn, region.trim()))
+      }
+    }
+    else -> Unit
+  }
+}
+
+/**
+ * [text] on the AWS profile, then File, Paste and Scan to bring `~/.aws/config` in. A scan
+ * closes the sheet, which opens again once the file is added.
+ */
+@Composable
+private fun ImportProfile(text: String, cluster: StoredCluster, close: () -> Unit) {
+  var notice by remember { mutableStateOf<String?>(null) }
+  val imports = rememberConfigImports { notice = it }
+  Text(text, style = MaterialTheme.typography.bodyMedium)
+  AddConfigButtons(
+    onFile = imports.pickKubeconfig,
+    onPaste = { imports.paste(null) },
+    onScan = {
+      close()
+      imports.scan(cluster.key)
+    },
+  )
+  notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+}
+
+/** The form of an EKS sign-in, filled with what the imported profile gives, if anything. */
+@Composable
+private fun EksForm(plugin: CloudPlugin.Eks, way: AwsWay?, submit: (CloudInput) -> Unit) {
+  val fromSso = way as? AwsWay.Sso
+  val givenRegion =
+    plugin.region
+      ?: when (way) {
+        is AwsWay.Sso -> way.region
+        is AwsWay.Keys -> way.region
+        is AwsWay.MissingKeys -> way.region
+        else -> null
+      }
+  var sso by rememberSaveable { mutableStateOf(fromSso != null) }
+  var region by rememberSaveable { mutableStateOf(givenRegion.orEmpty()) }
   Choices(listOf(stringResource(R.string.cloud_aws_keys), stringResource(R.string.cloud_aws_sso)), if (sso) 1 else 0) { sso = it == 1 }
-  plugin.profile?.let { Text(stringResource(R.string.cloud_aws_profile, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   if (!sso) {
     var id by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var session by remember { mutableStateOf("") }
-    var role by rememberSaveable { mutableStateOf(plugin.roleArn.orEmpty()) }
+    var role by rememberSaveable { mutableStateOf(((way as? AwsWay.MissingKeys)?.roleArn ?: (way as? AwsWay.Keys)?.roleArn ?: plugin.roleArn).orEmpty()) }
     Text(stringResource(R.string.cloud_aws_keys_text), style = MaterialTheme.typography.bodyMedium)
     Field(id, { id = it }, stringResource(R.string.cloud_field_aws_key_id))
     Field(secret, { secret = it }, stringResource(R.string.cloud_field_aws_secret), secret = true)
@@ -181,10 +279,10 @@ private fun EksForm(plugin: CloudPlugin.Eks, submit: (CloudInput) -> Unit) {
       submit(CloudInput.AwsKeys(id.trim(), secret.trim(), session.trim().ifEmpty { null }, role.trim().ifEmpty { null }, region.trim()))
     }
   } else {
-    var start by rememberSaveable { mutableStateOf("") }
-    var ssoRegion by rememberSaveable { mutableStateOf(plugin.region.orEmpty()) }
-    var account by rememberSaveable { mutableStateOf(plugin.accountId.orEmpty()) }
-    var roleName by rememberSaveable { mutableStateOf("") }
+    var start by rememberSaveable { mutableStateOf(fromSso?.startUrl.orEmpty()) }
+    var ssoRegion by rememberSaveable { mutableStateOf(fromSso?.ssoRegion ?: plugin.region.orEmpty()) }
+    var account by rememberSaveable { mutableStateOf(fromSso?.accountId ?: plugin.accountId.orEmpty()) }
+    var roleName by rememberSaveable { mutableStateOf(fromSso?.roleName.orEmpty()) }
     Text(stringResource(R.string.cloud_aws_sso_text), style = MaterialTheme.typography.bodyMedium)
     Field(start, { start = it }, stringResource(R.string.cloud_field_sso_start), keyboard = KeyboardType.Uri)
     Field(ssoRegion, { ssoRegion = it }, stringResource(R.string.cloud_field_sso_region))
@@ -193,7 +291,7 @@ private fun EksForm(plugin: CloudPlugin.Eks, submit: (CloudInput) -> Unit) {
     Field(region, { region = it }, stringResource(R.string.cloud_field_aws_region))
     Kept()
     MainButton(stringResource(R.string.cloud_get_code), enabled = start.startsWith("https://") && ssoRegion.isNotBlank() && account.isNotBlank() && roleName.isNotBlank() && region.isNotBlank()) {
-      submit(CloudInput.AwsSso(start.trim(), ssoRegion.trim(), account.trim(), roleName.trim(), region.trim()))
+      submit(CloudInput.AwsSso(start.trim(), ssoRegion.trim(), account.trim(), roleName.trim(), region.trim(), plugin.roleArn))
     }
   }
 }
@@ -286,3 +384,6 @@ private fun MainButton(label: String, enabled: Boolean = true, onClick: () -> Un
 
 /** The public client of Azure's kubelogin for the device code flow, its default `--client-id`. */
 private const val KUBELOGIN_CLIENT = "80faf920-1908-4b52-b5ef-a8e7bedfc67a"
+
+/** The profile the AWS CLI takes when nothing names one. */
+private const val DEFAULT_PROFILE = "default"

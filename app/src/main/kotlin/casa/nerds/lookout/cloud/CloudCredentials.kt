@@ -32,7 +32,8 @@ sealed interface CloudCredentials {
 
   /**
    * IAM Identity Center: the client Lookout registered, its access token and refresh token, and
-   * the role of the account whose credentials it asks for.
+   * the role of the account whose credentials it asks for; [roleArn] is assumed with them when
+   * set, as a profile with `role_arn` and an IAM Identity Center `source_profile` does.
    */
   @Serializable
   @SerialName("aws-sso")
@@ -49,6 +50,7 @@ sealed interface CloudCredentials {
     val accessTokenExpiresAt: Long,
     val refreshToken: String? = null,
     override val who: String? = null,
+    val roleArn: String? = null,
   ) : CloudCredentials {
     override val provider
       get() = CloudProvider.EKS

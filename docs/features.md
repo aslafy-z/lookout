@@ -1073,7 +1073,8 @@ opens on it, marked with the time it was read, while fresh data loads.
   holds secrets the view reads each machine once after one unlock, and a
   pull asks it again.
 - **Settings**: clusters from a kubeconfig file, the clipboard or QR codes
-  (**File**, **Paste**, **Scan**), encrypted with an Android Keystore key
+  (**File**, **Paste**, **Scan**), which also take the AWS CLI's
+  `~/.aws/config` and `~/.aws/credentials` (see Cloud sign-in), encrypted with an Android Keystore key
   ([reaching-a-cluster.md](reaching-a-cluster.md) has how the phone reaches
   the API server, which kubeconfig fields are read and the format of the
   codes). Importing a file with the same contexts replaces it. A stored file
@@ -1081,7 +1082,7 @@ opens on it, marked with the time it was read, while fresh data loads.
   after a restore from a backup, or it no longer reads as a kubeconfig) is
   listed under the clusters with when it was stored, why, and **Remove**,
   which deletes it. Another app
-  can also share a kubeconfig or a talosconfig with Lookout, as text or as a
+  can also share a kubeconfig, a talosconfig or an AWS config with Lookout, as text or as a
   file, or open the file with it. What is picked, pasted, shared or scanned
   waits behind the app lock, then a sheet lists its contexts with where each
   leads or what keeps it from working (the field, its line, the fix; a file
@@ -1218,15 +1219,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   them with the cloud, and makes the same token the plugin would:
   | Plugin | What Lookout asks for | The token |
   |---|---|---|
-  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role, then a code to approve | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
+  | `aws eks get-token`, `aws-iam-authenticator token` (EKS) | An access key (with a session token for temporary keys, and the role of `--role-arn` or `-r` to assume with STS), or IAM Identity Center: start URL, its region, account and role (and the role of `--role-arn` to assume with its credentials), then a code to approve; or the AWS profile the kubeconfig names, from an imported `~/.aws/config` | A presigned STS GetCallerIdentity URL naming the cluster (`k8s-aws-v1.`), signed on the phone with SigV4, made again every 14 minutes (EKS takes it for 15) |
   | `gke-gcloud-auth-plugin`, the `gcp` auth provider (GKE) | The ID and secret of an OAuth client of the Desktop type, created in a project of the person's; then Google's sign-in in the browser, for the `cloud-platform` scope | The access token, renewed with the refresh token a minute before it expires |
   | Azure's `kubelogin get-token` (AKS) | A Microsoft Entra ID account, signed in with a code (the device code flow, tenant and client of the kubeconfig), or a service principal's tenant, client ID and secret | An access token for the cluster's `--server-id`, renewed with the refresh token (Entra ID rotates it) or the client secret |
   | `doctl kubernetes cluster kubeconfig exec-credential` (DigitalOcean) | An API token | The cluster's own token, from the API as doctl gets it, made again before its `expires_at` |
   | `rancher token`, `rancher auth get-token` (Rancher) | An API key | The key itself, through Rancher's `/k8s/clusters/` address |
 
   The region of an EKS cluster comes from `--region`, `AWS_REGION` or
-  `AWS_DEFAULT_REGION`, its endpoint or its ARN; the AWS profile of the
-  laptop is named as a hint. A Rancher kubeconfig that holds its token
+  `AWS_DEFAULT_REGION`, its endpoint or its ARN, then the profile's
+  `region`. A Rancher kubeconfig that holds its token
   (Rancher's default) needs nothing of this.
   - **When it asks**: importing a kubeconfig opens the sheet of each of its
     clusters that signs in at a cloud and has no credentials yet, one after
@@ -1263,6 +1264,24 @@ opens on it, marked with the time it was read, while fresh data loads.
     typed into masked fields that the screen's saved state never holds, and
     never logged or shown again. Removing the kubeconfig deletes them. The
     read-only switch and the path of writes are those of any cluster.
+  - **AWS profiles**: `~/.aws/config` comes in the ways a kubeconfig does
+    (the QR script's AWS entries, a file, the clipboard, a share), its
+    credentials file only when it is chosen too. The import sheet lists each
+    profile with the way it signs in (IAM Identity Center with its role and
+    account and start URL, an access key, a role assumed with either) or why
+    a phone cannot (`credential_process`, `credential_source`, a web
+    identity token file, an MFA code, an external ID, a chain of roles), says
+    how many profiles hold an access key, and the lines it skipped. Only the
+    settings a sign-in uses are kept, encrypted in one file. The sheet of an
+    EKS cluster whose kubeconfig names an imported profile (or none, with a
+    `default` profile) starts from it: what it is and one button, **Get a
+    code** or **Check and keep**, with **Enter other credentials** for the
+    form. When the profile was not imported, the sheet says so with **File**,
+    **Paste** and **Scan**; a scan closes the sheet and the import opens it
+    again. A profile whose access key is in the credentials file left on the
+    laptop gets the form, its role filled in. Settings lists the imported
+    profiles, with **Remove**. [reaching-a-cluster.md](reaching-a-cluster.md#aws-profiles)
+    has every shape.
 - **Introduction**: a first start with no cluster opens on two steps: add a
   kubeconfig and an optional talosconfig (or explore the demo cluster), then
   the app lock and, on a build
