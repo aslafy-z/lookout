@@ -78,8 +78,9 @@ The grammar, in the order a screen is checked against it:
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
-   silent, and amber when it is overloaded, cordoned, or has pods that
-   fail or are degraded (`MachineRank`, `kube/Fleet.kt`). A load over
+   silent, and amber when it is overloaded, cordoned, under pressure, or has
+   pods that fail or are degraded (`MachineRank`, `kube/Fleet.kt`). A group
+   of machines takes the glyph of its worst machine. A load over
    twice the CPUs is a look, on the list and on the machine's page. The
    lines under the glyph say why in words: the line that explains it takes
    the first text color, the rest the second. A count or a usage does not
@@ -340,6 +341,19 @@ size and lines, how many fields it holds) until the row is tapped. A hidden
 value (a Secret's) shows Show on its row, and its copy is marked sensitive.
 The spec of a Talos type `TalosGate` masks shows nothing of itself, keys
 included: one line says it is hidden, and Show sits on its section title.
+
+The machines of a large cluster (more than 12, `FleetLayout`) are such rows
+too, in place of the cards (`ui/orbit/CompactFleet.kt`): the glyph, the name
+in Mono, and at the end of the row the one thing to know of the machine,
+only when there is one. The words of a machine that is down take the
+failing color, what makes it need a look the first text color, a usage that
+nears its room the second. The header of a group is a row as well: the glyph
+of its worst machine, its name (Mono when it is data: a pool, a zone, a
+role), its count of ready machines and a chevron, down while folded and up
+once open; under the name, how many need a look, in the first text color.
+The grid draws a machine as a square of 32 dp on `surfaceContainer` with its
+glyph alone: the shape and the color of the glyph tell the state, the
+square is the target, and a screen reader hears the name and the state.
 
 A container is for what must stand apart from its page:
 
@@ -604,9 +618,10 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Fact | Owner | Elsewhere |
 |---|---|---|
 | What needs a person, and how many | Now (headline and items) | Nowhere |
-| Machines ready | Machines (summary line, rows) | Now tile, opens Machines |
+| Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
+| The pool of a node, and the label that names the pools of a cluster | Machines (the groups of "By pool"); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
 | One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version under the headline (the OS row leaves a Talos image out), CPU and memory in use in "Right now" (from Talos, else metrics-server, never both; the Metrics tab holds charts over time only) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap; a Node opens the same page from Search, a pod's chip, Now, Events and links |
-| The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine; Search narrows them with `on:<machine>`, opened from that tab |
+| The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
 | Alerts firing | Alerts | Now tile; on an object, a chip counting the alerts about that object |
