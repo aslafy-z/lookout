@@ -399,18 +399,21 @@ out, and a Secret's values are replaced by `<hidden>`.
   line starts, next to a hairline: the indent carries the structure of
   YAML, so nothing but a line's own start stands in its column. The text
   does not scroll sideways: a sideways drag on a tab is the next tab, and a
-  line that scrolls shows a phone's width of itself.
+  line that scrolls shows a phone's width of itself. The indent never takes
+  a row alone: a value too long for the rest of the row (the one-line JSON
+  of `last-applied-configuration`) breaks within itself next to its line
+  number. Every row, a fold's key included, is as tall as its text.
 - **What the API server set on the object is quiet**: `uid`,
   `resourceVersion`, `generation`, `creationTimestamp` and `selfLink` stay
-  where they are, in the secondary text color, their key too. They are not
-  folded: a row to tap is 48 dp high, as much as the lines it would hide.
-  They are not moved: this tab is the one place that shows the object as
-  it is, in the order `kubectl` gives it.
+  where they are, in the secondary text color, their key too. They are
+  neither folded nor moved: this tab is the one place that shows the
+  object as it is, in the order `kubectl` gives it.
 - **The manifest `kubectl apply` keeps folds**: the
   `last-applied-configuration` annotation repeats the object on one line.
   Over 3 lines or 200 characters, the size at which a value folds on an
   Overview, it folds under its key, a row with the chevron of such a value,
-  until that row is tapped. Folded, it is not searched: nearly every search
+  until that row is tapped. The chevron takes taps over a 48 dp square
+  that reaches over the lines around it, so the row stays one line tall. Folded, it is not searched: nearly every search
   would land in it before it reaches the object.
 - **A selection runs across the lines** and copies them as they are
   written; the numbers and a folded key are not part of it. Copy takes the
