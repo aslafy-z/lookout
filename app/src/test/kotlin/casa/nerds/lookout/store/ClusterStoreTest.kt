@@ -189,6 +189,33 @@ class ClusterStoreTest {
     val s = store()
     assertEquals(listOf("lab"), s.clusters.value.map { it.context })
     assertEquals("lab", s.selected.value?.context)
+    assertEquals(
+      listOf("11111111-1111-1111-1111-111111111111" to UnreadableFile.Why.SEALED, "22222222-2222-2222-2222-222222222222" to UnreadableFile.Why.NOT_KUBECONFIG),
+      s.unreadable.value.map { it.fileId to it.why }.sortedBy { it.first },
+    )
+  }
+
+  @Test
+  fun anUnreadableFileIsRemovedWithWhatWasKeptForItsContexts() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    val lost = "11111111-1111-1111-1111-111111111111"
+    // Sealed by a key the Keystore no longer holds, after a context of it was set read-only and given namespaces.
+    File(dir, "$lost.enc").writeBytes("junk".toByteArray())
+    s.setReadOnly("$lost/old", true)
+    s.setNamespaces("$lost/old", listOf("apps"))
+    val labKey = s.clusters.value.single().key
+    s.setReadOnly(labKey, true)
+    val again = store()
+    assertEquals(listOf(lost), again.unreadable.value.map { it.fileId })
+    assertEquals(listOf("$lost/old"), again.remove(lost))
+    assertFalse(File(dir, "$lost.enc").exists())
+    assertEquals(emptyList<UnreadableFile>(), again.unreadable.value)
+    assertEquals(setOf(labKey), again.readOnly.value)
+    assertEquals(emptyMap<String, List<String>>(), again.namespaces.value)
+    // The cluster in use stays, and the next start finds nothing to list.
+    assertEquals("lab", again.selected.value?.context)
+    assertEquals(emptyList<UnreadableFile>(), store().unreadable.value)
   }
 
   @Test

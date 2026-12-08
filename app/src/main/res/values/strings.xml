@@ -330,6 +330,12 @@
     <string name="cluster_not_in_use">Its integrations and Talos appear once this cluster is in use.</string>
     <string name="cluster_remove">Remove kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this phone.</string>
+    <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
+    <string name="cluster_unreadable_stored">Stored %1$s</string>
+    <string name="cluster_unreadable_sealed">The key that locked it on this phone is gone, as after a restore from a backup. Remove it and import the kubeconfig again.</string>
+    <string name="cluster_unreadable_not_kubeconfig">It no longer reads as a kubeconfig. Remove it and import the kubeconfig again.</string>
+    <string name="cluster_unreadable_remove_title">Remove this kubeconfig?</string>
+    <string name="cluster_unreadable_remove_text">Deletes the file from the phone. It cannot be opened, so the clusters it held cannot be named.</string>
     <string name="settings_integrations_looking">Looking for integrations…</string>
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>

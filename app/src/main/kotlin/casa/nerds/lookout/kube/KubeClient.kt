@@ -179,6 +179,16 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
+  /** The Services of [namespace] by their selector, from their Table lines without the objects. */
+  suspend fun serviceSelectors(namespace: String): List<ServiceSelector> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url(server + collection("/api/v1", "services", namespace) + "?includeObject=None&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        ServiceSelectors.parse(response.body.string())
+      }
+    }
+
   /** Any object as raw JSON, for the YAML view. [path] is its API path. */
   suspend fun raw(path: String): JsonObject = get(path, JsonObject.serializer())
 
