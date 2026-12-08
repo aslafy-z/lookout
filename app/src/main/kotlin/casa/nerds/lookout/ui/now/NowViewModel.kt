@@ -226,13 +226,14 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               current = change(current)
               last = current
               trySend(current)
-              // Saved a moment after the last change, as soon as there is something worth opening on.
+              // Saved a moment after the last change, as soon as there is something worth opening on, with
+              // the time the nodes and pods were read: a change after a failed read is not newer data.
               val fresh = current.takeIf { it.core != null && it.savedAt == null } ?: return
               saving?.cancel()
               saving =
                 launch {
                   delay(SAVE_DELAY)
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, volumes = fresh.volumes, alertRules = fresh.alertRules))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, velero = fresh.velero, volumes = fresh.volumes, alertRules = fresh.alertRules))
                 }
             }
             send(current)
