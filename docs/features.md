@@ -24,7 +24,8 @@ Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads.
 
 - **Now**: what needs a person in the selected cluster, polled every 30 s:
-  failing workloads (with the last log line), CronJobs with failed runs (one
+  failing workloads (with the last log line, and the Argo CD app that
+  lists the workload among its resources as a line that opens the app), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
   one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
   apps that are degraded, missing or out of sync, or that Argo CD reports an
@@ -712,7 +713,12 @@ opens on it, marked with the time it was read, while fresh data loads.
   (Init:CrashLoopBackOff, Init:Error), else any container that fails, else
   the init container the pod waits on, else the one that restarted most,
   else the first regular one. Logs on a pod's page, on a failing workload
-  of Now and on a container row open on that container. When the kubelet answers that
+  of Now and on a container row open on that container. Under its header,
+  the log of a pod names its workload as a link ("Deployment web"; a pod of
+  none names itself), and the log of a workload names the workload: the way
+  to its page when the log was opened from Now. When an Argo CD app, a Flux
+  object or a Helm release owns that workload, a second link names it
+  ("Deployment web · Argo CD app shop"), so the app is one tap from the log. When the kubelet answers that
   it has no log for a previous run, it is asked once more 2 s later before
   the page says the log is gone: seconds after a restart it often has it by
   then.
@@ -1102,7 +1108,8 @@ opens on it, marked with the time it was read, while fresh data loads.
     links to its release (the storage namespace and release name of its
     status, else as helm-controller names them from the spec). An object
     Helm installed (the `meta.helm.sh/release-name` annotation) links to its
-    release while Helm stores that release: an object Argo CD adopted from a
+    release while Helm stores that release, from its owner banner when
+    neither Argo CD nor Flux owns it: an object Argo CD adopted from a
     Helm install keeps the annotation, not the release, and links to its
     Argo CD app only. The release links to the Secret or ConfigMap that
     stores it.
@@ -1827,8 +1834,8 @@ own tool does:
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
   template until it is resumed; its page says Paused in the rollout block.
-- ReplicaSets: one a Deployment owns says so at the top of its page, links
-  to the Deployment and offers no change, Edit included: the Deployment
+- ReplicaSets: one a Deployment owns says so at the top of its page, in a
+  banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
   for an owned one is refused before it reaches the cluster.
 - Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
@@ -2172,6 +2179,9 @@ An object that Argo CD manages (its tracking annotation or instance label)
 or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
 `helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
 confirmation sheet of a change to it warns that the change may be undone.
+That banner opens the owner on a tap (a chevron at its end): the app's
+page, the Flux object's page, or the list of apps while the app is not read
+yet. An object only Helm installed names its release there the same way.
 For Argo CD the banner follows the app's sync policy: live edits get
 reverted with self-heal on, show as drift until the next sync with
 auto-sync alone, and until someone syncs without auto-sync (or with

@@ -163,6 +163,8 @@
     <string name="now_unsnooze">Unsnooze</string>
     <string name="now_logs">Logs</string>
     <string name="now_open">Open</string>
+    <!-- The owner of a failing workload on its item of Now: "In Argo CD app shop". -->
+    <string name="now_owner">In %1$s</string>
 
     <string name="events_warnings">Warnings</string>
     <string name="events_fold">Fold repeats</string>
@@ -556,6 +558,11 @@
     <string name="object_gitops_owner_flux_suspended">Owned by %1$s, suspended. Live edits stay until it resumes.</string>
     <string name="gitops_argo">Argo CD app %1$s</string>
     <string name="gitops_flux">Flux %1$s %2$s</string>
+    <string name="gitops_helm">Helm release %1$s</string>
+    <!-- What a screen reader hears of the banner that opens an object's owner, before its text: "Open Argo CD app media". -->
+    <string name="owner_open">Open %1$s</string>
+    <!-- An object by its kind and name, as a link to its page: "Deployment web". -->
+    <string name="owner_object">%1$s %2$s</string>
     <string name="object_overview">Overview</string>
     <string name="object_events">Events %1$d</string>
     <string name="object_yaml">YAML</string>
@@ -1884,7 +1891,6 @@
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
     <string name="link_alerts">alerts</string>
     <string name="link_member_of">member of</string>
-    <string name="link_app">app</string>
     <string name="link_pod">pod</string>
     <string name="link_on">on</string>
     <string name="link_pvc">pvc</string>

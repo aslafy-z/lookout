@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.navigation.Owners
+import casa.nerds.lookout.navigation.Owner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -152,6 +154,8 @@ sealed interface NowUiState {
     val runsAhead: Map<String, List<ComingUp.Run>> = emptyMap(),
     /** What Argo CD and Helm changed lately, from the lists their tiles count. */
     val argoSyncs: List<Change.ArgoSync> = emptyList(),
+    /** The Argo CD app of each workload an app manages: a failing workload's item opens it. */
+    val owners: Map<WorkloadRef, Owner> = emptyMap(),
     val helmRevisions: List<Change.HelmRevision> = emptyList(),
   ) : NowUiState {
     /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
@@ -448,6 +452,7 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               certificates = if (certificates) it.certificates else emptyList(),
               certificatesAhead = if (certificates) it.certificatesAhead else emptyList(),
               argoSyncs = if (argo) it.argoSyncs else emptyList(),
+              owners = if (argo) it.owners else emptyMap(),
               helmRevisions = if (helm) it.helmRevisions else emptyList(),
               databases = if (databases) it.databases else emptyList(),
               vpas = if (vpas) it.vpas else emptyList(),
@@ -524,8 +529,9 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     data.argoApps.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { apps ->
       val now = Instant.now()
       val (items, line, syncs) = withContext(Dispatchers.Default) { Triple(Attention.argo(apps, now), Views.apps(apps), QuietNow.argoSyncs(apps, now)) }
+      val owners = withContext(Dispatchers.Default) { Owners.argoWorkloads(apps) }
       // The tile warns for every app that has an item.
-      update { it.copy(gitOps = items, argoSyncs = syncs, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
+      update { it.copy(gitOps = items, argoSyncs = syncs, owners = owners, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = line.warn || items.isNotEmpty())) }
     }
   }
 

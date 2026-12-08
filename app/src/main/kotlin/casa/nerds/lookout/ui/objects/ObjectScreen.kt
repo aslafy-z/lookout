@@ -200,8 +200,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
         val rollout = watched ?: d.rollout?.takeIf { it.running }
         val shellPods = d.pod?.let(::listOf) ?: d.pods
-        // Who puts the object back as Git has it, named for the banner and for the warning of a change.
-        val owner = d.gitOpsOwner?.let { stringResource(R.string.gitops_argo, it) } ?: d.fluxOwner?.let { (kind, name) -> stringResource(R.string.gitops_flux, kind, name) }
+        // Who puts the object back as Git has it, named for the warning of a change.
+        val owner = d.owner?.takeIf { it.gitOps }?.label?.text()
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
@@ -313,12 +313,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           },
           overview = list,
           banners = {
-            if (owner != null) {
-              Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(gitOpsLine(d, owner).text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
-              }
+            // The banner is the way to the owner: a tap opens it.
+            d.owner?.let { o ->
+              val name = o.label.text()
+              OwnerBanner(gitOpsLine(d, name).text(), stringResource(R.string.owner_open, name), o.target?.let { t -> { navigate(t) } })
             }
-            d.managedBy?.let { OwnedBanner(it) }
+            d.managedBy?.let { m ->
+              val name = stringResource(R.string.owner_object, m.kind, m.name)
+              OwnerBanner(stringResource(R.string.object_owned_by, m.kind, m.name), stringResource(R.string.owner_open, name)) { navigate(ObjectKey(m.kind, m.namespace, m.name)) }
+            }
             d.versionNote?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           },
           links = {
@@ -680,9 +683,10 @@ private fun madeNotice(made: ObjectKey): Int =
   }
 
 /**
- * The banner of an object Argo CD or Flux manages, named [owner]: what becomes of a live edit.
+ * The banner of an object Argo CD, Flux or Helm manages, named [owner]: what becomes of a live edit.
  * Argo CD reverts one only with self-heal. Flux reverts one at each reconcile of a Kustomization
  * and of a HelmRelease with drift detection on; another HelmRelease keeps it until an upgrade.
+ * A Helm release only names itself: Helm puts nothing back between two upgrades.
  */
 internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
   if (d.gitOpsOwner != null)

@@ -15,7 +15,6 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.integrations.Argo
-import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoDrift
 import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
@@ -91,8 +90,11 @@ import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.CephKey
-import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.FluxOwner
 import casa.nerds.lookout.navigation.HelmReleaseKey
+import casa.nerds.lookout.navigation.Owner
+import casa.nerds.lookout.navigation.OwnerKind
+import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.integrations.ArgoFollower
@@ -143,9 +145,6 @@ private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): Li
       Link(txt(label), r.name, ObjectKey(r.kind, r.namespace, r.name))
     }
 
-/** The Kustomization or HelmRelease that manages an object; [namespace] is null when its label leaves it out. */
-data class FluxOwner(val kind: String, val name: String, val namespace: String?)
-
 data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
@@ -158,6 +157,8 @@ data class ObjectDetail(
   val gitOpsDrift: ArgoDrift? = null,
   /** The Flux object that manages it. */
   val fluxOwner: FluxOwner? = null,
+  /** Who owns the object, named by the banner at the top of its page, which opens it. */
+  val owner: Owner? = null,
   /** What that Flux object does with a live edit; null when it could not be read. */
   val fluxDrift: FluxDrift? = null,
   val links: List<Link>,
@@ -413,20 +414,23 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val detail =
             read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note)
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
-          // link, else the list of apps, and its sync policy words the banner.
-          val owner = detail.gitOpsOwner?.takeIf { app.integrations.active(IntegrationKind.ARGO_CD) != null }?.let { owningApp(data.argoApps.last.value.value ?: data.argoApps.current(), it) }
+          // banner, else the list of apps, and its sync policy words the banner.
+          val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
+          val apps = if (detail.gitOpsOwner != null && argoOn) data.argoApps.last.value.value ?: data.argoApps.current() else null
+          val argoApp = detail.gitOpsOwner?.let { Owners.owningApp(apps, it) }
           // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
           val helm = if (detail.links.any { it.target is HelmReleaseKey }) data.helmReleases.last.value.value ?: data.helmReleases.current() else null
+          val links = detail.links.filter { l -> (l.target as? HelmReleaseKey)?.let { Helm.stores(helm, it.namespace, it.name) } ?: true }
+          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, links.firstNotNullOfOrNull { it.target as? HelmReleaseKey })
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
           ObjectUiState.Ready(
             detail.copy(
-              links =
-                detail.links
-                  .filter { l -> (l.target as? HelmReleaseKey)?.let { Helm.stores(helm, it.namespace, it.name) } ?: true }
-                  .map { l -> if (l.label != APP_LINK) l else owner?.let { a -> l.copy(target = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)) } ?: l },
-              gitOpsDrift = owner?.drift,
+              // The banner is the link to the owner: no chip repeats it.
+              links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
+              gitOpsDrift = argoApp?.drift,
+              owner = owner,
             )
           )
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -549,8 +553,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-    val gitOps = argoApp(labels, annotations)
-    val flux = fluxOwner(labels)
+    val gitOps = Owners.argoApp(labels, annotations)
+    val flux = Owners.flux(labels)
     // The Flux object that manages this one says by its spec what becomes of a live edit.
     val fluxRead =
       async {
@@ -802,15 +806,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
     val finalizers = listOfNotNull(raw.path("metadata", "finalizers"), raw.path("spec", "finalizers").takeIf { namespaced }).flatMap { (it as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { f -> (f as? JsonPrimitive)?.contentOrNull } }
     if (deleting != null && key.kind != "Pod") headline = ObjectFacts.deleting(deleting, finalizers, java.time.Instant.now())
-    // A ReplicaSet of a Deployment is changed through it: its page links there and offers no change.
+    // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
-    managedBy?.let {
-      links.add(0, Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name)))
-      servicesAt++
-    }
     val revisions = replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
-    // The banner names the owner either way; the link needs the Argo CD screens.
-    if (app.integrations.active(IntegrationKind.ARGO_CD) != null) gitOps?.let { links += Link(APP_LINK, it, ArgoAppsKey) }
     if (app.integrations.active(IntegrationKind.HELM) != null) Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
 
     val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
@@ -1018,32 +1016,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     /** A pod's headline: how many of its containers are ready, its sidecars counted as Kubernetes counts them. */
     fun containersReady(p: KubePod): Txt = p.readyContainers.let { (ready, of) -> txt(R.string.object_containers_ready, ready, of) }
 
-    /** The label of the link to the Argo CD app that manages the object. */
-    private val APP_LINK = txt(R.string.link_app)
-
     /** The Services of [list], a namespace's, whose selector matches [podLabels], as links. */
     fun services(list: List<ServiceSelector>?, namespace: String?, podLabels: Map<String, String>): List<Link> {
       if (list == null || namespace == null || podLabels.isEmpty()) return emptyList()
       return ServiceSelectors.matching(list, podLabels).map { Link(txt(R.string.link_svc), it, ObjectKey("Service", namespace, it)) }
     }
 
-    /**
-     * The app of [apps] that [name] names: an app outside Argo CD's own namespace goes by
-     * `<namespace>_<name>` in the tracking annotation and the instance label.
-     */
-    fun owningApp(apps: List<ArgoApp>?, name: String): ArgoApp? =
-      apps?.firstOrNull { it.metadata.name == name } ?: apps?.firstOrNull { "${it.metadata.namespace}_${it.metadata.name}" == name }
-
-    /** Argo CD marks what it manages with a tracking annotation or the instance label. */
-    fun argoApp(labels: Map<String, String>, annotations: Map<String, String>): String? =
-      annotations["argocd.argoproj.io/tracking-id"]?.substringBefore(':')?.takeIf { it.isNotEmpty() }
-        ?: labels["argocd.argoproj.io/instance"]
-
-    /** Flux labels what a Kustomization applies and what a HelmRelease installs with the name and namespace of that object. */
-    fun fluxOwner(labels: Map<String, String>): FluxOwner? {
-      fun owner(kind: String, prefix: String) = labels["$prefix/name"]?.takeIf { it.isNotEmpty() }?.let { FluxOwner(kind, it, labels["$prefix/namespace"]?.takeIf { ns -> ns.isNotEmpty() }) }
-      return owner("Kustomization", "kustomize.toolkit.fluxcd.io") ?: owner("HelmRelease", "helm.toolkit.fluxcd.io")
-    }
   }
 }
 
