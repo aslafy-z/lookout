@@ -1,0 +1,189 @@
+package casa.nerds.lookout.cloud.aws
+
+import casa.nerds.lookout.store.PastedConfig
+import casa.nerds.lookout.text.en
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The AWS CLI's shared files (`src/test/resources/aws/`, made-up values only) and the way each
+ * profile signs in from the phone.
+ */
+class AwsConfigTest {
+  private fun fixture(name: String) = javaClass.getResource("/aws/$name")!!.readText()
+
+  private val config = AwsConfig.parse(fixture("config")).config
+  private val both = AwsConfig.parse(fixture("config") + AwsConfig.CREDENTIALS_MARK + "\n" + fixture("credentials")).config
+
+  private val keysKey = AwsKeys("AKIAI44QH8DHBEXAMPLE", "je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY", "IQoJb3JpZ2luX2VjEXAMPLE")
+
+  private fun why(way: AwsWay?) = (way as AwsWay.Unusable).why.en()
+
+  @Test
+  fun readsTheProfilesOfTheConfigFile() {
+    assertEquals(
+      listOf("default", "dev", "legacy", "prod-admin", "ci", "keys", "vault", "ec2", "mfa", "chain", "lost", "login-only", "spaced"),
+      config.names,
+    )
+    assertEquals(setOf("example"), config.ssoSessions.keys)
+    assertTrue(config.hasConfig)
+    assertFalse(config.hasCredentials)
+    // Settings Lookout does not use are left out.
+    assertEquals(mapOf("region" to "eu-west-3"), config.profiles["default"])
+    assertEquals(mapOf("sso_start_url" to "https://example.awsapps.com/start", "sso_region" to "eu-west-1"), config.ssoSessions["example"])
+  }
+
+  @Test
+  fun readsTheDialectOfTheAwsCli() {
+    // `[profile   spaced   ]`, a key in capitals with `:`, a comment after the value, and the
+    // nested settings of `s3 =`, whose `region` is not the profile's.
+    assertEquals(mapOf("region" to "ap-southeast-2"), config.profiles["spaced"])
+    // A `#` that does not follow a space is part of the value.
+    assertEquals("https://example.awsapps.com/start#/", config.profiles["legacy"]!!["sso_start_url"])
+    // Windows line ends and a byte order mark.
+    val windows = AwsConfig.parse("﻿[profile w]\r\nregion = sa-east-1\r\n").config
+    assertEquals(mapOf("w" to mapOf("region" to "sa-east-1")), windows.profiles)
+  }
+
+  @Test
+  fun skipsMalformedLinesAndMergesARepeatedSection() {
+    val (read, skipped) = AwsConfig.parse(fixture("malformed"))
+    assertEquals(listOf(1, 4, 8), skipped)
+    assertEquals(mapOf("region" to "us-east-2", "sso_start_url" to "https://example.awsapps.com/start"), read.profiles["ok"])
+  }
+
+  @Test
+  fun anSsoSessionProfileGoesToIdentityCenter() {
+    assertEquals(AwsWay.Sso("dev", "https://example.awsapps.com/start", "eu-west-1", "123456789012", "ReadOnly", "us-west-2", null), config.way("dev"))
+    // The region the kubeconfig gives wins over the profile's.
+    assertEquals("eu-north-1", (config.way("dev", clusterRegion = "eu-north-1") as AwsWay.Sso).region)
+  }
+
+  @Test
+  fun aLegacySsoProfileGoesToIdentityCenter() {
+    assertEquals(AwsWay.Sso("legacy", "https://example.awsapps.com/start#/", "us-east-1", "123456789012", "Admin", null, null), config.way("legacy"))
+  }
+
+  @Test
+  fun aRoleWithAnIdentityCenterSourceIsAssumedWithItsCredentials() {
+    assertEquals(
+      AwsWay.Sso("prod-admin", "https://example.awsapps.com/start", "eu-west-1", "123456789012", "ReadOnly", "us-west-2", "arn:aws:iam::210987654321:role/eks-admin"),
+      config.way("prod-admin"),
+    )
+  }
+
+  @Test
+  fun anAccessKeyOfTheCredentialsFileIsMissingUntilItIsImported() {
+    assertEquals(AwsWay.MissingKeys("ci", "keys", "arn:aws:iam::123456789012:role/ci-viewer", "eu-central-1"), config.way("ci"))
+    assertEquals(AwsWay.MissingKeys("keys", "keys", null, "eu-central-1"), config.way("keys"))
+    assertEquals(AwsWay.Keys("ci", keysKey, "arn:aws:iam::123456789012:role/ci-viewer", "eu-central-1"), both.way("ci"))
+    assertEquals(listOf("default", "keys"), both.withKeys)
+    assertEquals("eu-west-3", (both.way("default") as AwsWay.Keys).region)
+  }
+
+  @Test
+  fun theRoleOfTheKubeconfigIsAssumedOnTopOfTheProfile() {
+    assertEquals("arn:aws:iam::123456789012:role/extra", (config.way("dev", extraRole = "arn:aws:iam::123456789012:role/extra") as AwsWay.Sso).roleArn)
+    assertEquals(
+      "Profile ci assumes a role and the kubeconfig asks for another on top of it (arn:aws:iam::123456789012:role/other). Lookout assumes one role only.",
+      why(both.way("ci", extraRole = "arn:aws:iam::123456789012:role/other")),
+    )
+    // The same role named twice is one role.
+    assertEquals("arn:aws:iam::123456789012:role/ci-viewer", (both.way("ci", extraRole = "arn:aws:iam::123456789012:role/ci-viewer") as AwsWay.Keys).roleArn)
+  }
+
+  @Test
+  fun whatAPhoneCannotDoIsSaid() {
+    assertEquals("Profile vault gets its credentials from a program (credential_process), which a phone cannot run.", why(config.way("vault")))
+    assertEquals(
+      "Profile ec2 assumes its role with the credentials of the machine it runs on (credential_source Ec2InstanceMetadata), which a phone does not have.",
+      why(config.way("ec2")),
+    )
+    assertEquals("Profile mfa asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.", why(config.way("mfa")))
+    assertEquals("Profile chain assumes its role with profile ci, which assumes a role itself. Lookout assumes one role only.", why(config.way("chain")))
+    assertEquals("Profile lost names the sso-session nowhere, which is not in the imported config.", why(config.way("lost")))
+    assertEquals("Profile login-only names no account and role of IAM Identity Center (sso_account_id, sso_role_name).", why(config.way("login-only")))
+    assertNull(config.way("absent"))
+  }
+
+  @Test
+  fun moreProfileShapes() {
+    val text =
+      """
+      [profile self]
+      role_arn = arn:aws:iam::123456789012:role/self
+      source_profile = self
+      aws_access_key_id = AKIDEXAMPLE
+      aws_secret_access_key = secret
+      [profile orphan]
+      role_arn = arn:aws:iam::123456789012:role/orphan
+      [profile far]
+      role_arn = arn:aws:iam::123456789012:role/far
+      source_profile = elsewhere
+      [profile web]
+      role_arn = arn:aws:iam::123456789012:role/web
+      web_identity_token_file = /var/run/token
+      [profile ext]
+      role_arn = arn:aws:iam::123456789012:role/ext
+      source_profile = self
+      external_id = abc
+      [profile half]
+      sso_start_url = https://example.awsapps.com/start
+      sso_account_id = 123456789012
+      sso_role_name = ReadOnly
+      """
+        .trimIndent()
+    val read = AwsConfig.parse(text).config
+    // Keys written in the config file count, and a profile may be its own source.
+    assertEquals(AwsWay.Keys("self", AwsKeys("AKIDEXAMPLE", "secret", null), "arn:aws:iam::123456789012:role/self", null), read.way("self"))
+    assertEquals("Profile orphan has a role_arn but no source_profile to assume it with.", why(read.way("orphan")))
+    assertEquals("Profile far assumes its role with profile elsewhere, which is not in the imported files.", why(read.way("far")))
+    assertEquals("Profile web signs in with a web identity token file, which lives on the machine that runs it.", why(read.way("web")))
+    assertEquals("Profile ext assumes its role with an external ID, which Lookout does not send.", why(read.way("ext")))
+    assertEquals("Profile half lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).", why(read.way("half")))
+  }
+
+  @Test
+  fun aCredentialsFileAloneIsToldApart() {
+    val keys = AwsConfig.parse(fixture("credentials")).config
+    assertFalse(keys.hasConfig)
+    assertTrue(keys.hasCredentials)
+    assertEquals(AwsWay.Keys("keys", keysKey, null, null), keys.way("keys"))
+    // With the credentials file in, a profile without a key has nothing to sign in with.
+    assertEquals("Profile keys holds no credentials: no access key, IAM Identity Center or role.", why(AwsConfig.parse(fixture("config") + "\n" + AwsConfig.CREDENTIALS_MARK + "\n").config.way("keys")))
+  }
+
+  @Test
+  fun aFileImportedAloneReplacesOnlyItsPart() {
+    val keysOnly = AwsConfig.parse(fixture("credentials")).config
+    val again = config.over(both)
+    assertEquals(both.credentials, again.credentials)
+    assertTrue(again.hasCredentials)
+    val newKeys = keysOnly.over(config)
+    assertEquals(config.profiles, newKeys.profiles)
+    assertEquals(keysOnly.credentials, newKeys.credentials)
+    assertEquals(config, config.over(null))
+  }
+
+  @Test
+  fun neverPrintsAValueAndSurvivesStorage() {
+    assertFalse(both.toString().contains("EXAMPLE"))
+    assertFalse(both.way("ci").toString().contains("EXAMPLE"))
+    assertEquals("AwsKeys(<redacted>)", keysKey.toString())
+    val json = Json.encodeToString(AwsConfig.serializer(), both)
+    assertEquals(both, Json.decodeFromString(AwsConfig.serializer(), json))
+  }
+
+  @Test
+  fun pastedAwsFilesAreRecognized() {
+    assertEquals(PastedConfig.AWS, PastedConfig.of(fixture("config")))
+    assertEquals(PastedConfig.AWS, PastedConfig.of(fixture("credentials")))
+    assertEquals(PastedConfig.AWS, PastedConfig.of("[default]\nregion = eu-west-3\n"))
+    assertEquals(PastedConfig.UNKNOWN, PastedConfig.of("[server]\nport = 80\n"))
+    assertEquals(PastedConfig.KUBECONFIG, PastedConfig.of("apiVersion: v1\nkind: Config\nclusters: []\n"))
+  }
+}

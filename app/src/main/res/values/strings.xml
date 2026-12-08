@@ -436,7 +436,7 @@
     </plurals>
     <string name="fleet_paste">Paste</string>
     <string name="import_scan">Scan</string>
-    <string name="import_unknown">This is not a kubeconfig or a talosconfig.</string>
+    <string name="import_unknown">This is not a kubeconfig, a talosconfig or an AWS config.</string>
     <string name="import_rancher_routes">Through Rancher works wherever Rancher answers. Straight to the cluster still works when Rancher is down, but the phone must reach the cluster\'s own address.</string>
     <string name="import_unreadable">Lookout could not read what was shared.</string>
     <string name="import_too_large">This is too large to be a kubeconfig or a talosconfig.</string>
@@ -447,10 +447,51 @@
     <string name="import_replaces_talos">It replaces what is stored for the contexts already on this phone.</string>
     <string name="import_pairs">Paired with %1$s.</string>
     <string name="import_add">Add</string>
+    <string name="settings_aws_title">AWS profiles</string>
+    <plurals name="settings_aws_text">
+        <item quantity="one">%1$d profile from ~/.aws, which EKS sign-ins start from.</item>
+        <item quantity="other">%1$d profiles from ~/.aws, which EKS sign-ins start from.</item>
+    </plurals>
+    <plurals name="settings_aws_keys">
+        <item quantity="one">%1$d holds an access key, kept encrypted.</item>
+        <item quantity="other">%1$d hold access keys, kept encrypted.</item>
+    </plurals>
+    <string name="import_title_aws">Add these AWS profiles?</string>
+    <string name="import_aws_text">Stored encrypted on this phone. The sign-in of an EKS cluster whose kubeconfig names one of them starts from it.</string>
+    <string name="import_replaces_aws">It replaces the AWS file imported before. The sign-in of an EKS cluster whose kubeconfig names one of these profiles starts from it.</string>
+    <plurals name="import_aws_keys">
+        <item quantity="one">%1$d profile holds an access key: it is kept encrypted and never shown.</item>
+        <item quantity="other">%1$d profiles hold access keys: they are kept encrypted and never shown.</item>
+    </plurals>
+    <plurals name="aws_imported">
+        <item quantity="one">Imported %1$d AWS profile.</item>
+        <item quantity="other">Imported %1$d AWS profiles.</item>
+    </plurals>
+    <plurals name="aws_skipped_lines">
+        <item quantity="one">Line %1$s was skipped: it is not a section, a setting or a comment.</item>
+        <item quantity="other">Lines %1$s were skipped: they are not sections, settings or comments.</item>
+    </plurals>
+    <string name="aws_no_profile">This AWS file has no profile.</string>
+    <string name="aws_no_profile_fix">A profile starts with [default] or [profile name] in ~/.aws/config, and with [name] in ~/.aws/credentials.</string>
+    <string name="aws_way_missing_keys">Access key of profile %1$s, in ~/.aws/credentials, not imported</string>
+    <string name="aws_way_missing_keys_role">Access key of profile %1$s, in ~/.aws/credentials, not imported, assuming %2$s</string>
+    <string name="aws_profile_two_roles">Profile %1$s assumes a role and the kubeconfig asks for another on top of it (%2$s). Lookout assumes one role only.</string>
+    <string name="aws_profile_mfa">Profile %1$s asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.</string>
+    <string name="aws_profile_external_id">Profile %1$s assumes its role with an external ID, which Lookout does not send.</string>
+    <string name="aws_profile_credential_source">Profile %1$s assumes its role with the credentials of the machine it runs on (credential_source %2$s), which a phone does not have.</string>
+    <string name="aws_profile_web_identity">Profile %1$s signs in with a web identity token file, which lives on the machine that runs it.</string>
+    <string name="aws_profile_role_no_source">Profile %1$s has a role_arn but no source_profile to assume it with.</string>
+    <string name="aws_profile_source_missing">Profile %1$s assumes its role with profile %2$s, which is not in the imported files.</string>
+    <string name="aws_profile_role_chain">Profile %1$s assumes its role with profile %2$s, which assumes a role itself. Lookout assumes one role only.</string>
+    <string name="aws_profile_process">Profile %1$s gets its credentials from a program (credential_process), which a phone cannot run.</string>
+    <string name="aws_profile_sso_session_missing">Profile %1$s names the sso-session %2$s, which is not in the imported config.</string>
+    <string name="aws_profile_sso_incomplete">Profile %1$s lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).</string>
+    <string name="aws_profile_sso_no_role">Profile %1$s names no account and role of IAM Identity Center (sso_account_id, sso_role_name).</string>
+    <string name="aws_profile_nothing">Profile %1$s holds no credentials: no access key, IAM Identity Center or role.</string>
     <string name="scan_title">Scan a QR code</string>
-    <string name="scan_hint">Point the camera at the code of a kubeconfig or a talosconfig. No codes yet? Make them on the computer, below.</string>
+    <string name="scan_hint">Point the camera at the code of a kubeconfig, a talosconfig or an AWS config. No codes yet? Make them on the computer, below.</string>
     <string name="scan_parts">%1$d of %2$d codes read. Show the next one.</string>
-    <string name="scan_not_config">This code holds no kubeconfig or talosconfig.</string>
+    <string name="scan_not_config">This code holds no kubeconfig, talosconfig or AWS config.</string>
     <string name="scan_unreadable">Lookout cannot read this code.</string>
     <string name="scan_other_file">This code belongs to another file.</string>
     <string name="scan_damaged">These codes do not make a file. Scan them again.</string>
@@ -461,8 +502,8 @@
     <string name="scan_pc_command">the command</string>
     <string name="scan_pc_send">Send the command to the computer</string>
     <string name="scan_pc_run">In a terminal on the computer that has the kubeconfig (Linux, macOS, or Windows in WSL), run:</string>
-    <string name="scan_pc_then">It asks what to send (a context, all of them, or the talosconfig), then shows it as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
-    <string name="fleet_paste_unknown">No kubeconfig or talosconfig in the clipboard.</string>
+    <string name="scan_pc_then">It asks what to send (a context, all of them, the talosconfig or the AWS config), then shows it as codes, one at a time: scan it, then press Enter for the next. Nothing else to install.</string>
+    <string name="fleet_paste_unknown">No kubeconfig, talosconfig or AWS config in the clipboard.</string>
     <string name="fleet_remove">Remove</string>
     <string name="fleet_remove_title">Remove %1$s?</string>
     <plurals name="fleet_remove_text">
@@ -2583,6 +2624,7 @@
     <string name="cloud_method_aws_keys">Access key</string>
     <string name="cloud_method_aws_keys_role">Access key, assuming %1$s</string>
     <string name="cloud_method_aws_sso">IAM Identity Center, role %1$s in account %2$s</string>
+    <string name="cloud_method_aws_sso_role">IAM Identity Center, role %1$s in account %2$s, assuming %3$s</string>
     <string name="cloud_method_google">Google account</string>
     <string name="cloud_method_azure_user">Microsoft Entra ID account</string>
     <string name="cloud_method_azure_spn">Service principal</string>
@@ -2595,7 +2637,11 @@
     <string name="cloud_kept">Kept on this phone only, encrypted with a key of its keystore. Lookout never shows it again, and Sign out on the cluster\'s page deletes it.</string>
     <string name="cloud_aws_keys">Access key</string>
     <string name="cloud_aws_sso">IAM Identity Center</string>
-    <string name="cloud_aws_profile">On the laptop, this cluster used the AWS profile %1$s: its settings are in ~/.aws/config.</string>
+    <string name="cloud_aws_profile">On the laptop, this cluster used the AWS profile %1$s. Import ~/.aws/config and Lookout starts from its settings.</string>
+    <string name="cloud_aws_profile_from">From the AWS profile %1$s, imported from ~/.aws.</string>
+    <string name="cloud_aws_profile_missing_keys">The AWS profile %1$s uses the access key of profile %2$s, kept in ~/.aws/credentials, which was not imported. Enter it below, or import that file too.</string>
+    <string name="cloud_aws_profile_instead">Enter an access key or IAM Identity Center values below instead.</string>
+    <string name="cloud_aws_other">Enter other credentials</string>
     <string name="cloud_aws_keys_text">An access key of an IAM user or role the cluster lets in, through an access entry or the aws-auth ConfigMap.</string>
     <string name="cloud_field_aws_key_id">Access key ID</string>
     <string name="cloud_field_aws_secret">Secret access key</string>

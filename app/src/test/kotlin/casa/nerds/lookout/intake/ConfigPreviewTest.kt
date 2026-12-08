@@ -81,8 +81,8 @@ class ConfigPreviewTest {
 
   @Test
   fun whatIsNoConfigIsRefused() {
-    assertEquals("This is not a kubeconfig or a talosconfig.", (ConfigPreview.of("hello world") as ConfigPreview.Refused).why.en())
-    assertEquals("This is not a kubeconfig or a talosconfig.", (ConfigPreview.of("") as ConfigPreview.Refused).why.en())
+    assertEquals("This is not a kubeconfig, a talosconfig or an AWS config.", (ConfigPreview.of("hello world") as ConfigPreview.Refused).why.en())
+    assertEquals("This is not a kubeconfig, a talosconfig or an AWS config.", (ConfigPreview.of("") as ConfigPreview.Refused).why.en())
   }
 
   @Test
@@ -92,6 +92,21 @@ class ConfigPreviewTest {
     // The context a talosconfig names has to be usable: it is the one paired on import.
     val broken = "context: half\ncontexts:\n  half:\n    endpoints: [10.0.0.9]\n"
     assertTrue(ConfigPreview.of(broken) is ConfigPreview.Refused)
+  }
+
+  @Test
+  fun anAwsConfigListsItsProfilesWithTheWayEachSignsIn() {
+    val text = "[profile dev]\nsso_session = example\nsso_account_id = 123456789012\nsso_role_name = ReadOnly\n[sso-session example]\nsso_start_url = https://example.awsapps.com/start\nsso_region = eu-west-1\n[profile vault]\ncredential_process = vault\n[profile key]\naws_access_key_id = AKIDEXAMPLE\naws_secret_access_key = s3cr3t-key\nnot a setting\n"
+    val preview = ConfigPreview.of(text) as ConfigPreview.Aws
+    assertEquals(listOf("dev", "key", "vault"), preview.contexts.map { it.name })
+    assertEquals("IAM Identity Center, role ReadOnly in account 123456789012", preview.contexts[0].about!!.en())
+    assertEquals("https://example.awsapps.com/start", preview.contexts[0].where)
+    assertEquals("Access key", preview.contexts[1].about!!.en())
+    assertEquals("Profile vault gets its credentials from a program (credential_process), which a phone cannot run.", preview.contexts[2].problem!!.en())
+    assertEquals(1, preview.keys)
+    assertEquals("Line 13 was skipped: it is not a section, a setting or a comment.", preview.note!!.en())
+    assertFalse("s3cr3t" in preview.toString() + preview.contexts.toString())
+    assertEquals("This AWS file has no profile.", (ConfigPreview.of("[sso-session example]\nsso_region = eu-west-1\n") as ConfigPreview.Refused).why.en())
   }
 
   @Test
