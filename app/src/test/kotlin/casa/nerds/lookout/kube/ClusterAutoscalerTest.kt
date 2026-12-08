@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -112,5 +113,29 @@ class ClusterAutoscalerTest {
   fun aConfigMapWithoutAStatusIsNoStatus() {
     assertNull(ClusterAutoscaler.status(Json.parseToJsonElement("""{"data":{"other":"x"}}""").jsonObject))
     assertNull(ClusterAutoscaler.status(Json.parseToJsonElement("""{"data":{"status":"not: [yaml"}}""").jsonObject))
+  }
+
+  @Test
+  fun theTileCountsNodesAgainstTheSumOfMaximums() {
+    val now = Instant.parse("2026-12-08T05:12:00Z")
+    val status = ClusterAutoscaler.status(structured)!!
+    val read = ClusterAutoscaler.read("kube-system", status, ClusterAutoscaler.written(structured, status), now)
+    assertEquals(ClusterAutoscaler.Read(ClusterAutoscaler.items("kube-system", status, ClusterAutoscaler.written(structured, status), now), "Healthy", 7, 15), read)
+    assertEquals("7/15", ClusterAutoscaler.tile(read.state, read.nodes, read.max)?.en())
+    // A group with no maximum leaves the fraction out: the state says it in the page's words.
+    val noMax = status.copy(groups = status.groups + status.groups[0].copy(name = "legacy", min = null, max = null))
+    val loose = ClusterAutoscaler.read("kube-system", noMax, null, now)
+    assertNull(loose.max)
+    assertEquals("Healthy", ClusterAutoscaler.tile(loose.state, loose.nodes, loose.max)?.en())
+    // Maximums of 0 sum to none.
+    val empty = status.copy(groups = listOf(status.groups[2].copy(max = 0)))
+    assertNull(ClusterAutoscaler.read("kube-system", empty, null, now).max)
+    val silent = ClusterAutoscaler.read("kube-system", status, ClusterAutoscaler.written(structured, status), Instant.parse("2026-12-08T05:40:00Z"))
+    assertEquals("Not reporting", ClusterAutoscaler.tile(silent.state, silent.nodes, silent.max)?.en())
+    val old = ClusterAutoscaler.status(readable)!!
+    val unhealthy = ClusterAutoscaler.read("kube-system", old, null, now)
+    assertEquals("5/7", ClusterAutoscaler.tile(unhealthy.state, unhealthy.nodes, unhealthy.max)?.en())
+    assertEquals("Unhealthy", ClusterAutoscaler.tile(unhealthy.state, unhealthy.nodes, null)?.en())
+    assertNull(ClusterAutoscaler.tile(null, 0, null))
   }
 }

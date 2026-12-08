@@ -37,6 +37,13 @@ data class NowSummary(
   val helmDeployed: Int? = null,
   val helmReleases: Int? = null,
   val helmWarn: Boolean = false,
+  /** Karpenter's NodePools, and how many can launch (Ready, under their limits); null until read. */
+  val nodePoolsOk: Int? = null,
+  val nodePools: Int? = null,
+  /** Cluster Autoscaler's state, its groups' nodes and the sum of their maximums ([casa.nerds.lookout.kube.ClusterAutoscaler.Read]); null until read. */
+  val autoscalerState: String? = null,
+  val autoscalerNodes: Int? = null,
+  val autoscalerMax: Int? = null,
 )
 
 /** What Now last showed for a cluster, so a cold start opens on it while it reads again. */

@@ -212,4 +212,24 @@ class KarpenterTest {
     assertEquals("Cluster Autoscaler", NodeRemovals.by(scaledDown))
     assertFalse(NodeRemovals.of(listOf(plain)).isNotEmpty())
   }
+
+  @Test
+  fun theTileCountsThePoolsThatCanLaunch() {
+    val read = Karpenter.read(pools, claims, now)
+    assertEquals(2, read.pools)
+    assertEquals(0, read.poolsOk)
+    assertEquals(mapOf("default" to "At its limits", "gpu" to "Not ready"), read.states.mapValues { it.value.en() })
+    assertEquals(Karpenter.poolItems(pools) + Karpenter.claimItems(claims, now), read.items)
+    val free = Json.parseToJsonElement("""{"metadata":{"name":"free"},"spec":{},"status":{"conditions":[{"type":"Ready","status":"True"}]}}""").jsonObject
+    assertEquals(1, Karpenter.read(listOf(free), emptyList(), now).poolsOk)
+  }
+
+  @Test
+  fun theTileOpensTheOnePoolItsItemsFlag() {
+    val waiting = AttentionItem.Unschedulable(WorkloadRef("Deployment", "autoscaling", "render"), null, listOf(KubePod()))
+    assertEquals(sortedSetOf("default"), Karpenter.flagged(listOf(waiting) + Karpenter.claimItems(claims, now)))
+    assertEquals(sortedSetOf("default", "gpu"), Karpenter.flagged(Attention.listed(listOf(waiting), Karpenter.poolItems(pools))))
+    // A pool at its limits with nothing waiting is not on Now, so it flags nothing.
+    assertEquals(emptySet<String>(), Karpenter.flagged(Attention.listed(emptyList(), Karpenter.poolItems(pools))))
+  }
 }

@@ -3065,4 +3065,9 @@
     <string name="now_group_node_pools">%1$d NodePools launch no node</string>
     <string name="now_group_node_claims">%1$d NodeClaims not %2$s</string>
     <string name="now_group_node_groups">%1$d node groups in backoff</string>
+    <plurals name="now_tile_node_pools">
+        <item quantity="one">node pool</item>
+        <item quantity="other">node pools</item>
+    </plurals>
+    <string name="now_tile_autoscaler">autoscaler</string>
 </resources>

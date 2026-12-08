@@ -425,6 +425,42 @@ object Karpenter {
   // What Now reads
 
   /**
+   * What Now reads of Karpenter: its [items], and for its tile the [pools] and how many of them
+   * can launch ([poolsOk]: Ready and under their limits). [states] says in a word why each other
+   * pool cannot, by its name: what its row in Search says after the name.
+   */
+  data class Read(val items: List<AttentionItem>, val pools: Int, val poolsOk: Int, val states: Map<String, Txt>)
+
+  /** The [Read] of the NodePools and NodeClaims of a list answer each. */
+  fun read(pools: List<JsonObject>, claims: List<JsonObject>, now: Instant): Read {
+    val states =
+      pools
+        .mapNotNull { p ->
+          val name = p.at("metadata", "name")?.text() ?: return@mapNotNull null
+          when {
+            poolBlocked(p) != null -> name to txt(R.string.state_not_ready)
+            atLimits(p).isNotEmpty() -> name to txt(R.string.kp_state_at_limit)
+            else -> null
+          }
+        }
+        .toMap()
+    return Read(poolItems(pools) + claimItems(claims, now), pools.size, pools.size - states.size, states)
+  }
+
+  /**
+   * The NodePools [items] (Now's list) flag: a pool at its limits or blocked while pods wait, and
+   * the pool of a stuck NodeClaim. The tile opens the one pool when there is exactly one.
+   */
+  fun flagged(items: List<AttentionItem>): Set<String> =
+    items.mapNotNullTo(sortedSetOf()) {
+      when (it) {
+        is AttentionItem.NodePool -> it.name
+        is AttentionItem.NodeClaim -> it.nodePool
+        else -> null
+      }
+    }
+
+  /**
    * The NodePools of a list answer at their limits or unable to launch, as items of Now. Each
    * stands only while pods wait for a node ([Attention.listed] drops them otherwise): a pool at its
    * limits with nothing waiting is working as planned.

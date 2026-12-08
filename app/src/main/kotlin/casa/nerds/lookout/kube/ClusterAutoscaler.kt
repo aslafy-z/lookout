@@ -317,9 +317,49 @@ object ClusterAutoscaler {
 
   // What Now reads
 
+  /**
+   * What Now reads of Cluster Autoscaler: its [items], and for its tile its [state] in a word
+   * (Healthy, Unhealthy, Initializing, Silent; null when the status does not say) and its node
+   * groups' [nodes] against the sum of their maximums ([max]), null when a group has no maximum
+   * or they sum to none.
+   */
+  data class Read(val items: List<AttentionItem>, val state: String?, val nodes: Int, val max: Int?)
+
+  /** The [Read] of the status [status] of [namespace], written at [written]. */
+  fun read(namespace: String, status: CaStatus?, written: Instant?, now: Instant): Read {
+    val silent = written != null && Duration.between(written, now) > SILENT
+    val groups = status?.groups.orEmpty()
+    val state =
+      when {
+        silent -> SILENT_STATE
+        status == null -> null
+        status.state == "Initializing" -> "Initializing"
+        else -> status.cluster.health
+      }
+    val max = groups.takeIf { g -> g.isNotEmpty() && g.all { it.max != null } }?.sumOf { it.max!! }?.takeIf { it > 0 }
+    return Read(items(namespace, status, written, now), state, groups.sumOf { it.counts.registered }, max)
+  }
+
+  /** The state of an autoscaler whose status is not written any more. */
+  const val SILENT_STATE = "Silent"
+
+  /**
+   * What the tile of Cluster Autoscaler shows: its nodes of the sum of its groups' maximums, else
+   * its state in the words of its page; "Not reporting" before any figure when it is silent.
+   */
+  fun tile(state: String?, nodes: Int?, max: Int?): Txt? =
+    when {
+      state == SILENT_STATE -> txt(R.string.ca_state_silent)
+      nodes != null && max != null -> raw("$nodes/$max")
+      state == "Healthy" -> txt(R.string.state_healthy)
+      state == "Unhealthy" -> txt(R.string.ca_state_unhealthy)
+      state == "Initializing" -> txt(R.string.ca_state_initializing)
+      else -> null
+    }
+
   /** What needs a person in [status], written at [written]: Cluster Autoscaler silent or unhealthy, and each node group that backs off. */
   fun items(namespace: String, status: CaStatus?, written: Instant?, now: Instant): List<AttentionItem> {
-    if (written != null && Duration.between(written, now) > SILENT) return listOf(AttentionItem.ClusterAutoscaler(namespace, "Silent", null, written.toString()))
+    if (written != null && Duration.between(written, now) > SILENT) return listOf(AttentionItem.ClusterAutoscaler(namespace, SILENT_STATE, null, written.toString()))
     status ?: return emptyList()
     val unhealthy = status.cluster.health == "Unhealthy"
     return listOfNotNull(

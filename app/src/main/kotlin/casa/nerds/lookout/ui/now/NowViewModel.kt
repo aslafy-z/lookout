@@ -109,6 +109,12 @@ sealed interface NowUiState {
     /** Karpenter's NodePools that launch nothing and NodeClaims stuck before they are ready, and Cluster Autoscaler's trouble. */
     val karpenter: List<AttentionItem> = emptyList(),
     val autoscaler: List<AttentionItem> = emptyList(),
+    /**
+     * Whether Karpenter is in use, and the namespace of Cluster Autoscaler's status when it is in
+     * use and publishes one: each has a tile.
+     */
+    val karpenterOn: Boolean = false,
+    val autoscalerAt: String? = null,
     /** Whether Helm is in use, which has a tile, and its releases that failed or stopped half way. */
     val helmOn: Boolean = false,
     val helm: List<AttentionItem> = emptyList(),
@@ -374,10 +380,12 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
     // Without integrations the rest of Now still shows.
     launch { runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
     launch {
-      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread }?.map { it.kind }?.toSet() }
+      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread } }
         .filterNotNull()
         .distinctUntilChanged()
-        .collectLatest { inUse ->
+        .collectLatest { active ->
+          val inUse = active.map { it.kind }.toSet()
+          val autoscalerAt = active.firstOrNull { it.kind == IntegrationKind.CLUSTER_AUTOSCALER }?.namespace
           val alerts = IntegrationKind.ALERTMANAGER in inUse
           val argo = IntegrationKind.ARGO_CD in inUse
           val ceph = IntegrationKind.ROOK_CEPH in inUse
@@ -416,6 +424,11 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
                   helmDeployed = m.helmDeployed.takeIf { helm },
                   helmReleases = m.helmReleases.takeIf { helm },
                   helmWarn = m.helmWarn && helm,
+                  nodePoolsOk = m.nodePoolsOk.takeIf { karpenter },
+                  nodePools = m.nodePools.takeIf { karpenter },
+                  autoscalerState = m.autoscalerState.takeIf { autoscaler },
+                  autoscalerNodes = m.autoscalerNodes.takeIf { autoscaler },
+                  autoscalerMax = m.autoscalerMax.takeIf { autoscaler },
                 ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
@@ -430,6 +443,8 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
               autoscaler = if (autoscaler) it.autoscaler else emptyList(),
               helm = if (helm) it.helm else emptyList(),
               helmOn = helm,
+              karpenterOn = karpenter,
+              autoscalerAt = autoscalerAt.takeIf { autoscaler },
               alerts = if (alerts) it.alerts else emptyList(),
               argo = argo,
               ceph = ceph,
@@ -443,8 +458,18 @@ class NowViewModel(private val app: LookoutApplication) : ViewModel() {
             if (databases) launch { data.databaseTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(databases = items) } } }
             if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items) } } }
             if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items) } } }
-            if (karpenter) launch { data.karpenterTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(karpenter = items) } } }
-            if (autoscaler) launch { data.autoscalerTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(autoscaler = items) } } }
+            if (karpenter)
+              launch {
+                data.karpenterTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+                  update { it.copy(karpenter = read.items, summary = it.summary.copy(nodePoolsOk = read.poolsOk, nodePools = read.pools)) }
+                }
+              }
+            if (autoscaler)
+              launch {
+                data.autoscalerTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+                  update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerNodes = read.nodes, autoscalerMax = read.max)) }
+                }
+              }
             if (helm) launch { followHelm(data, update) }
           }
         }

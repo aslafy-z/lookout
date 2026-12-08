@@ -396,7 +396,7 @@ class ClusterData(
    * before they are ready. Both are cluster-wide; none where the cluster serves them at no
    * version Lookout knows.
    */
-  val karpenterTrouble: Resource<List<AttentionItem>> =
+  val karpenterTrouble: Resource<Karpenter.Read> =
     Resource(scope, queue) {
       val kube = kube()
       coroutineScope {
@@ -404,20 +404,23 @@ class ClusterData(
         val claims = async { versionOf(Karpenter.GROUP, "NodeClaim")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodeclaims")) }.orEmpty() }
         val p = pools.await()
         val c = claims.await()
-        withContext(Dispatchers.Default) { Karpenter.poolItems(p) + Karpenter.claimItems(c, Instant.now()) }
+        withContext(Dispatchers.Default) { Karpenter.read(p, c, Instant.now()) }
       }
     }
 
-  /** Cluster Autoscaler silent or unhealthy, and its node groups in backoff, from the status it publishes where discovery found it. */
-  val autoscalerTrouble: Resource<List<AttentionItem>> =
+  /**
+   * Cluster Autoscaler silent or unhealthy, its node groups in backoff, and the figures of its
+   * tile, from the status it publishes where discovery found it.
+   */
+  val autoscalerTrouble: Resource<ClusterAutoscaler.Read> =
     Resource(scope, queue) {
       val kube = kube()
       integrations.ready(kube)
-      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource emptyList()
+      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, null)
       val cm = kube.raw("/api/v1/namespaces/$ns/configmaps/${ClusterAutoscaler.STATUS}")
       withContext(Dispatchers.Default) {
         val status = ClusterAutoscaler.status(cm)
-        ClusterAutoscaler.items(ns, status, ClusterAutoscaler.written(cm, status), Instant.now())
+        ClusterAutoscaler.read(ns, status, ClusterAutoscaler.written(cm, status), Instant.now())
       }
     }
 

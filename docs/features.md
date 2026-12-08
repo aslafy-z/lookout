@@ -41,6 +41,15 @@ opens on it, marked with the time it was read, while fresh data loads.
   the target of the VPA that sizes it: one item per workload, naming the
   container, what it had and the target, opening the VPA (a workload
   without a VPA has no such item).
+  With Karpenter found, a tile counts its NodePools that can launch (Ready
+  and under their limits) of all, amber while a pool or a NodeClaim has an
+  item; it opens that pool when one alone is flagged, else the NodePools in
+  Search, whose rows say "At its limits" or "Not ready". With Cluster
+  Autoscaler found by its status, a tile shows its node groups' nodes of the
+  sum of their maximums ("42/60"; its state in the page's words, "Healthy",
+  "Not reporting", when a group has no maximum or it is silent), amber
+  while it has an item, opening its page. The tiles of the integrations
+  stand three to a row, as many rows as they need.
   With Karpenter found, its NodePools that launch no node (at 95 % of a
   limit, or not Ready: a NodeClass not ready, a spec not valid, nodes that
   fail to register), only while pods wait for a node, with how many wait;

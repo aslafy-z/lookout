@@ -13,6 +13,8 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.store.NowSnapshot
@@ -42,8 +44,8 @@ data class NowReads(
   val databases: List<AttentionItem>? = null,
   val vpas: List<AttentionItem>? = null,
   val flux: List<AttentionItem>? = null,
-  val karpenter: List<AttentionItem>? = null,
-  val autoscaler: List<AttentionItem>? = null,
+  val karpenter: Karpenter.Read? = null,
+  val autoscaler: ClusterAutoscaler.Read? = null,
   val helm: List<HelmRelease>? = null,
   val failed: Set<IntegrationKind> = emptySet(),
 ) {
@@ -66,8 +68,9 @@ data class NowReads(
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
     if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
-    if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter)
-    if (IntegrationKind.CLUSTER_AUTOSCALER in failed) s = s.copy(autoscaler = previous.autoscaler)
+    if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
+    if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
+      s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerNodes = was.autoscalerNodes, autoscalerMax = was.autoscalerMax))
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
@@ -95,6 +98,11 @@ data class NowReads(
         helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
         helmReleases = helm?.size,
         helmWarn = helmItems.isNotEmpty(),
+        nodePoolsOk = karpenter?.poolsOk,
+        nodePools = karpenter?.pools,
+        autoscalerState = autoscaler?.state,
+        autoscalerNodes = autoscaler?.nodes,
+        autoscalerMax = autoscaler?.max,
       )
     return NowSnapshot(
       core = core,
@@ -112,8 +120,8 @@ data class NowReads(
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
-      karpenter = karpenter.orEmpty(),
-      autoscaler = autoscaler.orEmpty(),
+      karpenter = karpenter?.items.orEmpty(),
+      autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),
     )
   }

@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.store.NowSummary
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -369,22 +372,33 @@ private fun NowContent(
         }
       }
     }
-    // One tile per integration in use, each a third of the row like the tiles above, or a quarter when all four show.
-    val more = listOf(s.argo, s.ceph, s.etcd != null, s.helmOn).count { it }
-    if (more > 0) {
-      item {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          val m = s.summary
-          if (s.argo) Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) }
-          if (s.ceph) {
+    // One tile per integration in use, each a third of a row like the tiles above: up to three on
+    // one row, rows of three past that, so no label is cut to a quarter of the width.
+    val m = s.summary
+    val integrationTiles =
+      buildList<@Composable RowScope.() -> Unit> {
+        if (s.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn) { navigate(ArgoAppsKey) } }
+        if (s.ceph)
+          add {
             val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
-            Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") {
-              navigate(CephKey)
+            Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK") { navigate(CephKey) }
+          }
+        s.etcd?.let { key -> add { Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } } }
+        if (s.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) } }
+        if (s.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
+        s.autoscalerAt?.let { ns ->
+          add {
+            Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerNodes, m.autoscalerMax)?.text() ?: PENDING, stringResource(R.string.now_tile_autoscaler), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty()) {
+              navigate(ObjectKey("ConfigMap", ns, ClusterAutoscaler.STATUS))
             }
           }
-          s.etcd?.let { key -> Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_etcd, m.etcdMembers ?: 0), Modifier.weight(1f)) { navigate(key) } }
-          if (s.helmOn) Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) }
-          repeat(3 - more) { Spacer(Modifier.weight(1f)) }
+        }
+      }
+    integrationTiles.chunked(TILES_PER_ROW).forEach { row ->
+      item {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          row.forEach { it() }
+          repeat(TILES_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }
@@ -879,6 +893,22 @@ private fun ClusterPill(name: String, server: String?, demo: Boolean, onClick: (
         else if (server != null) Text(server.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
       }
     }
+  }
+}
+
+/** The most tiles on one row: a third of the width each, where every label fits. */
+private const val TILES_PER_ROW = 3
+
+/**
+ * Karpenter's NodePools that can launch (Ready, under their limits) of all, amber while a pool
+ * or a NodeClaim has an item on Now ([items], Now's list). It opens the one pool those items
+ * flag, else the NodePools in Search.
+ */
+@Composable
+private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
+  val flagged = Karpenter.flagged(items)
+  Tile(fraction(m.nodePoolsOk, m.nodePools), pluralStringResource(R.plurals.now_tile_node_pools, m.nodePools ?: 0), modifier, warn = flagged.isNotEmpty()) {
+    navigate(flagged.singleOrNull()?.let { ObjectKey("NodePool", null, it, Karpenter.GROUP) } ?: SearchKey(Search.withKind("", "NodePool")))
   }
 }
 
