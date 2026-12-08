@@ -202,6 +202,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
+  /** The body of [path] as bytes, for a file behind the proxy that is no text (a gzipped file). */
+  suspend fun bytes(path: String): ByteArray =
+    withContext(Dispatchers.IO) {
+      http.newCall(Request.Builder().url(server + path).header("Accept", "*/*").get().build()).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        response.body.bytes()
+      }
+    }
+
   /** [path] as JSON, asking for [accept]: discovery answers in another shape when asked. */
   suspend fun raw(path: String, accept: String): JsonObject =
     withContext(Dispatchers.IO) {

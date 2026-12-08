@@ -39,12 +39,24 @@ object VeleroWrites {
           WriteAction.VeleroPause(path, namespace, name, pause = !paused),
         )
       }
-      "Backup" ->
+      "Backup" -> {
+        // A backup that ran has its log and its results in the storage location; one Velero refused never ran.
+        val ran = phase == "Completed" || phase == "PartiallyFailed" || phase == "Failed"
+        val told = (obj.text("status", "errors")?.toIntOrNull() ?: 0) + (obj.text("status", "warnings")?.toIntOrNull() ?: 0) > 0
         listOfNotNull(
+          if (ran) WriteAction.VeleroDownload(namespace, name, kind, listOf(VeleroFiles.BACKUP_LOG), request = "") else null,
+          if (ran && told) WriteAction.VeleroDownload(namespace, name, kind, listOf(VeleroFiles.BACKUP_RESULTS), request = "") else null,
+          if (phase == "Completed" || phase == "PartiallyFailed") WriteAction.VeleroDownload(namespace, name, kind, listOf(VeleroFiles.BACKUP_RESOURCE_LIST, VeleroFiles.BACKUP_VOLUME_INFOS), request = "") else null,
           // Velero restores only a backup that ended with its files written.
           if (phase == "Completed" || phase == "PartiallyFailed") WriteAction.VeleroRestore(namespace, name, restore = "") else null,
           if (phase == "Deleting") null else WriteAction.VeleroDeleteBackup(namespace, name, obj.text("metadata", "uid").orEmpty()),
         )
+      }
+      "Restore" -> {
+        val ran = phase == "Completed" || phase == "PartiallyFailed" || phase == "Failed"
+        if (!ran) emptyList()
+        else listOf(WriteAction.VeleroDownload(namespace, name, kind, listOf(VeleroFiles.RESTORE_LOG), request = ""), WriteAction.VeleroDownload(namespace, name, kind, listOf(VeleroFiles.RESTORE_RESULTS), request = ""))
+      }
       else -> emptyList()
     }
   }

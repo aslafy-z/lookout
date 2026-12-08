@@ -115,6 +115,14 @@ sealed interface WriteAction {
   /** Asks Velero to delete the Backup [name], [uid], with its files and snapshots, through a DeleteBackupRequest. */
   data class VeleroDeleteBackup(override val namespace: String, override val name: String, val uid: String) : WriteAction
 
+  /**
+   * Asks Velero for the files [targets] (a log, a resource list, results) of the backup or
+   * restore [name], of kind [ownerKind], through DownloadRequests, the first named [request] when
+   * the person asks ([VeleroFiles.requestName]). What is sent is the first request; the data
+   * layer then waits for its link, reads the file and deletes the requests it made.
+   */
+  data class VeleroDownload(override val namespace: String, override val name: String, val ownerKind: String, val targets: List<String>, val request: String) : WriteAction
+
   /** Marks the node [name] unschedulable, or schedulable again. Pods already on it stay. */
   data class Cordon(override val name: String, val cordon: Boolean) : WriteAction {
     override val namespace: String get() = ""
@@ -253,6 +261,10 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.VeleroDeleteBackup -> {
         val version = veleroVersion(versionOf, "DeleteBackupRequest")
         send("POST", VeleroWrites.collection(version, "deletebackuprequests", action.namespace), VeleroWrites.deleteRequest(action.namespace, action.name, action.uid, version), JSON, dryRun)
+      }
+      is WriteAction.VeleroDownload -> {
+        val version = veleroVersion(versionOf, "DownloadRequest")
+        send("POST", VeleroWrites.collection(version, "downloadrequests", action.namespace), VeleroFiles.request(action.namespace, action.request, action.targets.first(), action.name, version), JSON, dryRun)
       }
       is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
       // The dry run is asked for in the delete options too; the request shown is the one that evicts.

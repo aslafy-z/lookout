@@ -48,10 +48,10 @@ class VeleroWritesTest {
     assertEquals(listOf(WriteAction.VeleroPause("/p", "velero", "broken", pause = true)), VeleroWrites.actions("Schedule", named("schedules", "broken"), "/p"))
     val done = named("backups", "media-fs2")
     val uid = ((done["metadata"] as JsonObject)["uid"] as JsonPrimitive).content
-    assertEquals(listOf(WriteAction.VeleroRestore("velero", "media-fs2", ""), WriteAction.VeleroDeleteBackup("velero", "media-fs2", uid)), VeleroWrites.actions("Backup", done, "/p"))
+    assertEquals(listOf(WriteAction.VeleroRestore("velero", "media-fs2", ""), WriteAction.VeleroDeleteBackup("velero", "media-fs2", uid)), VeleroWrites.actions("Backup", done, "/p").filter { it !is WriteAction.VeleroDownload })
     // Velero restores only a backup whose files were written.
-    assertEquals(listOf("VeleroDeleteBackup"), VeleroWrites.actions("Backup", named("backups", "offsite-try"), "/p").map { it::class.simpleName })
-    assertEquals(listOf("VeleroRestore", "VeleroDeleteBackup"), VeleroWrites.actions("Backup", named("backups", "daily-20261208050023"), "/p").map { it::class.simpleName })
+    assertEquals(listOf("VeleroDeleteBackup"), VeleroWrites.actions("Backup", named("backups", "offsite-try"), "/p").filter { it !is WriteAction.VeleroDownload }.map { it::class.simpleName })
+    assertEquals(listOf("VeleroRestore", "VeleroDeleteBackup"), VeleroWrites.actions("Backup", named("backups", "daily-20261208050023"), "/p").filter { it !is WriteAction.VeleroDownload }.map { it::class.simpleName })
   }
 
   @Test

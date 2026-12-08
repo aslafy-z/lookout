@@ -74,6 +74,10 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.VeleroWrites
+import casa.nerds.lookout.kube.VeleroFile
+import casa.nerds.lookout.kube.VeleroFiles
+import casa.nerds.lookout.navigation.VeleroFileKey
+import casa.nerds.lookout.ui.integrations.VeleroCommandSheet
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.logs.podLogs
@@ -138,6 +142,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   // The tab shown, kept here so a read that fails between two that answer does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
+  // The file of Velero whose command a read-only cluster shows in place of a request.
+  var veleroCommand by remember { mutableStateOf<VeleroFile?>(null) }
   var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
@@ -201,7 +207,17 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val replicas = d.replicas
         val ask =
           @Composable { action: WriteAction, primary: Boolean ->
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly, menu = inMenu(action)) {
+            // A file of Velero is read on a read-only cluster too: there the page gives the velero command instead of a request.
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || action is WriteAction.VeleroDownload, menu = inMenu(action)) {
+              if (action is WriteAction.VeleroDownload) {
+                val file = VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())
+                when {
+                  readOnly -> veleroCommand = file
+                  viewModel.veleroFresh(file) -> navigate(VeleroFileKey(file))
+                  else -> pending = action.copy(request = VeleroFiles.requestName(action.name, java.util.UUID.randomUUID().toString()))
+                }
+                return@PageAction
+              }
               // The Job is named after the second it was asked for, so the dry run and the request name the same one.
               pending =
                 when (action) {
@@ -214,7 +230,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
         // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
-        val integration = d.actions.map { ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate)) }
+        // A backup or a restore is opened to know how it went: its log comes first.
+        val integration =
+          d.actions.map {
+            ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate || (it is WriteAction.VeleroDownload && it.targets.first() in VeleroFiles.LOGS)))
+          }
         val general =
           listOfNotNull(
             logPod?.let { pod ->
@@ -359,10 +379,13 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
           }
+          veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
           pending?.let { action ->
             ConfirmWrite(action, viewModel.cluster.orEmpty(), owner, viewModel::write) { message ->
               pending = null
-              if (message != null) {
+              if (message != null && action is WriteAction.VeleroDownload) {
+                navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
+              } else if (message != null) {
                 createdJob =
                   when (action) {
                     is WriteAction.RunCronJob -> ObjectKey("Job", action.namespace, action.job)

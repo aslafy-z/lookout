@@ -347,7 +347,8 @@ Each line opens on its detail. The full description of every screen is in
   sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, cert-manager renew,
   CloudNativePG restart and switch primary, Velero back up now, pause and
   unpause a schedule, restore and delete a backup (through a
-  DeleteBackupRequest), Alertmanager silence and expire.
+  DeleteBackupRequest), read a backup's or a restore's log, contents and
+  errors (through a DownloadRequest), Alertmanager silence and expire.
 - Each write names its target, shows the exact request, passes a server-side
   dry run and asks for the fingerprint or screen lock. Alertmanager has no
   dry run: its sheet counts the firing alerts a silence covers instead.

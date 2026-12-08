@@ -141,7 +141,7 @@ object VeleroPages {
       problem =
         when {
           failed -> status.text("failureReason")?.let(::raw) ?: status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::raw) ?: txt(R.string.velero_backup_failed)
-          phase?.contains("PartiallyFailed") == true -> plural(R.plurals.velero_backup_partial, errors, errors, obj.text("metadata", "name").orEmpty())
+          phase?.contains("PartiallyFailed") == true -> plural(R.plurals.velero_backup_partial, errors, errors)
           else -> null
         },
       links =
@@ -255,7 +255,7 @@ object VeleroPages {
       problem =
         when {
           failed -> status.text("failureReason")?.let(::raw) ?: status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::raw) ?: txt(R.string.velero_restore_failed)
-          phase?.contains("PartiallyFailed") == true -> plural(R.plurals.velero_restore_partial, errors, errors, obj.text("metadata", "name").orEmpty())
+          phase?.contains("PartiallyFailed") == true -> plural(R.plurals.velero_restore_partial, errors, errors)
           else -> restoreTrouble(obj, now)?.message
         },
       links =

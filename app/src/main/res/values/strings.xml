@@ -3096,13 +3096,13 @@
     <string name="velero_phase_canceled">Canceled</string>
     <string name="velero_backup_failed">The backup failed.</string>
     <plurals name="velero_backup_partial">
-        <item quantity="one">%1$d error: velero backup logs %2$s tells which</item>
-        <item quantity="other">%1$d errors: velero backup logs %2$s tells which</item>
+        <item quantity="one">%1$d error: Errors and warnings or the log tell which</item>
+        <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
     </plurals>
     <string name="velero_restore_failed">The restore failed.</string>
     <plurals name="velero_restore_partial">
-        <item quantity="one">%1$d error: velero restore logs %2$s tells which</item>
-        <item quantity="other">%1$d errors: velero restore logs %2$s tells which</item>
+        <item quantity="one">%1$d error: Errors and warnings or the log tell which</item>
+        <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
     </plurals>
     <string name="velero_restore_stuck">%1$s for %2$s</string>
     <string name="velero_schedule_enabled">Enabled</string>
@@ -3427,4 +3427,48 @@
         <item quantity="one">node group</item>
         <item quantity="other">node groups</item>
     </plurals>
+    <!-- Velero: files of a backup or a restore -->
+    <string name="write_velero_contents">Contents</string>
+    <string name="write_velero_results">Errors and warnings</string>
+    <string name="write_velero_logs_title">Read the log</string>
+    <string name="write_velero_contents_title">Read what it holds</string>
+    <string name="write_velero_results_title">Read errors and warnings</string>
+    <string name="write_velero_download_effect">Velero signs a link to this file in its storage location, and Lookout reads it. The request is deleted once read.</string>
+    <string name="write_velero_download_detail">The link is asked of the storage location first. When its host is a Service of the cluster, which a phone cannot resolve, it goes through the API server\'s service proxy, then through a port-forward to a pod behind that Service.</string>
+    <string name="write_velero_download_name">DownloadRequest %1$s</string>
+    <string name="velero_file_refused">Velero did not sign a link: %1$s</string>
+    <string name="velero_file_refused_plain">Velero did not sign a link: its server log says why.</string>
+    <string name="velero_file_no_link">Velero signed no link within a minute: its storage location may be unavailable.</string>
+    <string name="velero_file_missing">The storage location holds no such file for this object.</string>
+    <string name="velero_file_store_refused">The storage location answered %1$d: %2$s</string>
+    <string name="velero_file_unreachable">The backup store at %1$s is not reachable from this phone. On a computer: %2$s</string>
+    <string name="velero_file_bad_answer">The backup store sent no answer Lookout could read.</string>
+    <string name="velero_file_logs">Log</string>
+    <string name="velero_file_contents">Contents</string>
+    <string name="velero_file_results">Errors and warnings</string>
+    <string name="velero_file_gone">Read it again from the page of the backup or the restore.</string>
+    <string name="velero_file_cut">The log is long: its first lines are left out.</string>
+    <string name="velero_file_empty">The log is empty.</string>
+    <string name="velero_contents_filter">Kind, namespace or name</string>
+    <plurals name="velero_contents_objects">
+        <item quantity="one">%1$d object</item>
+        <item quantity="other">%1$d objects</item>
+    </plurals>
+    <plurals name="velero_contents_count">
+        <item quantity="one">%1$d · %2$s</item>
+        <item quantity="other">%1$d · %2$s</item>
+    </plurals>
+    <string name="velero_contents_cluster">Cluster · %1$d</string>
+    <string name="velero_contents_namespace">%1$s · %2$d</string>
+    <string name="velero_contents_volumes">Volumes</string>
+    <string name="velero_contents_moved">data moved</string>
+    <string name="velero_contents_skipped">skipped: %1$s</string>
+    <string name="velero_results_errors">Errors · %1$d</string>
+    <string name="velero_results_warnings">Warnings · %1$d</string>
+    <string name="velero_results_none">None</string>
+    <string name="velero_results_velero">Velero</string>
+    <string name="velero_results_cluster">Cluster</string>
+    <string name="velero_command_title">Read it with velero</string>
+    <string name="velero_command_read_only">This cluster is read-only: Lookout asks Velero for nothing on it. On a computer, the velero command line reads the same file.</string>
+    <string name="velero_command_copy">Copy the command</string>
 </resources>

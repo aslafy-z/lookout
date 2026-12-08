@@ -1954,6 +1954,35 @@ own tool does:
   removes the backup's files and snapshots with it. A plain delete of the
   object is not offered: Velero would sync it back from the storage
   location, or leave its files behind.
+- Velero's files, read as the velero command line reads them (`velero
+  backup logs`, `velero restore logs`, `velero backup describe --details`):
+  Logs on a Backup or a Restore that ran (the first button there), Errors
+  and warnings on one that reports some (Velero's own, the cluster's and
+  each namespace's, from BackupResults or RestoreResults), and Contents on
+  a Backup that completed or partly failed (what it holds by kind then
+  namespace, with the names, a filter over kinds, namespaces and names,
+  and its volumes from BackupVolumeInfos: method, result, snapshot). The
+  line under a partly failed one's headline points to them. Each is a
+  DownloadRequest (`<owner>-<uuid>`, as the command line names it): a
+  write, so it has the dry run, the request shown and the unlock. Velero
+  signs a link to the gzipped file in its storage location; the link is
+  asked of the store from the phone first, then, when its host is a
+  Service of the cluster (`<service>.<namespace>.svc`), through the API
+  server's service proxy with the signed query as it is, then over a
+  port-forward to a ready pod behind that Service with the Host the link
+  was signed for. A store that signs the Host header (S3's SigV4: MinIO,
+  SeaweedFS, AWS) refuses the proxy, which sends another host: on a kind
+  cluster with SeaweedFS it answered SignatureDoesNotMatch, and the
+  port-forward read the file. A store reachable by none of them is named
+  ("The backup store at minio.velero.svc:9000 is not reachable from this
+  phone"), with the command. A request still valid that someone else made
+  (the command line's) is used as it is and left to Velero; one Lookout
+  made is deleted once its file is read or failed to be, rather than left
+  for Velero to delete when its link expires 10 min later. A file read is
+  kept in memory for 10 min and shown again without a new request. A log
+  past 16 MiB keeps its end, and says so. On a cluster set read-only the
+  same buttons show the velero command that reads the file, and nothing is
+  created.
 - Helm releases take no write: a rollback, an uninstall or an upgrade runs
   hooks and rewrites release records in ways only Helm does safely. Use
   `helm`, or the Flux HelmRelease when there is one.

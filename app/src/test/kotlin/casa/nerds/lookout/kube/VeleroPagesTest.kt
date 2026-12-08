@@ -54,7 +54,7 @@ class VeleroPagesTest {
   fun aScheduledBackupThatPartlyFailed() {
     val page = VeleroPages.backup(named("backups", "daily-20261208051508"), now = now).en()
     assertEquals("Partially failed", page.headline)
-    assertEquals("1 error: velero backup logs daily-20261208051508 tells which", page.problem)
+    assertEquals("1 error: Errors and warnings or the log tell which", page.problem)
     assertEquals(Stat("1", "errors", warn = true), page.stats[1])
     assertEquals("daily", page.rows.first { it.first == "Schedule" }.second)
     assertEquals("media, home", page.rows.first { it.first == "Namespaces" }.second)
