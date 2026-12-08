@@ -52,7 +52,7 @@ description = "Load sample objects of every integration (Argo CD, Rook Ceph, Ale
 run = "dev/fixtures/apply.sh"
 
 [tasks."dev:skeleton"]
-description = "Create every create-editor skeleton of SchemaSkeletonTest, placeholders filled, in a server-side dry run on the kind cluster of $KUBECONFIG (GATEWAY_API_CRDS: a directory of Gateway API CRDs to apply first)"
+description = "Create every create-editor skeleton of SchemaSkeletonTest, empty values filled, in a server-side dry run on the kind cluster of $KUBECONFIG (GATEWAY_API_CRDS: a directory of Gateway API CRDs to apply first)"
 run = "dev/skeleton/check.sh"
 
 [tasks."dev:qr"]

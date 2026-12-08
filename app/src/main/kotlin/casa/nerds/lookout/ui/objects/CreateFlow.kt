@@ -108,10 +108,11 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   val resources = LocalContext.current.resources
   val draft =
     remember(id) {
-      YamlDrafts.of(id) {
+      YamlDrafts.start(id) {
         val body = (schema as? SkeletonRead.Ready)?.fields
-        start.from?.let { YamlCreate.duplicate(it) }?.let(YamlEdit::write)
-          ?: if (type != null && body != null) SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } else YamlCreate.skeleton(type, start.namespace)
+        val copy = start.from?.let { YamlCreate.duplicate(it) }?.let(YamlEdit::write)
+        val skeleton = if (copy == null && type != null && body != null) SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } else null
+        YamlDraft(JsonObject(emptyMap()), copy ?: skeleton?.text ?: YamlCreate.skeleton(type, start.namespace), skeleton?.let { YamlGhosts(it.hints) })
       }
     }
   var read by remember { mutableStateOf<Pair<String, CreateRead>?>(null) }
@@ -125,8 +126,9 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   }
   val current = read?.takeIf { it.first == text }?.second
   val objects = (current as? CreateRead.Ok)?.objects?.takeIf { it.isNotEmpty() }
-  val shown = CreateShown.of(current, asked)
-  val problem = shown.problem?.let { b -> b.line to said(b) }
+  val empty = remember(text) { draft.ghosts?.of(text)?.firstOrNull() }
+  val shown = CreateShown.of(current, empty, asked)
+  val problem = shown.problem?.let { b -> b.line to said(b) } ?: shown.empty?.let { g -> g.line to stringResource(R.string.create_bad_empty, g.line, g.field) }
   val close = {
     YamlDrafts.drop(id)
     onDone()
@@ -138,7 +140,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     problem,
     hint =
       when {
-        shown.placeholderLine != null -> stringResource(R.string.create_placeholders_hint, shown.placeholderLine)
+        shown.hintLine != null -> stringResource(R.string.create_empty_hint, shown.hintLine)
         text.isBlank() -> stringResource(R.string.create_hint, namespace)
         else -> null
       },
@@ -176,22 +178,24 @@ private fun said(b: CreateRead.Bad): String =
     is CreateProblem.Missing -> stringResource(R.string.create_bad_missing, b.line ?: 1, p.field)
     is CreateProblem.UnknownKind -> stringResource(R.string.create_bad_kind, b.line ?: 1, p.kind, p.apiVersion)
     is CreateProblem.Twice -> stringResource(R.string.create_bad_twice, b.line ?: 1, p.document)
-    is CreateProblem.Placeholder -> stringResource(R.string.create_bad_placeholder, b.line ?: 1, p.placeholder)
   }
 
 /**
- * What the editor of a creation shows for [read], the text as last read: the problem in red, the
- * line a gray hint names, whether Review is on, and the line Review puts the cursor on instead
- * of going on. A placeholder left in the text is a hint until Review is tapped ([asked]), then a
- * problem; Review stays on for it and only moves the cursor, so no placeholder reaches the dry run.
+ * What the editor of a creation shows for [read], the text as last read, and [empty], the first
+ * value of a skeleton still left empty (its hint drawn in gray): the problem in red, the line a
+ * gray hint names, whether Review is on, and the line Review puts the cursor on instead of going
+ * on. An empty value is a hint until Review is tapped ([asked]), then a problem; Review stays on
+ * for it and only moves the cursor, so nothing with a value left empty reaches the dry run. A
+ * text that is not YAML says so first.
  */
-internal data class CreateShown(val problem: CreateRead.Bad?, val placeholderLine: Int?, val canReview: Boolean, val stop: Int?) {
+internal data class CreateShown(val problem: CreateRead.Bad?, val empty: YamlGhosts.Ghost?, val hintLine: Int?, val canReview: Boolean, val stop: Int?) {
   companion object {
-    fun of(read: CreateRead?, asked: Boolean): CreateShown =
+    fun of(read: CreateRead?, empty: YamlGhosts.Ghost?, asked: Boolean): CreateShown =
       when {
-        read is CreateRead.Bad && read.problem is CreateProblem.Placeholder -> (read.line ?: 1).let { line -> CreateShown(read.takeIf { asked }, line.takeIf { !asked }, true, line) }
-        read is CreateRead.Bad -> CreateShown(read, null, false, null)
-        else -> CreateShown(null, null, (read as? CreateRead.Ok)?.objects?.isNotEmpty() == true, null)
+        read is CreateRead.Bad && read.problem is CreateProblem.Yaml -> CreateShown(read, null, null, false, null)
+        empty != null -> CreateShown(null, empty.takeIf { asked }, empty.line.takeIf { !asked }, true, empty.line)
+        read is CreateRead.Bad -> CreateShown(read, null, null, false, null)
+        else -> CreateShown(null, null, null, (read as? CreateRead.Ok)?.objects?.isNotEmpty() == true, null)
       }
   }
 }

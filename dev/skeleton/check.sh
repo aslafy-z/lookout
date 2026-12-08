@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Creates every skeleton of SchemaSkeletonTest, placeholders filled, in a
+# Creates every skeleton of SchemaSkeletonTest, empty values filled, in a
 # server-side dry run on the kind cluster of KUBECONFIG: what the create editor
-# opens on must be accepted once its placeholders are replaced. Nothing is
+# opens on must be accepted once its empty values are filled. Nothing is
 # created; the namespace and the CRD it adds are deleted at the end.
 #
 #   GATEWAY_API_CRDS=<dir of the standard Gateway API CRDs> dev/skeleton/check.sh

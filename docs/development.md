@@ -304,7 +304,7 @@ the host: `docker pull <image>`, then
 
 `SchemaSkeletonTest` builds the text the create editor opens on from
 OpenAPI documents captured on kind (`app/src/test/resources/openapi/`).
-`mise run dev:skeleton` fills each placeholder of those skeletons and
+`mise run dev:skeleton` fills each empty value of those skeletons and
 creates them in a server-side dry run on the kind cluster of `KUBECONFIG`:
 every one must be accepted. The fixtures' Gateway API CRDs have no schema,
 so run it on a throwaway kind cluster with the real ones

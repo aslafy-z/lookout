@@ -1,10 +1,12 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.English
+import casa.nerds.lookout.ui.objects.YamlGhosts
 import java.io.File
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -27,7 +29,16 @@ class SchemaSkeletonTest {
     return SchemaSkeleton.fromOpenApi(resource("/openapi/$file.json"), type.group, type.version, type.kind)
   }
 
-  private fun text(type: ResourceType, namespace: String? = "shop"): String = SchemaSkeleton.text(type, namespace, body(type)!!, English::of)
+  private fun skeleton(type: ResourceType, namespace: String? = "shop"): SchemaSkeleton.Skeleton = SchemaSkeleton.text(type, namespace, body(type)!!, English::of)
+
+  /** The skeleton of [type] as the editor draws it, each hint in «» after its key. */
+  private fun text(type: ResourceType, namespace: String? = "shop"): String = drawn(skeleton(type, namespace))
+
+  private fun drawn(skeleton: SchemaSkeleton.Skeleton): String {
+    var text = skeleton.text
+    for (g in YamlGhosts(skeleton.hints).of(text).reversed()) text = text.substring(0, g.offset) + "«" + g.text + "»" + text.substring(g.offset)
+    return text
+  }
 
   @Test
   fun anHttpRouteHasARuleWithTheFieldsItsItemsNeed() {
@@ -36,16 +47,16 @@ class SchemaSkeletonTest {
       |apiVersion: gateway.networking.k8s.io/v1
       |kind: HTTPRoute
       |metadata:
-      |  name: <name>
+      |  name: «<name>»
       |  namespace: shop
       |spec:
       |  # optional: hostnames
       |  parentRefs:
-      |  - name: <name>
+      |  - name: «<name>»
       |  rules:
       |  - backendRefs:
-      |    - name: <name>
-      |      port: <port>
+      |    - name: «<name>»
+      |      port: «<port>»
       |    matches:
       |    - path:
       |        type: PathPrefix  # one of: Exact, PathPrefix, RegularExpression
@@ -63,7 +74,7 @@ class SchemaSkeletonTest {
       |apiVersion: apps/v1
       |kind: Deployment
       |metadata:
-      |  name: <name>
+      |  name: «<name>»
       |  namespace: shop
       |spec:
       |  # optional: minReadySeconds, paused,
@@ -71,15 +82,15 @@ class SchemaSkeletonTest {
       |  #   revisionHistoryLimit, strategy
       |  selector:
       |    matchLabels:
-      |      app: <app>
+      |      app: «<app>»
       |  template:
       |    metadata:
       |      labels:
-      |        app: <app>
+      |        app: «<app>»
       |    spec:
       |      containers:
-      |      - image: <image>
-      |        name: <name>
+      |      - image: «<image>»
+      |        name: «<name>»
       |"""
         .trimMargin(),
       text(type("Deployment")),
@@ -93,53 +104,61 @@ class SchemaSkeletonTest {
       |apiVersion: skeleton.lookout.test/v1
       |kind: Backup
       |metadata:
-      |  name: <name>
+      |  name: «<name>»
       |spec:
       |  # optional: suspend
       |  hooks:
       |  - command:
-      |    - <command>
-      |  mode: Full  # one of: Full, Incremental
+      |    - «<command>»
+      |  mode: «Full | Incremental»
       |  options: {}
-      |  retention: <retention>
-      |  schedule: <schedule>
+      |  retention: «<retention>»
+      |  schedule: «<schedule>»
       |  target:
       |    # exactly one of: volume | bucket
       |    volume:
-      |      claimName: <claimName>
+      |      claimName: «<claimName>»
       |"""
         .trimMargin()
     val backup = type("Backup")
     assertEquals(expected, text(backup, namespace = null))
     // A cluster that does not serve the OpenAPI document: the CRD gives the same skeleton.
     val fromCrd = SchemaSkeleton.fromCrd(resource("/crd/backups.skeleton.lookout.test.json"), "v1")!!
-    assertEquals(expected, SchemaSkeleton.text(backup, null, fromCrd, English::of))
+    assertEquals(expected, drawn(SchemaSkeleton.text(backup, null, fromCrd, English::of)))
   }
 
   @Test
-  fun everySkeletonIsRefusedUntilItsPlaceholdersAreFilled() {
+  fun everySkeletonIsAcceptedOnceItsEmptyValuesAreFilled() {
     val catalog = ApiCatalog(KINDS.map { ApiKind(it, it.kind.lowercase(), emptyList()) })
     for (type in KINDS) {
-      val text = text(type)
-      val bad = YamlCreate.read(text, catalog, "shop") as CreateRead.Bad
-      assertTrue("${type.kind}: ${bad.problem}", bad.problem is CreateProblem.Placeholder)
-      val filled = YamlCreate.read(filled(text), catalog, "shop")
-      assertTrue("${type.kind}: $filled", filled is CreateRead.Ok)
+      val skeleton = skeleton(type)
+      val ghosts = YamlGhosts(skeleton.hints)
+      assertTrue(type.kind, ghosts.of(skeleton.text).isNotEmpty())
+      val filled = filled(skeleton)
+      assertTrue(type.kind, ghosts.of(filled).isEmpty())
+      val read = YamlCreate.read(filled, catalog, "shop")
+      assertTrue("${type.kind}: $read", read is CreateRead.Ok)
     }
   }
 
   @Test
-  fun aPlaceholderIsPointedAtByItsLine() {
-    val text = text(type("Deployment")).replace("<name>", "web").replace("<app>", "web")
-    val bad = YamlCreate.read(text, null, "shop") as CreateRead.Bad
-    assertEquals(CreateProblem.Placeholder("<image>"), bad.problem)
-    assertEquals(text.lines().indexOfFirst { "<image>" in it } + 1, bad.line)
+  fun theTextHoldsNoHint() {
+    // What is copied, found or sent is the text: the hints are drawn beside it only.
+    for (type in KINDS) {
+      val skeleton = skeleton(type)
+      assertTrue(type.kind, skeleton.hints.isNotEmpty())
+      for (hint in skeleton.hints.values) assertFalse("${type.kind}: ${hint.text}", skeleton.text.lines().any { it.trimEnd().endsWith(hint.text) })
+      assertFalse(type.kind, '<' in skeleton.text)
+    }
   }
 
   @Test
-  fun aValueThatOnlyLooksLikeAPlaceholderIsKept() {
-    val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web\ndata:\n  greeting: <name>\n  name: <none>\n"
-    assertTrue(YamlCreate.read(text, null, "shop") is CreateRead.Ok)
+  fun anEmptyValueReadsAsNullAndAValueWithAnAngleBracketIsAValue() {
+    val skeleton = skeleton(type("Service"))
+    val read = YamlCreate.read(skeleton.text.replace("  name: \n", "  name: web\n"), null, "shop") as CreateRead.Ok
+    assertEquals("null", read.objects.single().obj["spec"].toString().substringAfter("\"port\":").substringBefore("}"))
+    val typed = YamlCreate.read("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web\ndata:\n  greeting: <name>\n", null, "shop")
+    assertTrue(typed is CreateRead.Ok)
   }
 
   @Test
@@ -153,8 +172,8 @@ class SchemaSkeletonTest {
       )
     val body = SchemaSkeleton.fromOpenApi(doc, "t.test", "v1", "Tree")!!
     assertEquals(
-      "apiVersion: t.test/v1\nkind: Tree\nmetadata:\n  name: <name>\nspec:\n  label: <label>\n  child: {}\n",
-      SchemaSkeleton.text(ResourceType("Tree", "t.test", "v1", "trees", false), "shop", body, English::of),
+      "apiVersion: t.test/v1\nkind: Tree\nmetadata:\n  name: «<name>»\nspec:\n  label: «<label>»\n  child: {}\n",
+      drawn(SchemaSkeleton.text(ResourceType("Tree", "t.test", "v1", "trees", false), "shop", body, English::of)),
     )
   }
 
@@ -173,13 +192,20 @@ class SchemaSkeletonTest {
     val out = System.getenv("LOOKOUT_SKELETON_OUT")
     assumeTrue("set LOOKOUT_SKELETON_OUT to write the filled skeletons", out != null)
     val dir = File(out!!).apply { mkdirs() }
-    for (type in KINDS) File(dir, "${type.kind.lowercase()}.yaml").writeText(filled(text(type, System.getenv("LOOKOUT_SKELETON_NS") ?: "shop")))
+    for (type in KINDS) File(dir, "${type.kind.lowercase()}.yaml").writeText(filled(skeleton(type, System.getenv("LOOKOUT_SKELETON_NS") ?: "shop")))
   }
 
   private fun type(kind: String) = KINDS.first { it.kind == kind }
 
-  /** [text] with each placeholder replaced by a value its field takes. */
-  private fun filled(text: String): String = Regex("<([A-Za-z]+)>").replace(text) { FILL[it.groupValues[1]] ?: "sk-${it.groupValues[1].lowercase()}" }
+  /** The text of [skeleton] with each empty value filled: a value its field takes, or the first it may take. */
+  private fun filled(skeleton: SchemaSkeleton.Skeleton): String {
+    var text = skeleton.text
+    for (g in YamlGhosts(skeleton.hints).of(text).reversed()) {
+      val value = FILL[g.field] ?: g.text.takeIf { " | " in it }?.substringBefore(" | ") ?: "sk-${g.field.lowercase()}"
+      text = text.substring(0, g.offset) + value + text.substring(g.offset)
+    }
+    return text
+  }
 
   private companion object {
     val KINDS =

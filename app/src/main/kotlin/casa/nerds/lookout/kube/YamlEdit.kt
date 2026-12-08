@@ -158,14 +158,7 @@ object YamlEdit {
 
   private fun YamlMap.node(keys: List<String>): YamlNode? {
     var current: YamlNode = this
-    for (k in keys) {
-      current =
-        when (val at = current) {
-          is YamlMap -> at.entries.entries.firstOrNull { it.key.content == k }?.value
-          is YamlList -> k.toIntOrNull()?.let(at.items::getOrNull)
-          else -> null
-        } ?: return null
-    }
+    for (k in keys) current = (current as? YamlMap)?.entries?.entries?.firstOrNull { it.key.content == k }?.value ?: return null
     return current
   }
 

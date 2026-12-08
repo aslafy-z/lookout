@@ -1512,22 +1512,29 @@ own tool does:
   cluster's cache is cleared: the fields the schema requires, all the way
   down. A required object holds its required fields, a required list (or
   one that must hold an item) one item built the same way, and a value its
-  default, else the first of its allowed values (the others in a comment
-  beside it), else a placeholder `<field>`. Where a schema says a field is
+  default, else nothing: the key is written with an empty value, and a
+  hint drawn in gray after `key: ` says what goes there (`<image>`, or the
+  values it may take, `Exact | ImplementationSpecific | Prefix`). A hint is
+  not in the text: it is not copied, found, undone or sent. Typing a value
+  hides it, deleting the value back shows it again, and a tap anywhere on
+  its line puts the cursor after `key: `. Where a schema says a field is
   exactly one, or at least one, of several, the first is written and a
-  comment names them all. A default list or object of an optional field
-  (an HTTPRoute's rule matching `/`) is written too, and a comment over
-  `spec` names its optional fields. Where the API server's validation needs
-  more than the schema says, Lookout adds it: a container's image, a
-  workload's pod template with labels its selector matches (`app: <app>`
-  in both), `restartPolicy: Never` in a Job's pods, a Service's port, an
-  Ingress rule with a path and a backend Service, a claim's access mode and
-  size, an HTTPRoute's (or GRPCRoute's) parent Gateway and backend with its
-  port. While the text holds a placeholder, a gray line names the line of
-  the first one ("fill the <…> placeholders, then Review"); Review stays
-  on, and a tap on it with a placeholder left sends nothing: it shows that
-  line as the problem, in red, and puts the cursor on it. When the schema cannot be read (the demo cluster, an
-  API server that serves neither document, access refused), the skeleton
+  comment names them all; a value with a default that may take a few
+  values names them in a comment beside it. A default list or object of an
+  optional field (an HTTPRoute's rule matching `/`) is written too, and a
+  comment over `spec` names its optional fields. Where the API server's
+  validation needs more than the schema says, Lookout adds it: a
+  container's image, a workload's pod template with an `app` label its
+  selector matches (one value to fill in both), `restartPolicy: Never` in a
+  Job's pods, a Service's port, an Ingress rule with a path and a backend
+  Service, a claim's access mode and size, an HTTPRoute's (or GRPCRoute's)
+  parent Gateway and backend with its port. While a value with a hint is
+  empty, a gray line names its line ("fill the values shown in gray, then
+  Review"); Review stays on, and a tap on it with one left sends nothing:
+  it shows that line as the problem, in red ("`image` needs a value"), and
+  puts the cursor on it. A value that holds `<` is a value like any other.
+  When the schema cannot be read (the demo cluster, an API server that
+  serves neither document, access refused), the skeleton
   is the kind and an empty name, and a gray line over the text says so. A
   duplicate is the object without what the API
   server and its controllers wrote: the fields Edit YAML leaves out, its

@@ -16,8 +16,8 @@ import kotlinx.serialization.json.doubleOrNull
  * The text a new object of a kind starts from, built from its OpenAPI schema: the fields the
  * schema requires, all the way down. A required object holds its required fields, a required
  * list (or one that must hold items) one item built the same way, a value its default, else
- * the first of its allowed values, else a placeholder `<field>` that [YamlCreate.read] refuses
- * until it is replaced. Where the API server's validation needs more than the schema says (a
+ * nothing: the key is written with an empty value and a [Hint] (`<image>`, or the allowed
+ * values) that the editor draws after it in gray, outside the text. Where the API server's validation needs more than the schema says (a
  * container's image, a Service's ports, a workload's selector matching its pods), [NEEDS] and
  * [VALUES] add it. Optional fields are named in a comment over `spec`, not written.
  */
@@ -30,9 +30,18 @@ object SchemaSkeleton {
 
     data class Items(val items: List<Node>) : Node
 
-    /** [value] as it is written, or [placeholder] when the schema gives nothing to start from; [note] goes after it on its line. */
-    data class Value(val value: JsonPrimitive?, val placeholder: String? = null, val note: Txt? = null) : Node
+    /** [value] as it is written, or nothing and a [hint] when the schema gives nothing to start from; [note] goes after it on its line. */
+    data class Value(val value: JsonPrimitive?, val hint: Hint? = null, val note: Txt? = null) : Node
   }
+
+  /** What a value left empty for [field] is to hold, as the editor draws it after the key: `<image>`, or the values it may take. */
+  data class Hint(val field: String, val text: String)
+
+  /**
+   * A skeleton: its [text], where values to fill are empty, and the [hints] of those values by
+   * the line that holds each, without its trailing blanks (`      - image:`).
+   */
+  data class Skeleton(val text: String, val hints: Map<String, Hint>)
 
   /** The fields of a new [kind] but `apiVersion`, `kind` and `metadata`, from [doc], the OpenAPI v3 document of its group and version; null when [doc] does not describe it. */
   fun fromOpenApi(doc: JsonObject, group: String, version: String, kind: String): Node.Fields? {
@@ -53,22 +62,37 @@ object SchemaSkeleton {
   }
 
   /**
-   * The text of a new object of [type] with [body]: its `apiVersion`, `kind`, a placeholder
-   * name, [namespace] for a namespaced kind, then [body]. [say] puts a comment in words.
+   * The skeleton of a new object of [type] with [body]: its `apiVersion`, `kind`, a name to
+   * fill, [namespace] for a namespaced kind, then [body]. [say] puts a comment in words.
    */
-  fun text(type: ResourceType, namespace: String?, body: Node.Fields, say: (Txt) -> String): String = buildString {
-    val apiVersion = if (type.group.isEmpty()) type.version else "${type.group}/${type.version}"
-    append("apiVersion: ").append(YamlWrite.scalar(JsonPrimitive(apiVersion))).append('\n')
-    append("kind: ").append(YamlWrite.scalar(JsonPrimitive(type.kind))).append('\n')
-    append("metadata:\n  name: ").append(placeholder("name")).append('\n')
-    if (type.namespaced && namespace != null) append("  namespace: ").append(YamlWrite.scalar(JsonPrimitive(namespace))).append('\n')
-    block(body, 0, say)
+  fun text(type: ResourceType, namespace: String?, body: Node.Fields, say: (Txt) -> String): Skeleton {
+    val hints = mutableListOf<Hint>()
+    val written = buildString {
+      val apiVersion = if (type.group.isEmpty()) type.version else "${type.group}/${type.version}"
+      append("apiVersion: ").append(YamlWrite.scalar(JsonPrimitive(apiVersion))).append('\n')
+      append("kind: ").append(YamlWrite.scalar(JsonPrimitive(type.kind))).append('\n')
+      append("metadata:\n  name:")
+      value(Node.Value(null, Hint("name", angled("name"))), 2, say, hints)
+      if (type.namespaced && namespace != null) append("  namespace: ").append(YamlWrite.scalar(JsonPrimitive(namespace))).append('\n')
+      block(body, 0, say, hints)
+    }
+    // Each empty value was marked with the number of its hint, to know its line once the text is whole.
+    val byLine = mutableMapOf<String, Hint>()
+    val text =
+      written.split('\n').joinToString("\n") { line ->
+        val at = line.indexOf(MARK)
+        if (at < 0) line
+        else {
+          byLine.putIfAbsent(line.substring(0, at).trimEnd(), hints[line.substring(at + 1).toInt()])
+          line.substring(0, at)
+        }
+      }
+    return Skeleton(text, byLine)
   }
 
-  /** What a field left to fill holds: its name in angle brackets, which no field of Kubernetes takes as a value. */
-  fun placeholder(field: String): String = "<$field>"
+  private fun angled(field: String) = "<$field>"
 
-  private fun StringBuilder.block(node: Node.Fields, indent: Int, say: (Txt) -> String) {
+  private fun StringBuilder.block(node: Node.Fields, indent: Int, say: (Txt) -> String, hints: MutableList<Hint>) {
     for (note in node.notes) {
       // Wrapped so a phone shows it without scrolling sideways.
       val lines = mutableListOf("")
@@ -80,11 +104,11 @@ object SchemaSkeleton {
     }
     for ((key, value) in node.fields) {
       append(" ".repeat(indent)).append(YamlWrite.key(key)).append(':')
-      value(value, indent, say)
+      value(value, indent, say, hints)
     }
   }
 
-  private fun StringBuilder.value(node: Node, indent: Int, say: (Txt) -> String) {
+  private fun StringBuilder.value(node: Node, indent: Int, say: (Txt) -> String, hints: MutableList<Hint>) {
     when (node) {
       is Node.Fields ->
         if (node.fields.isEmpty()) {
@@ -93,7 +117,7 @@ object SchemaSkeleton {
           append('\n')
         } else {
           append('\n')
-          block(node, indent + 2, say)
+          block(node, indent + 2, say, hints)
         }
       is Node.Items ->
         if (node.items.isEmpty()) append(" []\n")
@@ -105,14 +129,18 @@ object SchemaSkeleton {
               // A comment cannot open the item's first line: it goes on the lines under the dash.
               if (item.notes.isNotEmpty()) {
                 append('\n')
-                block(item, indent + 2, say)
-              } else append(' ').append(buildString { block(item, indent + 2, say) }.trimStart())
-            } else value(item, indent + 2, say)
+                block(item, indent + 2, say, hints)
+              } else append(' ').append(buildString { block(item, indent + 2, say, hints) }.trimStart())
+            } else value(item, indent + 2, say, hints)
           }
         }
       is Node.Value -> {
-        append(' ').append(node.placeholder ?: node.value?.let(YamlWrite::scalar) ?: "null")
-        node.note?.let { append("  # ").append(say(it)) }
+        append(' ')
+        if (node.hint != null) {
+          append(MARK).append(hints.size)
+          hints += node.hint
+        } else append(node.value?.let(YamlWrite::scalar) ?: "null")
+        node.note?.takeIf { node.hint == null }?.let { append("  # ").append(say(it)) }
         append('\n')
       }
     }
@@ -156,14 +184,14 @@ object SchemaSkeleton {
      */
     private fun build(schema: JsonObject, key: String, path: String, given: JsonElement?, stack: List<String>, depth: Int): Node? {
       val (s, name) = resolved(schema)
-      if (depth > MAX_DEPTH || (name != null && name in stack)) return given?.let(::literal) ?: Node.Fields(emptyList())
+      if (depth > MAX_DEPTH || (name != null && name in stack)) return given?.let { literal(it, key) } ?: Node.Fields(emptyList())
       val inner = if (name != null) stack + name else stack
       val start = merged(values(name, path), given)
       val type = s.str("type")
       return when {
         type == "array" -> items(s, key, path, start, inner, depth)
         type == "object" || (type == null && s["properties"] is JsonObject) -> fields(s, name, path, start, inner, depth)
-        type == null && s["x-kubernetes-preserve-unknown-fields"] == JsonPrimitive(true) && s["x-kubernetes-int-or-string"] == null -> start?.let(::literal) ?: Node.Fields(emptyList())
+        type == null && s["x-kubernetes-preserve-unknown-fields"] == JsonPrimitive(true) && s["x-kubernetes-int-or-string"] == null -> start?.let { literal(it, key) } ?: Node.Fields(emptyList())
         else -> value(s, key, start)
       }
     }
@@ -193,7 +221,7 @@ object SchemaSkeleton {
       // A map, or an object that keeps unknown fields, holds what was given as it is.
       val extra = (s["additionalProperties"] as? JsonObject)
       start?.filterKeys { it !in properties }?.forEach { (key, value) ->
-        out += key to (extra?.let { build(it, key, join(path, key), value, stack, depth + 1) } ?: literal(value))
+        out += key to (extra?.let { build(it, key, join(path, key), value, stack, depth + 1) } ?: literal(value, key))
       }
       return Node.Fields(out, notes)
     }
@@ -208,11 +236,11 @@ object SchemaSkeleton {
     private fun value(s: JsonObject, key: String, given: JsonElement?): Node {
       val choices = s.list("enum").mapNotNull { it as? JsonPrimitive }.filter { it !is JsonNull }
       val note = if (choices.size > 1) txt(R.string.skeleton_choices, choices.joinToString(", ") { YamlWrite.scalar(it) }) else null
-      (given as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { return if (it.isString && PLACEHOLDER.matches(it.content)) Node.Value(null, placeholder = it.content) else Node.Value(it, note = note) }
-      given?.let { return literal(it) }
+      (given as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { return if (it.isString && it.content == TO_FILL) Node.Value(null, Hint(key, angled(key))) else Node.Value(it, note = note) }
+      given?.let { return literal(it, key) }
       meaningful(s["default"] as? JsonPrimitive)?.let { return Node.Value(it, note = note) }
-      choices.firstOrNull()?.let { return Node.Value(it, note = note) }
-      return Node.Value(null, placeholder = placeholder(key))
+      if (choices.isNotEmpty()) return Node.Value(null, Hint(key, choices.joinToString(" | ") { YamlWrite.scalar(it) }))
+      return Node.Value(null, Hint(key, angled(key)))
     }
 
     /** The comment naming the optional fields of [schema] that [node] leaves out, at most [OPTIONAL_SHOWN]. */
@@ -248,11 +276,11 @@ object SchemaSkeleton {
   }
 
   /** [given] written as it is, without a schema to follow. */
-  private fun literal(given: JsonElement): Node =
+  private fun literal(given: JsonElement, key: String): Node =
     when (given) {
-      is JsonObject -> Node.Fields(given.map { (k, v) -> k to literal(v) })
-      is JsonArray -> Node.Items(given.map(::literal))
-      is JsonPrimitive -> if (given.isString && PLACEHOLDER.matches(given.content)) Node.Value(null, placeholder = given.content) else Node.Value(given)
+      is JsonObject -> Node.Fields(given.map { (k, v) -> k to literal(v, k) })
+      is JsonArray -> Node.Items(given.map { literal(it, key) })
+      is JsonPrimitive -> if (given.isString && given.content == TO_FILL) Node.Value(null, Hint(key, angled(key))) else Node.Value(given)
     }
 
   /** [over] laid on [under], object by object; [over] wins where both set a value. */
@@ -265,7 +293,7 @@ object SchemaSkeleton {
 
   /**
    * A default that says something: built-in schemas give `""` and `0` to fields that have no
-   * real default (a container's name, a port's number), which a placeholder says better.
+   * real default (a container's name, a port's number), which a hint says better.
    */
   private fun meaningful(default: JsonPrimitive?): JsonPrimitive? {
     if (default == null || default is JsonNull) return null
@@ -293,8 +321,8 @@ object SchemaSkeleton {
   /** The fields written by [text] itself, and `status`, which the API server owns. */
   private val HEADER = setOf("apiVersion", "kind", "metadata", "status")
 
-  /** The selector and the pod labels of a workload, which must match: one placeholder in both. */
-  private val APP_LABELS = obj("app" to str(placeholder("app")))
+  /** The selector and the pod labels of a workload, which must match: one value to fill in both. */
+  private val APP_LABELS = obj("app" to str(TO_FILL))
 
   /**
    * Fields the API server's validation needs that the schema does not mark required, by the
@@ -330,10 +358,14 @@ object SchemaSkeleton {
       // A Job's pods may not restart in place.
       "io.k8s.api.batch.v1.JobSpec" to obj("template" to obj("spec" to obj("restartPolicy" to str("Never")))),
       "io.k8s.api.core.v1.PersistentVolumeClaimSpec" to
-        obj("accessModes" to JsonArray(listOf(str("ReadWriteOnce"))), "resources" to obj("requests" to obj("storage" to str(placeholder("storage"))))),
+        obj("accessModes" to JsonArray(listOf(str("ReadWriteOnce"))), "resources" to obj("requests" to obj("storage" to str(TO_FILL)))),
     )
 
-  private val PLACEHOLDER = Regex("<[A-Za-z][A-Za-z0-9]*>")
+  /** In [VALUES], a value left to fill. */
+  private const val TO_FILL = "\u0000"
+
+  /** Marks an empty value in the text being written, followed by the number of its hint. */
+  private const val MARK = '\u0001'
   private val DEPRECATED = Regex("^\\s*deprecated", RegexOption.IGNORE_CASE)
   private const val MAX_DEPTH = 24
   private const val MAX_ITEMS = 3
