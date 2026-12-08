@@ -230,9 +230,11 @@ the end of the gesture handle. Give the pull request's pictures from
 
 A local build follows no channel, so it never shows the update toast by
 itself. For its pictures, a debug build started with the `update_preview`
-extra (`available`, `downloading` at 40 % or `installing`) shows that state
+extra (`available`, `downloading` at 40 %, `installing`, or `failed` for a
+download cut by the network) shows that state
 of a made-up edge release:
-`adb shell am start -n casa.nerds.lookout/.MainActivity --es update_preview downloading`.
+`adb shell am start --activity-single-top -n casa.nerds.lookout/.MainActivity --es update_preview downloading`
+(single top, so a running app takes the extra).
 
 With `--readme` (`mise run screenshots`) it also writes the screenshots the
 README is drawn from (`docs/screenshots/`, half size) and runs
@@ -833,7 +835,9 @@ its size and SHA-256 match `version.json`. It is then installed without a
 prompt when Android allows it (Android 12 or later, and Lookout installed the
 running build itself, so from the second update on) and the app is not on
 screen, followed by a notification naming the new version. Otherwise a toast
-above the tab bar says it is ready, with Update and a cross; once dismissed,
+above the tab bar says it is ready, with Update and a cross; Update turns
+into the download's progress, then a spinner until Android's prompt, and
+comes back with the reason when either fails. Once dismissed,
 that release keeps only a dot on the Settings gear of Now, and the Settings
 card installs it. A notification says it too. Android asks to
 confirm that install and, the first time, to allow Lookout to install apps.

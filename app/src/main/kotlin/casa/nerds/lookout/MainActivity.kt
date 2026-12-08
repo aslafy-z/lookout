@@ -134,7 +134,7 @@ class MainActivity : FragmentActivity() {
     /** The instant the demo cluster moves its times to, as `2026-12-07T11:40:00Z`. */
     const val DEMO_NOW = "demo_now"
 
-    /** The update state to show, as [Updater.preview] reads it: `available`, `downloading` or `installing`. */
+    /** The update state to show, as [Updater.preview] reads it: `available`, `downloading`, `installing` or `failed`. */
     const val UPDATE_PREVIEW = "update_preview"
   }
 }

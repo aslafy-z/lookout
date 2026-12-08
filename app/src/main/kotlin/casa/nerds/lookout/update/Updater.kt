@@ -174,10 +174,12 @@ class Updater(
 
   /**
    * Debug builds only, for screenshots of the toast: a local build finds no release, so this
-   * shows a made-up edge release [what] (`available`, `downloading` at 40 %, `installing`).
+   * shows a made-up edge release [what] (`available`, `downloading` at 40 %, `installing`, or
+   * `failed`, a download cut by the network).
    */
   internal fun preview(what: String) {
     val release = ReleaseManifest(187, "edge-187-3f2a9c1", Channel.EDGE.id, "lookout-edge.apk", "0".repeat(64), 1)
+    _error.value = if (what == "failed") UpdateError(UpdateError.Step.DOWNLOAD, context.getString(R.string.update_offline)) else null
     _state.value =
       when (what) {
         "downloading" -> UpdateState.Downloading(release, 0.4f)

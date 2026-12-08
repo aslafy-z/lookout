@@ -289,6 +289,11 @@
     <string name="object_annotations">Annotations</string>
     <string name="updates_toast">Lookout %1$s is ready</string>
     <string name="updates_toast_update">Update</string>
+    <string name="updates_toast_downloading">Downloading Lookout %1$s</string>
+    <string name="updates_toast_percent">%1$d%%</string>
+    <string name="updates_toast_progress">Download of the update, %1$d%% done</string>
+    <string name="updates_toast_installing">Installing Lookout %1$s…</string>
+    <string name="updates_toast_installing_progress">Installing the update</string>
     <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
