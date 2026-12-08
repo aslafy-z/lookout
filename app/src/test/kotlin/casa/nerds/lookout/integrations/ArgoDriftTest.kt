@@ -30,4 +30,15 @@ class ArgoDriftTest {
     assertEquals(ArgoDrift.MANUAL, drift("""{"automated":{"enabled":false,"selfHeal":true}}"""))
     assertEquals(ArgoDrift.REVERTED, drift("""{"automated":{"enabled":true,"selfHeal":true}}"""))
   }
+
+  private fun autoSync(syncPolicy: String?) =
+    json.decodeFromString(ArgoApp.serializer(), """{"metadata":{"name":"shop"}${syncPolicy?.let { ""","spec":{"syncPolicy":$it}""" }.orEmpty()}}""").autoSync
+
+  @Test
+  fun autoSyncAgreesWithTheDrift() {
+    assertEquals(true, autoSync("""{"automated":{}}"""))
+    assertEquals(true, autoSync("""{"automated":{"enabled":true,"selfHeal":true}}"""))
+    assertEquals(false, autoSync(null))
+    assertEquals(false, autoSync("""{"automated":{"enabled":false,"prune":true}}"""))
+  }
 }

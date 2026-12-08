@@ -103,9 +103,16 @@ class IntegrationWritesTest {
   fun anArgoRollbackIsRefusedAsTheServerRefusesIt() {
     fun refusal(current: String, id: Long = 7) = runCatching { IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", id, "aaaaaaa"), json(current)) }.exceptionOrNull()?.en()
     assertEquals("Rollback cannot be initiated when auto-sync is enabled", refusal("""{"spec":{"syncPolicy":{"automated":{}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
+    assertEquals("Rollback cannot be initiated when auto-sync is enabled", refusal("""{"spec":{"syncPolicy":{"automated":{"enabled":true}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
     assertEquals("Another operation is already in progress on this application", refusal("""{"operation":{"sync":{}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
     assertEquals("This application has no deployment with id 12", refusal(rolledOut, id = 12))
     assertEquals("This deployment kept no source: sync to its revision instead", refusal("""{"status":{"history":[{"id":7,"revision":"a"}]}}"""))
+  }
+
+  @Test
+  fun anArgoRollbackGoesThroughWhenArgoCd3TurnedAutoSyncOff() {
+    val off = """{"spec":{"syncPolicy":{"automated":{"enabled":false,"selfHeal":true}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""
+    assertTrue(IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", 7, "a"), json(off)).contains(""""revision":"a""""))
   }
 
   @Test
